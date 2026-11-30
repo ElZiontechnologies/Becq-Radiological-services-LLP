@@ -25,7 +25,7 @@ async (page) => {
     await page.fill('#lu', account.username);
     await page.fill('#lp', account.password);
     await page.click('#loginBtn');
-    await page.locator('#app').waitFor({ state: 'visible' });
+    await page.locator('#app').waitFor({ state: 'visible', timeout: 10000 });
   }
 
   await attempt('1 GSTIN of another state', async () => {
@@ -69,7 +69,7 @@ async (page) => {
     await page.waitForURL(/equipment-register\/\d+$/);
     await page.waitForTimeout(700);
     check('3 saved machine shows 21 Nov 2028', (await text('#view')).includes('21 Nov 2028'));
-    check('Machine page shows its QR code', await page.locator('.qr-box svg path').count() === 1);
+    check('Machine page shows its QR code', await page.locator('.qr-box svg.qr path').count() === 1);
   });
 
   await attempt('4 duplicate serial', async () => {
@@ -190,6 +190,88 @@ async (page) => {
     check('Enter opens it', (await text('.crm-ph h2')).includes('CF-20391'));
   });
 
+  await attempt('filters stay', async () => {
+    await open('client-dashboard');
+    await page.selectOption('[data-f=type]', 'DENTAL_CLINIC');
+    await page.waitForTimeout(700);
+    check('Dropdown filters the list', await page.locator('.tbl tbody tr').count() === 1);
+    await page.locator('.tbl tbody a').first().click();
+    await page.waitForTimeout(800);
+    await page.goBack();
+    await page.waitForTimeout(1200);
+    check('Back keeps the filter', await page.inputValue('[data-f=type]') === 'DENTAL_CLINIC' && await page.locator('.tbl tbody tr').count() === 1);
+  });
+
+  await attempt('dropdown keyboard', async () => {
+    await open('service');
+    await page.locator('[data-f=status]').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(900);
+    check('Dropdown works from the keyboard', await page.inputValue('[data-f=status]') !== '');
+  });
+
+  await attempt('shortcuts', async () => {
+    await open('client-dashboard');
+    await page.keyboard.press('/');
+    check('/ focuses search', await page.evaluate(() => document.activeElement.hasAttribute('data-search')));
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('n');
+    await page.waitForTimeout(700);
+    check('N opens the form', page.url().endsWith('client-dashboard/new'));
+  });
+
+  await attempt('whole numbers and dates', async () => {
+    await open(`equipment-register/new?client=${clientId}`);
+    check('Frequency comes from settings', await page.inputValue('[name=qaFrequencyMonths]') === '24');
+    await page.selectOption('[name=modality]', 'OPG');
+    await page.fill('[name=serialNo]', 'FLOW-2');
+    await page.fill('[name=qaFrequencyMonths]', '1.5');
+    await page.fill('[name=lastQaDate]', '2026-05-11');
+    check('Date is shown in words', await page.getAttribute('[data-field=lastQaDate] label', 'data-read') === '11 May 2026');
+    await page.click('.form-actions .btn.pri');
+    await page.waitForTimeout(500);
+    check('Half months are refused', (await text('[data-field=qaFrequencyMonths] .err')).includes('whole number'));
+  });
+
+  await attempt('decommission warning', async () => {
+    await open('service/4');
+    await page.locator('.tbl tbody a b').first().click();
+    await page.waitForTimeout(900);
+    await page.click('[data-out]');
+    check('Decommission warns about the open request', (await text('#modal')).includes('BRS/26/RN/0004'));
+    await page.keyboard.press('Escape');
+  });
+
+  await attempt('export', async () => {
+    await open('client-dashboard');
+    const csv = await page.evaluate(async () => (await fetch(document.querySelector('[data-export]').href)).text());
+    check('Export has the clients', csv.includes('KG Hospital') && csv.includes('"Client code"'));
+  });
+
+  await attempt('roles', async () => {
+    for (const [role, client, machine, request] of [['ENGINEER', 0, 1, 0], ['ACCOUNTS', 1, 0, 1], ['VIEWER', 0, 0, 0]]) {
+      await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { username: 'x', name: 'Test User', role } } }));
+      await page.goto(`${base}/#client-dashboard`);
+      await page.reload();
+      await page.waitForTimeout(1200);
+      const clientButton = await page.locator('[data-new]').count();
+      await open('equipment-register');
+      const machineButton = await page.locator('[data-new]').count();
+      await open('service');
+      const requestButton = await page.locator('[data-new]').count();
+      check(`${role} sees only its own buttons`, clientButton === client && machineButton === machine && requestButton === request);
+      await open('client-dashboard/new');
+      check(`${role} ${client ? 'may open' : 'is kept out of'} the client form`, (await page.locator('form.crm-form').count()) === client);
+      await page.unroute('**/api/auth/me');
+    }
+    await page.goto(`${base}/#client-dashboard`);
+    await page.reload();
+    await page.waitForTimeout(1200);
+  });
+
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
@@ -213,5 +295,5 @@ async (page) => {
   check('10 table cells are labelled cards', await page.evaluate(() => getComputedStyle(document.querySelector('.tbl thead')).display === 'none' && !!document.querySelector('.tbl td').dataset.l));
   await page.setViewportSize({ width: 1280, height: 850 });
   check('Console is clean', problems.length === 0, problems.slice(0, 5).join(' | '));
-  return results;
+  return { passed: results.filter((r) => r.startsWith('PASS')).length, failed: results.filter((r) => r.startsWith('FAIL')) };
 }

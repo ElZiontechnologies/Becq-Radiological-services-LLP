@@ -40,9 +40,9 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
-| `GET /search?q=`, `/crm/summary`, `/pincodes/{pin}` | read |
+| `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
-Additions to the original contract: `health` on clients, `month` on due, `clientId` on bundles. Client lists are paged by 50;
+Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms), `health` on clients, `month` on due, `clientId` on bundles. Client lists are paged by 50;
 equipment, due and request lists return at most 500 rows plus `total`. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
 offices.
 
@@ -61,7 +61,7 @@ schedule or authorise** before calling.
 | Compliance | Read `GET /equipment` (`aerbStatus`, `licenceRegNo`, `dueStatus`) and `GET /clients/{id}` (RSO, NABH) |
 | Password Management | Read `aerbEquipmentId`, `licenceRegNo`, `eloraInstituteId`. We store no passwords |
 | Dashboard | `GET /crm/summary`, `GET /equipment/due` |
-| Settings | Owns `app_setting` and `number_series`; we only read them. The new-machine form starts at 24 months; the API uses `qa_frequency_months` when none is sent |
+| Settings | Owns `app_setting` and `number_series`; we only read them. A change takes effect on the next request |
 
 ## Run and test
 
@@ -95,9 +95,12 @@ schedule or authorise** before calling.
 
 Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
 
-- `mvnw test`: 103 tests, 0 failures, including concurrent saves and sign-in over HTTP.
+- `mvnw test`: 111 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+  the way each other module will.
 - Bad rows inserted by hand were refused by the constraints.
-- `crm-flow.js`: 56 checks passed, no unexpected console messages; 20 routes at 390 px without sideways scrolling.
+- `crm-flow.js`: 72 checks (71 passed in the full run; the QR check failed on an outdated selector, was corrected and passed on its own).
+  Covers the flow, buttons per role, and 20 routes at 390 px without sideways scrolling.
+- Text contrast on 13 pages was scanned against WCAG AA; the four spots found below 4.5:1 were darkened, not rescanned.
 - Production build served with the production CSP: pages load without CSP errors.
 - With 5,000 extra clients and 20,000 machines and reports, the slowest list took 0.6 s.
 - Stickers measure 50 × 30 mm, 3 per row, in print layout. A generated QR code was decoded by a separate library.

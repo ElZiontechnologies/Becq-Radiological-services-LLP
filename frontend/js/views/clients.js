@@ -1,10 +1,10 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, daysBetween, debounce, empty, esc,
-  facts, field, fmtDate, fmtTimeDate, formValues, get, healthDot, input, modal, options, pageHead, plural, post, put, query, refuse, select,
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc,
+  facts, field, fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, options, pageHead, plural, post, put, query, refuse, searchBox, select,
   statusBadge, table, textarea, toast, today, undoToast
 } from '../core.js';
-import { bundleCards, go, load, machineTable, wireBundles } from './shared.js';
+import { bundleCards, go, keepFilters, load, machineTable, wireBundles } from './shared.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
@@ -17,12 +17,13 @@ export function clientsPage(box, { params, query: q }) {
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.get('active') ?? 'true', page: 1 };
+  const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1 };
+  if (state.active === 'all') state.active = '';
   box.innerHTML = pageHead('Client Dashboard',
     `<a class="btn" data-export download>Export</a>${can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : ''}`) +
     `<div class="strip" data-strip>${'<div class="stat"></div>'.repeat(6)}</div>
     <div class="filters">
-      <input type="search" data-search placeholder="Search name, city, GSTIN or eLORA ID  ( / )" aria-label="Search clients" value="${esc(state.q)}">
+      ${searchBox('Search name, city, GSTIN or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
       <select data-f="health" aria-label="QA health">${options(HEALTH, state.health, 'Any QA health')}</select>
       <select data-f="active" aria-label="Active">${options({ true: 'Active', false: 'Inactive' }, state.active, 'Active and inactive')}</select>
@@ -32,6 +33,9 @@ function listPage(box, q) {
   let asked = 0;
   const refresh = () => {
     const mine = ++asked;
+    // A late keystroke must not change the address of the page opened after this one.
+    if (!box.isConnected) return undefined;
+    keepFilters('client-dashboard', { q: state.q, type: state.type, health: state.health, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' });
     $('[data-export]', box).href = '/api/clients/export.csv' + query({ ...state, page: undefined });
     return load(list, async () => {
       const r = await get('/api/clients' + query(state));
@@ -48,7 +52,7 @@ function listPage(box, q) {
     const pages = Math.ceil(r.total / r.pageSize);
     list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr>
       <td><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
-      <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td>${c.machines}</td>
+      <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
       <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
       `<div class="pager"><span>${plural(r.total, 'client')}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
     $$('[data-page]', list).forEach((b) => b.addEventListener('click', () => { state.page += Number(b.dataset.page); refresh(); }));
@@ -68,13 +72,14 @@ const earliest = (c) => {
 async function drawStrip(strip) {
   let s;
   try { s = await get('/api/crm/summary'); } catch (error) { strip.innerHTML = empty(error.message); return; }
-  const stat = (href, n, label, tone = '') => `<a class="stat ${tone}" href="${href}"><b>${n}</b><span>${label}</span></a>`;
+  const stat = (href, n, label, tone = '') => `<a class="stat ${tone}" href="${href}"><b data-count="${n}">${n}</b><span>${label}</span></a>`;
   strip.innerHTML = stat('#client-dashboard', s.activeClients, 'Active clients') +
     stat('#equipment-register', s.unitsInService, 'Machines in service') +
     stat('#equipment-register/due?tab=OVERDUE', s.overdue, 'QA overdue', s.overdue ? 'red' : '') +
     stat('#equipment-register/due?tab=DUE_SOON', s.dueSoon, 'QA due soon', s.dueSoon ? 'amber' : '') +
     stat('#equipment-register/due?tab=NO_QA', s.noQa, 'No QA on record') +
     stat('#service', s.openRequests, s.stuckRequests ? `Open requests · ${s.stuckRequests} stuck` : 'Open requests', s.stuckRequests ? 'amber' : '');
+  countUp(strip);
 }
 
 /* ---------- Form ---------- */
@@ -99,13 +104,13 @@ function formPage(box, client) {
   box.innerHTML = pageHead(client ? `Edit ${esc(client.name)}` : 'New client') + `<form class="form crm-form" novalidate>
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
-      ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { wide: true, required: true })}
-      <div class="similar wide" data-similar></div>
+      ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { two: true, required: true })}
       ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
+      <div class="similar wide" data-similar></div>
       ${field('phone', 'Phone', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
       ${field('email', 'Email', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
-      ${field('address', 'Address', textarea('address', c.address, 'rows="2" maxlength="500"'), { wide: true })}
+      ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500"'), { two: true })}
       ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
       ${field('city', 'City', input('city', c.city, 'maxlength="80"'), { required: true })}
       ${field('district', 'District', input('district', c.district, 'maxlength="80"'))}
@@ -134,7 +139,7 @@ function formPage(box, client) {
       <input data-k="phone" placeholder="Phone" aria-label="Contact phone" maxlength="20" inputmode="tel" value="${esc(k.phone)}">
       <input data-k="email" placeholder="Email" aria-label="Contact email" type="email" maxlength="150" value="${esc(k.email)}">
       <label class="check"><input type="radio" name="primary" ${k.isPrimary ? 'checked' : ''}> Primary</label>
-      <button type="button" class="btn ghost sm" aria-label="Remove contact">✕</button>`;
+      <button type="button" class="btn ghost sm" aria-label="Remove contact">${icon('close')}</button>`;
     $('button', row).addEventListener('click', () => { row.remove(); meter(); });
     contactsBox.append(row);
   };
@@ -218,11 +223,11 @@ async function clientPage(box, id) {
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], healthTone)}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
     `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
-    (bundles.length ? `<div class="note blue"><b>✨ One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
+    (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
-      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b>${k.equipment}</b><span>Equipment${k.overdue ? ` · ${k.overdue} overdue` : ''}${k.dueSoon ? ` · ${k.dueSoon} due soon` : ''}</span></div>
-      <div class="stat"><b>${k.openRequests}</b><span>Open requests</span></div>
-      <div class="stat" title="${esc(p.missing.length ? 'Missing: ' + p.missing.join(', ') : 'Nothing missing')}"><b>${p.percent}%</b><span>Profile complete</span></div>
+      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>Equipment${k.overdue ? ` · ${k.overdue} overdue` : ''}${k.dueSoon ? ` · ${k.dueSoon} due soon` : ''}</span></div>
+      <div class="stat"><b data-count="${k.openRequests}">${k.openRequests}</b><span>Open requests</span></div>
+      <div class="stat" title="${esc(p.missing.length ? 'Missing: ' + p.missing.join(', ') : 'Nothing missing')}"><b data-count="${p.percent}">${p.percent}<i class="unit">%</i></b><span>Profile complete</span></div>
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
@@ -239,7 +244,7 @@ async function clientPage(box, id) {
   const off = $('[data-off]', box);
   if (off) off.addEventListener('click', () => modal({
     title: `Mark ${c.name} inactive`, submit: 'Mark inactive', danger: true,
-    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true }),
+    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? `<div class="note amber">${icon('alert')}${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Cancel or finish ${k.openRequests === 1 ? 'it' : 'them'} too.</div>` : '') + field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true }),
     onSubmit: ({ reason }) => {
       if (!reason || reason.length < 5) refuse('reason', 'Write a reason of at least 5 characters');
       undoToast(`${c.name} marked inactive`, async (how) => {
@@ -261,7 +266,7 @@ function nabhNote(c) {
   const days = daysBetween(today(), c.nabhNextAssessment);
   if (days < 0) return '';
   const due = c.nabhMachinesDue;
-  return `<div class="note ${due ? 'amber' : ''}">NABH assessment ${days === 0 ? 'today' : 'in ' + plural(days, 'day')} (${fmtDate(c.nabhNextAssessment)}) · ${due ? `${plural(due, 'machine')} ${due === 1 ? 'needs' : 'need'} QA before that` : 'all machines stay valid until then'}</div>`;
+  return `<div class="note ${due ? 'amber' : 'green'}">${icon('shield')}NABH assessment ${days === 0 ? 'today' : 'in ' + plural(days, 'day')} (${fmtDate(c.nabhNextAssessment)}) · ${due ? `${plural(due, 'machine')} ${due === 1 ? 'needs' : 'need'} QA before that` : 'all machines stay valid until then'}</div>`;
 }
 
 const TIMELINE = {

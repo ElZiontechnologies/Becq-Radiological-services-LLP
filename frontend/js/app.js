@@ -1,4 +1,4 @@
-import { $, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, setUser } from './core.js';
+import { $, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
@@ -72,6 +72,7 @@ import { servicePage } from './views/service.js';
     closePalette();
     // Each page draws into its own box, so a slow page can't draw over the one opened after it.
     const box = document.createElement('div');
+    box.className = 'enter';
     v.replaceChildren(box);
     const page = PAGES.get(to.key);
     if (typeof page === 'function') page(box, to);
@@ -85,6 +86,7 @@ import { servicePage } from './views/service.js';
   window.addEventListener('hashchange', () => { if (ME) render(); });
 
   /* ---------- Shortcuts ---------- */
+  $('#searchBtn').innerHTML = icon('search') + '<span class="search-label">Search</span><kbd>Ctrl K</kbd>';
   $('#searchBtn').addEventListener('click', openPalette);
   document.addEventListener('keydown', (e) => {
     if (!ME) return;

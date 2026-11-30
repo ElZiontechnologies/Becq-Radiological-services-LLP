@@ -1,10 +1,10 @@
 /* Service: request list and board, new request, and the request page with its job card. */
 import {
-  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, badge, busy, can, daysBetween, debounce, dueBadge, empty, esc, facts, field,
-  fmtDate, fmtTime, formValues, get, input, itemBadge, modal, modality, options, pageHead, plural, post, printHtml, query, refuse, select,
-  statusBadge, table, textarea, toast, today
+  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, badge, busy, can, dayOf, daysBetween, debounce, dueBadge, empty, esc, facts, field,
+  fmtDate, fmtTime, formValues, get, icon, input, itemBadge, modal, modality, options, pageHead, plural, post, printHtml, query, refuse, searchBox, select,
+  statusBadge, stuckBadge, table, textarea, toast, today
 } from '../core.js';
-import { clientPicker, go, load, startQa } from './shared.js';
+import { clientPicker, go, keepFilters, load, startQa } from './shared.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
@@ -22,16 +22,19 @@ const age = (r) => OPEN.includes(r.status) ? badge(`open for ${r.daysOpen} d`, r
 
 function listPage(box, q) {
   const board = q.get('view') === 'board';
-  const state = { q: '', status: q.get('status') || '', from: '', to: '' };
+  const state = { q: q.get('q') || '', status: board ? '' : q.get('status') || '', from: board ? '' : q.get('from') || '', to: board ? '' : q.get('to') || '' };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
-    `<div class="filters"><input type="search" data-search placeholder="Search request no. or client  ( / )" aria-label="Search requests">
+    `<div class="filters">${searchBox('Search request no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
-      <label class="inline">From <input type="date" data-f="from"></label><label class="inline">To <input type="date" data-f="to"></label>`}</div><div data-list></div>`;
+      <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>`}</div><div data-list></div>`;
   const list = $('[data-list]', box);
   let asked = 0;
   const refresh = () => {
     const mine = ++asked;
+    // A late keystroke must not change the address of the page opened after this one.
+    if (!box.isConnected) return undefined;
+    keepFilters('service', { view: board ? 'board' : '', ...state });
     return load(list, async () => {
       const r = await get('/api/requests' + query(state));
       if (mine === asked) (board ? drawBoard : drawList)(list, r);
@@ -45,25 +48,26 @@ function listPage(box, q) {
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
   list.innerHTML = table(['Request', 'Date', 'Client', 'Machines', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
-    <td><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td>${fmtDate(x.requestDate)}</td>
+    <td class="nw"><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
     <td><a href="#client-dashboard/${x.clientId}">${esc(x.clientName)}</a><small>${esc(x.clientCity)}</small></td>
-    <td>${x.machinesDone}/${x.machines}</td><td>${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
+    <td class="num">${x.machinesDone}/${x.machines}</td><td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
     <td>${x.priority === 'URGENT' ? badge('Urgent', 'red') : 'Normal'}</td><td>${age(x) || '–'}</td>
-    <td>${statusBadge(x.status)}${x.stuck ? ' ' + badge('⏱ Stuck', 'red') : ''}</td></tr>`)) +
+    <td>${statusBadge(x.status)}${x.stuck ? ' ' + stuckBadge() : ''}</td></tr>`)) +
     `<div class="pager"><span>${r.total > r.items.length ? `Showing the first ${r.items.length} of ${r.total}. Use the filters to narrow the list.` : plural(r.total, 'request')}</span></div>`;
 }
 
 /** Cards move only when their status changes, so there is no drag and drop. */
 function drawBoard(list, r) {
-  const recent = (x) => x.status !== 'COMPLETED' || daysBetween(x.completedAt.slice(0, 10), today()) <= 30;
+  const recent = (x) => x.status !== 'COMPLETED' || daysBetween(dayOf(x.completedAt), today()) <= 30;
   const columns = [['NEW', 'New'], ['SCHEDULED', 'Scheduled'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed · last 30 days']];
   list.innerHTML = `<div class="board">${columns.map(([status, title]) => {
     const cards = r.items.filter((x) => x.status === status && recent(x));
     return `<section><h3>${title} <span class="count">${cards.length}</span></h3>${cards.map((x) => `<a class="card${x.priority === 'URGENT' ? ' urgent' : ''}" href="#service/${x.id}">
       <b>${esc(x.clientName)}</b><small>${esc(x.requestNo)} · ${plural(x.machines, 'machine')}</small>
       <progress max="${x.machines}" value="${x.machinesDone}" aria-label="${x.machinesDone} of ${x.machines} done"></progress>
-      <span>${x.visitDate ? `Visit ${fmtDate(x.visitDate)}` : ''} ${age(x)}${x.stuck ? ' ' + badge('⏱ Stuck', 'red') : ''}</span></a>`).join('') || '<div class="none">None</div>'}</section>`;
+      <span class="meta">${x.visitDate ? `Visit ${fmtDate(x.visitDate)}` : ''} ${age(x)}${x.stuck ? ' ' + stuckBadge() : ''}</span></a>`).join('') || '<div class="none">None</div>'}</section>`;
   }).join('')}</div>`;
+  $$('.card', list).forEach((card, i) => card.style.setProperty('--i', Math.min(i, 12)));
 }
 
 /* ---------- New request ---------- */
@@ -100,7 +104,7 @@ async function newPage(box, q) {
     const openIn = (m) => ((m.openServices || '').split(',').find((s) => s.startsWith(type.value + '=')) || '').split('=')[1];
     const tick = (m) => !openIn(m) && (wanted ? m.id === wanted : type.value === 'QA_TEST' && DUE.includes(m.dueStatus));
     const ticked = machines.filter(tick).length;
-    list.innerHTML = (ticked && !wanted ? `<div class="note blue">✨ ${plural(ticked, 'machine')} due soon ${ticked === 1 ? 'is' : 'are'} ticked for you</div>` : '') +
+    list.innerHTML = (ticked && !wanted ? `<div class="note blue">${icon('spark')}${plural(ticked, 'machine')} due soon ${ticked === 1 ? 'is' : 'are'} ticked for you</div>` : '') +
       machines.map((m) => `<label class="machine${openIn(m) ? ' off' : ''}"><input type="checkbox" data-machine="${m.id}" ${tick(m) ? 'checked' : ''} ${openIn(m) ? 'disabled' : ''}>
         ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc([m.make, m.model].filter(Boolean).join(' '))}</span>${dueBadge(m)}${openIn(m) ? `<small>Already in ${esc(openIn(m))}</small>` : ''}</label>`).join('');
   };
@@ -139,8 +143,8 @@ async function requestPage(box, id) {
   const [r, notes, activity] = await Promise.all([get(path), get(path + '/notes'), get(path + '/activity')]);
   const open = OPEN.includes(r.status);
   const edit = can.editRequests();
-  box.innerHTML = pageHead(`${esc(r.requestNo)} ${statusBadge(r.status)}${r.priority === 'URGENT' ? ' ' + badge('Urgent', 'red') : ''}${r.stuck ? ' ' + badge('⏱ Stuck', 'red') : ''}`,
-    `<button class="btn" data-job>🖨 Job card</button>${edit && open ? '<button class="btn" data-cancel>Cancel request</button>' : ''}`,
+  box.innerHTML = pageHead(`${esc(r.requestNo)} ${statusBadge(r.status)}${r.priority === 'URGENT' ? ' ' + badge('Urgent', 'red') : ''}${r.stuck ? ' ' + stuckBadge() : ''}`,
+    `<button class="btn" data-job>${icon('print')}Job card</button>${edit && open ? '<button class="btn" data-cancel>Cancel request</button>' : ''}`,
     `<a href="#client-dashboard/${r.clientId}">${esc(r.clientName)}</a> · requested ${fmtDate(r.requestDate)}${r.createdBy ? ` by ${esc(r.createdBy)}` : ''} ${age(r)}`) +
     stepper(r) +
     (r.status === 'CANCELLED' ? `<div class="note">Cancelled: ${esc(r.cancelReason)}</div>` : '') +
@@ -148,13 +152,13 @@ async function requestPage(box, id) {
       const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
       return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc([i.make, i.model].filter(Boolean).join(' '))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
-        <td class="right">${pending ? startQa(i) : ''}${pending && edit ? ` <button class="btn sm" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
+        <td class="right">${pending ? startQa(i) : ''}${pending && edit ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
     }))}
     <div class="split even"><div><h3>Visit</h3>${r.visitDate ? facts([['Visit date', fmtDate(r.visitDate)], ['Engineer', r.engineer]]) : empty('No visit booked yet')}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}
       <h3>Notes</h3><div class="notes">${notes.items.map((n) => `<div><b>${esc(n.authorName)}</b> <time>${fmtTime(n.createdAt)}</time><p class="pre">${esc(n.body)}</p></div>`).join('') || '<p class="sub">No notes yet</p>'}</div>
-      ${edit ? `<form class="form note-form" novalidate>${field('body', 'Add a note', textarea('body', '', 'rows="2" maxlength="2000"'))}<button class="btn sm">Add note</button></form>` : ''}</div>
-    <div><h3>Activity</h3><ol class="timeline">${activity.items.map((a) => `<li><time>${fmtTime(a.at)}</time><span>${activityText(a)}${a.by ? ` · ${esc(a.by)}` : ''}</span></li>`).join('')}</ol></div></div>`;
+      ${edit ? `<form class="form note-form" novalidate>${field('body', 'Add a note', textarea('body', '', 'rows="2" maxlength="2000"'))}<button class="btn">Add note</button></form>` : ''}</div>
+    <div><h3>Activity</h3>${activity.items.length ? '' : empty('No activity recorded')}<ol class="timeline">${activity.items.map((a) => `<li><time>${fmtTime(a.at)}</time><span>${activityText(a)}${a.by ? ` · ${esc(a.by)}` : ''}</span></li>`).join('')}</ol></div></div>`;
 
   const reload = () => load(box, () => requestPage(box, id));
   $('[data-job]', box).addEventListener('click', () => printHtml(jobCard(r), 'print-job'));

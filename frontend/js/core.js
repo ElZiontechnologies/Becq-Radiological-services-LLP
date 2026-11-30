@@ -109,7 +109,7 @@ export const STATES = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Today in India as YYYY-MM-DD, the same day the server uses. */
-export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const today = () => dayOf(Date.now());
 
 /** "2026-11-22" -> "22 Nov 2026". */
 export function fmtDate(iso) {
@@ -126,7 +126,9 @@ export const fmtTime = (instant) => instant
   ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(instant))
   : '–';
 
-export const fmtTimeDate = (instant) => fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant)));
+/** The Indian date of a point in time, as YYYY-MM-DD. */
+export const dayOf = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
+export const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
 
 export function ago(instant) {
   const min = Math.floor((Date.now() - new Date(instant).getTime()) / 60000);
@@ -153,7 +155,21 @@ export function nextDue(lastQa, months) {
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /* ---------- Small pieces of HTML ---------- */
-export const badge = (text, tone = 'grey') => `<span class="badge ${tone}">${esc(text)}</span>`;
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.800-3.800"/>',
+  print: '<path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  spark: '<path d="M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z"/><path d="M19 16v4M17 18h4"/>',
+  shield: '<path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.500M12 16h.01"/>',
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>'
+};
+export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+export const badge = (text, tone = 'grey', iconName = '') => `<span class="badge ${tone}">${iconName ? icon(iconName) : ''}${esc(text)}</span>`;
+export const stuckBadge = () => badge('Stuck', 'red', 'clock');
+export const searchBox = (placeholder, value = '') => `<div class="grow">${icon('search')}<input type="search" data-search placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(value)}"></div>`;
 
 export function dueBadge(row) {
   const days = row.daysLeft;
@@ -190,8 +206,8 @@ export const options = (map, selected, blank) =>
   Object.entries(map).map(([v, l]) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
 /** One labelled form field. `input` is the control's HTML; server errors land in the .err under it. */
-export const field = (name, label, input, { hint = '', wide = false, required = false } = {}) =>
-  `<div class="f${wide ? ' wide' : ''}" data-field="${esc(name)}"><label for="f-${esc(name)}">${esc(label)}${required ? ' <i>*</i>' : ''}</label>${input}<div class="hint">${esc(hint)}</div><div class="err" role="alert"></div></div>`;
+export const field = (name, label, input, { hint = '', wide = false, two = false, required = false } = {}) =>
+  `<div class="f${wide ? ' wide' : two ? ' two' : ''}" data-field="${esc(name)}"><label for="f-${esc(name)}">${esc(label)}${required ? ' <i>*</i>' : ''}</label>${input}<div class="hint">${esc(hint)}</div><div class="err" role="alert"></div></div>`;
 export const input = (name, value, attrs = '') => `<input id="f-${esc(name)}" name="${esc(name)}" value="${esc(value)}" ${attrs}>`;
 export const select = (name, optionHtml, attrs = '') => `<select id="f-${esc(name)}" name="${esc(name)}" ${attrs}>${optionHtml}</select>`;
 export const textarea = (name, value, attrs = '') => `<textarea id="f-${esc(name)}" name="${esc(name)}" ${attrs}>${esc(value)}</textarea>`;
@@ -230,6 +246,8 @@ export function showError(error, form) {
 
 /** Runs a save with the button disabled, and shows what went wrong. Returns true when it worked. */
 export async function busy(button, work, form) {
+  // The spinner only shows when the save is slow enough to notice.
+  const slow = setTimeout(() => button && button.classList.add('working'), 250);
   if (button) button.disabled = true;
   try {
     await work();
@@ -239,13 +257,55 @@ export async function busy(button, work, form) {
     showError(error, form);
     return false;
   } finally {
-    if (button) button.disabled = false;
+    clearTimeout(slow);
+    if (button) { button.disabled = false; button.classList.remove('working'); }
   }
 }
 
 export function debounce(fn, ms = 250) {
   let timer;
   return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+}
+
+/* ---------- Motion ---------- */
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Writes the chosen date in words next to its label. The browser shows 05/11 or 11/05 depending on its language,
+ * and a swapped day and month would put a QA date months off.
+ */
+export function readDates(root) {
+  $$('.f input[type=date]', root).forEach((el) => {
+    const label = $('label', el.closest('.f'));
+    if (el.value) label.dataset.read = fmtDate(el.value);
+    else delete label.dataset.read;
+  });
+}
+document.addEventListener('input', (e) => { if (e.target.type === 'date' && e.target.closest('.f')) readDates(e.target.closest('.f').parentElement); });
+
+/** Lets a box's new content rise in. The styles are in crm.css. */
+export function enter(box) {
+  box.classList.remove('enter');
+  void box.offsetWidth;
+  box.classList.add('enter');
+  readDates(box);
+}
+
+/** Counts every [data-count] number up from zero. */
+export function countUp(root) {
+  if (still()) return;
+  $$('[data-count]', root).forEach((el) => {
+    const end = Number(el.dataset.count);
+    if (!end) return;
+    const start = performance.now();
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / 550);
+      el.firstChild.nodeValue = String(Math.round(end * (1 - (1 - p) ** 3)));
+      if (p < 1 && el.isConnected) requestAnimationFrame(tick);
+    };
+    el.firstChild.nodeValue = '0';
+    requestAnimationFrame(tick);
+  });
 }
 
 /* ---------- Toasts ---------- */
@@ -261,6 +321,7 @@ function toastBox() {
 }
 
 export function toast(message, tone = '') {
+  if (!message) return;
   const el = document.createElement('div');
   el.className = `toast ${tone}`;
   el.textContent = message;
@@ -315,6 +376,7 @@ export function modal({ title, body, submit, danger = false, onSubmit }) {
     <div class="dialog-actions"><button type="button" class="btn" data-close>Close</button><button class="btn pri${danger ? ' danger' : ''}">${esc(submit)}</button></div></form>`;
   document.body.append(el);
   const form = $('form', el);
+  readDates(form);
   const close = () => { el.remove(); if (back && back.isConnected) back.focus(); };
   el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -338,9 +400,11 @@ export function refuse(fieldName, message) {
 export function labelTables(root) {
   const label = () => $$('.tbl', root).forEach((table) => {
     const heads = $$('thead th', table).map((th) => th.textContent.trim());
-    $$('tbody tr', table).forEach((tr) => [...tr.cells].forEach((td, i) => {
-      if (heads[i] && td.dataset.l !== heads[i]) td.dataset.l = heads[i];
-    }));
+    $$('tbody tr', table).forEach((tr, row) => {
+      // Row number for the staggered entrance; far rows arrive together.
+      tr.style.setProperty('--i', Math.min(row, 14));
+      [...tr.cells].forEach((td, i) => { if (heads[i] && td.dataset.l !== heads[i]) td.dataset.l = heads[i]; });
+    });
   });
   new MutationObserver(label).observe(root, { childList: true, subtree: true });
   label();

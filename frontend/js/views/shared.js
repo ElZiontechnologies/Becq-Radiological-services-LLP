@@ -1,11 +1,16 @@
 /* Pieces used by more than one CRM page. */
-import { $, $$, ApiError, MODALITIES, badge, can, debounce, dueBadge, empty, esc, get, modality, post, query, skeleton, table, toast, fmtDate, busy } from '../core.js';
+import {
+  $, $$, ApiError, MODALITIES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, icon, modality, post, query, skeleton,
+  table, toast
+} from '../core.js';
 
 /** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
 export async function load(box, work, rows = 6) {
   box.innerHTML = skeleton(rows);
   try {
     await work();
+    enter(box);
+    countUp(box);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     box.innerHTML = empty(error.message, '<button class="btn" data-retry>Try again</button>');
@@ -14,6 +19,9 @@ export async function load(box, work, rows = 6) {
 }
 
 export const go = (hash) => { location.hash = hash; };
+
+/** Keeps a list's filters in the address, so Back and reload return to the same list. */
+export const keepFilters = (path, filters) => history.replaceState(null, '', '#' + path + query(filters));
 
 /**
  * A search box that picks one active client. Calls onPick(client or null).
@@ -83,18 +91,18 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
   return table(heads, rows.map((m) => `<tr>
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
-    <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
+    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
     ${client ? `<td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a><small>${esc(m.clientCity)}</small></td>` : ''}
     <td>${esc([m.make, m.model].filter(Boolean).join(' ') || '–')}</td>
     <td>${esc(m.room || '–')}</td>
-    <td>${fmtDate(m.nextDueDate)}</td>
+    <td class="nw">${fmtDate(m.nextDueDate)}</td>
     <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
     <td class="right">${startQa(m)}</td></tr>`));
 }
 
 /** The QA & Reports module owns this route. */
 export const startQa = (m) => m.status === 'DECOMMISSIONED' ? ''
-  : `<a class="btn sm" href="#qa-reports/new${query({ equipment: m.equipmentId || m.id, modality: m.modality })}">Start QA</a>`;
+  : `<a class="btn sm quiet" href="#qa-reports/new${query({ equipment: m.equipmentId || m.id, modality: m.modality })}">Start QA ${icon('arrow')}</a>`;
 
 /** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */
 export function wirePicks(box, onChange) {

@@ -1,17 +1,20 @@
 /* Equipment Register: list, due tracking, Excel import, form and the machine page. */
 import {
   $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate,
-  fmtMonth, formValues, get, input, itemBadge, modal, modality, nextDue, options, pageHead, plural, post, printHtml, put, query, refuse, select,
+  fmtMonth, formValues, get, icon, input, itemBadge, modal, modality, nextDue, options, pageHead, plural, post, printHtml, put, query, refuse, searchBox, select,
   table, textarea, toast, today, undoToast
 } from '../core.js';
 import { qrcode } from '../vendor/qrcode.js';
-import { bundleCards, clientPicker, createRequests, go, load, machineTable, startQa, wireBundles, wirePicks } from './shared.js';
+import { bundleCards, clientPicker, createRequests, go, keepFilters, load, machineTable, startQa, wireBundles, wirePicks } from './shared.js';
 
 export function equipmentPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'due') return duePage(box, q);
   if (id === 'import') return importPage(box);
-  if (id === 'new') return load(box, async () => formPage(box, null, await presetClient(q.get('client'))));
+  if (id === 'new') return load(box, async () => {
+    const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
+    formPage(box, null, client, settings.qaFrequencyMonths);
+  });
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/equipment/${encodeURIComponent(id)}`), null));
   if (id) return load(box, () => machinePage(box, id));
   return listPage(box, q);
@@ -48,7 +51,7 @@ function listPage(box, q) {
     <button class="btn" data-print disabled>Print QR stickers (0)</button>
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
-      <input type="search" data-search placeholder="Search serial, client, make, model or AERB ID  ( / )" aria-label="Search machines" value="${esc(state.q)}">
+      ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
     </div><div data-list></div>`;
@@ -59,6 +62,9 @@ function listPage(box, q) {
   let asked = 0;
   const refresh = () => {
     const mine = ++asked;
+    // A late keystroke must not change the address of the page opened after this one.
+    if (!box.isConnected) return undefined;
+    keepFilters('equipment-register', state);
     chosen = [];
     print.disabled = true;
     print.textContent = 'Print QR stickers (0)';
@@ -114,7 +120,7 @@ function duePage(box, q) {
   get('/api/equipment/bundles?days=30').then(({ items }) => {
     if (!items.length || !box.isConnected) return;
     const b = $('[data-bundles]', box);
-    b.innerHTML = `<details class="note blue" ${items.length <= 3 ? 'open' : ''}><summary><b>✨ Bundle into one visit</b> · ${plural(items.length, 'client')} with 2 or more machines due within 30 days</summary>${bundleCards(items)}</details>`;
+    b.innerHTML = `<details class="note blue" ${items.length <= 3 ? 'open' : ''}><summary><b>${icon('spark')}Bundle into one visit</b> · ${plural(items.length, 'client')} with 2 or more machines due within 30 days</summary>${bundleCards(items)}</details>`;
     wireBundles(b, items);
   }).catch((error) => toast(error.message, 'bad'));
 
@@ -124,7 +130,7 @@ function duePage(box, q) {
       const r = await get('/api/equipment/due' + query(state));
       if (mine !== asked) return;
       if (!r.items.length) {
-        list.innerHTML = empty('Nothing here. Well done!');
+        list.innerHTML = empty('Nothing due here');
         pick([]);
         return;
       }
@@ -147,17 +153,20 @@ function drawChart(el, d, state) {
   const bars = [{ label: 'Overdue', n: d.overdue, href: '#equipment-register/due?tab=OVERDUE', tone: 'red', on: state.bucket === 'OVERDUE' },
     ...d.months.map((m) => ({ label: fmtMonth(m.month), n: m.count, href: `#equipment-register/due?month=${m.month}`, tone: '', on: state.month === m.month }))];
   const max = Math.max(1, ...bars.map((b) => b.n));
-  el.innerHTML = `<div class="chart" role="group" aria-label="Machines due per month">${bars.map((b) => `<a href="${b.href}" class="${b.tone}${b.on ? ' on' : ''}" aria-label="${esc(b.label)}: ${plural(b.n, 'machine')}"><b>${b.n}</b><i></i><span>${esc(b.label)}</span></a>`).join('')}</div>`;
+  el.innerHTML = `<div class="chart" role="group" aria-label="Machines due per month">${bars.map((b) => `<a href="${b.href}" class="${b.tone}${b.on ? ' on' : ''}${b.n ? '' : ' none'}" aria-label="${esc(b.label)}: ${plural(b.n, 'machine')}"><b>${b.n}</b><i></i><span>${esc(b.label)}</span></a>`).join('')}</div>`;
   // Heights are set from script because the CSP refuses style="" in HTML.
-  $$('i', el).forEach((bar, i) => { bar.style.height = `${Math.max(2, Math.round(90 * bars[i].n / max))}px`; });
+  $$('i', el).forEach((bar, i) => {
+    bar.style.height = `${bars[i].n ? Math.max(8, Math.round(96 * bars[i].n / max)) : 3}px`;
+    bar.style.setProperty('--i', i);
+  });
 }
 
 /* ---------- Form ---------- */
 
-function formPage(box, machine, client) {
+function formPage(box, machine, client, months) {
   if (!can.editEquipment()) { box.innerHTML = empty('Your role is not allowed to change machines'); return; }
   if (machine && machine.status === 'DECOMMISSIONED') { box.innerHTML = empty('This machine is decommissioned. Put it back in service first.', `<a class="btn" href="#equipment-register/${machine.id}">Back</a>`); return; }
-  const m = machine || { aerbStatus: 'NOT_YET_APPLIED', status: 'IN_SERVICE', qaFrequencyMonths: 24 };
+  const m = machine || { aerbStatus: 'NOT_YET_APPLIED', status: 'IN_SERVICE', qaFrequencyMonths: months };
   const back = machine ? `#equipment-register/${machine.id}` : client ? `#client-dashboard/${client.id}` : '#equipment-register';
   const num = (name, label) => field(name, label, input(name, m[name], 'type="number" min="0.01" step="any" inputmode="decimal"'));
   box.innerHTML = pageHead(machine ? `Edit ${esc(m.serialNo)}` : 'New machine') + `<form class="form crm-form" novalidate>
@@ -196,7 +205,9 @@ function formPage(box, machine, client) {
 
   const due = () => {
     const date = nextDue(el.lastQaDate.value, Number(el.qaFrequencyMonths.value));
-    $('[data-next]', form).textContent = date ? fmtDate(date) : 'No QA on record';
+    const next = $('[data-next]', form);
+    next.textContent = date ? fmtDate(date) : 'No QA on record';
+    next.classList.toggle('none', !date);
   };
   const licence = () => { $('[data-field="licenceRegNo"]', form).hidden = !['REGISTRATION', 'LICENCE'].includes(el.aerbStatus.value); };
   const tube = () => {
@@ -211,6 +222,7 @@ function formPage(box, machine, client) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy($('.form-actions .btn.pri', form), async () => {
+      if (!/^\d*$/.test(el.qaFrequencyMonths.value.trim())) refuse('qaFrequencyMonths', 'QA frequency must be a whole number of months');
       const body = { ...formValues(form), clientId };
       if ($('[data-field="licenceRegNo"]', form).hidden) body.licenceRegNo = null;
       if (machine) body.siteId = machine.siteId;
@@ -239,7 +251,7 @@ async function machinePage(box, id) {
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
       ['AERB status', AERB[m.aerbStatus]], ['Licence / registration no.', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
       ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>
-    <aside class="qr-box">${qrSvg(machineUrl(m.id))}<small>Scan to open this page</small><button class="btn sm" data-sticker>Print sticker</button></aside></div>
+    <aside class="qr-box">${qrSvg(machineUrl(m.id))}<small>Scan to open this page</small><button class="btn" data-sticker>${icon('print')}Print sticker</button></aside></div>
     <h3>QA history</h3>${history.tests.length ? `<ol class="timeline">${history.tests.map((t) => `<li><time>${fmtDate(t.reportDate || t.requestDate)}</time><span><a href="#service/${t.requestId}">${esc(t.requestNo)}</a> · ${esc(SERVICE_TYPES[t.serviceType])} ${itemBadge(t.itemStatus)}${t.ulrNo ? ` · ULR ${esc(t.ulrNo)}` : ''}${t.notTestedReason ? ` · ${esc(t.notTestedReason)}` : ''}${t.engineer ? ` · ${esc(t.engineer)}` : ''}</span></li>`).join('')}</ol>` : noTests()}
     <h3>Tube changes</h3>${history.tubes.length ? `<ol class="timeline">${history.tubes.map((t) => `<li><time>${fmtDate(t.changedOn)}</time><span>${esc(t.oldTubeSerial || 'none')} → <b>${esc(t.newTubeSerial || 'none')}</b>${t.changedBy ? ` · ${esc(t.changedBy)}` : ''}</span></li>`).join('')}</ol>` : empty('No tube changes recorded')}`;
 
@@ -248,7 +260,7 @@ async function machinePage(box, id) {
   const off = $('[data-out]', box);
   if (off) off.addEventListener('click', () => modal({
     title: `Decommission ${m.serialNo}`, submit: 'Decommission', danger: true,
-    body: field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true }) + field('date', 'Date', input('date', today(), `type="date" max="${today()}"`), { required: true }),
+    body: (m.openRequestId ? `<div class="note amber">${icon('alert')}Still in ${esc(m.openRequest)}. Mark it "Not tested" there too.</div>` : '') + field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true }) + field('date', 'Date', input('date', today(), `type="date" max="${today()}"`), { required: true }),
     onSubmit: ({ reason, date }) => {
       if (!reason || reason.length < 5) refuse('reason', 'Write a reason of at least 5 characters');
       if (!date) refuse('date', 'Date is required');
@@ -331,7 +343,7 @@ function importPage(box) {
 
   function draw(checked, rows) {
     result.innerHTML = `<p><b>${plural(checked.valid, 'row')} ready</b>${checked.invalid ? ` · ${checked.invalid} with a problem, which will be left out` : ''}</p>` +
-      table(['Row', 'Result', 'Modality', 'Serial no.'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green') : badge('✕ ' + r.error, 'red long')}</td><td>${r.modality ? modality(r.modality) : '–'}</td><td>${esc(r.serialNo || '–')}</td></tr>`)) +
+      table(['Row', 'Result', 'Modality', 'Serial no.'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green', 'check') : badge(r.error, 'red long', 'close')}</td><td>${r.modality ? modality(r.modality) : '–'}</td><td>${esc(r.serialNo || '–')}</td></tr>`)) +
       `<div class="actions"><button class="btn pri" data-import ${checked.valid ? '' : 'disabled'}>Import ${plural(checked.valid, 'ready row')}</button></div>`;
     $('[data-import]', result).addEventListener('click', (e) => busy(e.target, async () => {
       const ready = rows.filter((_, i) => checked.rows[i].ok);
