@@ -1,0 +1,297 @@
+package com.becq.qamanager.crm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.CrmLookupService;
+import com.becq.qamanager.crm.service.ServiceRequestForm;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+
+class ServiceModuleTest extends CrmIntegrationTest {
+
+	private static final LocalDate VISIT = LocalDate.of(2026, 12, 3);
+
+	@Autowired
+	CrmLookupService lookups;
+
+	@Test
+	void numbersCarryTheYearAndCountUp() {
+		long client = client("KG Hospital");
+		Map<String, Object> first = requests.create(requestForm(client, machine(client, "A1", null)), admin);
+		assertThat(first).containsEntry("requestNo", "BRS/26/RN/0001");
+		ServiceRequestForm lastYear = new ServiceRequestForm(client, LocalDate.of(2025, 12, 31), "URGENT", null,
+				List.of(new ServiceRequestForm.Item(machine(client, "A2", null), "QA_TEST")));
+		assertThat(requests.create(lastYear, admin)).containsEntry("requestNo", "BRS/25/RN/0002");
+	}
+
+	@Test
+	void concurrentSavesGetDifferentNumbers() throws Exception {
+		long client = client("KG Hospital");
+		List<Callable<String>> saves = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			long machine = machine(client, "A" + i, null);
+			saves.add(() -> (String) requests.create(requestForm(client, machine), admin).get("requestNo"));
+		}
+		List<String> numbers = new ArrayList<>();
+		for (Future<String> save : together(saves)) {
+			numbers.add(save.get());
+		}
+		assertThat(numbers).doesNotHaveDuplicates().hasSize(8).contains("BRS/26/RN/0001", "BRS/26/RN/0008");
+	}
+
+	@Test
+	void twoUsersCannotBookTheSameMachineAtOnce() throws Exception {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		Callable<Boolean> save = () -> {
+			try {
+				requests.create(requestForm(client, machine), admin);
+				return true;
+			}
+			catch (ApiException ex) {
+				assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+				return false;
+			}
+		};
+		int saved = 0;
+		for (Future<Boolean> result : together(List.of(save, save, save, save))) {
+			saved += result.get() ? 1 : 0;
+		}
+		assertThat(saved).isEqualTo(1);
+		assertThat(count("service_request")).isEqualTo(1);
+	}
+
+	private static <T> List<Future<T>> together(List<Callable<T>> calls) {
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(calls.size())) {
+			List<Future<T>> results = new ArrayList<>();
+			for (Callable<T> call : calls) {
+				results.add(pool.submit(() -> {
+					start.await();
+					return call.call();
+				}));
+			}
+			start.countDown();
+			return results;
+		}
+	}
+
+	@Test
+	void openRequestBlocksTheSameServiceOnly() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		ApiException ex = refused(() -> request(client, machine));
+		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(ex).hasMessageContaining("A1").hasMessageContaining("BRS/26/RN/0001");
+		requests.create(new ServiceRequestForm(client, TODAY, null, null,
+				List.of(new ServiceRequestForm.Item(machine, "RADIATION_SURVEY"))), admin);
+		requests.cancel(id, "Client asked to postpone", admin);
+		request(client, machine);
+	}
+
+	@Test
+	void machinesMustBelongToTheClient() {
+		long client = client("KG Hospital");
+		long foreign = machine(client("Other Hospital"), "B1", null);
+		assertThat(refused(() -> request(client, foreign)).field()).isEqualTo("items");
+		assertThat(refused(() -> request(client)).field()).isEqualTo("items");
+		assertThat(refused(() -> request(client, 999_999))).hasMessageContaining("no longer exists");
+	}
+
+	@Test
+	void hooksTakeARequestToCompletedAndMoveTheDueDate() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", "2024-11-22");
+		long id = request(client, machine);
+		assertThat(requestStatus(id)).isEqualTo("NEW");
+
+		requests.markScheduled(id, VISIT, "Ravi", admin);
+		assertThat(requests.get(id)).containsEntry("status", "SCHEDULED")
+			.containsEntry("visitDate", "2026-12-03")
+			.containsEntry("engineer", "Ravi");
+
+		requests.markItemInProgress(id, machine, engineer);
+		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
+
+		requests.markItemReportIssued(id, machine, "TC1234", TODAY, engineer);
+		equipment.applyQaResult(machine, LocalDate.of(2026, 11, 22), "PASS", engineer);
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+		assertThat(requests.get(id).get("completedAt")).isNotNull();
+		assertThat(equipment.get(machine)).containsEntry("nextDueDate", "2028-11-21");
+
+		assertThat(requests.activity(id)).filteredOn(row -> row.get("action").equals("STATUS"))
+			.extracting(row -> row.get("from") + ">" + row.get("to"))
+			.containsExactly("IN_PROGRESS>COMPLETED", "SCHEDULED>IN_PROGRESS", "NEW>SCHEDULED");
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> tests = (List<Map<String, Object>>) equipment.history(machine).get("tests");
+		assertThat(tests.getFirst()).containsEntry("ulrNo", "TC1234").containsEntry("engineer", "Ravi");
+	}
+
+	@Test
+	void schedulerCanRemoveAVisit() {
+		long client = client("KG Hospital");
+		long id = request(client, machine(client, "A1", null));
+		assertThat(refused(() -> requests.markUnscheduled(id, admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		requests.markScheduled(id, VISIT, "Ravi", admin);
+		assertThat(refused(() -> requests.markScheduled(id, VISIT, "Ravi", admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		requests.markUnscheduled(id, admin);
+		assertThat(requests.get(id)).containsEntry("status", "NEW").containsEntry("visitDate", null);
+	}
+
+	@Test
+	void notTestedCountsAsDone() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		long second = machine(client, "A2", null);
+		long id = request(client, first, second);
+		assertThat(refused(() -> requests.markNotTested(id, itemId(id, 0), " ", admin)).field()).isEqualTo("reason");
+		requests.markItemReportIssued(id, first, "TC1", TODAY, engineer);
+		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
+		requests.markNotTested(id, itemId(id, 1), "Under repair", admin);
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+		assertThat(refused(() -> requests.markNotTested(id, itemId(id, 1), "Again", admin)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void onlyNotTestedNeverCompletes() {
+		long client = client("KG Hospital");
+		long id = request(client, machine(client, "A1", null));
+		requests.markNotTested(id, itemId(id, 0), "Room locked", admin);
+		assertThat(requestStatus(id)).isEqualTo("NEW");
+		requests.cancel(id, "Nothing could be tested", admin);
+	}
+
+	@Test
+	void hooksUseTheQaTestUnlessAServiceIsNamed() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = (long) requests.create(new ServiceRequestForm(client, TODAY, null, null,
+				List.of(new ServiceRequestForm.Item(machine, "RADIATION_SURVEY"),
+						new ServiceRequestForm.Item(machine, "QA_TEST"))), admin).get("id");
+		requests.markItemReportIssued(id, machine, "TC1", TODAY, engineer);
+		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
+		requests.markItemReportIssued(id, machine, "RADIATION_SURVEY", "TC2", TODAY, engineer);
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+	}
+
+	@Test
+	void cancelNeedsAReasonAndIsFinal() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		assertThat(refused(() -> requests.cancel(id, "too short", admin)).field()).isEqualTo("reason");
+		requests.cancel(id, "Client asked to postpone", admin);
+		assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", admin)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+		assertThat(refused(() -> requests.markScheduled(id, VISIT, "Ravi", admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(refused(() -> requests.markItemInProgress(id, machine, engineer)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void completedCannotBeCancelled() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		requests.markItemReportIssued(id, machine, "TC1", TODAY, engineer);
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+		assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", admin)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void bulkMakesOneRequestPerClient() {
+		long kg = client("KG Hospital");
+		long other = client("Other Hospital");
+		List<Map<String, Object>> created = requests.createBulk(
+				List.of(machine(kg, "A1", null), machine(other, "B1", null), machine(kg, "A2", null)), "Due soon", admin);
+		assertThat(created).hasSize(2);
+		assertThat(items(requests.get((long) created.getFirst().get("id")))).hasSize(2);
+	}
+
+	@Test
+	void bulkIsAllOrNothing() {
+		long kg = client("KG Hospital");
+		long other = client("Other Hospital");
+		long taken = machine(other, "B1", null);
+		request(other, taken);
+		long free = machine(kg, "A1", null);
+		assertThat(refused(() -> requests.createBulk(List.of(free, taken), null, admin)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+		assertThat(count("service_request")).isEqualTo(1);
+		assertThat(requests.create(requestForm(kg, free), admin)).containsEntry("requestNo", "BRS/26/RN/0002");
+	}
+
+	@Test
+	void stuckAfterSevenDaysOrAMissedVisit() {
+		long client = client("KG Hospital");
+		long week = dated(client, "A1", TODAY.minusDays(7));
+		long late = dated(client, "A2", TODAY.minusDays(8));
+		long missed = dated(client, "A3", TODAY);
+		requests.markScheduled(missed, TODAY.minusDays(1), "Ravi", admin);
+		assertThat(requests.get(week)).containsEntry("stuck", false).containsEntry("daysOpen", 7);
+		assertThat(requests.get(late)).containsEntry("stuck", true);
+		assertThat(requests.get(missed)).containsEntry("stuck", true);
+		assertThat(lookups.summary()).containsEntry("openRequests", 3L).containsEntry("stuckRequests", 2L)
+			.containsEntry("noQa", 3L).containsEntry("activeClients", 1L);
+	}
+
+	private long dated(long client, String serial, LocalDate date) {
+		return (long) requests.create(new ServiceRequestForm(client, date, null, null,
+				List.of(new ServiceRequestForm.Item(machine(client, serial, null), "QA_TEST"))), admin).get("id");
+	}
+
+	@Test
+	void notesAreKeptInOrder() {
+		long client = client("KG Hospital");
+		long id = request(client, machine(client, "A1", null));
+		requests.addNote(id, "Call before the visit", accounts);
+		requests.addNote(id, "Gate pass needed", admin);
+		assertThat(requests.notes(id)).extracting(row -> row.get("authorName")).containsExactly("accounts", "admin");
+	}
+
+	@Test
+	void searchFindsClientsMachinesAndRequests() {
+		long client = client("KG Hospital");
+		request(client, machine(client, "CF-20391", null));
+		assertThat((List<?>) lookups.search("kg").get("clients")).hasSize(1);
+		assertThat((List<?>) lookups.search("cf 203").get("equipment")).hasSize(1);
+		assertThat((List<?>) lookups.search("RN/0001").get("requests")).hasSize(1);
+		assertThat((List<?>) lookups.search("%%").get("clients")).isEmpty();
+		assertThat((List<?>) lookups.search("k").get("clients")).isEmpty();
+	}
+
+	@Test
+	void onlyAdminAndAccountsMayEdit() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		for (var user : List.of(engineer, viewer)) {
+			assertThat(refused(() -> requests.create(requestForm(client, machine), user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(refused(() -> requests.createBulk(List.of(machine), null, user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(refused(() -> requests.markNotTested(id, itemId(id, 0), "Room locked", user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(refused(() -> requests.addNote(id, "Hello", user)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		}
+		assertThat(requests.list("NEW", null, null, null, null)).containsEntry("total", 1L);
+	}
+}
