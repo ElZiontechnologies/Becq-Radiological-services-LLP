@@ -1,5 +1,5 @@
 /* One hover card for the whole app: shows details on mouse hover or keyboard focus, never instead of a click. */
-import { $, ApiError, esc, skeleton } from './core.js';
+import { ApiError, esc, skeleton } from './core.js';
 
 const OPEN_AFTER = 220;
 const CLOSE_AFTER = 160;
@@ -93,6 +93,8 @@ export function hoverCards(root, selector, content) {
   root.addEventListener('focusout', (e) => { if (e.target.closest(selector)) later(); });
 }
 
+// Covers a trigger that was redrawn under the mouse and so never reports that the mouse left it.
+document.addEventListener('pointerover', (e) => { if (card && !card.contains(e.target) && !(owner.isConnected && owner.contains(e.target))) later(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHover(); });
 window.addEventListener('hashchange', closeHover);
 document.addEventListener('scroll', (e) => { if (card && !card.contains(e.target)) closeHover(); }, true);
@@ -110,5 +112,3 @@ export function remember(load, ms = 30000) {
     return value;
   };
 }
-
-export const hoverOpen = () => !!$('#hover');

@@ -14,8 +14,9 @@ async (page) => {
   const open = async (hash) => { await page.goto(`${base}/#${hash}`); await page.waitForTimeout(700); };
   const text = (selector) => page.locator(selector).first().innerText();
 
-  // Refused saves (4xx) are logged by the browser itself; everything else in the console is a problem.
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d/.test(m.text())) problems.push(m.text()); });
+  // Refused saves (4xx) are logged by the browser itself, and a dropped live-reload connection by the dev server.
+  // Everything else in the console is a problem.
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message));
 
   await page.setViewportSize({ width: 1280, height: 850 });

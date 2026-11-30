@@ -12,12 +12,12 @@ public class CrmLookupService {
 
 	private final JdbcClient jdbc;
 	private final Settings settings;
-	private final Today today;
+	private final QaDates dates;
 
-	public CrmLookupService(JdbcClient jdbc, Settings settings, Today today) {
+	public CrmLookupService(JdbcClient jdbc, Settings settings, QaDates dates) {
 		this.jdbc = jdbc;
 		this.settings = settings;
-		this.today = today;
+		this.dates = dates;
 	}
 
 	/** Top 6 of each kind for the Ctrl+K palette. */
@@ -66,25 +66,22 @@ public class CrmLookupService {
 
 	/** Machines of inactive clients are left out: BECQ no longer visits them. */
 	public Map<String, Object> summary() {
-		return jdbc.sql("""
-				SELECT (SELECT count(*) FROM client WHERE active) AS "activeClients",
-				       m.in_service AS "unitsInService", m.overdue AS "overdue", m.due_soon AS "dueSoon", m.no_qa AS "noQa",
-				       r.open_count AS "openRequests", r.stuck_count AS "stuckRequests"
-				FROM (SELECT count(*) FILTER (WHERE e.status = 'IN_SERVICE') AS in_service,
-				             count(*) FILTER (WHERE e.next_due_date < :today) AS overdue,
-				             count(*) FILTER (WHERE e.next_due_date BETWEEN :today AND :soon) AS due_soon,
-				             count(*) FILTER (WHERE e.next_due_date IS NULL) AS no_qa
+		return dates.bind(jdbc.sql("""
+				SELECT (SELECT count(*) FROM client WHERE active) AS "activeClients", machines.*, requests.*
+				FROM (SELECT count(*) FILTER (WHERE e.status = 'IN_SERVICE') AS "unitsInService",
+				""" + SharedSql.DUE_COUNTS + """
 				      FROM equipment e
 				      JOIN client c ON c.id = e.client_id
-				      WHERE e.status <> 'DECOMMISSIONED' AND c.active) m,
-				     (SELECT count(*) AS open_count,
-				             count(*) FILTER (WHERE (status = 'NEW' AND request_date < :stuckBefore)
-				                                 OR (status = 'SCHEDULED' AND visit_date < :today)) AS stuck_count
-				      FROM service_request
-				      WHERE status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')) r""")
-			.param("today", today.date())
-			.param("soon", today.date().plusDays(settings.dueSoonDays()))
-			.param("stuckBefore", today.date().minusDays(7))
+				      WHERE
+				""" + SharedSql.VISITED + """
+				     ) machines,
+				     (SELECT count(*) AS "openRequests", count(*) FILTER (WHERE
+				""" + SharedSql.STUCK + """
+				      ) AS "stuckRequests"
+				      FROM service_request r
+				      WHERE r.status IN
+				""" + SharedSql.OPEN_STATUSES + """
+				     ) requests"""))
 			.query(JsonRow.MAPPER)
 			.single();
 	}

@@ -4,15 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.crm.common.ApiException;
-import com.becq.qamanager.crm.equipment.DueCalculator;
 import com.becq.qamanager.crm.equipment.EquipmentForm;
 import com.becq.qamanager.crm.equipment.EquipmentImportService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -28,21 +28,17 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(equipment.get(id)).containsEntry("nextDueDate", "2028-11-21").containsEntry("dueStatus", "VALID");
 	}
 
-	@Test
-	void sqlAndJavaAgreeOnDueStatus() {
-		long client = client("KG Hospital");
-		// Due dates around every boundary: yesterday, today, +60 days, +61 days, and the PRD examples.
-		List<String> lastQa = new ArrayList<>(List.of("2024-11-29", "2024-11-30", "2024-11-22", "2025-01-16",
-				"2025-01-29", "2025-01-30", "2026-08-31", "2024-02-29"));
-		lastQa.add(null);
-		for (int i = 0; i < lastQa.size(); i++) {
-			LocalDate qa = lastQa.get(i) == null ? null : LocalDate.parse(lastQa.get(i));
-			LocalDate due = DueCalculator.nextDue(qa, 24);
-			Map<String, Object> row = equipment.get(machine(client, "S" + i, lastQa.get(i)));
-			assertThat(row.get("dueStatus")).isEqualTo(DueCalculator.status(due, false, TODAY, 60));
-			Long days = DueCalculator.daysLeft(due, TODAY);
-			assertThat(row.get("daysLeft")).isEqualTo(days == null ? null : days.intValue());
-		}
+	/** Today is 29 Nov 2026 and "due soon" is 60 days. */
+	@ParameterizedTest
+	@CsvSource({ "2024-11-22, 2026-11-21, OVERDUE, -8", "2024-11-29, 2026-11-28, OVERDUE, -1",
+			"2024-11-30, 2026-11-29, DUE_SOON, 0", "2025-01-16, 2027-01-15, DUE_SOON, 47",
+			"2025-01-29, 2027-01-28, DUE_SOON, 60", "2025-01-30, 2027-01-29, VALID, 61",
+			"2026-08-31, 2028-08-30, VALID, 640", "2024-02-29, 2026-02-27, OVERDUE, -275", ", , NO_QA, " })
+	void dueStatusOnEveryBoundary(String lastQa, String due, String status, Integer daysLeft) {
+		Map<String, Object> row = equipment.get(machine(client("KG Hospital"), "S1", lastQa));
+		assertThat(row).containsEntry("nextDueDate", due)
+			.containsEntry("dueStatus", status)
+			.containsEntry("daysLeft", daysLeft);
 	}
 
 	@Test

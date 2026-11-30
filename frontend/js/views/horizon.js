@@ -1,5 +1,6 @@
 /* QA horizon: every machine as a point on its exact due date, one lane per modality, over the next 12 months. */
 import { $, $$, MODALITIES, badge, dueBadge, esc, fmtDate, modality, plural, today } from '../core.js';
+import { dueIn, makeModel } from '../domain.js';
 import { hoverCards } from '../hover.js';
 
 const FULL_MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -10,23 +11,20 @@ const daysIn = (ym) => { const [y, m] = ym.split('-').map(Number); return new Da
 const TONE = { OVERDUE: 'red', DUE_SOON: 'amber', VALID: 'blue' };
 const MAX_LISTED = 7;
 
-/** "8 days overdue", "Due today", "47 days left". */
-const left = (m) => m.daysLeft < 0 ? `${plural(-m.daysLeft, 'day')} overdue` : m.daysLeft === 0 ? 'Due today' : `${plural(m.daysLeft, 'day')} left`;
-
 const bigDate = (iso) => { const [, m, d] = iso.split('-').map(Number); return `<div class="hv-date"><b>${d}</b><span>${esc(FULL_MONTH.format(utc(iso)).slice(0, 3))}</span></div>`; };
 
 function machineCard(m) {
-  return `<div class="hv-head">${bigDate(m.nextDueDate)}<div><b>${esc(weekday(m.nextDueDate))}, ${fmtDate(m.nextDueDate)}</b><span class="hv-left ${TONE[m.dueStatus]}">${left(m)}</span></div></div>
+  return `<div class="hv-head">${bigDate(m.nextDueDate)}<div><b>${esc(weekday(m.nextDueDate))}, ${fmtDate(m.nextDueDate)}</b><span class="hv-left ${TONE[m.dueStatus]}">${dueIn(m)}</span></div></div>
     <div class="hv-title">${modality(m.modality)}</div>
     <dl class="hv-facts"><div><dt>Hospital</dt><dd>${esc(m.clientName)}, ${esc(m.clientCity)}</dd></div><div><dt>Serial no.</dt><dd>${esc(m.serialNo)}</dd></div>
-    <div><dt>Machine</dt><dd>${esc([m.make, m.model].filter(Boolean).join(' ') || '–')}</dd></div><div><dt>Last QA</dt><dd>${fmtDate(m.lastQaDate)}</dd></div></dl>
+    <div><dt>Machine</dt><dd>${esc(makeModel(m) || '–')}</dd></div><div><dt>Last QA</dt><dd>${fmtDate(m.lastQaDate)}</dd></div></dl>
     ${m.openRequest ? `<p class="hv-foot">Already in ${esc(m.openRequest)}</p>` : '<p class="hv-foot">Not in a request yet</p>'}`;
 }
 
 function listCard(title, sub, machines, total) {
   const shown = machines.slice(0, MAX_LISTED);
   return `<div class="hv-title"><b>${esc(title)}</b><span>${esc(sub)}</span></div>
-    ${shown.length ? `<ul class="hv-list">${shown.map((m) => `<li>${bigDate(m.nextDueDate)}<div><b>${esc(m.serialNo)}</b><span>${esc(MODALITIES[m.modality])} · ${esc(m.clientName)}</span></div><em class="${TONE[m.dueStatus]}">${left(m)}</em></li>`).join('')}</ul>` : '<p class="hv-foot">Nothing due. A free month.</p>'}
+    ${shown.length ? `<ul class="hv-list">${shown.map((m) => `<li>${bigDate(m.nextDueDate)}<div><b>${esc(m.serialNo)}</b><span>${esc(MODALITIES[m.modality])} · ${esc(m.clientName)}</span></div><em class="${TONE[m.dueStatus]}">${dueIn(m)}</em></li>`).join('')}</ul>` : '<p class="hv-foot">Nothing due. A free month.</p>'}
     ${total > shown.length ? `<p class="hv-foot">and ${total - shown.length} more. Click to see all.</p>` : ''}`;
 }
 

@@ -48,7 +48,7 @@ let sessionEnded = () => {};
 export const onSessionEnded = (fn) => { sessionEnded = fn; };
 
 /** Like api(), but returns the data and throws ApiError. Sends the user to sign in when the session has ended. */
-export async function call(path, options) {
+async function call(path, options) {
   let r;
   try {
     r = await api(path, options);
@@ -217,6 +217,11 @@ export const comingSoon = (module) => empty(`Coming soon · from the ${module} m
 export const skeleton = (rows = 6) => `<div class="skeleton" aria-label="Loading">${'<div></div>'.repeat(rows)}</div>`;
 export const pageHead = (title, actions = '', sub = '') =>
   `<div class="ph crm-ph"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="actions">${actions}</div></div>`;
+export const timeline = (items, time, html) => `<ol class="timeline">${items.map((e) => `<li><time>${time(e)}</time><span>${html(e)}</span></li>`).join('')}</ol>`;
+export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
+
+/** A list's footer: how many there are, or that only the first ones are shown. */
+export const pager = (r, word) => `<div class="pager"><span>${r.total > r.items.length ? `Showing the first ${r.items.length} of ${r.total}. Use the filters to narrow the list.` : plural(r.total, word)}</span></div>`;
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
 /** Form values as an object: trimmed, blank as null. */
@@ -231,7 +236,7 @@ export function formValues(form) {
 }
 
 /** Shows a refused save under its field, or as a toast when no field is named. */
-export function showError(error, form) {
+function showError(error, form) {
   if (form) $$('.err', form).forEach((e) => { e.textContent = ''; });
   const box = form && error.field && $(`[data-field="${CSS.escape(error.field)}"]`, form);
   if (box) {
@@ -262,6 +267,9 @@ export async function busy(button, work, form) {
   }
 }
 
+/** Runs `work` when anything matching `selector` in `root` is clicked. Buttons a role does not have are simply not there. */
+export const onClick = (root, selector, work) => $$(selector, root).forEach((el) => el.addEventListener('click', () => work(el)));
+
 export function debounce(fn, ms = 250) {
   let timer;
   return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
@@ -274,7 +282,7 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
  * Writes the chosen date in words next to its label. The browser shows 05/11 or 11/05 depending on its language,
  * and a swapped day and month would put a QA date months off.
  */
-export function readDates(root) {
+function readDates(root) {
   $$('.f input[type=date]', root).forEach((el) => {
     const label = $('label', el.closest('.f'));
     if (el.value) label.dataset.read = fmtDate(el.value);
@@ -389,6 +397,13 @@ export function modal({ title, body, submit, danger = false, onSubmit }) {
   if (first) first.focus();
 }
 
+/** The reason box of a dialog. */
+export const reasonField = (max, label = 'Reason') => field('reason', label, textarea('reason', '', `rows="3" maxlength="${max}"`), { required: true });
+
+export function requireReason(reason, min) {
+  if (!reason || reason.length < min) refuse('reason', `Write a reason of at least ${min} characters`);
+}
+
 /** Throws the same kind of error the server would, for checks done before the undo toast. */
 export function refuse(fieldName, message) {
   throw new ApiError(400, { error: message, field: fieldName });
@@ -415,15 +430,14 @@ export const table = (heads, rows) =>
 
 /* ---------- Printing ---------- */
 
-/** Prints only this HTML, through #print. `mode` picks the page layout in crm.css. */
-export function printHtml(html, mode) {
+/** Prints only this HTML, through #print. */
+export function printHtml(html) {
   let box = $('#print');
   if (!box) {
     box = document.createElement('div');
     box.id = 'print';
     document.body.append(box);
   }
-  box.className = mode;
   box.innerHTML = html;
   document.body.classList.add('printing');
   const done = () => {

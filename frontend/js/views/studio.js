@@ -1,5 +1,24 @@
 /* Full-page form: sections on the left, the form in the middle, a live preview on the right. */
-import { $, $$, esc, icon } from '../core.js';
+import { $, $$, busy, esc, formValues, icon, toast } from '../core.js';
+import { go } from './shared.js';
+
+/** The form's HTML: the sections with Save and Cancel. */
+export const studioForm = (sections, save, back) => `<form class="form crm-form" novalidate>${sections}<div class="form-actions"><button class="btn pri">${esc(save)}</button><a class="btn" href="${esc(back)}">Cancel</a></div></form>`;
+
+/** Saves with `save(values)`, says `done(saved)` and opens the saved record under `path`. */
+export function onSave(form, { path, save, done }) {
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('.form-actions .btn.pri', form), async () => {
+      const saved = await save(formValues(form));
+      toast(done(saved));
+      go(`${path}/${saved.id}`);
+    }, form);
+  });
+}
+
+/** The preview's label and value lines; a grey bar stands for what is still empty. */
+export const previewLines = (rows) => `<dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="blank"></span>'}</dd></div>`).join('')}</dl>`;
 
 /**
  * Turns the crm-form already drawn in `box` into a full-page studio.
@@ -7,8 +26,6 @@ import { $, $$, esc, icon } from '../core.js';
  */
 export function studio(box, { eyebrow, title, back, preview, side = null }) {
   const form = $('form', box);
-  const head = $('.crm-ph', box);
-  if (head) head.remove();
   box.classList.add('studio-page');
   form.classList.add('studio');
 

@@ -3,7 +3,6 @@ package com.becq.qamanager.crm.client;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,13 +14,15 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.NumberSeriesService;
-import com.becq.qamanager.crm.common.Settings;
-import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.common.QaDates;
+import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Clients and their contacts. Clients are never deleted, only marked inactive, so their history stays readable. */
@@ -68,17 +69,15 @@ public class ClientService {
 	private final JdbcClient jdbc;
 	private final NumberSeriesService numbers;
 	private final CrmAudit audit;
-	private final Settings settings;
-	private final Today today;
+	private final QaDates dates;
 	private final ObjectProvider<OutstandingProvider> outstanding;
 
-	public ClientService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, Settings settings, Today today,
+	public ClientService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, QaDates dates,
 			ObjectProvider<OutstandingProvider> outstanding) {
 		this.jdbc = jdbc;
 		this.numbers = numbers;
 		this.audit = audit;
-		this.settings = settings;
-		this.today = today;
+		this.dates = dates;
 		this.outstanding = outstanding;
 	}
 
@@ -87,11 +86,9 @@ public class ClientService {
 	public Map<String, Object> list(String q, String type, String city, Boolean active, String health, int page) {
 		int safePage = Math.max(1, Math.min(page, 100_000));
 		List<Map<String, Object>> items = rows(q, type, city, active, health, PAGE_SIZE, (safePage - 1) * PAGE_SIZE);
-		Object total = items.isEmpty() ? 0 : items.getFirst().get("total");
-		items.forEach(ClientService::dropInternal);
-		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("items", items);
-		result.put("total", total);
+		// Only there to sort by.
+		items.forEach(row -> row.remove("name_norm"));
+		Map<String, Object> result = ListResult.of(items);
 		result.put("page", safePage);
 		result.put("pageSize", PAGE_SIZE);
 		return result;
@@ -103,9 +100,7 @@ public class ClientService {
 
 	private List<Map<String, Object>> rows(String q, String type, String city, Boolean active, String health, int limit,
 			int offset) {
-		return jdbc.sql(LIST_SQL)
-			.param("today", today.date())
-			.param("soon", today.date().plusDays(settings.dueSoonDays()))
+		return dates.bind(jdbc.sql(LIST_SQL))
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.param("type", Checks.blankToNull(type), Types.VARCHAR)
 			.param("city", Checks.blankToNull(city), Types.VARCHAR)
@@ -115,11 +110,6 @@ public class ClientService {
 			.param("offset", offset)
 			.query(JsonRow.MAPPER)
 			.list();
-	}
-
-	private static void dropInternal(Map<String, Object> row) {
-		row.remove("total");
-		row.remove("name_norm");
 	}
 
 	public Map<String, Object> get(long id, SessionUser user) {
@@ -146,17 +136,15 @@ public class ClientService {
 			.query(JsonRow.MAPPER)
 			.list());
 
-		client.put("cards", jdbc.sql("""
+		client.put("cards", dates.bind(jdbc.sql("""
 				SELECT count(*) AS "equipment",
-				       count(*) FILTER (WHERE next_due_date < :today) AS "overdue",
-				       count(*) FILTER (WHERE next_due_date BETWEEN :today AND :soon) AS "dueSoon",
-				       count(*) FILTER (WHERE next_due_date IS NULL) AS "noQa",
 				       (SELECT count(*) FROM service_request
-				        WHERE client_id = :id AND status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')) AS "openRequests"
-				FROM equipment
-				WHERE client_id = :id AND status <> 'DECOMMISSIONED'""")
-			.param("today", today.date())
-			.param("soon", today.date().plusDays(settings.dueSoonDays()))
+				        WHERE client_id = :id AND status IN
+				""" + SharedSql.OPEN_STATUSES + """
+				       ) AS "openRequests",
+				""" + SharedSql.DUE_COUNTS + """
+				FROM equipment e
+				WHERE e.client_id = :id AND e.status <> 'DECOMMISSIONED'"""))
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.single());
@@ -209,8 +197,7 @@ public class ClientService {
 	}
 
 	public List<Map<String, Object>> timeline(long id) {
-		requireExists(id);
-		return jdbc.sql("""
+		List<Map<String, Object>> events = jdbc.sql("""
 				SELECT * FROM (
 				    SELECT 'CLIENT_ADDED' AS "type", c.created_at AS "at", c.client_code AS "title", NULL AS "detail",
 				           NULL::bigint AS "requestId", NULL::bigint AS "equipmentId"
@@ -236,6 +223,24 @@ public class ClientService {
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list();
+		// Every client has at least the event of being added.
+		if (events.isEmpty()) {
+			throw notFound();
+		}
+		return events;
+	}
+
+	/** For saving something under a client. It can't be made inactive until the caller's transaction ends. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireActive(long id) {
+		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
+			.param("id", id)
+			.query(Boolean.class)
+			.optional()
+			.orElseThrow(() -> ApiException.invalid("clientId", "Client not found"));
+		if (!active) {
+			throw ApiException.invalid("clientId", "This client is inactive. Reactivate it first");
+		}
 	}
 
 	/* ---------- Writing ---------- */
@@ -245,7 +250,7 @@ public class ClientService {
 		Access.require(user, Access.CLIENT_EDIT);
 		Valid form = validate(raw);
 		refuseDuplicate(form, 0);
-		String code = numbers.next("CLIENT", today.date());
+		String code = numbers.next("CLIENT", dates.today());
 		long id = bind(jdbc.sql("""
 				INSERT INTO client (client_code, name, name_norm, type, phone, email, address, city, district, state,
 				                    state_code, pin, gstin, elora_institute_id, rso_name, rso_approval_no, nabh_status,
@@ -462,14 +467,6 @@ public class ClientService {
 		return jdbc.sql("SELECT active FROM client WHERE id = :id FOR UPDATE")
 			.param("id", id)
 			.query(Boolean.class)
-			.optional()
-			.orElseThrow(ClientService::notFound);
-	}
-
-	private void requireExists(long id) {
-		jdbc.sql("SELECT id FROM client WHERE id = :id")
-			.param("id", id)
-			.query(Long.class)
 			.optional()
 			.orElseThrow(ClientService::notFound);
 	}

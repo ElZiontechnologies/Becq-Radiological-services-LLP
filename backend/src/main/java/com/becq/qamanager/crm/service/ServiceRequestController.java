@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.ReasonBody;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
@@ -22,9 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceRequestController {
 
 	record Bulk(List<Long> equipmentIds, String notes) {
-	}
-
-	record Reason(String reason) {
 	}
 
 	record Note(String body) {
@@ -61,14 +59,14 @@ public class ServiceRequestController {
 	}
 
 	@PostMapping("/{id}/cancel")
-	public Map<String, Object> cancel(@PathVariable long id, @RequestBody Reason body,
+	public Map<String, Object> cancel(@PathVariable long id, @RequestBody ReasonBody body,
 			@AuthenticationPrincipal SessionUser user) {
 		requests.cancel(id, body.reason(), user);
 		return Map.of("id", id);
 	}
 
 	@PostMapping("/{id}/items/{itemId}/not-tested")
-	public Map<String, Object> notTested(@PathVariable long id, @PathVariable long itemId, @RequestBody Reason body,
+	public Map<String, Object> notTested(@PathVariable long id, @PathVariable long itemId, @RequestBody ReasonBody body,
 			@AuthenticationPrincipal SessionUser user) {
 		requests.markNotTested(id, itemId, body.reason(), user);
 		return Map.of("id", id);

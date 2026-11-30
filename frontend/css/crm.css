@@ -2,7 +2,7 @@
 :root {
   /* Quiet status colours: each text colour keeps at least 4.5:1 on its own background. */
   --red: #a3423c; --red-bg: #fbf0ee; --red-soft: #e2a39c;
-  --amber: #80590f; --amber-bg: #fbf5e8; --amber-soft: #e3c384;
+  --amber: #80590f; --amber-bg: #fbf5e8;
   --green: #28704f; --green-bg: #eef7f2; --green-soft: #8cc7aa;
   --blue: #235c9f; --blue-bg: #f0f5fb; --blue-soft: #a9c6e8;
   --violet: #5f4c98; --violet-bg: #f4f1fa;
@@ -264,10 +264,10 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .pulse-next b { font-weight: 500; }
 .pulse-next span:not(.badge) { color: var(--grey); }
 .hz-wrap { overflow-x: auto; border: 1px solid var(--hair); border-radius: 18px; background: #fff; }
-.hz { --head: 66px; --lane: 46px; display: grid; grid-template-columns: 218px 118px minmax(720px, 1fr); min-width: 1056px; padding: 8px 10px 10px 0; }
+.hz { --head: 66px; --lane: 46px; display: grid; grid-template-columns: 176px 104px minmax(620px, 1fr); min-width: 910px; padding: 8px 10px 10px 0; }
 .hz-head { height: var(--head); }
 .hz-lane { position: relative; height: var(--lane); display: flex; align-items: center; pointer-events: none; }
-.hz-labels { position: sticky; left: 0; z-index: 4; background: #fff; padding-left: 16px; font-size: 13px; }
+.hz-labels { position: sticky; left: 0; z-index: 4; background: #fff; padding-left: 14px; font-size: 12.5px; }
 .hz-labels .mi { width: 26px; height: 26px; padding: 5px; }
 .hz-labels .modality span { line-height: 1.2; }
 .hz-over, .hz-track { position: relative; }
@@ -280,7 +280,7 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 #view .hz-col.red:is(:hover, .on) { background: #f8e6e3; }
 .hz-col b { font-size: 17px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .hz-col.none b { color: #9a9fa8; font-weight: 500; }
-.hz-col span { font-size: 11.5px; color: var(--grey); white-space: nowrap; }
+.hz-col span { font-size: 11px; color: var(--grey); white-space: nowrap; }
 .hz-col.red b, .hz-col.red span { color: var(--red); }
 #view .hz-dot { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: auto; z-index: 2; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; color: #fff; box-shadow: 0 0 0 3px #fff, 0 3px 8px rgba(6, 22, 52, .16); transition: transform .22s var(--ease), box-shadow .22s; animation: pop .45s var(--ease) backwards; animation-delay: calc(120ms + var(--i, 0) * 28ms); }
 #view .hz-dot::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }

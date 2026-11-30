@@ -1,9 +1,8 @@
 package com.becq.qamanager.crm.equipment;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 
-/** The QA due rules. {@link #COLUMNS_SQL} is the same rules for queries. */
+/** The QA due rules: the due date is computed here when it changes, the status by the database on every read. */
 public final class DueCalculator {
 
 	/** Needs table alias e and the parameters :today and :soon (today + due_soon_days). Ends with a comma. */
@@ -22,23 +21,5 @@ public final class DueCalculator {
 	/** Last QA + frequency − 1 day, so the last valid day is the day before the anniversary. */
 	public static LocalDate nextDue(LocalDate lastQa, int frequencyMonths) {
 		return lastQa == null ? null : lastQa.plusMonths(frequencyMonths).minusDays(1);
-	}
-
-	public static String status(LocalDate nextDue, boolean decommissioned, LocalDate today, int dueSoonDays) {
-		if (decommissioned) {
-			return "HIDDEN";
-		}
-		if (nextDue == null) {
-			return "NO_QA";
-		}
-		if (nextDue.isBefore(today)) {
-			return "OVERDUE";
-		}
-		return nextDue.isAfter(today.plusDays(dueSoonDays)) ? "VALID" : "DUE_SOON";
-	}
-
-	/** Negative when overdue. */
-	public static Long daysLeft(LocalDate nextDue, LocalDate today) {
-		return nextDue == null ? null : ChronoUnit.DAYS.between(today, nextDue);
 	}
 }

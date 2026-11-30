@@ -13,13 +13,16 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.client.ClientService;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.ListResult;
+import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.Settings;
-import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -39,18 +42,21 @@ public class EquipmentService {
 	private static final BigDecimal MIN_RATING = new BigDecimal("0.01");
 	private static final BigDecimal MAX_RATING = new BigDecimal("99999.99");
 
-	/** The machine's open request, its QA request first. */
+	/**
+	 * The machine's open request, its QA request first, and every open service of it as "QA_TEST=BRS/26/RN/0001,…".
+	 */
 	private static final String OPEN_REQUEST_SQL = """
-			LEFT JOIN LATERAL (
-			    SELECT r.id, r.request_no
+			CROSS JOIN LATERAL (
+			    SELECT (array_agg(r.id ORDER BY (i.service_type = 'QA_TEST') DESC, r.id))[1] AS id,
+			           (array_agg(r.request_no ORDER BY (i.service_type = 'QA_TEST') DESC, r.id))[1] AS request_no,
+			           string_agg(i.service_type || '=' || r.request_no, ',') AS services
 			    FROM service_request_item i
 			    JOIN service_request r ON r.id = i.request_id
-			    WHERE i.equipment_id = e.id AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
-			    ORDER BY (i.service_type = 'QA_TEST') DESC, r.id
-			    LIMIT 1) o ON TRUE
+			    WHERE i.equipment_id = e.id AND r.status IN
+			""" + SharedSql.OPEN_STATUSES + """
+			) o
 			""";
 
-	/** openServices lists every open service of the machine, e.g. "QA_TEST=BRS/26/RN/0001". */
 	private static final String ROW_SQL = """
 			SELECT e.id, e.client_id AS "clientId", c.name AS "clientName", c.client_code AS "clientCode",
 			       c.city AS "clientCity", e.modality, e.make, e.model, e.serial_no AS "serialNo",
@@ -58,28 +64,24 @@ public class EquipmentService {
 			       e.licence_reg_no AS "licenceRegNo", e.room, e.last_qa_date AS "lastQaDate",
 			       e.next_due_date AS "nextDueDate", e.status,
 			""" + DueCalculator.COLUMNS_SQL + """
-			       o.id AS "openRequestId", o.request_no AS "openRequest", s.services AS "openServices",
+			       o.id AS "openRequestId", o.request_no AS "openRequest", o.services AS "openServices",
 			       count(*) OVER () AS total
 			FROM equipment e
 			JOIN client c ON c.id = e.client_id
-			""" + OPEN_REQUEST_SQL + """
-			LEFT JOIN LATERAL (
-			    SELECT string_agg(i.service_type || '=' || r.request_no, ',') AS services
-			    FROM service_request_item i
-			    JOIN service_request r ON r.id = i.request_id
-			    WHERE i.equipment_id = e.id AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')) s ON TRUE
-			""";
+			""" + OPEN_REQUEST_SQL;
 
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
 	private final Settings settings;
-	private final Today today;
+	private final QaDates dates;
+	private final ClientService clients;
 
-	public EquipmentService(JdbcClient jdbc, CrmAudit audit, Settings settings, Today today) {
+	public EquipmentService(JdbcClient jdbc, CrmAudit audit, Settings settings, QaDates dates, ClientService clients) {
 		this.jdbc = jdbc;
 		this.audit = audit;
 		this.settings = settings;
-		this.today = today;
+		this.dates = dates;
+		this.clients = clients;
 	}
 
 	/* ---------- Reading ---------- */
@@ -108,8 +110,7 @@ public class EquipmentService {
 			throw ApiException.invalid("bucket", "Choose overdue, due soon or no QA");
 		}
 		YearMonth month = month(rawMonth);
-		return page(jdbc.sql(ROW_SQL + """
-				WHERE e.status <> 'DECOMMISSIONED' AND c.active
+		return page(jdbc.sql(ROW_SQL + "WHERE " + SharedSql.VISITED + """
 				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
 				  AND CASE WHEN CAST(:bucket AS text) = 'OVERDUE' THEN e.next_due_date < :today
 				           WHEN CAST(:bucket AS text) = 'DUE_SOON' THEN e.next_due_date BETWEEN :today AND :soon
@@ -129,31 +130,29 @@ public class EquipmentService {
 	/** This month and the next 11. Overdue machines are counted apart, so the first month starts today. */
 	public Map<String, Object> dueMonths() {
 		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("months", jdbc.sql("""
+		result.put("months", dates.bind(jdbc.sql("""
 				SELECT to_char(m.month, 'YYYY-MM') AS "month", count(d.id) AS "count"
 				FROM generate_series(CAST(:start AS timestamp), CAST(:start AS timestamp) + INTERVAL '11 months',
 				                     INTERVAL '1 month') AS m (month)
 				LEFT JOIN (SELECT e.id, e.next_due_date
 				           FROM equipment e
 				           JOIN client c ON c.id = e.client_id
-				           WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date >= :today) d
+				           WHERE e.next_due_date >= :today AND
+				""" + SharedSql.VISITED + """
+				          ) d
 				  ON d.next_due_date >= m.month::date AND d.next_due_date < (m.month + INTERVAL '1 month')::date
 				GROUP BY m.month
-				ORDER BY m.month""")
-			.param("start", today.date().withDayOfMonth(1))
-			.param("today", today.date())
+				ORDER BY m.month"""))
+			.param("start", thisMonth())
 			.query(JsonRow.MAPPER)
 			.list());
-		result.putAll(jdbc.sql("""
-				SELECT count(*) FILTER (WHERE e.next_due_date < :today) AS "overdue",
-				       count(*) FILTER (WHERE e.next_due_date BETWEEN :today AND :soon) AS "dueSoon",
-				       count(*) FILTER (WHERE e.next_due_date IS NULL) AS "noQa",
-				       count(*) FILTER (WHERE e.next_due_date > :soon) AS "valid"
+		result.putAll(dates.bind(jdbc.sql("""
+				SELECT count(*) FILTER (WHERE e.next_due_date > :soon) AS "valid",
+				""" + SharedSql.DUE_COUNTS + """
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
-				WHERE e.status <> 'DECOMMISSIONED' AND c.active""")
-			.param("today", today.date())
-			.param("soon", soon())
+				WHERE
+				""" + SharedSql.VISITED))
 			.query(JsonRow.MAPPER)
 			.single());
 		return result;
@@ -161,12 +160,13 @@ public class EquipmentService {
 
 	/** Every machine overdue or due in the same 12 months as {@link #dueMonths}, soonest first, with its exact date. */
 	public Map<String, Object> horizon() {
-		List<Map<String, Object>> items = jdbc.sql("""
+		List<Map<String, Object>> items = dates.bind(jdbc.sql("""
 				WITH soonest AS (
 				    SELECT e.*, c.name AS client_name, c.city AS client_city
 				    FROM equipment e
 				    JOIN client c ON c.id = e.client_id
-				    WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date < :end
+				    WHERE e.next_due_date < :end AND
+				""" + SharedSql.VISITED + """
 				    ORDER BY e.next_due_date, e.id
 				    LIMIT :limit)
 				SELECT e.id, e.client_id AS "clientId", e.client_name AS "clientName", e.client_city AS "clientCity",
@@ -176,10 +176,8 @@ public class EquipmentService {
 				       o.id AS "openRequestId", o.request_no AS "openRequest"
 				FROM soonest e
 				""" + OPEN_REQUEST_SQL + """
-				ORDER BY e.next_due_date, e.id""")
-			.param("end", today.date().withDayOfMonth(1).plusMonths(12))
-			.param("today", today.date())
-			.param("soon", soon())
+				ORDER BY e.next_due_date, e.id"""))
+			.param("end", thisMonth().plusMonths(12))
 			.param("limit", MAX_HORIZON)
 			.query(JsonRow.MAPPER)
 			.list();
@@ -188,16 +186,14 @@ public class EquipmentService {
 
 	/** Clients where one visit can cover two or more machines. */
 	public List<Map<String, Object>> bundles(int days, Long clientId) {
-		List<Map<String, Object>> rows = jdbc.sql(ROW_SQL + """
-				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND o.id IS NULL
+		List<Map<String, Object>> rows = dates.bind(jdbc.sql(ROW_SQL + "WHERE " + SharedSql.VISITED + """
+				  AND o.id IS NULL
 				  AND (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId)
 				  AND (e.next_due_date IS NULL OR e.next_due_date <= :until)
 				ORDER BY c.name_norm, e.client_id, (e.next_due_date IS NOT NULL), e.next_due_date
-				LIMIT 2000""")
+				LIMIT 2000"""))
 			.param("clientId", clientId, Types.BIGINT)
-			.param("until", today.date().plusDays(Math.max(0, Math.min(days, 730))))
-			.param("today", today.date())
-			.param("soon", soon())
+			.param("until", dates.today().plusDays(Math.max(0, Math.min(days, 730))))
 			.query(JsonRow.MAPPER)
 			.list();
 		Map<Object, Map<String, Object>> byClient = new LinkedHashMap<>();
@@ -222,7 +218,7 @@ public class EquipmentService {
 	}
 
 	public Map<String, Object> get(long id) {
-		return jdbc.sql("""
+		return dates.bind(jdbc.sql("""
 				SELECT e.id, e.client_id AS "clientId", c.name AS "clientName", c.client_code AS "clientCode",
 				       c.city AS "clientCity", c.active AS "clientActive", c.elora_institute_id AS "eloraInstituteId",
 				       e.site_id AS "siteId", s.name AS "siteName", e.modality, e.make, e.model, e.serial_no AS "serialNo",
@@ -238,9 +234,7 @@ public class EquipmentService {
 				JOIN client c ON c.id = e.client_id
 				LEFT JOIN client_site s ON s.id = e.site_id
 				""" + OPEN_REQUEST_SQL + """
-				WHERE e.id = :id""")
-			.param("today", today.date())
-			.param("soon", soon())
+				WHERE e.id = :id"""))
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.optional()
@@ -285,11 +279,8 @@ public class EquipmentService {
 			throw ApiException.invalid("clientId", "Choose a client");
 		}
 		Valid form = validate(raw, raw.clientId());
-		requireActiveClient(raw.clientId());
-		Checks.date(raw.lastQaDate(), "lastQaDate", "Last QA date");
-		if (raw.lastQaDate() != null && raw.lastQaDate().isAfter(today.date())) {
-			throw ApiException.invalid("lastQaDate", "Last QA date can't be in the future");
-		}
+		clients.requireActive(raw.clientId());
+		past(raw.lastQaDate(), "lastQaDate", "Last QA date");
 		refuseDuplicate(form, 0);
 		long id = bind(jdbc.sql("""
 				INSERT INTO equipment (client_id, site_id, modality, make, model, serial_no, serial_norm, aerb_equipment_id,
@@ -339,7 +330,7 @@ public class EquipmentService {
 				.param("id", id)
 				.param("oldTube", stored.tubeSerial(), Types.VARCHAR)
 				.param("newTube", form.tube(), Types.VARCHAR)
-				.param("changedOn", today.date())
+				.param("changedOn", dates.today())
 				.param("userId", user.id())
 				.update();
 		}
@@ -350,11 +341,8 @@ public class EquipmentService {
 	public void decommission(long id, String rawReason, LocalDate date, SessionUser user) {
 		Access.require(user, Access.EQUIPMENT_EDIT);
 		String reason = Checks.reason(rawReason, 5, 300);
-		if (Checks.date(date, "date", "Date") == null) {
+		if (past(date, "date", "Date") == null) {
 			throw ApiException.invalid("date", "Date is required");
-		}
-		if (date.isAfter(today.date())) {
-			throw ApiException.invalid("date", "Date can't be in the future");
 		}
 		if (lock(id).decommissioned()) {
 			throw ApiException.conflict(null, "This machine is already decommissioned");
@@ -393,8 +381,8 @@ public class EquipmentService {
 	 */
 	@Transactional
 	public void applyQaResult(long equipmentId, LocalDate testDate, String overallResult, SessionUser user) {
-		if (Checks.date(testDate, "testDate", "Test date") == null || testDate.isAfter(today.date())) {
-			throw ApiException.invalid("testDate", "The test date is missing or in the future");
+		if (past(testDate, "testDate", "Test date") == null) {
+			throw ApiException.invalid("testDate", "Test date is required");
 		}
 		if (!"PASS".equals(overallResult) && !"FAIL".equals(overallResult)) {
 			throw ApiException.invalid("overallResult", "The overall result must be PASS or FAIL");
@@ -446,10 +434,7 @@ public class EquipmentService {
 		if (frequency < 1 || frequency > 60) {
 			throw ApiException.invalid("qaFrequencyMonths", "QA frequency must be between 1 and 60 months");
 		}
-		Checks.date(form.installationDate(), "installationDate", "Installation date");
-		if (form.installationDate() != null && form.installationDate().isAfter(today.date())) {
-			throw ApiException.invalid("installationDate", "Installation date can't be in the future");
-		}
+		past(form.installationDate(), "installationDate", "Installation date");
 		String status = form.status() == null ? "IN_SERVICE" : Checks.oneOf(WORKING, form.status(), "status", "Status");
 		if (form.siteId() != null) {
 			jdbc.sql("SELECT id FROM client_site WHERE id = :id AND client_id = :clientId")
@@ -492,17 +477,6 @@ public class EquipmentService {
 		}
 	}
 
-	private void requireActiveClient(long clientId) {
-		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
-			.param("id", clientId)
-			.query(Boolean.class)
-			.optional()
-			.orElseThrow(() -> ApiException.invalid("clientId", "Client not found"));
-		if (!active) {
-			throw ApiException.invalid("clientId", "This client is inactive. Reactivate it first");
-		}
-	}
-
 	/* ---------- Helpers ---------- */
 
 	private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec sql, Valid form, LocalDate lastQa,
@@ -531,17 +505,7 @@ public class EquipmentService {
 	}
 
 	private Map<String, Object> page(JdbcClient.StatementSpec sql) {
-		List<Map<String, Object>> items = sql.param("today", today.date())
-			.param("soon", soon())
-			.param("limit", MAX_ROWS)
-			.query(JsonRow.MAPPER)
-			.list();
-		Object total = items.isEmpty() ? 0 : items.getFirst().get("total");
-		items.forEach(row -> row.remove("total"));
-		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("items", items);
-		result.put("total", total);
-		return result;
+		return ListResult.of(dates.bind(sql).param("limit", MAX_ROWS).query(JsonRow.MAPPER).list());
 	}
 
 	private static YearMonth month(String text) {
@@ -556,8 +520,16 @@ public class EquipmentService {
 		}
 	}
 
-	private LocalDate soon() {
-		return today.date().plusDays(settings.dueSoonDays());
+	private LocalDate thisMonth() {
+		return dates.today().withDayOfMonth(1);
+	}
+
+	/** A date that has happened; null when none was given. */
+	private LocalDate past(LocalDate value, String field, String label) {
+		if (Checks.date(value, field, label) != null && value.isAfter(dates.today())) {
+			throw ApiException.invalid(field, label + " can't be in the future");
+		}
+		return value;
 	}
 
 	/** Locks the machine until the transaction ends. */

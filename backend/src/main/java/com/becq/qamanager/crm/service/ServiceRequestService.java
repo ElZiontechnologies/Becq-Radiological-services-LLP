@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,13 +14,16 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.client.ClientService;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.NumberSeriesService;
-import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.common.QaDates;
+import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -40,27 +42,27 @@ public class ServiceRequestService {
 	private static final Set<String> TYPES = Set.of(QA_TEST, "RADIATION_SURVEY", "OTHER");
 	private static final Set<String> PRIORITIES = Set.of("NORMAL", "URGENT");
 
-	/** Days a request may wait in NEW before it counts as stuck. */
-	private static final int STUCK_DAYS = 7;
-
 	private static final String SUMMARY_COLUMNS = """
 			r.id, r.request_no AS "requestNo", r.request_date AS "requestDate", r.client_id AS "clientId",
 			r.priority, r.status, r.visit_date AS "visitDate", r.visit_engineer AS "engineer",
 			r.completed_at AS "completedAt", (CAST(:today AS date) - r.request_date) AS "daysOpen",
-			COALESCE((r.status = 'NEW' AND r.request_date < :stuckBefore)
-			  OR (r.status = 'SCHEDULED' AND r.visit_date < :today), FALSE) AS "stuck",
+			""" + SharedSql.STUCK + """
+			AS "stuck",
 			""";
 
 	private final JdbcClient jdbc;
 	private final NumberSeriesService numbers;
 	private final CrmAudit audit;
-	private final Today today;
+	private final QaDates dates;
+	private final ClientService clients;
 
-	public ServiceRequestService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, Today today) {
+	public ServiceRequestService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, QaDates dates,
+			ClientService clients) {
 		this.jdbc = jdbc;
 		this.numbers = numbers;
 		this.audit = audit;
-		this.today = today;
+		this.dates = dates;
+		this.clients = clients;
 	}
 
 	/* ---------- Reading ---------- */
@@ -68,7 +70,7 @@ public class ServiceRequestService {
 	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q) {
 		Checks.date(from, "from", "From");
 		Checks.date(to, "to", "To");
-		List<Map<String, Object>> items = jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
+		return ListResult.of(dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
 				       i.machines AS "machines", i.done AS "machinesDone", count(*) OVER () AS total
 				FROM service_request r
@@ -83,28 +85,20 @@ public class ServiceRequestService {
 				  AND (CAST(:toDate AS date) IS NULL OR r.request_date <= :toDate)
 				  AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q)
 				ORDER BY (r.status IN ('COMPLETED', 'CANCELLED')), r.request_date DESC, r.id DESC
-				LIMIT :limit""")
+				LIMIT :limit"""))
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("clientId", clientId, Types.BIGINT)
 			.param("fromDate", from, Types.DATE)
 			.param("toDate", to, Types.DATE)
 			.param("q", Checks.like(q), Types.VARCHAR)
-			.param("today", today.date())
-			.param("stuckBefore", today.date().minusDays(STUCK_DAYS))
 			.param("limit", MAX_ROWS)
 			.query(JsonRow.MAPPER)
-			.list();
-		Object total = items.isEmpty() ? 0 : items.getFirst().get("total");
-		items.forEach(row -> row.remove("total"));
-		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("items", items);
-		result.put("total", total);
-		return result;
+			.list());
 	}
 
 	/** Everything the request page and the printed job card need. */
 	public Map<String, Object> get(long id) {
-		Map<String, Object> request = jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
+		Map<String, Object> request = dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       r.notes, r.cancel_reason AS "cancelReason", r.created_at AS "createdAt", u.full_name AS "createdBy",
 				       c.name AS "clientName", c.client_code AS "clientCode", c.address, c.city, c.district, c.state, c.pin,
 				       c.phone AS "clientPhone", c.elora_institute_id AS "eloraInstituteId",
@@ -113,9 +107,7 @@ public class ServiceRequestService {
 				JOIN client c ON c.id = r.client_id
 				LEFT JOIN client_contact p ON p.client_id = c.id AND p.is_primary
 				LEFT JOIN app_user u ON u.id = r.created_by
-				WHERE r.id = :id""")
-			.param("today", today.date())
-			.param("stuckBefore", today.date().minusDays(STUCK_DAYS))
+				WHERE r.id = :id"""))
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.optional()
@@ -178,9 +170,9 @@ public class ServiceRequestService {
 		if (form.items().size() > MAX_MACHINES) {
 			throw ApiException.invalid("items", "A request can have at most " + MAX_MACHINES + " machines");
 		}
-		LocalDate date = form.requestDate() == null ? today.date()
+		LocalDate date = form.requestDate() == null ? dates.today()
 				: Checks.date(form.requestDate(), "requestDate", "Request date");
-		if (date.isAfter(today.date())) {
+		if (date.isAfter(dates.today())) {
 			throw ApiException.invalid("requestDate", "Request date can't be in the future");
 		}
 		String priority = form.priority() == null ? "NORMAL"
@@ -221,7 +213,7 @@ public class ServiceRequestService {
 			.add(new ServiceRequestForm.Item(id, QA_TEST)));
 		List<Map<String, Object>> created = new ArrayList<>();
 		byClient.forEach((clientId, items) -> created
-			.add(insert(clientId, today.date(), "NORMAL", notes, items, machines, user)));
+			.add(insert(clientId, dates.today(), "NORMAL", notes, items, machines, user)));
 		return created;
 	}
 
@@ -405,7 +397,7 @@ public class ServiceRequestService {
 	/** The machines must already be locked. */
 	private Map<String, Object> insert(long clientId, LocalDate date, String priority, String notes,
 			List<ServiceRequestForm.Item> items, Map<Long, Machine> machines, SessionUser user) {
-		requireActiveClient(clientId);
+		clients.requireActive(clientId);
 		refuseOpenElsewhere(items, machines);
 		String number = numbers.next("REQUEST", date);
 		long id = jdbc.sql("""
@@ -439,7 +431,8 @@ public class ServiceRequestService {
 				SELECT i.equipment_id, i.service_type, r.request_no
 				FROM service_request_item i
 				JOIN service_request r ON r.id = i.request_id
-				WHERE i.equipment_id IN (:ids) AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')""")
+				WHERE i.equipment_id IN (:ids) AND r.status IN
+				""" + SharedSql.OPEN_STATUSES)
 			.param("ids", items.stream().map(ServiceRequestForm.Item::equipmentId).collect(Collectors.toSet()))
 			.query(rs -> {
 				open.put(new ServiceRequestForm.Item(rs.getLong("equipment_id"), rs.getString("service_type")),
@@ -450,17 +443,6 @@ public class ServiceRequestService {
 				throw ApiException.conflict("items", "Machine " + machines.get(item.equipmentId()).serialNo()
 						+ " is already in " + open.get(item));
 			}
-		}
-	}
-
-	private void requireActiveClient(long clientId) {
-		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
-			.param("id", clientId)
-			.query(Boolean.class)
-			.optional()
-			.orElseThrow(() -> ApiException.invalid("clientId", "Client not found"));
-		if (!active) {
-			throw ApiException.invalid("clientId", "This client is inactive. Reactivate it first");
 		}
 	}
 

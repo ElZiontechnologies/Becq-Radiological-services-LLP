@@ -9,7 +9,7 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 | `backend/.../db/migration/V3…V5` | Tables, constraints, indexes |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
-| `frontend/js/core.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, Ctrl+K search, hover cards, QR codes |
+| `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `horizon.js` (due timeline), `scan.js` (what a QR opens) |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
@@ -98,7 +98,7 @@ schedule or authorise** before calling.
 
 Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
 
-- `mvnw test`: 112 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+- `mvnw test`: 117 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
   the way each other module will.
 - Bad rows inserted by hand were refused by the constraints.
 - `crm-flow.js`: 92 of 92 checks passed on a fresh database. Covers the flow, buttons per role, hover cards, exact dates on the due horizon,

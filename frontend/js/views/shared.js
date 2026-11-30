@@ -1,8 +1,9 @@
 /* Pieces used by more than one CRM page. */
 import {
-  $, $$, ApiError, MODALITIES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, icon, modality, post, query, skeleton,
-  table, toast
+  $, $$, ApiError, MODALITIES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, icon, modality, onClick, post, query,
+  skeleton, table, toast
 } from '../core.js';
+import { clientLink, makeModel } from '../domain.js';
 
 /** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
 export async function load(box, work, rows = 6) {
@@ -20,8 +21,51 @@ export async function load(box, work, rows = 6) {
 
 export const go = (hash) => { location.hash = hash; };
 
-/** Keeps a list's filters in the address, so Back and reload return to the same list. */
-export const keepFilters = (path, filters) => history.replaceState(null, '', '#' + path + query(filters));
+/** True when the role may; otherwise says so in the box. */
+export function allowed(box, may, what) {
+  if (!may) box.innerHTML = empty(`Your role is not allowed to ${what}`);
+  return may;
+}
+
+/**
+ * Loads a list into [data-list] and again after every change of the search box or a [data-f] filter.
+ * `address()` says which filters to keep in the address, so Back and reload return to the same list.
+ * Returns a function that loads it again.
+ */
+export function filterList(box, { state, path, url, address = () => state, changed = () => {}, draw }) {
+  const list = $('[data-list]', box);
+  let asked = 0;
+  const refresh = () => {
+    // A late keystroke must not change the address of the page opened after this one.
+    if (!box.isConnected) return;
+    const mine = ++asked;
+    if (path) history.replaceState(null, '', '#' + path + query(address()));
+    changed();
+    load(list, async () => {
+      const r = await get(url + query(state));
+      // A slower answer to an earlier filter must not replace a newer one.
+      if (mine === asked) draw(list, r);
+    });
+  };
+  const set = (key, value) => {
+    state[key] = value;
+    if ('page' in state) state.page = 1;
+    refresh();
+  };
+  const search = $('[data-search]', box);
+  if (search) search.addEventListener('input', debounce(() => set('q', search.value)));
+  $$('[data-f]', box).forEach((f) => f.addEventListener('change', () => set(f.dataset.f, f.value)));
+  refresh();
+  return refresh;
+}
+
+/** A button that acts on the ticked rows and shows how many there are. */
+export function countButton(button, label) {
+  return (ids) => {
+    button.disabled = !ids.length;
+    button.textContent = `${label} (${ids.length})`;
+  };
+}
 
 /**
  * A search box that picks one active client. Calls onPick(client or null).
@@ -92,8 +136,8 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
-    ${client ? `<td><a href="#client-dashboard/${m.clientId}" data-client-id="${m.clientId}">${esc(m.clientName)}</a><small>${esc(m.clientCity)}</small></td>` : ''}
-    <td>${esc([m.make, m.model].filter(Boolean).join(' ') || '–')}</td>
+    ${client ? `<td>${clientLink(m)}<small>${esc(m.clientCity)}</small></td>` : ''}
+    <td>${esc(makeModel(m) || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
     <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
@@ -101,8 +145,9 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
 }
 
 /** The QA & Reports module owns this route. */
+export const qaLink = (m) => '#qa-reports/new' + query({ equipment: m.equipmentId || m.id, modality: m.modality });
 export const startQa = (m) => m.status === 'DECOMMISSIONED' ? ''
-  : `<a class="btn sm quiet" href="#qa-reports/new${query({ equipment: m.equipmentId || m.id, modality: m.modality })}">Start QA ${icon('arrow')}</a>`;
+  : `<a class="btn sm quiet" href="${qaLink(m)}">Start QA ${icon('arrow')}</a>`;
 
 /** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */
 export function wirePicks(box, onChange) {
@@ -128,12 +173,10 @@ export function bundleCards(bundles) {
     ${can.editRequests() ? `<button class="btn pri sm" data-bundle="${b.clientId}">Create one request</button>` : ''}</div>`).join('');
 }
 
-export function wireBundles(box, bundles) {
-  $$('[data-bundle]', box).forEach((button) => button.addEventListener('click', () => {
-    const bundle = bundles.find((b) => b.clientId === Number(button.dataset.bundle));
-    createRequests(button, bundle.machines.map((m) => m.id));
-  }));
-}
+export const wireBundles = (box, bundles) => onClick(box, '[data-bundle]', (button) => {
+  const bundle = bundles.find((b) => b.clientId === Number(button.dataset.bundle));
+  createRequests(button, bundle.machines.map((m) => m.id));
+});
 
 /** One NEW request per client for these machines. */
 export const createRequests = (button, equipmentIds) => busy(button, async () => {

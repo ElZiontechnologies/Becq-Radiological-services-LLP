@@ -1,14 +1,15 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, dueBadge, empty, esc,
-  facts, field, fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, options, pageHead, plural, post, put, query, refuse, searchBox, select,
-  statusBadge, table, textarea, toast, today, undoToast
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, plural, post, put, query, reasonField, requireReason,
+  searchBox, select, statusBadge, table, textarea, timeline, toast, today, undoToast, warning
 } from '../core.js';
+import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueList, healthOf, initials, joined, nabhOf, needsQa, primaryContact, rsoOf } from '../domain.js';
 import { remember } from '../hover.js';
 import { clientScan, qrBox, qrSvg } from '../qr.js';
 import { clientScanPage } from './scan.js';
-import { ring, studio } from './studio.js';
-import { bundleCards, go, keepFilters, load, machineTable, wireBundles } from './shared.js';
+import { allowed, bundleCards, filterList, load, machineTable, wireBundles } from './shared.js';
+import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
@@ -34,20 +35,7 @@ function listPage(box, q) {
       <select data-f="active" aria-label="Active">${options({ true: 'Active', false: 'Inactive' }, state.active, 'Active and inactive')}</select>
     </div><div data-list></div>`;
 
-  const list = $('[data-list]', box);
-  let asked = 0;
-  const refresh = () => {
-    const mine = ++asked;
-    // A late keystroke must not change the address of the page opened after this one.
-    if (!box.isConnected) return undefined;
-    keepFilters('client-dashboard', { q: state.q, type: state.type, health: state.health, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' });
-    $('[data-export]', box).href = '/api/clients/export.csv' + query({ ...state, page: undefined });
-    return load(list, async () => {
-      const r = await get('/api/clients' + query(state));
-      if (mine === asked) drawList(r);
-    });
-  };
-  const drawList = (r) => {
+  const drawList = (list, r) => {
     if (!r.items.length) {
       const filtered = state.q || state.type || state.health;
       list.innerHTML = empty(filtered ? 'No client matches these filters' : 'No clients yet',
@@ -60,18 +48,23 @@ function listPage(box, q) {
       <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
       <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
       `<div class="pager"><span>${plural(r.total, 'client')}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
-    $$('[data-page]', list).forEach((b) => b.addEventListener('click', () => { state.page += Number(b.dataset.page); refresh(); }));
+    onClick(list, '[data-page]', (b) => { state.page += Number(b.dataset.page); refresh(); });
   };
-  $('[data-search]', box).addEventListener('input', debounce((e) => { state.q = e.target.value; state.page = 1; refresh(); }));
-  $$('[data-f]', box).forEach((s) => s.addEventListener('change', () => { state[s.dataset.f] = s.value; state.page = 1; refresh(); }));
-  refresh();
+  const refresh = filterList(box, {
+    state,
+    path: 'client-dashboard',
+    url: '/api/clients',
+    address: () => ({ ...state, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' }),
+    changed: () => { $('[data-export]', box).href = '/api/clients/export.csv' + query({ ...state, page: '' }); },
+    draw: drawList
+  });
   drawStrip($('[data-strip]', box));
 }
 
 const earliest = (c) => {
   if (!c.machines) return '–';
   if (!c.earliestDue) return badge('No QA on record');
-  return badge(fmtDate(c.earliestDue), { OVERDUE: 'red', DUE_SOON: 'amber', VALID: 'green' }[c.earliestStatus]);
+  return badge(fmtDate(c.earliestDue), DUE_TONE[c.earliestStatus]);
 };
 
 async function drawStrip(strip) {
@@ -102,11 +95,11 @@ function profile(c, hasPrimary) {
 }
 
 function formPage(box, client) {
-  if (!can.editClients()) { box.innerHTML = empty('Your role is not allowed to change clients'); return; }
+  if (!allowed(box, can.editClients(), 'change clients')) return;
   const c = client || { type: 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
   const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
-  box.innerHTML = pageHead(client ? `Edit ${esc(client.name)}` : 'New client') + `<form class="form crm-form" novalidate>
+  box.innerHTML = studioForm(`
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
       ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { two: true, required: true })}
@@ -131,8 +124,7 @@ function formPage(box, client) {
       ${field('nabhNextAssessment', 'Next NABH assessment', input('nabhNextAssessment', c.nabhNextAssessment, 'type="date"'))}
     </fieldset>
     <fieldset data-field="contacts"><legend>Contacts</legend><div class="wide" data-contacts></div>
-      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>
-    <div class="form-actions"><button class="btn pri">${client ? 'Save changes' : 'Save client'}</button><a class="btn" href="${back}">Cancel</a></div></form>`;
+      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
 
   const form = $('form', box);
   const contactsBox = $('[data-contacts]', form);
@@ -198,14 +190,13 @@ function formPage(box, client) {
     similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
   }, 300));
 
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    busy($('.form-actions .btn.pri', form), async () => {
-      const body = { ...formValues(form), contacts: contacts() };
-      const saved = client ? await put(`/api/clients/${client.id}`, body) : await post('/api/clients', body);
-      toast(client ? 'Changes saved' : `Client ${saved.clientCode} added`);
-      go(`client-dashboard/${saved.id}`);
-    }, form);
+  onSave(form, {
+    path: 'client-dashboard',
+    save: (values) => {
+      const body = { ...values, contacts: contacts() };
+      return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
+    },
+    done: (saved) => client ? 'Changes saved' : `Client ${saved.clientCode} added`
   });
   const v = form.elements;
   studio(box, {
@@ -217,34 +208,31 @@ function formPage(box, client) {
       const name = v.name.value.trim();
       const primary = contacts().find((k) => k.isPrimary) || contacts()[0];
       const p = profile(formValues(form), contacts().some((k) => k.name));
-      const line = (label, value) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="blank"></span>'}</dd></div>`;
       return `<div class="pv-head"><span class="pv-mark">${esc(initials(name))}</span>${ring(p.percent, `Profile ${p.percent}% complete`)}</div>
         <b class="pv-name">${esc(name || 'Client name')}</b><span class="pv-sub">${esc(CLIENT_TYPES[v.type.value])}${v.city.value.trim() ? ' · ' + esc(v.city.value.trim()) : ''}</span>
-        <dl>${line('State', v.state.value)}${line('Phone', v.phone.value.trim())}${line('GSTIN', v.gstin.value.trim().toUpperCase())}${line('eLORA ID', v.eloraInstituteId.value.trim())}${line('Primary contact', primary && primary.name)}${line('NABH', NABH[v.nabhStatus.value])}</dl>`;
+        ${previewLines([['State', v.state.value], ['Phone', v.phone.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
     }
   });
   form.elements.name.focus();
 }
 
-const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
-
 /* ---------- Hover card ---------- */
 
 const details = remember(async (id) => {
   const [c, machines] = await Promise.all([get(`/api/clients/${id}`), get('/api/equipment' + query({ clientId: id }))]);
-  return { c, machines: machines.items.filter((m) => ['OVERDUE', 'DUE_SOON', 'NO_QA'].includes(m.dueStatus)) };
+  return { c, machines: machines.items.filter(needsQa) };
 });
 
 /** What matters about a client, without opening it. */
 export async function clientHover(trigger) {
   const { c, machines } = await details(trigger.dataset.clientId);
   const k = c.cards;
-  const primary = c.contacts.find((p) => p.isPrimary);
+  const primary = primaryContact(c);
   const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
   return `<div class="hv-client"><span class="pv-mark">${esc(initials(c.name))}</span><div><b>${esc(c.name)}</b><span>${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}</span></div><a class="hv-qr" href="#client-dashboard/${c.id}/scan" aria-label="Scan view">${qrSvg(clientScan(c.id))}</a></div>
     <div class="hv-stats"><div><b>${k.equipment}</b><span>Machines</span></div><div class="${k.overdue ? 'red' : ''}"><b>${k.overdue}</b><span>Overdue</span></div><div class="${k.dueSoon ? 'amber' : ''}"><b>${k.dueSoon}</b><span>Due soon</span></div><div><b>${k.openRequests}</b><span>Requests</span></div></div>
-    ${machines.length ? `<ul class="hv-due">${machines.slice(0, 3).map((m) => `<li><span>${esc(MODALITIES[m.modality])} <em>${esc(m.serialNo)}</em></span>${dueBadge(m)}</li>`).join('')}</ul>${machines.length > 3 ? `<p class="hv-foot">and ${machines.length - 3} more to look at</p>` : ''}` : ''}
-    <dl class="hv-facts">${fact('Contact', primary && [primary.name, primary.phone].filter(Boolean).join(' · '))}${fact('Phone', c.phone)}${fact('GSTIN', c.gstin)}${fact('eLORA ID', c.eloraInstituteId)}${fact('NABH', c.nabhStatus === 'ACCREDITED' ? `until ${fmtDate(c.nabhValidUntil)}` : '')}${fact('Next NABH visit', c.nabhNextAssessment && fmtDate(c.nabhNextAssessment))}</dl>`;
+    ${dueList(machines, 3, 'more to look at')}
+    <dl class="hv-facts">${fact('Contact', primary && joined([primary.name, primary.phone]))}${fact('Phone', c.phone)}${fact('GSTIN', c.gstin)}${fact('eLORA ID', c.eloraInstituteId)}${fact('NABH', c.nabhStatus === 'ACCREDITED' ? `until ${fmtDate(c.nabhValidUntil)}` : '')}${fact('Next NABH visit', c.nabhNextAssessment && fmtDate(c.nabhNextAssessment))}</dl>`;
 }
 
 /* ---------- Client 360 ---------- */
@@ -252,11 +240,10 @@ export async function clientHover(trigger) {
 async function clientPage(box, id) {
   const c = await get(`/api/clients/${encodeURIComponent(id)}`);
   const bundles = c.active ? (await get('/api/equipment/bundles' + query({ clientId: c.id, days: 30 }))).items : [];
-  const p = profile(c, c.contacts.some((k) => k.isPrimary));
-  const primary = c.contacts.find((k) => k.isPrimary);
+  const primary = primaryContact(c);
+  const p = profile(c, !!primary);
   const k = c.cards;
-  const health = !k.equipment ? 'NONE' : k.overdue ? 'RED' : k.dueSoon || k.noQa ? 'AMBER' : 'GREEN';
-  const healthTone = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: 'grey' }[health];
+  const health = healthOf(k);
   const actions = [
     can.editRequests() && c.active ? `<a class="btn" href="#service/new?client=${c.id}">+ New request</a>` : '',
     can.editEquipment() && c.active ? `<a class="btn" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
@@ -265,41 +252,37 @@ async function clientPage(box, id) {
   ].join('');
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
-  box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], healthTone)}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
+  box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
     `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
-      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>Equipment${k.overdue ? ` · ${k.overdue} overdue` : ''}${k.dueSoon ? ` · ${k.dueSoon} due soon` : ''}</span></div>
+      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>${countsOf(k, 'Equipment')}</span></div>
       <div class="stat"><b data-count="${k.openRequests}">${k.openRequests}</b><span>Open requests</span></div>
       <div class="stat" title="${esc(p.missing.length ? 'Missing: ' + p.missing.join(', ') : 'Nothing missing')}"><b data-count="${p.percent}">${p.percent}<i class="unit">%</i></b><span>Profile complete</span></div>
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
-    '<div class="split"><div>' + facts([['Primary contact', primary && [primary.name, primary.designation, primary.phone].filter(Boolean).join(' · ')], ['Phone', c.phone], ['Email', c.email],
-      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', [c.rsoName, c.rsoApprovalNo].filter(Boolean).join(' · ')],
-      ['NABH', c.nabhStatus === 'ACCREDITED' ? `Accredited · ${c.nabhNo} · until ${fmtDate(c.nabhValidUntil)}` : NABH[c.nabhStatus]],
-      ['Address', [c.address, c.city, c.district !== c.city && c.district, c.state, c.pin].filter(Boolean).join(', ')]]) + `</div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
+    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Phone', c.phone], ['Email', c.email],
+      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) + `</div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
     '<div class="tabs" role="tablist"></div><div data-tab-body></div>';
 
   wireBundles(box, bundles);
   wireTabs(box, c);
 
   const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
-  const off = $('[data-off]', box);
-  if (off) off.addEventListener('click', () => modal({
+  onClick(box, '[data-off]', () => modal({
     title: `Mark ${c.name} inactive`, submit: 'Mark inactive', danger: true,
-    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? `<div class="note amber">${icon('alert')}${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Cancel or finish ${k.openRequests === 1 ? 'it' : 'them'} too.</div>` : '') + field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true }),
+    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? warning(`${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Cancel or finish ${k.openRequests === 1 ? 'it' : 'them'} too.`) : '') + reasonField(300),
     onSubmit: ({ reason }) => {
-      if (!reason || reason.length < 5) refuse('reason', 'Write a reason of at least 5 characters');
+      requireReason(reason, 5);
       undoToast(`${c.name} marked inactive`, async (how) => {
         await post(`/api/clients/${c.id}/deactivate`, { reason }, how);
         reload();
       });
     }
   }));
-  const on = $('[data-on]', box);
-  if (on) on.addEventListener('click', () => busy(on, async () => {
+  onClick(box, '[data-on]', (button) => busy(button, async () => {
     await post(`/api/clients/${c.id}/reactivate`);
     toast(`${c.name} is active again`);
     reload();
@@ -335,7 +318,7 @@ function wireTabs(box, c) {
     },
     Timeline: async (body) => {
       const { items } = await get(`/api/clients/${c.id}/timeline`);
-      body.innerHTML = `<ol class="timeline">${items.map((e) => `<li><time>${fmtTimeDate(e.at)}</time><span>${TIMELINE[e.type](e)}</span></li>`).join('')}</ol>`;
+      body.innerHTML = timeline(items, (e) => fmtTimeDate(e.at), (e) => TIMELINE[e.type](e));
     },
     Contacts: async (body) => {
       body.innerHTML = c.contacts.length ? table(['Name', 'Designation', 'Phone', 'Email'], c.contacts.map((k) => `<tr><td><b>${esc(k.name)}</b> ${k.isPrimary ? badge('Primary', 'blue') : ''}</td><td>${esc(k.designation || '–')}</td><td>${esc(k.phone || '–')}</td><td>${esc(k.email || '–')}</td></tr>`)) : empty('No contacts yet');
@@ -354,6 +337,6 @@ function wireTabs(box, c) {
     body.replaceChildren(pane);
     load(pane, () => tabs[name](pane), 4);
   };
-  $$('[data-tab]', bar).forEach((b) => b.addEventListener('click', () => open(b.dataset.tab)));
+  onClick(bar, '[data-tab]', (b) => open(b.dataset.tab));
   open('Equipment');
 }

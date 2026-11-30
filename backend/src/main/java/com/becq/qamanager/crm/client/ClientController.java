@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.ReasonBody;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -21,9 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/clients")
 public class ClientController {
-
-	record Reason(String reason) {
-	}
 
 	private final ClientService clients;
 
@@ -55,7 +53,7 @@ public class ClientController {
 	}
 
 	@PostMapping("/{id}/deactivate")
-	public Map<String, Object> deactivate(@PathVariable long id, @RequestBody Reason body,
+	public Map<String, Object> deactivate(@PathVariable long id, @RequestBody ReasonBody body,
 			@AuthenticationPrincipal SessionUser user) {
 		return clients.deactivate(id, body.reason(), user);
 	}
