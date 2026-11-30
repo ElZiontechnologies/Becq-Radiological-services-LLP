@@ -31,10 +31,10 @@ import { servicePage } from './views/service.js';
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = { 'client-dashboard': clientsPage, 'equipment-register': equipmentPage, 'service': servicePage };
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage]]);
 
-  /** Routes other modules link to that are not in the sidebar yet. */
-  const PENDING = { 'qa-reports': 'QA & Reports' };
+  /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
+  const PENDING = new Map([['qa-reports', 'QA & Reports']]);
 
   let ME = null;
 
@@ -43,10 +43,10 @@ import { servicePage } from './views/service.js';
   function route() {
     const [path, search = ''] = location.hash.slice(1).split('?');
     const [key, ...params] = path.split('/');
-    const known = PENDING[key] || ROUTES.some((r) => r[0] === key && key !== 'grp');
+    const known = PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp');
     return known ? { key, params, query: new URLSearchParams(search) } : { key: 'dashboard', params: [], query: new URLSearchParams() };
   }
-  const labelOf = (k) => PENDING[k] || ROUTES.find((r) => r[0] === k)[1];
+  const labelOf = (k) => PENDING.get(k) || ROUTES.find((r) => r[0] === k)[1];
 
   function renderNav() {
     const cur = route().key;
@@ -73,8 +73,9 @@ import { servicePage } from './views/service.js';
     // Each page draws into its own box, so a slow page can't draw over the one opened after it.
     const box = document.createElement('div');
     v.replaceChildren(box);
-    if (PAGES[to.key]) PAGES[to.key](box, to);
-    else box.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>` + (PENDING[to.key] ? comingSoon(l) : '');
+    const page = PAGES.get(to.key);
+    if (typeof page === 'function') page(box, to);
+    else box.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>` + (PENDING.has(to.key) ? comingSoon(l) : '');
   }
 
   function closeMenu() { $('#nav').classList.remove('open'); $('#scrim').classList.remove('on'); }

@@ -92,7 +92,7 @@ const TABS = { OVERDUE: 'Overdue', DUE_SOON: 'Due soon', NO_QA: 'No QA' };
 
 function duePage(box, q) {
   const month = q.get('month') || '';
-  const state = { bucket: TABS[q.get('tab')] ? q.get('tab') : month ? '' : 'OVERDUE', month, modality: '' };
+  const state = { bucket: Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : month ? '' : 'OVERDUE', month, modality: '' };
   box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
     `<div data-chart></div><div data-bundles></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-modality aria-label="Modality">${options(MODALITIES, '', 'All modalities')}</select></div><div data-list></div>`;
