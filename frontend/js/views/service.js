@@ -4,6 +4,7 @@ import {
   fmtDate, fmtTime, formValues, get, icon, input, itemBadge, modal, modality, options, pageHead, plural, post, printHtml, query, refuse, searchBox, select,
   statusBadge, stuckBadge, table, textarea, toast, today
 } from '../core.js';
+import { studio } from './studio.js';
 import { clientPicker, go, keepFilters, load, startQa } from './shared.js';
 
 export function servicePage(box, { params, query: q }) {
@@ -49,7 +50,7 @@ function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
   list.innerHTML = table(['Request', 'Date', 'Client', 'Machines', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
     <td class="nw"><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
-    <td><a href="#client-dashboard/${x.clientId}">${esc(x.clientName)}</a><small>${esc(x.clientCity)}</small></td>
+    <td><a href="#client-dashboard/${x.clientId}" data-client-id="${x.clientId}">${esc(x.clientName)}</a><small>${esc(x.clientCity)}</small></td>
     <td class="num">${x.machinesDone}/${x.machines}</td><td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
     <td>${x.priority === 'URGENT' ? badge('Urgent', 'red') : 'Normal'}</td><td>${age(x) || '–'}</td>
     <td>${statusBadge(x.status)}${x.stuck ? ' ' + stuckBadge() : ''}</td></tr>`)) +
@@ -62,7 +63,7 @@ function drawBoard(list, r) {
   const columns = [['NEW', 'New'], ['SCHEDULED', 'Scheduled'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed · last 30 days']];
   list.innerHTML = `<div class="board">${columns.map(([status, title]) => {
     const cards = r.items.filter((x) => x.status === status && recent(x));
-    return `<section><h3>${title} <span class="count">${cards.length}</span></h3>${cards.map((x) => `<a class="card${x.priority === 'URGENT' ? ' urgent' : ''}" href="#service/${x.id}">
+    return `<section><h3>${title} <span class="count">${cards.length}</span></h3>${cards.map((x) => `<a class="card${x.priority === 'URGENT' ? ' urgent' : ''}" href="#service/${x.id}" data-client-id="${x.clientId}">
       <b>${esc(x.clientName)}</b><small>${esc(x.requestNo)} · ${plural(x.machines, 'machine')}</small>
       <progress max="${x.machines}" value="${x.machinesDone}" aria-label="${x.machinesDone} of ${x.machines} done"></progress>
       <span class="meta">${x.visitDate ? `Visit ${fmtDate(x.visitDate)}` : ''} ${age(x)}${x.stuck ? ' ' + stuckBadge() : ''}</span></a>`).join('') || '<div class="none">None</div>'}</section>`;
@@ -120,9 +121,24 @@ async function newPage(box, q) {
       draw();
     }, 3);
   };
-  clientPicker($('[data-client]', form), { preset: client, onPick: pick });
+  let refresh = () => {};
+  clientPicker($('[data-client]', form), { preset: client, onPick: async (c) => { await pick(c); refresh(); } });
   type.addEventListener('change', draw);
   await pick(client);
+
+  refresh = studio(box, {
+    eyebrow: 'Service',
+    title: 'New request',
+    back: client ? `#client-dashboard/${client.id}` : '#service',
+    preview: () => {
+      const chosen = $$('[data-machine]:checked', list).map((b) => machines.find((m) => m.id === Number(b.dataset.machine))).filter(Boolean);
+      const el = form.elements;
+      return `<div class="pv-head"><span class="pv-mark">${chosen.length}</span>${el.priority.value === 'URGENT' ? badge('Urgent', 'red') : ''}</div>
+        <b class="pv-name">${esc(client ? client.name : 'Choose a client')}</b><span class="pv-sub">${plural(chosen.length, 'machine')} · ${esc(SERVICE_TYPES[el.serviceType.value])} · ${fmtDate(el.requestDate.value)}</span>
+        <ul class="hv-due">${chosen.slice(0, 8).map((m) => `<li><span>${esc(MODALITIES[m.modality])} <em>${esc(m.serialNo)}</em></span>${dueBadge(m)}</li>`).join('')}</ul>
+        ${chosen.length > 8 ? `<small class="pv-sub">and ${chosen.length - 8} more</small>` : ''}${chosen.length ? '' : '<small class="pv-sub">Tick the machines to visit</small>'}`;
+    }
+  });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

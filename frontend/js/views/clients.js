@@ -1,15 +1,20 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc,
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, dueBadge, empty, esc,
   facts, field, fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, options, pageHead, plural, post, put, query, refuse, searchBox, select,
   statusBadge, table, textarea, toast, today, undoToast
 } from '../core.js';
+import { remember } from '../hover.js';
+import { clientScan, qrBox, qrSvg } from '../qr.js';
+import { clientScanPage } from './scan.js';
+import { ring, studio } from './studio.js';
 import { bundleCards, go, keepFilters, load, machineTable, wireBundles } from './shared.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'new') return load(box, () => formPage(box, null));
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
+  if (id && action === 'scan') return clientScanPage(box, id);
   if (id) return load(box, () => clientPage(box, id));
   return listPage(box, q);
 }
@@ -50,7 +55,7 @@ function listPage(box, q) {
       return;
     }
     const pages = Math.ceil(r.total / r.pageSize);
-    list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr>
+    list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr data-client-id="${c.id}">
       <td><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
       <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
       <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
@@ -140,9 +145,11 @@ function formPage(box, client) {
       <input data-k="email" placeholder="Email" aria-label="Contact email" type="email" maxlength="150" value="${esc(k.email)}">
       <label class="check"><input type="radio" name="primary" ${k.isPrimary ? 'checked' : ''}> Primary</label>
       <button type="button" class="btn ghost sm" aria-label="Remove contact">${icon('close')}</button>`;
-    $('button', row).addEventListener('click', () => { row.remove(); meter(); });
+    $('button', row).addEventListener('click', () => { row.remove(); changed(); });
     contactsBox.append(row);
   };
+  // Values set from script do not fire events; the meter and the preview listen for this one.
+  const changed = () => form.dispatchEvent(new Event('change'));
   const contacts = () => $$('.contact-row', contactsBox).map((row) => ({
     ...Object.fromEntries($$('[data-k]', row).map((i) => [i.dataset.k, i.value.trim() || null])),
     isPrimary: $('[name=primary]', row).checked
@@ -162,6 +169,7 @@ function formPage(box, client) {
   form.elements.gstin.addEventListener('input', () => {
     const state = STATES[form.elements.gstin.value.trim().slice(0, 2)];
     if (state) form.elements.state.value = state;
+    changed();
   });
 
   form.elements.pin.addEventListener('input', async () => {
@@ -175,7 +183,7 @@ function formPage(box, client) {
     form.elements.district.value = district;
     const known = Object.values(STATES).find((s) => s.toLowerCase() === state.toLowerCase());
     if (known) form.elements.state.value = known;
-    meter();
+    changed();
   });
 
   const similar = $('[data-similar]', form);
@@ -199,7 +207,44 @@ function formPage(box, client) {
       go(`client-dashboard/${saved.id}`);
     }, form);
   });
+  const v = form.elements;
+  studio(box, {
+    eyebrow: client ? client.clientCode : 'Client Dashboard',
+    title: client ? `Edit ${client.name}` : 'New client',
+    back,
+    side: $('.meter', form),
+    preview: () => {
+      const name = v.name.value.trim();
+      const primary = contacts().find((k) => k.isPrimary) || contacts()[0];
+      const p = profile(formValues(form), contacts().some((k) => k.name));
+      const line = (label, value) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="blank"></span>'}</dd></div>`;
+      return `<div class="pv-head"><span class="pv-mark">${esc(initials(name))}</span>${ring(p.percent, `Profile ${p.percent}% complete`)}</div>
+        <b class="pv-name">${esc(name || 'Client name')}</b><span class="pv-sub">${esc(CLIENT_TYPES[v.type.value])}${v.city.value.trim() ? ' · ' + esc(v.city.value.trim()) : ''}</span>
+        <dl>${line('State', v.state.value)}${line('Phone', v.phone.value.trim())}${line('GSTIN', v.gstin.value.trim().toUpperCase())}${line('eLORA ID', v.eloraInstituteId.value.trim())}${line('Primary contact', primary && primary.name)}${line('NABH', NABH[v.nabhStatus.value])}</dl>`;
+    }
+  });
   form.elements.name.focus();
+}
+
+const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+
+/* ---------- Hover card ---------- */
+
+const details = remember(async (id) => {
+  const [c, machines] = await Promise.all([get(`/api/clients/${id}`), get('/api/equipment' + query({ clientId: id }))]);
+  return { c, machines: machines.items.filter((m) => ['OVERDUE', 'DUE_SOON', 'NO_QA'].includes(m.dueStatus)) };
+});
+
+/** What matters about a client, without opening it. */
+export async function clientHover(trigger) {
+  const { c, machines } = await details(trigger.dataset.clientId);
+  const k = c.cards;
+  const primary = c.contacts.find((p) => p.isPrimary);
+  const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
+  return `<div class="hv-client"><span class="pv-mark">${esc(initials(c.name))}</span><div><b>${esc(c.name)}</b><span>${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}</span></div><a class="hv-qr" href="#client-dashboard/${c.id}/scan" aria-label="Scan view">${qrSvg(clientScan(c.id))}</a></div>
+    <div class="hv-stats"><div><b>${k.equipment}</b><span>Machines</span></div><div class="${k.overdue ? 'red' : ''}"><b>${k.overdue}</b><span>Overdue</span></div><div class="${k.dueSoon ? 'amber' : ''}"><b>${k.dueSoon}</b><span>Due soon</span></div><div><b>${k.openRequests}</b><span>Requests</span></div></div>
+    ${machines.length ? `<ul class="hv-due">${machines.slice(0, 3).map((m) => `<li><span>${esc(MODALITIES[m.modality])} <em>${esc(m.serialNo)}</em></span>${dueBadge(m)}</li>`).join('')}</ul>${machines.length > 3 ? `<p class="hv-foot">and ${machines.length - 3} more to look at</p>` : ''}` : ''}
+    <dl class="hv-facts">${fact('Contact', primary && [primary.name, primary.phone].filter(Boolean).join(' · '))}${fact('Phone', c.phone)}${fact('GSTIN', c.gstin)}${fact('eLORA ID', c.eloraInstituteId)}${fact('NABH', c.nabhStatus === 'ACCREDITED' ? `until ${fmtDate(c.nabhValidUntil)}` : '')}${fact('Next NABH visit', c.nabhNextAssessment && fmtDate(c.nabhNextAssessment))}</dl>`;
 }
 
 /* ---------- Client 360 ---------- */
@@ -231,10 +276,10 @@ async function clientPage(box, id) {
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
-    facts([['Primary contact', primary && [primary.name, primary.designation, primary.phone].filter(Boolean).join(' · ')], ['Phone', c.phone], ['Email', c.email],
+    '<div class="split"><div>' + facts([['Primary contact', primary && [primary.name, primary.designation, primary.phone].filter(Boolean).join(' · ')], ['Phone', c.phone], ['Email', c.email],
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', [c.rsoName, c.rsoApprovalNo].filter(Boolean).join(' · ')],
       ['NABH', c.nabhStatus === 'ACCREDITED' ? `Accredited · ${c.nabhNo} · until ${fmtDate(c.nabhValidUntil)}` : NABH[c.nabhStatus]],
-      ['Address', [c.address, c.city, c.district !== c.city && c.district, c.state, c.pin].filter(Boolean).join(', ')]]) +
+      ['Address', [c.address, c.city, c.district !== c.city && c.district, c.state, c.pin].filter(Boolean).join(', ')]]) + `</div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
     '<div class="tabs" role="tablist"></div><div data-tab-body></div>';
 
   wireBundles(box, bundles);

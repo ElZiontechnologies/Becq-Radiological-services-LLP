@@ -86,11 +86,12 @@ async (page) => {
     await open('equipment-register/due');
     const first = await text('.tbl tbody tr');
     check('5 overdue first (oldest)', first.includes('MX-40012'), first.replace(/\s+/g, ' '));
-    const bar = page.locator('.chart a').filter({ hasText: 'Jan 2027' });
+    const bar = page.locator('.hz-col').filter({ hasText: 'Jan 2027' });
     const expected = Number(await bar.locator('b').innerText());
-    await bar.click();
+    // The top of a month column: its middle may hold a machine's own point.
+    await bar.click({ position: { x: 20, y: 20 } });
     await page.waitForTimeout(900);
-    check('5 chart bar filters by month', await page.locator('.tbl tbody tr').count() === expected && page.url().includes('month=2027-01'), `${expected} machines`);
+    check('5 month of the horizon filters the list', await page.locator('.tbl tbody tr').count() === expected && page.url().includes('month=2027-01'), `${expected} machines`);
   });
 
   await attempt('6 bundle', async () => {
@@ -190,6 +191,82 @@ async (page) => {
     check('Enter opens it', (await text('.crm-ph h2')).includes('CF-20391'));
   });
 
+  await attempt('hover', async () => {
+    const card = async (selector) => {
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(500);
+      await page.locator(selector).first().hover({ position: { x: 20, y: 20 } });
+      await page.locator('#hover dl, #hover ul, #hover .hv-foot').first().waitFor({ timeout: 6000 });
+      return page.locator('#hover').innerText();
+    };
+    await open('client-dashboard');
+    const client = await card('.tbl tr:has-text("KG Hospital")');
+    check('Hospital hover shows its key details', ['KG Hospital', 'CL-0001', '33AABCK1234F1Z6', 'Sample Contact A', 'Overdue', 'CF-20391'].every((s) => client.includes(s)));
+    check('Hover does not navigate', page.url().endsWith('#client-dashboard'));
+    await page.keyboard.press('Escape');
+    check('Esc closes the hover card', await page.locator('#hover').count() === 0);
+    await open('equipment-register/due');
+    await page.waitForTimeout(1200);
+    const rows = await page.evaluate(async () => (await (await fetch('/api/equipment/due-horizon')).json()).items);
+    const months = await page.evaluate(async () => (await (await fetch('/api/equipment/due-months')).json()));
+    for (const m of months.months.filter((x) => x.count)) {
+      const shown = await card(`[data-month="${m.month}"]`);
+      const own = rows.filter((r) => r.dueStatus !== 'OVERDUE' && r.nextDueDate.startsWith(m.month));
+      const day = (r) => String(Number(r.nextDueDate.slice(8)));
+      check(`Horizon ${m.month} lists its exact machines and days`, own.length === m.count && own.slice(0, 7).every((r) => shown.includes(r.serialNo) && shown.includes(day(r))), `${m.count}`);
+    }
+    const singles = page.locator('.hz-dot:not(.many)');
+    const total = await singles.count();
+    let exact = 0;
+    for (let i = 0; i < total; i++) {
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(450);
+      const label = await singles.nth(i).getAttribute('aria-label');
+      await singles.nth(i).hover();
+      await page.locator('#hover .hv-facts').waitFor({ timeout: 6000 });
+      const shown = await page.locator('#hover').innerText();
+      if (shown.includes(label.split(' due ')[1]) && shown.includes(label.split(' at ')[0])) exact += 1;
+    }
+    check('Every point shows its own machine and exact date', exact === total && total > 0, `${exact}/${total}`);
+    const dots = await page.locator('.hz-dot').evaluateAll((all) => all.reduce((n, d) => n + (Number(d.textContent) || 1), 0));
+    check('Points add up to the totals', dots === months.overdue + months.months.reduce((n, m) => n + m.count, 0), String(dots));
+  });
+
+  await attempt('scan', async () => {
+    await open('equipment-register');
+    await page.locator('.tbl a', { hasText: 'CF-20391' }).click();
+    await page.waitForTimeout(900);
+    const id = page.url().match(/(\d+)$/)[1];
+    await open(`equipment-register/${id}/scan`);
+    await page.waitForTimeout(600);
+    check('Machine scan view', await page.evaluate(() => ['QA overdue', 'CF-20391', 'KG Hospital', 'TN/LIC/1001'].every((s) => document.querySelector('.scan').innerText.includes(s))));
+    await open(`equipment-register/${id}/edit`);
+    await page.fill('[name=room]', 'OT 9 changed');
+    await page.click('.form-actions .btn.pri');
+    await page.waitForURL(/equipment-register\/\d+$/);
+    await open(`equipment-register/${id}/scan`);
+    await page.waitForTimeout(600);
+    check('Scan view shows a change as soon as it is saved', (await text('.scan')).includes('OT 9 changed'));
+    await open('client-dashboard/1/scan');
+    await page.waitForTimeout(600);
+    check('Hospital scan view', /Machines/.test(await text('.scan')));
+  });
+
+  await attempt('studio', async () => {
+    await open('client-dashboard/new');
+    const size = await page.evaluate(() => { const r = document.querySelector('.studio-page').getBoundingClientRect(); return Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; });
+    check('New client fills the page', size);
+    await page.fill('[name=name]', 'Preview Hospital');
+    check('Preview follows typing', (await text('.st-card')).includes('Preview Hospital'));
+    await page.fill('[name=city]', 'Salem');
+    check('Section is ticked when its required fields are filled', (await page.getAttribute('[data-go="0"]', 'class')).includes('done'));
+    await page.click('.st-top > a');
+    await page.waitForTimeout(700);
+    check('Close leaves the form', page.url().endsWith('#client-dashboard'));
+    await open('equipment-register/new');
+    check('New machine fills the page', await page.evaluate(() => document.querySelector('.studio-page').getBoundingClientRect().width.toFixed() === String(innerWidth)));
+  });
+
   await attempt('filters stay', async () => {
     await open('client-dashboard');
     await page.selectOption('[data-f=type]', 'DENTAL_CLINIC');
@@ -274,7 +351,7 @@ async (page) => {
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
-    'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
+    'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
   await attempt('tabs', async () => {
     await open('client-dashboard/1');
     for (const tab of ['Requests', 'Timeline', 'Contacts', 'Reports', 'Invoices', 'Feedback']) {
@@ -288,7 +365,7 @@ async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of routes) {
     await open(route);
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth + Math.max(0, document.querySelector('#view').scrollWidth - document.querySelector('#view').clientWidth));
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth + [document.querySelector('#view'), document.querySelector('#view > div')].reduce((n, el) => n + Math.max(0, el.scrollWidth - el.clientWidth), 0));
     check(`10 phone ${route}`, wide <= 0 && await page.locator('#view h2, #view .empty').count() > 0, wide > 0 ? `${wide}px too wide` : '');
   }
   await open('client-dashboard');

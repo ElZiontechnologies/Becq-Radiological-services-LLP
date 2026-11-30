@@ -9,8 +9,8 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 | `backend/.../db/migration/V3…V5` | Tables, constraints, indexes |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
-| `frontend/js/core.js`, `palette.js` | Shared helpers, Ctrl+K search |
-| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js` |
+| `frontend/js/core.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, Ctrl+K search, hover cards, QR codes |
+| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `horizon.js` (due timeline), `scan.js` (what a QR opens) |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
 | `frontend/e2e/crm-flow.js` | Browser test of the main flow |
@@ -36,7 +36,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 |---|---|
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline`, `/clients/export.csv` | read |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month`), `/due-months`, `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month`), `/due-months`, `/due-horizon`, `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
@@ -74,6 +74,9 @@ schedule or authorise** before calling.
 
 ## Behaviour worth knowing
 
+- A QR code holds a link (`#equipment-register/{id}/scan` or `#client-dashboard/{id}/scan`), not the details. A sticker printed once always
+  opens the latest saved details. The person scanning must be signed in. Print stickers from the live site: the link uses the address the page
+  was opened from. Older `#equipment-register/{id}` links still work.
 - "Today" is the date in India, whatever the server's time zone.
 - Machines of inactive clients leave the due lists and the summary.
 - A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
@@ -95,11 +98,11 @@ schedule or authorise** before calling.
 
 Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
 
-- `mvnw test`: 111 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+- `mvnw test`: 112 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
   the way each other module will.
 - Bad rows inserted by hand were refused by the constraints.
-- `crm-flow.js`: 72 checks (71 passed in the full run; the QR check failed on an outdated selector, was corrected and passed on its own).
-  Covers the flow, buttons per role, and 20 routes at 390 px without sideways scrolling.
+- `crm-flow.js`: 92 of 92 checks passed on a fresh database. Covers the flow, buttons per role, hover cards, exact dates on the due horizon,
+  scan views, full-page forms, and 22 routes at 390 px without sideways scrolling.
 - Text contrast on 13 pages was scanned against WCAG AA; the four spots found below 4.5:1 were darkened, not rescanned.
 - Production build served with the production CSP: pages load without CSP errors.
 - With 5,000 extra clients and 20,000 machines and reports, the slowest list took 0.6 s.

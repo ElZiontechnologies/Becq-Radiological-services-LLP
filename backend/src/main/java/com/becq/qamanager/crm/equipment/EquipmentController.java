@@ -52,6 +52,11 @@ public class EquipmentController {
 		return equipment.dueMonths();
 	}
 
+	@GetMapping("/due-horizon")
+	public Map<String, Object> dueHorizon() {
+		return equipment.horizon();
+	}
+
 	@GetMapping("/bundles")
 	public Map<String, Object> bundles(@RequestParam(defaultValue = "30") int days,
 			@RequestParam(required = false) Long clientId) {

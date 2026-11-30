@@ -92,7 +92,7 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
-    ${client ? `<td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a><small>${esc(m.clientCity)}</small></td>` : ''}
+    ${client ? `<td><a href="#client-dashboard/${m.clientId}" data-client-id="${m.clientId}">${esc(m.clientName)}</a><small>${esc(m.clientCity)}</small></td>` : ''}
     <td>${esc([m.make, m.model].filter(Boolean).join(' ') || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>

@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EquipmentService {
 
 	private static final int MAX_ROWS = 500;
+	private static final int MAX_HORIZON = 1000;
 	private static final Set<String> MODALITIES = Set.of("FIXED_RADIOGRAPHY", "MOBILE_PORTABLE_RADIOGRAPHY", "C_ARM",
 			"CATH_LAB", "MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
 	private static final Set<String> AERB = Set.of("REGISTRATION", "LICENCE", "APPLIED", "NOT_YET_APPLIED");
@@ -146,7 +147,8 @@ public class EquipmentService {
 		result.putAll(jdbc.sql("""
 				SELECT count(*) FILTER (WHERE e.next_due_date < :today) AS "overdue",
 				       count(*) FILTER (WHERE e.next_due_date BETWEEN :today AND :soon) AS "dueSoon",
-				       count(*) FILTER (WHERE e.next_due_date IS NULL) AS "noQa"
+				       count(*) FILTER (WHERE e.next_due_date IS NULL) AS "noQa",
+				       count(*) FILTER (WHERE e.next_due_date > :soon) AS "valid"
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
 				WHERE e.status <> 'DECOMMISSIONED' AND c.active""")
@@ -155,6 +157,33 @@ public class EquipmentService {
 			.query(JsonRow.MAPPER)
 			.single());
 		return result;
+	}
+
+	/** Every machine overdue or due in the same 12 months as {@link #dueMonths}, soonest first, with its exact date. */
+	public Map<String, Object> horizon() {
+		List<Map<String, Object>> items = jdbc.sql("""
+				WITH soonest AS (
+				    SELECT e.*, c.name AS client_name, c.city AS client_city
+				    FROM equipment e
+				    JOIN client c ON c.id = e.client_id
+				    WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date < :end
+				    ORDER BY e.next_due_date, e.id
+				    LIMIT :limit)
+				SELECT e.id, e.client_id AS "clientId", e.client_name AS "clientName", e.client_city AS "clientCity",
+				       e.modality, e.make, e.model, e.serial_no AS "serialNo", e.room, e.last_qa_date AS "lastQaDate",
+				       e.next_due_date AS "nextDueDate",
+				""" + DueCalculator.COLUMNS_SQL + """
+				       o.id AS "openRequestId", o.request_no AS "openRequest"
+				FROM soonest e
+				""" + OPEN_REQUEST_SQL + """
+				ORDER BY e.next_due_date, e.id""")
+			.param("end", today.date().withDayOfMonth(1).plusMonths(12))
+			.param("today", today.date())
+			.param("soon", soon())
+			.param("limit", MAX_HORIZON)
+			.query(JsonRow.MAPPER)
+			.list();
+		return Map.of("items", items);
 	}
 
 	/** Clients where one visit can cover two or more machines. */

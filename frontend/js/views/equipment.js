@@ -1,10 +1,13 @@
 /* Equipment Register: list, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate,
+  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, countUp, debounce, dueBadge, empty, esc, facts, field, fmtDate,
   fmtMonth, formValues, get, icon, input, itemBadge, modal, modality, nextDue, options, pageHead, plural, post, printHtml, put, query, refuse, searchBox, select,
   table, textarea, toast, today, undoToast
 } from '../core.js';
-import { qrcode } from '../vendor/qrcode.js';
+import { machineScan, qrBox, qrSvg } from '../qr.js';
+import { drawHorizon, drawPulse } from './horizon.js';
+import { machineScanPage } from './scan.js';
+import { studio } from './studio.js';
 import { bundleCards, clientPicker, createRequests, go, keepFilters, load, machineTable, startQa, wireBundles, wirePicks } from './shared.js';
 
 export function equipmentPage(box, { params, query: q }) {
@@ -16,6 +19,7 @@ export function equipmentPage(box, { params, query: q }) {
     formPage(box, null, client, settings.qaFrequencyMonths);
   });
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/equipment/${encodeURIComponent(id)}`), null));
+  if (id && action === 'scan') return machineScanPage(box, id);
   if (id) return load(box, () => machinePage(box, id));
   return listPage(box, q);
 }
@@ -28,20 +32,7 @@ async function presetClient(id) {
 
 /* ---------- QR stickers ---------- */
 
-const machineUrl = (id) => `${location.origin}/#equipment-register/${id}`;
-
-/** A QR code as one SVG path, so it needs no inline style and prints sharp at any size. */
-function qrSvg(text) {
-  const qr = qrcode(0, 'M');
-  qr.addData(text);
-  qr.make();
-  const n = qr.getModuleCount();
-  let path = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += `M${c + 4} ${r + 4}h1v1h-1z`;
-  return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${n + 8}" height="${n + 8}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
-}
-
-const printStickers = (machines) => printHtml(`<div class="stickers">${machines.map((m) => `<div class="sticker">${qrSvg(machineUrl(m.id))}<div><b>${esc(MODALITIES[m.modality])}</b><span>${esc(m.clientName)}</span><span>S/N ${esc(m.serialNo)}</span><span>Next QA: ${m.nextDueDate ? fmtDate(m.nextDueDate) : 'not on record'}</span></div></div>`).join('')}</div>`, 'print-stickers');
+const printStickers = (machines) => printHtml(`<div class="stickers">${machines.map((m) => `<div class="sticker">${qrSvg(machineScan(m.id))}<div><b>${esc(MODALITIES[m.modality])}</b><span>${esc(m.clientName)}</span><span>S/N ${esc(m.serialNo)}</span><span>Next QA: ${m.nextDueDate ? fmtDate(m.nextDueDate) : 'not on record'}</span></div></div>`).join('')}</div>`, 'print-stickers');
 
 /* ---------- List ---------- */
 
@@ -100,7 +91,7 @@ function duePage(box, q) {
   const month = q.get('month') || '';
   const state = { bucket: Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : month ? '' : 'OVERDUE', month, modality: '' };
   box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
-    `<div data-chart></div><div data-bundles></div><div class="tabs" role="tablist"></div>
+    `<div data-pulse></div><div data-chart></div><div data-bundles></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-modality aria-label="Modality">${options(MODALITIES, '', 'All modalities')}</select></div><div data-list></div>`;
   const list = $('[data-list]', box);
   const create = $('[data-create]', box);
@@ -108,8 +99,10 @@ function duePage(box, q) {
   let asked = 0;
 
   load($('[data-chart]', box), async () => {
-    const d = await get('/api/equipment/due-months');
-    drawChart($('[data-chart]', box), d, state);
+    const [d, horizon] = await Promise.all([get('/api/equipment/due-months'), get('/api/equipment/due-horizon')]);
+    drawPulse($('[data-pulse]', box), d, horizon.items);
+    countUp($('[data-pulse]', box));
+    drawHorizon($('[data-chart]', box), d, horizon.items, state);
     const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa };
     const bar = $('.tabs', box);
     bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due?tab=${k}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
@@ -147,18 +140,6 @@ function duePage(box, q) {
   if (create) create.addEventListener('click', () => createRequests(create, chosen).then(() => { create.disabled = !chosen.length; }));
   $('[data-modality]', box).addEventListener('change', (e) => { state.modality = e.target.value; refresh(); });
   refresh();
-}
-
-function drawChart(el, d, state) {
-  const bars = [{ label: 'Overdue', n: d.overdue, href: '#equipment-register/due?tab=OVERDUE', tone: 'red', on: state.bucket === 'OVERDUE' },
-    ...d.months.map((m) => ({ label: fmtMonth(m.month), n: m.count, href: `#equipment-register/due?month=${m.month}`, tone: '', on: state.month === m.month }))];
-  const max = Math.max(1, ...bars.map((b) => b.n));
-  el.innerHTML = `<div class="chart" role="group" aria-label="Machines due per month">${bars.map((b) => `<a href="${b.href}" class="${b.tone}${b.on ? ' on' : ''}${b.n ? '' : ' none'}" aria-label="${esc(b.label)}: ${plural(b.n, 'machine')}"><b>${b.n}</b><i></i><span>${esc(b.label)}</span></a>`).join('')}</div>`;
-  // Heights are set from script because the CSP refuses style="" in HTML.
-  $$('i', el).forEach((bar, i) => {
-    bar.style.height = `${bars[i].n ? Math.max(8, Math.round(96 * bars[i].n / max)) : 3}px`;
-    bar.style.setProperty('--i', i);
-  });
 }
 
 /* ---------- Form ---------- */
@@ -200,7 +181,7 @@ function formPage(box, machine, client, months) {
   clientPicker($('[data-client]', form), {
     preset: machine ? { id: machine.clientId, name: machine.clientName, city: machine.clientCity } : client,
     locked: !!machine,
-    onPick: (c) => { clientId = c ? c.id : null; }
+    onPick: (c) => { clientId = c ? c.id : null; shown = c; refresh(); }
   });
 
   const due = () => {
@@ -218,6 +199,23 @@ function formPage(box, machine, client, months) {
   form.addEventListener('change', () => { due(); licence(); });
   due();
   licence();
+
+  let shown = machine ? { name: machine.clientName, city: machine.clientCity } : client;
+  const refresh = studio(box, {
+    eyebrow: 'Equipment Register',
+    title: machine ? `Edit ${machine.serialNo}` : 'New machine',
+    back,
+    preview: () => {
+      const last = el.lastQaDate.value;
+      const next = nextDue(last, Number(el.qaFrequencyMonths.value));
+      const line = (label, value) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="blank"></span>'}</dd></div>`;
+      return `<div class="pv-head">${el.modality.value ? modality(el.modality.value) : '<span class="pv-sub">Choose a modality</span>'}</div>
+        <b class="pv-name">${esc(el.serialNo.value.trim() || 'Serial number')}</b><span class="pv-sub">${esc([el.make.value.trim(), el.model.value.trim()].filter(Boolean).join(' ') || 'Make and model')}</span>
+        <div class="pv-track"><div><small>Last QA</small><b>${last ? fmtDate(last) : 'Never'}</b></div><i></i><div><small>Next due</small><b class="${next && next < today() ? 'late' : ''}">${next ? fmtDate(next) : '–'}</b></div></div>
+        <dl>${line('Client', shown && shown.name)}${line('Room', el.room.value.trim())}${line('AERB', AERB[el.aerbStatus.value])}${line('Licence / registration', $('[data-field="licenceRegNo"]', form).hidden ? '–' : el.licenceRegNo.value.trim())}${line('Tube', el.tubeSerial.value.trim())}</dl>
+        ${machine ? `<div class="pv-qr">${qrSvg(machineScan(machine.id))}<small>Its QR shows these details as soon as you save</small></div>` : '<small class="pv-sub">Its QR code is ready as soon as you save</small>'}`;
+    }
+  });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -251,7 +249,7 @@ async function machinePage(box, id) {
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
       ['AERB status', AERB[m.aerbStatus]], ['Licence / registration no.', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
       ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>
-    <aside class="qr-box">${qrSvg(machineUrl(m.id))}<small>Scan to open this page</small><button class="btn" data-sticker>${icon('print')}Print sticker</button></aside></div>
+    ${qrBox(machineScan(m.id), `#equipment-register/${m.id}/scan`, `<button class="btn" data-sticker>${icon('print')}Print sticker</button>`)}</div>
     <h3>QA history</h3>${history.tests.length ? `<ol class="timeline">${history.tests.map((t) => `<li><time>${fmtDate(t.reportDate || t.requestDate)}</time><span><a href="#service/${t.requestId}">${esc(t.requestNo)}</a> · ${esc(SERVICE_TYPES[t.serviceType])} ${itemBadge(t.itemStatus)}${t.ulrNo ? ` · ULR ${esc(t.ulrNo)}` : ''}${t.notTestedReason ? ` · ${esc(t.notTestedReason)}` : ''}${t.engineer ? ` · ${esc(t.engineer)}` : ''}</span></li>`).join('')}</ol>` : noTests()}
     <h3>Tube changes</h3>${history.tubes.length ? `<ol class="timeline">${history.tubes.map((t) => `<li><time>${fmtDate(t.changedOn)}</time><span>${esc(t.oldTubeSerial || 'none')} → <b>${esc(t.newTubeSerial || 'none')}</b>${t.changedBy ? ` · ${esc(t.changedBy)}` : ''}</span></li>`).join('')}</ol>` : empty('No tube changes recorded')}`;
 
