@@ -1,0 +1,135 @@
+/* Pieces used by more than one CRM page. */
+import { $, $$, ApiError, MODALITIES, badge, can, debounce, dueBadge, empty, esc, get, modality, post, query, skeleton, table, toast, fmtDate, busy } from '../core.js';
+
+/** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
+export async function load(box, work, rows = 6) {
+  box.innerHTML = skeleton(rows);
+  try {
+    await work();
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    box.innerHTML = empty(error.message, '<button class="btn" data-retry>Try again</button>');
+    $('[data-retry]', box).addEventListener('click', () => load(box, work, rows));
+  }
+}
+
+export const go = (hash) => { location.hash = hash; };
+
+/**
+ * A search box that picks one active client. Calls onPick(client or null).
+ * A select would have to load every client, and there can be thousands.
+ */
+export function clientPicker(box, { onPick, preset = null, locked = false }) {
+  box.innerHTML = `<div class="picker"><input id="f-clientId" type="text" role="combobox" aria-expanded="false" autocomplete="off" placeholder="Type a client name, city or GSTIN" ${locked ? 'disabled' : ''}><div class="picker-list" hidden></div></div>`;
+  const text = $('input', box);
+  const list = $('.picker-list', box);
+  let picked = null;
+  let asked = 0;
+  const label = (c) => `${c.name} · ${c.city}`;
+  const pick = (client) => {
+    picked = client;
+    text.value = client ? label(client) : '';
+    hide();
+    onPick(client);
+  };
+  const hide = () => { list.hidden = true; text.setAttribute('aria-expanded', 'false'); };
+  const search = async () => {
+    const mine = ++asked;
+    let found;
+    try { found = await get('/api/clients' + query({ q: text.value, active: true })); } catch (error) { toast(error.message, 'bad'); return; }
+    if (mine !== asked || document.activeElement !== text) return;
+    list.innerHTML = found.items.slice(0, 12).map((c) => `<button type="button" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.clientCode)} · ${esc(c.city)}</span></button>`).join('') || '<div class="picker-empty">No active client found</div>';
+    list.hidden = false;
+    text.setAttribute('aria-expanded', 'true');
+    $$('button', list).forEach((b) => b.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      pick(found.items.find((c) => c.id === Number(b.dataset.id)));
+    }));
+  };
+  const later = debounce(search, 200);
+  text.addEventListener('input', () => {
+    if (picked) { picked = null; onPick(null); }
+    later();
+  });
+  text.addEventListener('focus', () => { if (!picked) search(); });
+  text.addEventListener('blur', () => { hide(); if (!picked) text.value = ''; });
+  text.addEventListener('keydown', (e) => {
+    const buttons = $$('button', list);
+    if (list.hidden || !buttons.length) return;
+    const at = buttons.findIndex((b) => b.classList.contains('on'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = (at + (e.key === 'ArrowDown' ? 1 : buttons.length - 1) + (at < 0 && e.key === 'ArrowUp' ? 1 : 0)) % buttons.length;
+      buttons.forEach((b, i) => b.classList.toggle('on', i === next));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      (buttons[at] || buttons[0]).dispatchEvent(new MouseEvent('mousedown', { cancelable: true }));
+    } else if (e.key === 'Escape') {
+      hide();
+    }
+  });
+  if (preset) {
+    picked = preset;
+    text.value = label(preset);
+  }
+}
+
+/** The machine table used by the register, the due page and the client page. */
+export function machineTable(rows, { client = true, pick = null } = {}) {
+  const heads = [
+    ...(pick ? ['<input type="checkbox" data-all aria-label="Select all">'] : []),
+    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Room', 'Next due', 'QA status', ''
+  ];
+  return table(heads, rows.map((m) => `<tr>
+    ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
+    <td>${modality(m.modality)}</td>
+    <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
+    ${client ? `<td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a><small>${esc(m.clientCity)}</small></td>` : ''}
+    <td>${esc([m.make, m.model].filter(Boolean).join(' ') || '–')}</td>
+    <td>${esc(m.room || '–')}</td>
+    <td>${fmtDate(m.nextDueDate)}</td>
+    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
+    <td class="right">${startQa(m)}</td></tr>`));
+}
+
+/** The QA & Reports module owns this route. */
+export const startQa = (m) => m.status === 'DECOMMISSIONED' ? ''
+  : `<a class="btn sm" href="#qa-reports/new${query({ equipment: m.equipmentId || m.id, modality: m.modality })}">Start QA</a>`;
+
+/** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */
+export function wirePicks(box, onChange) {
+  const boxes = $$('[data-pick]:not(:disabled)', box);
+  const all = $('[data-all]', box);
+  const report = () => {
+    const ids = boxes.filter((b) => b.checked).map((b) => Number(b.dataset.pick));
+    if (all) {
+      all.checked = ids.length > 0 && ids.length === boxes.length;
+      all.indeterminate = ids.length > 0 && ids.length < boxes.length;
+    }
+    onChange(ids);
+  };
+  boxes.forEach((b) => b.addEventListener('change', report));
+  if (all) all.addEventListener('change', () => { boxes.forEach((b) => { b.checked = all.checked; }); report(); });
+  report();
+}
+
+/** Clients where one visit covers several machines, each with "Create one request". */
+export function bundleCards(bundles) {
+  return bundles.map((b) => `<div class="bundle"><div><b>${esc(b.clientName)}</b> <small>${esc(b.clientCity)}</small>
+    <div class="bundle-list">${b.machines.map((m) => `<span>${esc(MODALITIES[m.modality])} ${esc(m.serialNo)} ${dueBadge(m)}</span>`).join('')}</div></div>
+    ${can.editRequests() ? `<button class="btn pri sm" data-bundle="${b.clientId}">Create one request</button>` : ''}</div>`).join('');
+}
+
+export function wireBundles(box, bundles) {
+  $$('[data-bundle]', box).forEach((button) => button.addEventListener('click', () => {
+    const bundle = bundles.find((b) => b.clientId === Number(button.dataset.bundle));
+    createRequests(button, bundle.machines.map((m) => m.id));
+  }));
+}
+
+/** One NEW request per client for these machines. */
+export const createRequests = (button, equipmentIds) => busy(button, async () => {
+  const { created } = await post('/api/requests/bulk', { equipmentIds, notes: null });
+  toast(`Created ${created.map((r) => r.requestNo).join(', ')}`);
+  go(created.length === 1 ? `service/${created[0].id}` : 'service?status=NEW');
+});
