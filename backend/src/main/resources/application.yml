@@ -53,6 +53,9 @@ app:
     lock-minutes: 15
     ip-max-failures: 20
     ip-window-minutes: 15
+  compliance:
+    # First 16 characters of BECQ's ULR (NABL code + lab code), as on its reports
+    ulr-prefix: ${ULR_PREFIX:NABLT0926TN19488}
   files:
     # Empty in production (real S3). Set to the MinIO URL in development.
     endpoint: ${S3_ENDPOINT:}

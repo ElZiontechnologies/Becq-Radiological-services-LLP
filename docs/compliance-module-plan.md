@@ -119,3 +119,10 @@ API: `GET /api/compliance/summary`
 2. S3 bucket name, region and access keys for dev and production (who creates them?).
 
 (Answered: ULR format, 24-month QA for every modality, PRD roles, CRM owns client/equipment, files in S3.)
+
+## Progress (2026-12-01)
+- Done: Step 0 (audit, S3 files), AERB CO-01 (backend + UI), NABL backend (V22): ULR register + generic registers
+  (`/api/compliance/registers/{nabl-scope|signatories|pt-ilc|uncertainty|audits|nonconformities|documents}`, `/api/compliance/nabl/ulr`).
+- Tests: 28 unit pass; `UlrConcurrencyIT` (becq_test DB) pass.
+- NEXT: NABL frontend tab in `frontend/js/compliance/index.js` (reuse the AERB table/form pattern, driven by the register keys).
+- Blocked: AERB CO-02..06 and NABH need the CRM branch (`ferature/sureyy`) on main. Instruments skipped for now.
