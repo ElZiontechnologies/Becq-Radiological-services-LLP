@@ -6,10 +6,11 @@ import {
 } from '../core.js';
 import { joined, makeModel } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
+import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { drawHorizon, drawPulse } from './horizon.js';
 import { machineScanPage } from './scan.js';
 import {
-  allowed, bundleCards, clientPicker, countButton, createRequests, filterList, load, machineTable, startQa, wireBundles, wirePicks
+  allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
 } from './shared.js';
 import { onSave, previewLines, studio, studioForm } from './studio.js';
 
@@ -78,10 +79,12 @@ const TABS = { OVERDUE: 'Overdue', DUE_SOON: 'Due soon', NO_QA: 'No QA' };
 
 function duePage(box, q) {
   const month = q.get('month') || '';
-  const state = { bucket: Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : month ? '' : 'OVERDUE', month, modality: '' };
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day')) ? q.get('day') : '';
+  const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
+  const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '' };
   box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
-    `<div data-pulse></div><div data-chart></div><div data-bundles></div><div class="tabs" role="tablist"></div>
-    <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, '', 'All modalities')}</select></div><div data-list></div>`;
+    `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div data-pulse></div><div data-chart></div><div class="tabs" role="tablist"></div>
+    <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
   load($('[data-chart]', box), async () => {
     const [d, horizon] = await Promise.all([get('/api/equipment/due-months'), get('/api/equipment/due-horizon')]);
     drawPulse($('[data-pulse]', box), d, horizon.items);
@@ -90,8 +93,14 @@ function duePage(box, q) {
     const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa };
     const bar = $('.tabs', box);
     bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due?tab=${k}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
-      (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due${query({ month })}">${esc(fmtMonth(month))}</a>` : '');
+      (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">${esc(fmtMonth(month))} ${icon('close')}</a>` : '') +
+      (day ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">Due ${esc(dayLabel(day))} ${icon('close')}</a>` : '');
   }, 3);
+
+  const sky = dueSkyline($('[data-sky]', box), state, {
+    onPick: (date) => go('equipment-register/due' + query({ tab, day: date, modality: state.modality })),
+    onMount: () => { if (day || month) $('.tabs', box).scrollIntoView({ behavior: 'smooth' }); }
+  });
 
   // The bundles are an extra; the page works without them.
   get('/api/equipment/bundles?days=30').then(({ items }) => {
@@ -107,7 +116,7 @@ function duePage(box, q) {
   filterList(box, {
     state,
     url: '/api/equipment/due',
-    changed: () => count([]),
+    changed: () => { count([]); sky(); },
     draw: (list, r) => {
       if (!r.items.length) {
         list.innerHTML = empty('Nothing due here');
@@ -118,6 +127,51 @@ function duePage(box, q) {
     }
   });
   if (create) create.addEventListener('click', () => createRequests(create, chosen));
+}
+
+/** Mounts the skyline on the first call; later calls reload it for the chosen modality and keep its view and angle. */
+function dueSkyline(box, state, { onPick, onMount }) {
+  let widget = null;
+  let asked = 0;
+  return async () => {
+    const mine = ++asked;
+    let d;
+    try { d = await get('/api/equipment/due-days' + query({ modality: state.modality })); } catch (error) { toast(error.message, 'bad'); return; }
+    if (mine !== asked || !box.isConnected) return;
+    const content = {
+      start: d.today,
+      data: d.days.map(({ date, count, clients }) => {
+        const names = clients.split('|');
+        return { date, count, detail: names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3} more` : '') };
+      }),
+      stats: skylineStats(d)
+    };
+    if (widget) widget.update(content);
+    else {
+      widget = mountSkyline(box, { ...content, maxHeight: 500, onPick });
+      onMount();
+    }
+  };
+}
+
+function skylineStats({ today: start, days, overdue, noQa }) {
+  const short = (iso) => fmtDate(iso).split(' ').slice(0, 2).join(' ');
+  const machines = (n) => n === 1 ? 'machine' : 'machines';
+  const weeks = new Map();
+  for (const { date, count } of days) {
+    const ms = dayMs(date);
+    const monday = new Date(ms - (new Date(ms).getUTCDay() + 6) % 7 * 86400000).toISOString().slice(0, 10);
+    weeks.set(monday, (weeks.get(monday) || 0) + count);
+  }
+  const total = days.reduce((n, d) => n + d.count, 0);
+  const day = days.reduce((best, d) => d.count > best.count ? d : best, { count: 0 });
+  const [monday, week] = [...weeks].reduce((best, w) => w[1] > best[1] ? w : best, ['', 0]);
+  return [
+    { label: 'Due in next 12 months', value: total, unit: machines(total), sub: `from today, ${short(start)}` },
+    { label: 'Busiest day', value: day.count, unit: machines(day.count), sub: day.date ? dayLabel(day.date) : '–' },
+    { label: 'Busiest week', value: week, unit: machines(week), sub: monday ? `week of ${short(monday)}` : '–' },
+    { label: 'Overdue now', value: overdue, unit: machines(overdue), sub: noQa ? `+ ${noQa} with no QA on record` : 'needs a visit first', tone: overdue ? 'red' : '' }
+  ];
 }
 
 /* ---------- Form ---------- */
