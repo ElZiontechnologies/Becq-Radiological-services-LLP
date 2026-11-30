@@ -1,3 +1,5 @@
+import { renderCompliance } from './compliance/index.js';
+
 (function () {
   'use strict';
 
@@ -81,7 +83,8 @@
     document.title = l + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
-    v.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>`;
+    if (route() === 'compliance') renderCompliance(v, { api, esc, csrfToken, me: ME });
+    else v.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>`;
     closeMenu();
   }
 
