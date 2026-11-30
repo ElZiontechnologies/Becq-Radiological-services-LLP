@@ -36,7 +36,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 |---|---|
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline`, `/clients/export.csv` | read |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month`), `/due-months`, `/due-horizon`, `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month day`), `/due-months`, `/due-horizon`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
@@ -72,6 +72,19 @@ schedule or authorise** before calling.
 
 `V5` creates `pg_trgm`. The database user must own the database or have CREATE on it.
 
+## Due Skyline
+
+`#equipment-register/due` opens with a year of QA due dates as a heat map that folds up into a 3D skyline. The horizon timeline below it shows the
+same machines one by one.
+
+- **Data:** `GET /api/equipment/due-days?modality=` answers `{ "today", "days": [{ "date", "count", "clients": "A|B" }], "overdue", "noQa" }` for today
+  and the next 364 days. Days with nothing due are left out. Like every due list it uses the Indian date and leaves out inactive clients, so a
+  building always counts the same machines that a click on it lists (`GET /api/equipment/due?day=YYYY-MM-DD`).
+- **Widget:** `frontend/js/widgets/skyline.js`, plain JavaScript on one canvas, no dependencies. `mountSkyline(host, options)` returns
+  `{ root, update(options), destroy() }`; `update` keeps the view and angle. `buildGrid` and `dayMs` are pure and tested without a browser:
+  `node --test frontend/e2e/skyline.test.js`. A widget removes itself once its page has been replaced.
+- **CSP rule:** production sends `style-src 'self'` without `unsafe-inline`, development does not. Never write `style="…"` into HTML: it works in
+  development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
 
 - A QR code holds a link (`#equipment-register/{id}/scan` or `#client-dashboard/{id}/scan`), not the details. A sticker printed once always
@@ -98,10 +111,10 @@ schedule or authorise** before calling.
 
 Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
 
-- `mvnw test`: 117 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+- `mvnw test`: 118 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
   the way each other module will.
 - Bad rows inserted by hand were refused by the constraints.
-- `crm-flow.js`: 92 of 92 checks passed on a fresh database. Covers the flow, buttons per role, hover cards, exact dates on the due horizon,
+- `crm-flow.js`: 113 of 113 checks passed on a fresh database. Covers the flow, buttons per role, hover cards, exact dates on the due horizon,
   scan views, full-page forms, and 22 routes at 390 px without sideways scrolling.
 - Text contrast on 13 pages was scanned against WCAG AA; the four spots found below 4.5:1 were darkened, not rescanned.
 - Production build served with the production CSP: pages load without CSP errors.
