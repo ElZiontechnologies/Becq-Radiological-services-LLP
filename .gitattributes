@@ -1,13 +1,12 @@
+# Force GitHub Linguist to detect languages accurately
+*.java linguist-detectable linguist-language=Java
+*.js linguist-detectable linguist-language=JavaScript
+*.css linguist-detectable linguist-language=CSS
+*.html linguist-detectable linguist-language=HTML
+
+# Ignore vendor / build files from language statistics
 backend/mvnw text eol=lf linguist-vendored
 *.cmd text eol=crlf linguist-vendored
-*.png binary
-
-# Exclude vendored / generated files from language stats
+*.png binary linguist-vendored
 backend/.mvn/** linguist-vendored
 frontend/package-lock.json linguist-vendored
-
-# Ensure backend (Java) and frontend (JavaScript, CSS, HTML) are tracked
-backend/**/*.java linguist-detectable linguist-language=Java
-frontend/**/*.js linguist-detectable linguist-language=JavaScript
-frontend/**/*.css linguist-detectable linguist-language=CSS
-frontend/**/*.html linguist-detectable linguist-language=HTML
