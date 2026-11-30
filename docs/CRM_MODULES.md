@@ -1,0 +1,106 @@
+# CRM modules: Client Dashboard, Equipment Register, Service
+
+For developers of the other BECQ QA Manager modules. It says what exists, how to plug in, and what is still open.
+
+## Files
+
+| Where | What |
+|---|---|
+| `backend/.../db/migration/V3…V5` | Tables, constraints, indexes |
+| `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
+| `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
+| `frontend/js/core.js`, `palette.js` | Shared helpers, Ctrl+K search |
+| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js` |
+| `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
+| `frontend/css/crm.css` | Styles, phone cards, print layouts |
+| `frontend/e2e/crm-flow.js` | Browser test of the main flow |
+| `docs/crm-dev-seed.sql` | Development sample data, never for production |
+
+The shell files `frontend/js/app.js` and `frontend/index.html` were changed for routing, the search button and `crm.css`.
+
+## Features
+
+The PRD itself is not in this repository, so features are mapped to the PRD series, not to single IDs.
+
+| PRD | Built | Not built |
+|---|---|---|
+| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports, Invoices, Feedback, Outstanding show "Coming soon" |
+| EQ-01…09 | Register, due tracking, bundles, import, QR stickers, tube history, decommission/recommission | Choosing a site on the form (the API accepts `siteId`) |
+| SV-01…04 | List, board, new/bulk request, request page, notes, activity, job card, cancel, not tested | – |
+
+## API
+
+All under `/api`, all need a session. Errors are `{"error", "field"?}`.
+
+| Endpoint | Change role |
+|---|---|
+| `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline`, `/clients/export.csv` | read |
+| `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
+| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month`), `/due-months`, `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
+| `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
+| `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
+| `GET /search?q=`, `/crm/summary`, `/pincodes/{pin}` | read |
+
+Additions to the original contract: `health` on clients, `month` on due, `clientId` on bundles. Client lists are paged by 50;
+equipment, due and request lists return at most 500 rows plus `total`. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
+offices.
+
+## Hooks for other modules
+
+Call the Java methods in your own transaction. Never update our tables directly. The hooks do not check roles: **your module must check who may
+schedule or authorise** before calling.
+
+| Team | Contract |
+|---|---|
+| QA & Reports | `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` and remove `qa-reports` from `PENDING` in `app.js` |
+| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)` and `markUnscheduled(requestId, user)`. To reschedule, unschedule then schedule. Read `GET /requests?status=NEW` |
+| Staff Management | None. We show the engineer name the Scheduler sets |
+| Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
+| Client Feedback | Read `GET /requests?status=COMPLETED` |
+| Compliance | Read `GET /equipment` (`aerbStatus`, `licenceRegNo`, `dueStatus`) and `GET /clients/{id}` (RSO, NABH) |
+| Password Management | Read `aerbEquipmentId`, `licenceRegNo`, `eloraInstituteId`. We store no passwords |
+| Dashboard | `GET /crm/summary`, `GET /equipment/due` |
+| Settings | Owns `app_setting` and `number_series`; we only read them. The new-machine form starts at 24 months; the API uses `qa_frequency_months` when none is sent |
+
+## Run and test
+
+1. Follow "Run it locally" in the README, including the seed step.
+2. Backend tests need a PostgreSQL database whose name ends in `_test`. **It is wiped on every run.** Create it once with
+   `docker compose exec db createdb -U becq becq_test`, set `TEST_DB_PASSWORD` (or `DB_PASSWORD`), then run `./mvnw test`.
+3. Browser test: see the comment at the top of `frontend/e2e/crm-flow.js`. It needs a freshly seeded database.
+
+`V5` creates `pg_trgm`. The database user must own the database or have CREATE on it.
+
+## Behaviour worth knowing
+
+- "Today" is the date in India, whatever the server's time zone.
+- Machines of inactive clients leave the due lists and the summary.
+- A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
+- A request where every machine is "Not tested" does not complete; cancel it.
+- A machine stays blocked for the same service until its request is completed or cancelled, even when its own item is done.
+
+## Open decisions for BECQ
+
+| Question | Until answered |
+|---|---|
+| Does a failed QA move the next due date? | No (one line in `applyQaResult`) |
+| Does the request counter restart each year? | No |
+| May ACCOUNTS create requests? | Yes |
+| May ENGINEER mark "Not tested" and add notes? | No |
+| Should machines of inactive clients stay in the due lists? | No |
+| May a machine move between clients? | No |
+
+## Verified and not verified
+
+Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
+
+- `mvnw test`: 103 tests, 0 failures, including concurrent saves and sign-in over HTTP.
+- Bad rows inserted by hand were refused by the constraints.
+- `crm-flow.js`: 56 checks passed, no unexpected console messages; 20 routes at 390 px without sideways scrolling.
+- Production build served with the production CSP: pages load without CSP errors.
+- With 5,000 extra clients and 20,000 machines and reports, the slowest list took 0.6 s.
+- Stickers measure 50 × 30 mm, 3 per row, in print layout. A generated QR code was decoded by a separate library.
+
+Not verified: scanning a printed sticker with a phone, printing on paper, Firefox and Safari, `docker compose`, Nginx, and deployment.
+The India Post PIN list is not loaded. Before a user signs in, the browser logs the 401 of `/api/auth/me`; that is existing behaviour.

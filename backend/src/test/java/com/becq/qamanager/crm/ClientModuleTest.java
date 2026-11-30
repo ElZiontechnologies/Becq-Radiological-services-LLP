@@ -150,7 +150,8 @@ class ClientModuleTest extends CrmIntegrationTest {
 			.containsExactly("Red Hospital");
 		assertThat(items(clients.list(null, null, null, null, null, 1)).getLast())
 			.containsEntry("machines", 2L)
-			.containsEntry("earliestDue", "2026-11-21");
+			.containsEntry("earliestDue", "2026-11-21")
+			.containsEntry("earliestStatus", "OVERDUE");
 	}
 
 	@Test

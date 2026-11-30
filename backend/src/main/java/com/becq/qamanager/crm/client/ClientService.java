@@ -38,6 +38,9 @@ public class ClientService {
 			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId",
 			           c.nabh_status AS "nabhStatus", c.active,
 			           COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
+			           CASE WHEN m.earliest_due < :today THEN 'OVERDUE'
+			                WHEN m.earliest_due <= :soon THEN 'DUE_SOON'
+			                WHEN m.earliest_due IS NOT NULL THEN 'VALID' END AS "earliestStatus",
 			           CASE WHEN COALESCE(m.machines, 0) = 0 THEN 'NONE'
 			                WHEN m.overdue > 0 THEN 'RED'
 			                WHEN m.attention > 0 THEN 'AMBER'

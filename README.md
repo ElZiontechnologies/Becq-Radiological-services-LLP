@@ -58,6 +58,14 @@ Requirements: Java 21, Node.js 22.12 or newer, and Docker.
 6. Open http://localhost:5173 and sign in.
 7. Delete the two `BOOTSTRAP_ADMIN_*` values from `.env`. The account stays in the database.
 
+Optional: load sample clients, machines and requests (development only, into an empty CRM):
+
+```bash
+docker compose exec -T db psql -U becq -d becq -v ON_ERROR_STOP=1 -1 < docs/crm-dev-seed.sql
+```
+
+The CRM modules are described in [docs/CRM_MODULES.md](docs/CRM_MODULES.md), including how to run the tests.
+
 Ports are set in `.env` with `FRONTEND_PORT` and `BACKEND_PORT`. Frontend edits show up immediately in the browser.
 
 ## Security
