@@ -1,5 +1,6 @@
 /* ---------- Compliance (Module 10) ---------- */
-.co-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 18px 0 20px; overflow-x: auto; }
+.co-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 18px 0 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.co-tabs::-webkit-scrollbar { display: none; }
 .co-tab { border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--mut); font-weight: 500; font-size: 13.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .co-tab:hover { color: var(--fg); }
 .co-tab.on { color: var(--fg); border-bottom-color: var(--pri); }
