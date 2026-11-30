@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -353,19 +354,24 @@ public class ClientService {
 				throw ApiException.invalid("nabhValidUntil", "Accredited clients need a valid-until date");
 			}
 		}
-		return new Valid(name, Checks.normName(name), type, Checks.text(form.phone(), 20, "phone", "Phone"),
+		return new Valid(name, Checks.normName(name), type, Checks.phone(form.phone(), "phone", "Phone"),
 				email(form.email(), "email"), Checks.text(form.address(), 500, "address", "Address"), city,
 				Checks.text(form.district(), 80, "district", "District"), state, pin,
 				GstinValidator.normalise(form.gstin()),
 				Checks.text(form.eloraInstituteId(), 40, "eloraInstituteId", "eLORA ID"),
 				Checks.text(form.rsoName(), 120, "rsoName", "RSO name"),
 				Checks.text(form.rsoApprovalNo(), 60, "rsoApprovalNo", "RSO approval number"), nabhStatus, nabhNo,
-				form.nabhValidUntil(), form.nabhNextAssessment(), contacts(form.contacts()));
+				Checks.date(form.nabhValidUntil(), "nabhValidUntil", "NABH valid until"),
+				Checks.date(form.nabhNextAssessment(), "nabhNextAssessment", "Next NABH assessment"),
+				contacts(form.contacts()));
 	}
 
 	private static List<ClientForm.Contact> contacts(List<ClientForm.Contact> raw) {
 		if (raw == null || raw.isEmpty()) {
 			return List.of();
+		}
+		if (raw.stream().anyMatch(Objects::isNull)) {
+			throw ApiException.invalid("contacts", "A contact is empty");
 		}
 		if (raw.size() > 30) {
 			throw ApiException.invalid("contacts", "A client can have at most 30 contacts");
@@ -379,7 +385,7 @@ public class ClientService {
 			ClientForm.Contact contact = raw.get(i);
 			result.add(new ClientForm.Contact(Checks.required(contact.name(), 120, "contacts", "Contact name"),
 					Checks.text(contact.designation(), 80, "contacts", "Designation"),
-					Checks.text(contact.phone(), 20, "contacts", "Contact phone"), email(contact.email(), "contacts"),
+					Checks.phone(contact.phone(), "contacts", "Contact phone"), email(contact.email(), "contacts"),
 					primaries == 0 ? i == 0 : contact.primary()));
 		}
 		return result;

@@ -1,5 +1,6 @@
 package com.becq.qamanager.crm.common;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Locale;
 
@@ -66,12 +67,30 @@ public final class Checks {
 		if (value == null || value.isBlank()) {
 			return null;
 		}
-		String escaped = collapseSpaces(value).toLowerCase(Locale.ROOT)
+		String escaped = collapseSpaces(value.replaceAll("\\p{Cntrl}", " ")).toLowerCase(Locale.ROOT)
 			.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 		return "%" + escaped + "%";
 	}
 
 	public static String blankToNull(String value) {
-		return value == null || value.isBlank() ? null : value.strip();
+		String clean = value == null ? "" : value.replaceAll("\\p{Cntrl}", "").strip();
+		return clean.isEmpty() ? null : clean;
+	}
+
+	/** Refuses dates that can only be typing mistakes, such as the year 0026. */
+	public static LocalDate date(LocalDate value, String field, String label) {
+		if (value != null && (value.getYear() < 1950 || value.getYear() > 2100)) {
+			throw ApiException.invalid(field, label + " must have a year between 1950 and 2100");
+		}
+		return value;
+	}
+
+	/** Numbers are written in many ways; a phone number only has to contain enough digits. */
+	public static String phone(String value, String field, String label) {
+		String clean = text(value, 20, field, label);
+		if (clean != null && clean.replaceAll("\\D", "").length() < 6) {
+			throw ApiException.invalid(field, label + " must have at least 6 digits");
+		}
+		return clean;
 	}
 }

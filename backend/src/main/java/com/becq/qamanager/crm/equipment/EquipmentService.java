@@ -257,6 +257,7 @@ public class EquipmentService {
 		}
 		Valid form = validate(raw, raw.clientId());
 		requireActiveClient(raw.clientId());
+		Checks.date(raw.lastQaDate(), "lastQaDate", "Last QA date");
 		if (raw.lastQaDate() != null && raw.lastQaDate().isAfter(today.date())) {
 			throw ApiException.invalid("lastQaDate", "Last QA date can't be in the future");
 		}
@@ -320,7 +321,7 @@ public class EquipmentService {
 	public void decommission(long id, String rawReason, LocalDate date, SessionUser user) {
 		Access.require(user, Access.EQUIPMENT_EDIT);
 		String reason = Checks.reason(rawReason, 5, 300);
-		if (date == null) {
+		if (Checks.date(date, "date", "Date") == null) {
 			throw ApiException.invalid("date", "Date is required");
 		}
 		if (date.isAfter(today.date())) {
@@ -363,7 +364,7 @@ public class EquipmentService {
 	 */
 	@Transactional
 	public void applyQaResult(long equipmentId, LocalDate testDate, String overallResult, SessionUser user) {
-		if (testDate == null || testDate.isAfter(today.date())) {
+		if (Checks.date(testDate, "testDate", "Test date") == null || testDate.isAfter(today.date())) {
 			throw ApiException.invalid("testDate", "The test date is missing or in the future");
 		}
 		if (!"PASS".equals(overallResult) && !"FAIL".equals(overallResult)) {
@@ -416,6 +417,7 @@ public class EquipmentService {
 		if (frequency < 1 || frequency > 60) {
 			throw ApiException.invalid("qaFrequencyMonths", "QA frequency must be between 1 and 60 months");
 		}
+		Checks.date(form.installationDate(), "installationDate", "Installation date");
 		if (form.installationDate() != null && form.installationDate().isAfter(today.date())) {
 			throw ApiException.invalid("installationDate", "Installation date can't be in the future");
 		}
@@ -462,7 +464,7 @@ public class EquipmentService {
 	}
 
 	private void requireActiveClient(long clientId) {
-		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id")
+		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
 			.param("id", clientId)
 			.query(Boolean.class)
 			.optional()

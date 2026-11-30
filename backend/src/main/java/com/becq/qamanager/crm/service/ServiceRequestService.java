@@ -66,6 +66,8 @@ public class ServiceRequestService {
 	/* ---------- Reading ---------- */
 
 	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q) {
+		Checks.date(from, "from", "From");
+		Checks.date(to, "to", "To");
 		List<Map<String, Object>> items = jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
 				       i.machines AS "machines", i.done AS "machinesDone", count(*) OVER () AS total
@@ -176,7 +178,8 @@ public class ServiceRequestService {
 		if (form.items().size() > MAX_MACHINES) {
 			throw ApiException.invalid("items", "A request can have at most " + MAX_MACHINES + " machines");
 		}
-		LocalDate date = form.requestDate() == null ? today.date() : form.requestDate();
+		LocalDate date = form.requestDate() == null ? today.date()
+				: Checks.date(form.requestDate(), "requestDate", "Request date");
 		if (date.isAfter(today.date())) {
 			throw ApiException.invalid("requestDate", "Request date can't be in the future");
 		}
@@ -279,7 +282,7 @@ public class ServiceRequestService {
 
 	@Transactional
 	public void markScheduled(long requestId, LocalDate visitDate, String engineerName, SessionUser user) {
-		if (visitDate == null) {
+		if (Checks.date(visitDate, "visitDate", "Visit date") == null) {
 			throw ApiException.invalid("visitDate", "Visit date is required");
 		}
 		String engineer = Checks.required(engineerName, 120, "engineer", "Engineer");
@@ -342,7 +345,7 @@ public class ServiceRequestService {
 	public void markItemReportIssued(long requestId, long equipmentId, String serviceType, String ulrNo,
 			LocalDate reportDate, SessionUser user) {
 		String ulr = Checks.required(ulrNo, 60, "ulrNo", "ULR number");
-		if (reportDate == null) {
+		if (Checks.date(reportDate, "reportDate", "Report date") == null) {
 			throw ApiException.invalid("reportDate", "Report date is required");
 		}
 		Current current = lock(requestId);
@@ -451,7 +454,7 @@ public class ServiceRequestService {
 	}
 
 	private void requireActiveClient(long clientId) {
-		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id")
+		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
 			.param("id", clientId)
 			.query(Boolean.class)
 			.optional()

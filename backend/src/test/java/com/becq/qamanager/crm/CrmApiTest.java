@@ -116,6 +116,40 @@ class CrmApiTest extends CrmIntegrationTest {
 		}
 	}
 
+	/** Found by trying to break the API: these used to crash, save nonsense or give a misleading message. */
+	@Test
+	void hostileInputIsRefusedCleanly() throws Exception {
+		Browser browser = new Browser().signIn("admin");
+		for (String path : List.of("/api/clients?q=%00", "/api/search?q=a%00b", "/api/clients?type=%00",
+				"/api/pincodes/%C3%A9", "/api/equipment?q=%5C%25_")) {
+			assertThat(browser.get(path).statusCode()).as(path).isEqualTo(200);
+		}
+		assertThat(browser.get("/api/requests?from=%2B99999999-01-01").statusCode()).isEqualTo(400);
+		Map<String, String> refusals = new LinkedHashMap<>();
+		refusals.put("contacts", CLIENT_JSON.replace("[]", "[null]"));
+		refusals.put("nabhNextAssessment",
+				CLIENT_JSON.replace("\"contacts\"", "\"nabhNextAssessment\": \"+99999999-01-01\", \"contacts\""));
+		refusals.put("phone", CLIENT_JSON.replace("\"contacts\"", "\"phone\": \"abcd efg\", \"contacts\""));
+		for (Map.Entry<String, String> refusal : refusals.entrySet()) {
+			HttpResponse<String> response = browser.post("/api/clients", refusal.getValue());
+			assertThat(response.statusCode()).as(refusal.getKey()).isEqualTo(400);
+			assertThat(response.body()).contains("\"field\":\"" + refusal.getKey() + "\"");
+		}
+		long client = client("Probe Hospital");
+		for (String field : List.of("lastQaDate", "installationDate")) {
+			HttpResponse<String> response = browser.post("/api/equipment", "{\"clientId\": " + client
+					+ ", \"modality\": \"OPG\", \"serialNo\": \"P1\", \"" + field + "\": \"0026-11-22\"}");
+			assertThat(response.statusCode()).isEqualTo(400);
+			assertThat(response.body()).contains("\"field\":\"" + field + "\"").contains("1950");
+		}
+		long machine = machine(client, "P2", null);
+		assertThat(browser.post("/api/equipment/" + machine + "/decommission",
+				"{\"reason\": \"Sold to dealer\", \"date\": \"-99999-01-01\"}").statusCode()).isEqualTo(400);
+		assertThat(browser.post("/api/requests", "{\"clientId\": " + client + ", \"requestDate\": \"0026-01-01\", \"items\": "
+				+ "[{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}").body()).contains("requestDate");
+		assertThat(count("equipment")).isEqualTo(1);
+	}
+
 	@Test
 	void mainFlowOverHttp() throws Exception {
 		Browser browser = new Browser().signIn("admin");

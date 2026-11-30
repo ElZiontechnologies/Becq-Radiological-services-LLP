@@ -89,9 +89,14 @@ public class CrmLookupService {
 			.single();
 	}
 
+	/** What the forms need from app_setting. */
+	public Map<String, Object> settings() {
+		return Map.of("qaFrequencyMonths", settings.qaFrequencyMonths(), "dueSoonDays", settings.dueSoonDays());
+	}
+
 	public List<Map<String, Object>> pinCode(String pin) {
 		return jdbc.sql("SELECT office, district, state FROM pin_code WHERE pin = :pin ORDER BY office LIMIT 50")
-			.param("pin", pin)
+			.param("pin", pin.matches("[0-9]{6}") ? pin : "")
 			.query(JsonRow.MAPPER)
 			.list();
 	}

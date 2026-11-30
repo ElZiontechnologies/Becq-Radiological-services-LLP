@@ -30,6 +30,11 @@ public class CrmLookupController {
 		return lookups.summary();
 	}
 
+	@GetMapping("/crm/settings")
+	public Map<String, Object> settings() {
+		return lookups.settings();
+	}
+
 	/** One PIN can have several post offices. Unknown PINs return an empty list. */
 	@GetMapping("/pincodes/{pin}")
 	public Map<String, Object> pinCode(@PathVariable String pin) {
