@@ -17,6 +17,10 @@ spring:
     jdbc:
       initialize-schema: never
       cleanup-cron: "0 */10 * * * *"
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   web:
     resources:
       # API only. The frontend has its own server (Vite in development, Nginx in production).
@@ -49,6 +53,14 @@ app:
     lock-minutes: 15
     ip-max-failures: 20
     ip-window-minutes: 15
+  files:
+    # Empty in production (real S3). Set to the MinIO URL in development.
+    endpoint: ${S3_ENDPOINT:}
+    region: ${S3_REGION:ap-south-1}
+    bucket: ${S3_BUCKET:becq-files}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    max-bytes: 10485760
   bootstrap-admin:
     username: ${BOOTSTRAP_ADMIN_USERNAME:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}

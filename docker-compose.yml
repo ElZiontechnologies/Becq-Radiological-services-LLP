@@ -17,5 +17,22 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local stand-in for the S3 bucket. Production uses the real bucket.
+  # S3Mock accepts any access key; the bucket is created on start. Files are kept in the volume.
+  s3:
+    image: adobe/s3mock:latest
+    restart: unless-stopped
+    # The named volume is created as root; the image's default user can't write to it
+    user: "0:0"
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${S3_BUCKET:-becq-files}
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /data
+    ports:
+      - "127.0.0.1:9000:9090"
+    volumes:
+      - becq-s3data:/data
+
 volumes:
   becq-pgdata:
+  becq-s3data:
