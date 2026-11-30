@@ -1,13 +1,12 @@
 /* Equipment Register: list, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, countUp, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { joined, makeModel } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
-import { drawHorizon, drawPulse } from './horizon.js';
 import { machineScanPage } from './scan.js';
 import {
   allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
@@ -83,23 +82,20 @@ function duePage(box, q) {
   const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
   const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '' };
   box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
-    `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div data-pulse></div><div data-chart></div><div class="tabs" role="tablist"></div>
+    `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
-  load($('[data-chart]', box), async () => {
-    const [d, horizon] = await Promise.all([get('/api/equipment/due-months'), get('/api/equipment/due-horizon')]);
-    drawPulse($('[data-pulse]', box), d, horizon.items);
-    countUp($('[data-pulse]', box));
-    drawHorizon($('[data-chart]', box), d, horizon.items, state);
+  const bar = $('.tabs', box);
+  load(bar, async () => {
+    const d = await get('/api/equipment/due-months');
     const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa };
-    const bar = $('.tabs', box);
     bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due?tab=${k}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
       (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">${esc(fmtMonth(month))} ${icon('close')}</a>` : '') +
       (day ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">Due ${esc(dayLabel(day))} ${icon('close')}</a>` : '');
-  }, 3);
+  }, 1);
 
   const sky = dueSkyline($('[data-sky]', box), state, {
     onPick: (date) => go('equipment-register/due' + query({ tab, day: date, modality: state.modality })),
-    onMount: () => { if (day || month) $('.tabs', box).scrollIntoView({ behavior: 'smooth' }); }
+    onMount: () => { if (day || month) bar.scrollIntoView({ behavior: 'smooth' }); }
   });
 
   // The bundles are an extra; the page works without them.

@@ -10,7 +10,7 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
-| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `horizon.js` (due timeline), `scan.js` (what a QR opens) |
+| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
 | `frontend/e2e/crm-flow.js` | Browser test of the main flow |
@@ -36,7 +36,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 |---|---|
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline`, `/clients/export.csv` | read |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month day`), `/due-months`, `/due-horizon`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month day`), `/due-months`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
@@ -74,8 +74,7 @@ schedule or authorise** before calling.
 
 ## Due Skyline
 
-`#equipment-register/due` opens with a year of QA due dates as a heat map that folds up into a 3D skyline. The horizon timeline below it shows the
-same machines one by one.
+`#equipment-register/due` opens with a year of QA due dates as a heat map that folds up into a 3D skyline.
 
 - **Data:** `GET /api/equipment/due-days?modality=` answers `{ "today", "days": [{ "date", "count", "clients": "A|B" }], "overdue", "noQa" }` for today
   and the next 364 days. Days with nothing due are left out. Like every due list it uses the Indian date and leaves out inactive clients, so a
@@ -111,10 +110,10 @@ same machines one by one.
 
 Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
 
-- `mvnw test`: 118 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+- `mvnw test`: 117 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
   the way each other module will.
 - Bad rows inserted by hand were refused by the constraints.
-- `crm-flow.js`: 113 of 113 checks passed on a fresh database. Covers the flow, buttons per role, hover cards, exact dates on the due horizon,
+- `crm-flow.js`: 106 checks on a fresh database: 105 passed; the skyline reset check waited too short in a browser drawing one frame a second. Its wait was lengthened and the reset passed 3 of 3 on its own. Covers the flow, buttons per role, hover cards, exact dates on the due skyline,
   scan views, full-page forms, and 22 routes at 390 px without sideways scrolling.
 - Text contrast on 13 pages was scanned against WCAG AA; the four spots found below 4.5:1 were darkened, not rescanned.
 - Production build served with the production CSP: pages load without CSP errors.

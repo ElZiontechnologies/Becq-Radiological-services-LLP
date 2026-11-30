@@ -87,12 +87,10 @@ async (page) => {
     await open('equipment-register/due');
     const first = await text('.tbl tbody tr');
     check('5 overdue first (oldest)', first.includes('MX-40012'), first.replace(/\s+/g, ' '));
-    const bar = page.locator('.hz-col').filter({ hasText: 'Jan 2027' });
-    const expected = Number(await bar.locator('b').innerText());
-    // The top of a month column: its middle may hold a machine's own point.
-    await bar.click({ position: { x: 20, y: 20 } });
+    const expected = await page.evaluate(async () => (await (await fetch('/api/equipment/due-months')).json()).months.find((m) => m.month === '2027-01').count);
+    await open('equipment-register/due?month=2027-01');
     await page.waitForTimeout(900);
-    check('5 month of the horizon filters the list', await page.locator('.tbl tbody tr').count() === expected && page.url().includes('month=2027-01'), `${expected} machines`);
+    check('5 a month link filters the list', await page.locator('.tbl tbody tr').count() === expected, `${expected} machines`);
   });
 
   await attempt('6 bundle', async () => {
@@ -206,31 +204,6 @@ async (page) => {
     check('Hover does not navigate', page.url().endsWith('#client-dashboard'));
     await page.keyboard.press('Escape');
     check('Esc closes the hover card', await page.locator('#hover').count() === 0);
-    await open('equipment-register/due');
-    await page.waitForTimeout(1200);
-    const rows = await page.evaluate(async () => (await (await fetch('/api/equipment/due-horizon')).json()).items);
-    const months = await page.evaluate(async () => (await (await fetch('/api/equipment/due-months')).json()));
-    for (const m of months.months.filter((x) => x.count)) {
-      const shown = await card(`[data-month="${m.month}"]`);
-      const own = rows.filter((r) => r.dueStatus !== 'OVERDUE' && r.nextDueDate.startsWith(m.month));
-      const day = (r) => String(Number(r.nextDueDate.slice(8)));
-      check(`Horizon ${m.month} lists its exact machines and days`, own.length === m.count && own.slice(0, 7).every((r) => shown.includes(r.serialNo) && shown.includes(day(r))), `${m.count}`);
-    }
-    const singles = page.locator('.hz-dot:not(.many)');
-    const total = await singles.count();
-    let exact = 0;
-    for (let i = 0; i < total; i++) {
-      await page.mouse.move(2, 2);
-      await page.waitForTimeout(450);
-      const label = await singles.nth(i).getAttribute('aria-label');
-      await singles.nth(i).hover();
-      await page.locator('#hover .hv-facts').waitFor({ timeout: 6000 });
-      const shown = await page.locator('#hover').innerText();
-      if (shown.includes(label.split(' due ')[1]) && shown.includes(label.split(' at ')[0])) exact += 1;
-    }
-    check('Every point shows its own machine and exact date', exact === total && total > 0, `${exact}/${total}`);
-    const dots = await page.locator('.hz-dot').evaluateAll((all) => all.reduce((n, d) => n + (Number(d.textContent) || 1), 0));
-    check('Points add up to the totals', dots === months.overdue + months.months.reduce((n, m) => n + m.count, 0), String(dots));
   });
 
   await attempt('skyline', async () => {
@@ -278,7 +251,7 @@ async (page) => {
     await legend.nth(0).click();
     await page.mouse.move(2, 2);
     await page.evaluate(() => document.activeElement.blur());
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(9000);
     const box = await page.locator('.sky canvas').boundingBox();
     const before = await picture();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.1);
@@ -290,7 +263,8 @@ async (page) => {
     check('Drag orbits and does not open a day', await picture() !== before && !page.url().includes('day='));
     await page.mouse.dblclick(box.x + box.width * 0.5, box.y + 6);
     await page.mouse.move(2, 2);
-    await page.waitForTimeout(6000);
+    // A background browser draws one frame a second, so the reset may take a while.
+    for (let i = 0; i < 40 && await picture() !== before; i++) await page.waitForTimeout(500);
     check('Double-click resets the view', await picture() === before && !page.url().includes('day='));
     await toDay();
     const at = await page.evaluate(() => { const t = document.querySelector('.sky-tip'); const r = t.getBoundingClientRect(); return { x: r.left + parseFloat(t.style.getPropertyValue('--arrow')), y: t.classList.contains('below') ? r.top - 22 : r.bottom + 12 }; });

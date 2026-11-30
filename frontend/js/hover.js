@@ -27,7 +27,7 @@ function place(rect, x) {
   card.style.left = `${left}px`;
 }
 
-async function show(trigger, content, x, y = null) {
+async function show(trigger, content, x) {
   closeHover();
   owner = trigger;
   card = document.createElement('div');
@@ -35,11 +35,7 @@ async function show(trigger, content, x, y = null) {
   card.setAttribute('role', 'tooltip');
   document.body.append(card);
   const mine = card;
-  // Beside something tall, such as a month column, the card opens next to the mouse instead of far below.
-  const rect = () => {
-    const r = trigger.getBoundingClientRect();
-    return y !== null && r.height > 120 ? { top: y - 14, bottom: y + 14 } : r;
-  };
+  const rect = () => trigger.getBoundingClientRect();
   mine.addEventListener('pointerenter', () => clearTimeout(closing));
   mine.addEventListener('pointerleave', later);
   mine.addEventListener('click', (e) => { if (e.target.closest('a')) closeHover(); });
@@ -74,9 +70,9 @@ export function hoverCards(root, selector, content) {
     clearTimeout(closing);
     if (trigger === owner) return;
     clearTimeout(opening);
-    const { clientX: x, clientY: y } = e;
+    const { clientX: x } = e;
     // Moving between neighbours while a card is open switches at once.
-    opening = setTimeout(() => { if (trigger.isConnected) show(trigger, content, x, y); }, card ? 60 : OPEN_AFTER);
+    opening = setTimeout(() => { if (trigger.isConnected) show(trigger, content, x); }, card ? 60 : OPEN_AFTER);
   });
   root.addEventListener('pointerout', (e) => {
     const trigger = e.target.closest(selector);

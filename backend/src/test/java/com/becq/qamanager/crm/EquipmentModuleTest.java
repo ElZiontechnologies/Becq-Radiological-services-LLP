@@ -137,32 +137,6 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(result).containsEntry("overdue", 1L).containsEntry("dueSoon", 1L).containsEntry("noQa", 1L);
 	}
 
-	@Test
-	@SuppressWarnings("unchecked")
-	void horizonHoldsExactlyWhatTheMonthsCount() {
-		long client = client("KG Hospital");
-		machine(client, "LATE", "2024-11-22");
-		machine(client, "TODAY", "2024-11-30");
-		machine(client, "SOON", "2025-01-16");
-		machine(client, "LAST", "2025-11-01");
-		machine(client, "BEYOND", "2025-11-02");
-		machine(client, "NONE", null);
-		long gone = machine(client, "GONE", "2024-01-01");
-		equipment.decommission(gone, "Sold to dealer", TODAY, admin);
-
-		List<Map<String, Object>> rows = items(equipment.horizon());
-		assertThat(rows).extracting(row -> row.get("serialNo")).containsExactly("LATE", "TODAY", "SOON", "LAST");
-		assertThat(rows.get(1)).containsEntry("nextDueDate", "2026-11-29").containsEntry("daysLeft", 0)
-			.containsEntry("dueStatus", "DUE_SOON");
-		assertThat(rows.get(3)).containsEntry("nextDueDate", "2027-10-31");
-
-		Map<String, Object> months = equipment.dueMonths();
-		long counted = ((List<Map<String, Object>>) months.get("months")).stream()
-			.mapToLong(month -> (long) month.get("count")).sum() + (long) months.get("overdue");
-		assertThat(counted).isEqualTo(rows.size());
-		assertThat(months).containsEntry("valid", 2L);
-	}
-
 	/** Today is 29 Nov 2026, so the skyline ends on 28 Nov 2027. */
 	@Test
 	@SuppressWarnings("unchecked")

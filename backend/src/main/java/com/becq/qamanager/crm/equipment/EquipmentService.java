@@ -33,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class EquipmentService {
 
 	private static final int MAX_ROWS = 500;
-	private static final int MAX_HORIZON = 1000;
 
 	/** The skyline shows today and the next 364 days. */
 	private static final int SKYLINE_LAST_DAY = 364;
@@ -149,11 +148,11 @@ public class EquipmentService {
 				  ON d.next_due_date >= m.month::date AND d.next_due_date < (m.month + INTERVAL '1 month')::date
 				GROUP BY m.month
 				ORDER BY m.month"""))
-			.param("start", thisMonth())
+			.param("start", dates.today().withDayOfMonth(1))
 			.query(JsonRow.MAPPER)
 			.list());
 		result.putAll(dates.bind(jdbc.sql("""
-				SELECT count(*) FILTER (WHERE e.next_due_date > :soon) AS "valid",
+				SELECT
 				""" + SharedSql.DUE_COUNTS + """
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
@@ -196,32 +195,6 @@ public class EquipmentService {
 		result.put("overdue", counts.get("overdue"));
 		result.put("noQa", counts.get("noQa"));
 		return result;
-	}
-
-	/** Every machine overdue or due in the same 12 months as {@link #dueMonths}, soonest first, with its exact date. */
-	public Map<String, Object> horizon() {
-		List<Map<String, Object>> items = dates.bind(jdbc.sql("""
-				WITH soonest AS (
-				    SELECT e.*, c.name AS client_name, c.city AS client_city
-				    FROM equipment e
-				    JOIN client c ON c.id = e.client_id
-				    WHERE e.next_due_date < :end AND
-				""" + SharedSql.VISITED + """
-				    ORDER BY e.next_due_date, e.id
-				    LIMIT :limit)
-				SELECT e.id, e.client_id AS "clientId", e.client_name AS "clientName", e.client_city AS "clientCity",
-				       e.modality, e.make, e.model, e.serial_no AS "serialNo", e.room, e.last_qa_date AS "lastQaDate",
-				       e.next_due_date AS "nextDueDate",
-				""" + DueCalculator.COLUMNS_SQL + """
-				       o.id AS "openRequestId", o.request_no AS "openRequest"
-				FROM soonest e
-				""" + OPEN_REQUEST_SQL + """
-				ORDER BY e.next_due_date, e.id"""))
-			.param("end", thisMonth().plusMonths(12))
-			.param("limit", MAX_HORIZON)
-			.query(JsonRow.MAPPER)
-			.list();
-		return Map.of("items", items);
 	}
 
 	/** Clients where one visit can cover two or more machines. */
@@ -558,10 +531,6 @@ public class EquipmentService {
 		catch (DateTimeParseException ex) {
 			throw ApiException.invalid("month", "Month must look like 2026-12");
 		}
-	}
-
-	private LocalDate thisMonth() {
-		return dates.today().withDayOfMonth(1);
 	}
 
 	/** A date that has happened; null when none was given. */
