@@ -161,7 +161,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		// Dashboard
 		assertThat(lookups.summary()).containsOnlyKeys("activeClients", "unitsInService", "overdue", "dueSoon", "noQa",
 				"openRequests", "stuckRequests");
-		Map<String, Object> due = items(equipment.due(null, null, null)).getFirst();
+		Map<String, Object> due = items(equipment.due(null, null, null, null)).getFirst();
 		assertThat(due).containsKeys("clientName", "modality", "serialNo", "nextDueDate", "dueStatus", "daysLeft", "openRequest");
 	}
 }

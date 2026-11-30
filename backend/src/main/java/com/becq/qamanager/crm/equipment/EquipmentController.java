@@ -6,6 +6,8 @@ import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
 
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,8 +45,14 @@ public class EquipmentController {
 
 	@GetMapping("/due")
 	public Map<String, Object> due(@RequestParam(required = false) String bucket,
-			@RequestParam(required = false) String modality, @RequestParam(required = false) String month) {
-		return equipment.due(bucket, modality, month);
+			@RequestParam(required = false) String modality, @RequestParam(required = false) String month,
+			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate day) {
+		return equipment.due(bucket, modality, month, day);
+	}
+
+	@GetMapping("/due-days")
+	public Map<String, Object> dueDays(@RequestParam(required = false) String modality) {
+		return equipment.dueByDay(modality);
 	}
 
 	@GetMapping("/due-months")

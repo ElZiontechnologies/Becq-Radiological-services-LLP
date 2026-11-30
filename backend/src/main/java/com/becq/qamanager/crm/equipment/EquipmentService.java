@@ -34,6 +34,9 @@ public class EquipmentService {
 
 	private static final int MAX_ROWS = 500;
 	private static final int MAX_HORIZON = 1000;
+
+	/** The skyline shows today and the next 364 days. */
+	private static final int SKYLINE_LAST_DAY = 364;
 	private static final Set<String> MODALITIES = Set.of("FIXED_RADIOGRAPHY", "MOBILE_PORTABLE_RADIOGRAPHY", "C_ARM",
 			"CATH_LAB", "MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
 	private static final Set<String> AERB = Set.of("REGISTRATION", "LICENCE", "APPLIED", "NOT_YET_APPLIED");
@@ -104,17 +107,19 @@ public class EquipmentService {
 	}
 
 	/** Machines of inactive clients are left out: BECQ no longer visits them. */
-	public Map<String, Object> due(String rawBucket, String modality, String rawMonth) {
+	public Map<String, Object> due(String rawBucket, String modality, String rawMonth, LocalDate day) {
 		String bucket = Checks.blankToNull(rawBucket);
 		if (bucket != null && !BUCKETS.contains(bucket)) {
 			throw ApiException.invalid("bucket", "Choose overdue, due soon or no QA");
 		}
 		YearMonth month = month(rawMonth);
+		Checks.date(day, "day", "Day");
 		return page(jdbc.sql(ROW_SQL + "WHERE " + SharedSql.VISITED + """
 				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
 				  AND CASE WHEN CAST(:bucket AS text) = 'OVERDUE' THEN e.next_due_date < :today
 				           WHEN CAST(:bucket AS text) = 'DUE_SOON' THEN e.next_due_date BETWEEN :today AND :soon
 				           WHEN CAST(:bucket AS text) = 'NO_QA' THEN e.next_due_date IS NULL
+				           WHEN CAST(:day AS date) IS NOT NULL THEN e.next_due_date = :day
 				           WHEN CAST(:monthStart AS date) IS NOT NULL THEN TRUE
 				           ELSE e.next_due_date IS NULL OR e.next_due_date <= :soon END
 				  AND (CAST(:monthStart AS date) IS NULL
@@ -123,6 +128,7 @@ public class EquipmentService {
 				LIMIT :limit""")
 			.param("bucket", bucket, Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
+			.param("day", day, Types.DATE)
 			.param("monthStart", month == null ? null : month.atDay(1), Types.DATE)
 			.param("monthEnd", month == null ? null : month.atEndOfMonth(), Types.DATE));
 	}
@@ -155,6 +161,40 @@ public class EquipmentService {
 				""" + SharedSql.VISITED))
 			.query(JsonRow.MAPPER)
 			.single());
+		return result;
+	}
+
+	/** Machines due per day from today for a year, with their clients; days with nothing due are left out. */
+	public Map<String, Object> dueByDay(String rawModality) {
+		String modality = Checks.blankToNull(rawModality);
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("today", dates.today().toString());
+		result.put("days", dates.bind(jdbc.sql("""
+				SELECT e.next_due_date AS "date", count(*) AS "count",
+				       string_agg(DISTINCT c.name, '|' ORDER BY c.name) AS "clients"
+				FROM equipment e
+				JOIN client c ON c.id = e.client_id
+				WHERE e.next_due_date BETWEEN :today AND :lastDay
+				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality) AND
+				""" + SharedSql.VISITED + """
+				GROUP BY e.next_due_date
+				ORDER BY e.next_due_date"""))
+			.param("lastDay", dates.today().plusDays(SKYLINE_LAST_DAY))
+			.param("modality", modality, Types.VARCHAR)
+			.query(JsonRow.MAPPER)
+			.list());
+		Map<String, Object> counts = dates.bind(jdbc.sql("""
+				SELECT
+				""" + SharedSql.DUE_COUNTS + """
+				FROM equipment e
+				JOIN client c ON c.id = e.client_id
+				WHERE (CAST(:modality AS text) IS NULL OR e.modality = :modality) AND
+				""" + SharedSql.VISITED))
+			.param("modality", modality, Types.VARCHAR)
+			.query(JsonRow.MAPPER)
+			.single();
+		result.put("overdue", counts.get("overdue"));
+		result.put("noQa", counts.get("noQa"));
 		return result;
 	}
 
