@@ -1,3 +1,5 @@
+import { NABL_REGISTERS, renderRegister, renderUlr } from './registers.js';
+
 // Compliance module (Module 10). Rendered into #view by app.js when the route is #compliance.
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
@@ -52,6 +54,7 @@ export function renderCompliance(view, context) {
   }));
   const body = view.querySelector('#coBody');
   if (tab === 'aerb') renderAerb(body);
+  else if (tab === 'nabl') renderNabl(body);
   else body.innerHTML = `<div class="co-empty">${esc(TABS.find((t) => t[0] === tab)[1])} is coming next.</div>`;
 }
 
@@ -173,4 +176,17 @@ function openForm(body, a) {
       btn.textContent = 'Save';
     }
   });
+}
+
+/* ---------------- NABL ---------------- */
+let nablPart = 'ulr';
+
+function renderNabl(body) {
+  const { esc } = ctx;
+  const parts = [['ulr', 'ULR register (CO-08)'], ...NABL_REGISTERS.map((r) => [r.key, r.title])];
+  body.innerHTML = '<div class="co-sublinks">' + parts.map(([k, l]) => `<button class="btn sm${k === nablPart ? ' pri' : ''}" data-part="${k}">${esc(l)}</button>`).join('') + '</div><div data-part-body></div>';
+  body.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => { nablPart = b.dataset.part; renderNabl(body); }));
+  const box = body.querySelector('[data-part-body]');
+  if (nablPart === 'ulr') renderUlr(box, ctx, canEdit());
+  else renderRegister(box, NABL_REGISTERS.find((r) => r.key === nablPart), ctx, sendForm, canEdit());
 }

@@ -43,3 +43,7 @@
 @media (max-width: 700px) {
   .co-grid { grid-template-columns: 1fr; }
 }
+.co-sublinks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.co-choices { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.co-form select, .co-actions select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; font: inherit; width: 100%; }
+.co-actions select { width: auto; }
