@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: becq-qa-manager
+  config:
+    # Local secrets live in .env (never committed). Real environment variables take precedence.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:./.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/becq}
+    username: ${DB_USER:becq}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+      cleanup-cron: "0 */10 * * * *"
+  web:
+    resources:
+      # API only. The frontend has its own server (Vite in development, Nginx in production).
+      add-mappings: false
+
+server:
+  port: ${BACKEND_PORT:8080}
+  # Listen on this machine only. Browsers reach the API through the frontend server's /api proxy.
+  address: ${BACKEND_BIND_ADDRESS:127.0.0.1}
+  # The frontend proxy passes the visitor's IP in X-Forwarded-For. Tomcat only accepts that header
+  # from private/loopback addresses, so it can't be spoofed from outside.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: BECQSESSION
+        http-only: true
+        secure: ${COOKIE_SECURE:true}
+        same-site: strict
+
+app:
+  security:
+    max-failed-attempts: 5
+    lock-minutes: 15
+    ip-max-failures: 20
+    ip-window-minutes: 15
+  bootstrap-admin:
+    username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
