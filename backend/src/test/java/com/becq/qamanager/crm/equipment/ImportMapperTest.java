@@ -1,0 +1,63 @@
+package com.becq.qamanager.crm.equipment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.LocalDate;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class ImportMapperTest {
+
+	@ParameterizedTest
+	@CsvSource({ "Mammo,MAMMOGRAPHY", "C arm,C_ARM", "C-Arm,C_ARM", "Intra oral,IOPA", "Dental X-ray,IOPA", "OPG,OPG",
+			"Cath Lab,CATH_LAB", "Mobile DR,MOBILE_PORTABLE_RADIOGRAPHY", "X-Ray,FIXED_RADIOGRAPHY", "DEXA,BMD",
+			"CBCT,CBCT", "Fixed Radiography,FIXED_RADIOGRAPHY" })
+	void understandsModalitySpellings(String text, String code) {
+		assertThat(ImportMapper.modality(text)).isEqualTo(code);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "DR,FIXED_RADIOGRAPHY", "CR system,FIXED_RADIOGRAPHY", "Cone beam CT,CBCT", "Panoramic,OPG",
+			"Bone Densitometer,BMD" })
+	void understandsOtherSpellings(String text, String code) {
+		assertThat(ImportMapper.modality(text)).isEqualTo(code);
+	}
+
+	@Test
+	void refusesUnknownModality() {
+		assertThatThrownBy(() -> ImportMapper.modality("Ultrasound"))
+			.hasMessage("\"Ultrasound\" is not one of the 9 modalities");
+		assertThatThrownBy(() -> ImportMapper.modality(" ")).hasMessage("Modality is missing");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "2026-11-22", "22/11/2026", "22-11-2026", "22.11.2026", "22 Nov 2026", "22-Nov-2026",
+			"22/11/26" })
+	void understandsDateSpellings(String text) {
+		assertThat(ImportMapper.date(text, "Last QA date")).isEqualTo(LocalDate.of(2026, 11, 22));
+	}
+
+	@Test
+	void refusesImpossibleDates() {
+		assertThatThrownBy(() -> ImportMapper.date("31/02/2026", "Last QA date")).hasMessageContaining("31/02/2026");
+		assertThat(ImportMapper.date("", "Last QA date")).isNull();
+	}
+
+	@Test
+	void headersAreLoose() {
+		Map<String, String> fields = ImportMapper.fields(Map.of("Client Name", "KG Hospital", "Sl. No", "CF-1",
+				"Equipment_Type", "C arm", "Reg-No", "AERB/1", "Date of QA", "22/11/2026", "Colour", "blue"));
+		assertThat(fields).containsOnly(Map.entry("client", "KG Hospital"), Map.entry("serial", "CF-1"),
+				Map.entry("modality", "C arm"), Map.entry("licence", "AERB/1"), Map.entry("lastQa", "22/11/2026"));
+	}
+
+	@Test
+	void serialIsRequired() {
+		assertThatThrownBy(() -> ImportMapper.serial(Map.of())).hasMessage("Serial number is missing");
+	}
+}
