@@ -8,7 +8,7 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 ## 2. Team stack: follow these patterns exactly
 | Layer | Team choice | Our pattern |
 |---|---|---|
-| Backend | Java 21, Spring Boot 4.2 | package `com.becq.qamanager.compliance.<part>` |
+| Backend | Java 25, Spring Boot 4.2 | package `com.becq.qamanager.compliance.<part>` |
 | DB access | `JdbcClient` (no JPA/Hibernate) | same as `auth/AuthAuditService.java` |
 | DTOs | Java `record`s + `jakarta.validation` | same as `auth/LoginRequest.java` |
 | Schema | Flyway SQL | `backend/src/main/resources/db/migration/V20__...` and up (CRM owns V3–V19) |

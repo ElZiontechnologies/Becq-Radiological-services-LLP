@@ -20,7 +20,7 @@ Browser ──> Frontend server (5173 dev / 443 prod) ──/api──> Backend 
 
 | Layer | Choice |
 |---|---|
-| Backend language | Java 21 (LTS) |
+| Backend language | Java 25 (LTS) |
 | Backend framework | Spring Boot 4.2, Spring Security 7 |
 | Database | PostgreSQL 18 |
 | Schema migrations | Flyway (`backend/src/main/resources/db/migration`) |
@@ -32,7 +32,7 @@ Browser ──> Frontend server (5173 dev / 443 prod) ──/api──> Backend 
 
 ## Run it locally
 
-Requirements: Java 21, Node.js 22.12 or newer, and Docker.
+Requirements: Java 25, Node.js 22.12 or newer, and Docker.
 
 1. Create your settings file and set a database password:
    ```bash
