@@ -18,10 +18,13 @@ async (page) => {
   // Everything else in the console is a problem.
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message));
-  // Leaving a typed form asks first; the flow says yes unless a check wants to see the question kept.
-  let dialogs = 0;
-  let answer = 'accept';
-  page.on('dialog', (d) => { dialogs++; return answer === 'accept' ? d.accept() : d.dismiss(); });
+  // Leaving a typed form asks with confirm(); the flow says yes unless a check wants to stay. The Playwright MCP tool stops
+  // at native dialogs, so confirm() is answered inside the page.
+  await page.addInitScript(() => {
+    window.confirmAnswer = true;
+    window.confirmed = 0;
+    window.confirm = () => { window.confirmed++; return window.confirmAnswer; };
+  });
 
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto(base);
@@ -483,12 +486,11 @@ async (page) => {
   await attempt('unsaved changes', async () => {
     await open('client-dashboard/new');
     await page.fill('[name=name]', 'Half Typed Hospital');
-    dialogs = 0;
-    answer = 'dismiss';
+    await page.evaluate(() => { window.confirmed = 0; window.confirmAnswer = false; });
     await page.click('.form-actions a.btn');
     await page.waitForTimeout(700);
-    answer = 'accept';
-    check('Leaving a typed form asks first and can stay', dialogs === 1 && page.url().endsWith('client-dashboard/new') && await page.inputValue('[name=name]') === 'Half Typed Hospital');
+    const asked = await page.evaluate(() => { window.confirmAnswer = true; return window.confirmed; });
+    check('Leaving a typed form asks first and can stay', asked === 1 && page.url().endsWith('client-dashboard/new') && await page.inputValue('[name=name]') === 'Half Typed Hospital');
     await page.fill('[name=name]', 'KG Hosptal');
     await page.waitForTimeout(1200);
     check('"Did you mean" opens in a new tab', await page.getAttribute('[data-similar] a', 'target') === '_blank');
