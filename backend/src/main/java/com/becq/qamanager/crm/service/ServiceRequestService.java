@@ -552,8 +552,12 @@ public class ServiceRequestService {
 	}
 
 	private Current start(Current current, SessionUser user) {
-		return current.status() == RequestStatus.IN_PROGRESS ? current
-				: change(current, RequestStatus.IN_PROGRESS, user);
+		if (current.status() != RequestStatus.IN_PROGRESS) {
+			return change(current, RequestStatus.IN_PROGRESS, user);
+		}
+		// Work on any machine counts as activity, so a request being worked on is not stuck.
+		jdbc.sql("UPDATE service_request SET updated_at = now() WHERE id = :id").param("id", current.id()).update();
+		return current;
 	}
 
 	/** Once every machine is done: completed when a report was issued, otherwise cancelled with the reasons. */

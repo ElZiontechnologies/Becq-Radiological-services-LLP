@@ -16,10 +16,11 @@ public final class SharedSql {
 			i.item_status NOT IN ('REPORT_ISSUED', 'NOT_TESTED')
 			""";
 
-	/** Waiting too long in NEW, or the planned visit did not happen. */
+	/** Waiting too long in NEW, the planned visit did not happen, or work started and then nothing happened for 14 days. */
 	public static final String STUCK = """
 			COALESCE((r.status = 'NEW' AND r.request_date < :stuckBefore)
-			  OR (r.status = 'SCHEDULED' AND r.visit_date < :today), FALSE)
+			  OR (r.status = 'SCHEDULED' AND r.visit_date < :today)
+			  OR (r.status = 'IN_PROGRESS' AND r.updated_at < :inProgressBefore), FALSE)
 			""";
 
 	/** Machines BECQ still visits. */

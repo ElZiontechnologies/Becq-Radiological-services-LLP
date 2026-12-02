@@ -330,6 +330,22 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void inProgressWithNoActivityForTwoWeeksIsStuck() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		long second = machine(client, "A2", null);
+		long fresh = request(client, first);
+		long idle = request(client, second);
+		requests.markItemInProgress(fresh, first, engineer);
+		requests.markItemInProgress(idle, second, engineer);
+		jdbc.sql("UPDATE service_request SET updated_at = TIMESTAMPTZ '2026-11-14 10:00+05:30' WHERE id = :id")
+			.param("id", idle)
+			.update();
+		assertThat(requests.get(fresh)).containsEntry("stuck", false);
+		assertThat(requests.get(idle)).containsEntry("stuck", true);
+	}
+
+	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
