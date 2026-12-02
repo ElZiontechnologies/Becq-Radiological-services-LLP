@@ -18,7 +18,8 @@ public final class ImportMapper {
 
 	static {
 		alias("client", "client", "clientcode", "clientname", "hospital");
-		alias("modality", "modality", "type", "equipmenttype", "machinetype");
+		// Not "type": in client sheets that is the kind of client.
+		alias("modality", "modality", "equipment", "equipmenttype", "machine", "machinetype");
 		// Not "slno" or "srno": those number the rows of a sheet.
 		alias("serial", "serial", "serialno", "serialnumber", "machineserial", "machineserialno", "equipmentserial",
 				"equipmentserialno");

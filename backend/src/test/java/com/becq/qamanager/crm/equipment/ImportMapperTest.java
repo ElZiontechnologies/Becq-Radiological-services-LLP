@@ -78,6 +78,22 @@ class ImportMapperTest {
 	}
 
 	@Test
+	void clientTypeColumnIsNotTheModality() {
+		Map<String, String> row = new LinkedHashMap<>();
+		row.put("Client", "KG Hospital");
+		row.put("Type", "Hospital");
+		row.put("Equipment", "C-Arm");
+		row.put("Serial No", "CF-1");
+		assertThat(ImportMapper.fields(row)).containsEntry("modality", "C-Arm");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Modality", "Equipment", "Equipment Type", "Machine", "Machine Type" })
+	void modalityHeaders(String header) {
+		assertThat(ImportMapper.fields(Map.of(header, "OPG"))).containsEntry("modality", "OPG");
+	}
+
+	@Test
 	void serialIsRequired() {
 		assertThatThrownBy(() -> ImportMapper.serial(Map.of())).hasMessage("Serial number is missing");
 	}
