@@ -80,7 +80,8 @@ public class EquipmentImportService {
 			String modality = ImportMapper.modality(fields.get("modality"));
 			result.put("modality", modality);
 			String serial = ImportMapper.serial(fields);
-			if (!seen.add(modality + "|" + Checks.normSerial(serial))) {
+			String key = modality + "|" + Checks.normSerial(serial);
+			if (seen.contains(key)) {
 				return "This serial number and modality appear twice in the file";
 			}
 			EquipmentForm form = form(fields, modality, serial);
@@ -90,6 +91,8 @@ public class EquipmentImportService {
 					status.setRollbackOnly();
 				}
 			});
+			// Only now: a refused row must not make a later row with the same serial look like a repeat.
+			seen.add(key);
 			return null;
 		}
 		catch (IllegalArgumentException | ApiException ex) {

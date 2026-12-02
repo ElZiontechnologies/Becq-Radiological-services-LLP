@@ -233,6 +233,24 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 
 	@Test
 	@SuppressWarnings("unchecked")
+	void aRefusedRowDoesNotReserveItsSerial() {
+		client("KG Hospital");
+		List<Map<String, String>> rows = List.of(
+				Map.of("Hospital", "Nobody", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "o 1"));
+		for (boolean dryRun : List.of(true, false)) {
+			Map<String, Object> result = imports.importRows(rows, dryRun, engineer);
+			List<Map<String, Object>> results = (List<Map<String, Object>>) result.get("rows");
+			assertThat(results.get(0).get("error")).asString().contains("Nobody");
+			assertThat(results.get(1)).containsEntry("ok", true);
+			assertThat(results.get(2).get("error")).asString().contains("twice");
+		}
+		assertThat(count("equipment")).isEqualTo(1);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
 	void importChecksFirstAndSavesOnlyGoodRows() {
 		client("KG Hospital");
 		List<Map<String, String>> rows = List.of(
