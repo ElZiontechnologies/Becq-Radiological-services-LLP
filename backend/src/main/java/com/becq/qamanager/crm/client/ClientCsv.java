@@ -33,7 +33,9 @@ final class ClientCsv {
 
 	static String cell(Object value) {
 		String text = value == null ? "" : value.toString();
-		if (!text.isEmpty() && "=+-@\t\r".indexOf(text.charAt(0)) >= 0) {
+		// A phone number such as +91 98430 12345 is not a formula, and an apostrophe would show in Excel.
+		boolean phone = text.matches("\\+[0-9][0-9 -]*");
+		if (!text.isEmpty() && !phone && "=+-@\t\r".indexOf(text.charAt(0)) >= 0) {
 			text = "'" + text;
 		}
 		return "\"" + text.replace("\"", "\"\"") + "\"";
