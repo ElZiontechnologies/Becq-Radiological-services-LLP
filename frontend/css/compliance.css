@@ -49,8 +49,5 @@
 .co-actions select { width: auto; }
 
 /* Compliance dropdown in the sidebar */
-.nav a.has-sub { position: relative; }
-.nav a .chev { margin-left: auto; width: 14px; height: 14px; transition: transform .15s; }
-.nav a .chev.open { transform: rotate(180deg); }
 .nav .subnav { margin: 2px 0 6px 18px; padding-left: 10px; border-left: 1px solid var(--line); }
 .nav .subnav a { padding: 6px 10px; font-size: 13px; }
