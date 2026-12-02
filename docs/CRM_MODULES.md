@@ -92,7 +92,8 @@ schedule or authorise** before calling.
 - "Today" is the date in India, whatever the server's time zone.
 - Machines of inactive clients leave the due lists and the summary.
 - A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
-- A request where every machine is "Not tested" does not complete; cancel it.
+- When every machine of a request is done, it is COMPLETED if at least one report was issued. If every machine is "Not tested"
+  it closes as CANCELLED with the reason "All machines not tested: " and the reasons (BECQ to confirm, D1).
 - A machine is held by an open request only while its item is still to be done. Once it is "Not tested" or its report is
   issued, it can go into a new request.
 

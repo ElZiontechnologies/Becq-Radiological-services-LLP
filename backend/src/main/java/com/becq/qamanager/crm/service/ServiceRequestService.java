@@ -221,15 +221,7 @@ public class ServiceRequestService {
 	public void cancel(long id, String rawReason, SessionUser user) {
 		Access.require(user, Access.REQUEST_EDIT);
 		String reason = Checks.reason(rawReason, 10, 500);
-		Current current = lock(id);
-		requireAllowed(current, RequestStatus.CANCELLED);
-		jdbc.sql("""
-				UPDATE service_request SET status = 'CANCELLED', cancel_reason = :reason, updated_at = now()
-				WHERE id = :id""")
-			.param("reason", reason)
-			.param("id", id)
-			.update();
-		auditStatus(current, RequestStatus.CANCELLED, user);
+		closeAsCancelled(lock(id), reason, user);
 	}
 
 	@Transactional
@@ -479,14 +471,35 @@ public class ServiceRequestService {
 				: change(current, RequestStatus.IN_PROGRESS, user);
 	}
 
-	/** Completed when every machine is done and at least one report was issued. */
+	/** Once every machine is done: completed when a report was issued, otherwise cancelled with the reasons. */
 	private void completeIfDone(Current current, SessionUser user) {
 		List<Item> items = items(current.id());
-		boolean allDone = items.stream().allMatch(Item::done);
-		boolean anyIssued = items.stream().anyMatch(item -> item.status().equals("REPORT_ISSUED"));
-		if (allDone && anyIssued) {
-			change(current, RequestStatus.COMPLETED, user);
+		if (!items.stream().allMatch(Item::done)) {
+			return;
 		}
+		if (items.stream().anyMatch(item -> item.status().equals("REPORT_ISSUED"))) {
+			change(current, RequestStatus.COMPLETED, user);
+			return;
+		}
+		// BECQ to confirm (D1): a request where no machine could be tested closes as cancelled.
+		String reasons = String.join("; ", jdbc.sql("""
+				SELECT not_tested_reason FROM service_request_item WHERE request_id = :id ORDER BY id""")
+			.param("id", current.id())
+			.query(String.class)
+			.list());
+		String reason = "All machines not tested: " + reasons;
+		closeAsCancelled(current, reason.length() > 500 ? reason.substring(0, 500) : reason, user);
+	}
+
+	private void closeAsCancelled(Current current, String reason, SessionUser user) {
+		requireAllowed(current, RequestStatus.CANCELLED);
+		jdbc.sql("""
+				UPDATE service_request SET status = 'CANCELLED', cancel_reason = :reason, updated_at = now()
+				WHERE id = :id""")
+			.param("reason", reason)
+			.param("id", current.id())
+			.update();
+		auditStatus(current, RequestStatus.CANCELLED, user);
 	}
 
 	private Current change(Current current, RequestStatus next, SessionUser user) {

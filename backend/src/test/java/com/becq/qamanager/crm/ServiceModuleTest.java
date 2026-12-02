@@ -167,13 +167,19 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			.isEqualTo(HttpStatus.CONFLICT);
 	}
 
+	/** Decision D1: nothing tested is not a finished job, so the request is cancelled with the reasons. */
 	@Test
-	void onlyNotTestedNeverCompletes() {
+	void requestWithNothingTestedIsCancelled() {
 		long client = client("KG Hospital");
-		long id = request(client, machine(client, "A1", null));
+		long id = request(client, machine(client, "A1", null), machine(client, "A2", null));
 		requests.markNotTested(id, itemId(id, 0), "Room locked", admin);
 		assertThat(requestStatus(id)).isEqualTo("NEW");
-		requests.cancel(id, "Nothing could be tested", admin);
+		requests.markNotTested(id, itemId(id, 1), "Under repair", admin);
+		assertThat(requests.get(id)).containsEntry("status", "CANCELLED")
+			.containsEntry("cancelReason", "All machines not tested: Room locked; Under repair");
+		assertThat(requests.activity(id)).filteredOn(row -> "STATUS".equals(row.get("action")))
+			.extracting(row -> row.get("to"))
+			.containsExactly("CANCELLED");
 	}
 
 	@Test
