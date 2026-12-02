@@ -42,7 +42,7 @@ const printStickers = (machines) => printHtml(`<div class="stickers">${machines.
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1, sort: q.get('sort') || '' };
+  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
     <button class="btn" data-print disabled>Print QR stickers (0)</button>
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
@@ -50,7 +50,7 @@ function listPage(box, q) {
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
-      ${listTools({ hospital: 'Hospital name', licensee: 'Licensee', elora: 'Ins. eLORA no.', modality: 'Machine', serial: 'Serial no.', nextDue: 'Next QA' }, can.exportClients())}
+      ${listTools(can.exportClients())}
     </div><div data-list></div>`;
   const print = $('[data-print]', box);
   const count = countButton(print, 'Print QR stickers');
@@ -80,8 +80,6 @@ function listPage(box, q) {
     }
   });
   wireListTools($('.filters', box), {
-    state,
-    refresh,
     exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
   });
   print.addEventListener('click', () => printStickers(chosen));

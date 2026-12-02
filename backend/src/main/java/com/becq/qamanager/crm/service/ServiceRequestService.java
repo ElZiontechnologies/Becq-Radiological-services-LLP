@@ -24,7 +24,6 @@ import com.becq.qamanager.crm.common.NumberSeriesService;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
-import com.becq.qamanager.crm.common.SortKey;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -39,9 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ServiceRequestService {
 
 	private static final int MAX_ROWS = 500;
-	/** What the request list may be sorted by. */
-	private static final Map<String, String> LIST_SORTS = Map.of("requestNo", "r.request_no", "date", "r.request_date",
-			"client", "c.name_norm", "ulr", "i.ulrs", "nextDue", "i.next_due", "visit", "r.visit_date", "status", "r.status");
 	private static final int MAX_MACHINES = 200;
 	private static final String QA_TEST = "QA_TEST";
 	private static final Set<String> TYPES = Set.of(QA_TEST, "RADIATION_SURVEY", "OTHER");
@@ -72,16 +68,11 @@ public class ServiceRequestService {
 
 	/* ---------- Reading ---------- */
 
-	/**
-	 * {@code board}: open requests and those completed in the last 30 days, for the board. {@code sort}: a key of
-	 * LIST_SORTS, with a leading "-" for descending; blank puts open requests first, newest first.
-	 */
+	/** {@code board}: open requests and those completed in the last 30 days, for the board. */
 	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q, Integer page,
-			boolean board, String sort) {
+			boolean board) {
 		Checks.date(from, "from", "From");
 		Checks.date(to, "to", "To");
-		String order = SortKey.orderBy(sort, LIST_SORTS,
-				"(r.status IN ('COMPLETED', 'CANCELLED')), r.request_date DESC, r.id DESC", "r.id DESC");
 		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
 				       i.machines AS "machines", i.done AS "machinesDone", i.ulrs AS "ulrNos", i.next_due AS "nextDueDate",
@@ -109,8 +100,8 @@ public class ServiceRequestService {
 				  AND (NOT :board OR r.status IN
 				""" + SharedSql.OPEN_STATUSES + """
 				       OR (r.status = 'COMPLETED' AND r.completed_at >= :boardSince))
-				ORDER BY {order}
-				LIMIT :limit OFFSET :offset""".replace("{order}", order)))
+				ORDER BY (r.status IN ('COMPLETED', 'CANCELLED')), r.request_date DESC, r.id DESC
+				LIMIT :limit OFFSET :offset"""))
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("clientId", clientId, Types.BIGINT)
 			.param("fromDate", from, Types.DATE)

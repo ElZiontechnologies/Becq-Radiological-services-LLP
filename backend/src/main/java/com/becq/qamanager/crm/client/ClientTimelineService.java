@@ -167,7 +167,7 @@ public class ClientTimelineService {
 			throw ApiException.invalid("date", "A follow-up is planned for today or later");
 		}
 		if (!planned && date.isAfter(dates.today())) {
-			throw ApiException.invalid("date", "This date is in the future. Tick \"Follow-up\" to plan it");
+			throw ApiException.invalid("date", "This date is in the future. Choose \"Schedule for later\" to plan it");
 		}
 		String body = Checks.required(form.body(), 2000, "body", "Message");
 		if (form.equipmentId() != null && jdbc.sql("SELECT count(*) FROM equipment WHERE id = :id AND client_id = :clientId")

@@ -462,14 +462,22 @@ globalThis.crmFlow = async (page) => {
       && after.length === before.contacts.length && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Sample Contact A1'));
   });
 
-  await attempt('sort and resize', async () => {
+  await attempt('resize and lines', async () => {
     await open('service');
-    await page.click('.dt-tools .dt-menu:first-child [data-menu]');
-    await page.click('[data-sort=client]');
-    await page.waitForTimeout(1400);
-    const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1&sort=client')).json()).items.map((r) => r.requestNo));
-    const shown = await page.$$eval('.tbl tbody tr td:first-child', (cells) => cells.map((c) => c.innerText.trim()));
-    check('Sort by client is done by the server and kept in the address', JSON.stringify(shown) === JSON.stringify(api) && page.url().includes('sort=client'), shown.join(' '));
+    check('There is no Sort menu', await page.locator('[data-sort]').count() === 0);
+    await open('equipment-register');
+    await page.locator('.tbl tbody tr').nth(2).hover();
+    const lines = await page.evaluate(() => {
+      const t = document.querySelector('.tbl');
+      const head = [...t.querySelectorAll('thead th')].map((c) => Math.round(c.getBoundingClientRect().right));
+      const rows = [...t.querySelectorAll('tbody tr')].slice(0, 4).map((r) => [...r.cells].map((c) => Math.round(c.getBoundingClientRect().right)));
+      const pick = t.querySelector('td.pick input').getBoundingClientRect();
+      const cell = t.querySelector('td.pick').getBoundingClientRect();
+      return { same: rows.every((r) => JSON.stringify(r) === JSON.stringify(head)), gap: Math.round(cell.right - pick.right), separate: getComputedStyle(t).borderCollapse === 'separate' };
+    });
+    check('Column lines run straight from the header through every row', lines.same && lines.separate, JSON.stringify(lines));
+    check('The tick box keeps clear of the column line', lines.gap >= 12, `${lines.gap}px`);
+    await open('service');
     const th = () => page.locator('.tbl thead th').nth(2);
     const w0 = (await th().boundingBox()).width;
     const g = await th().locator('.dt-grip').boundingBox();
@@ -552,6 +560,29 @@ globalThis.crmFlow = async (page) => {
     await page.click('[data-tab=Timeline]');
     await page.waitForTimeout(900);
     check('The Timeline tab shows the same reason', (await text('[data-tab-body]')).includes('RSO on leave until Monday'));
+    // Scheduling: + Schedule, or a later date while "Already done" is chosen, plans a call or visit.
+    await page.click('.hl [data-log]');
+    await page.locator('#modal [name=body]').waitFor();
+    const later = await page.evaluate(() => { const d = new Date(Date.now() + 3 * 86400000); return d.toISOString().slice(0, 10); });
+    await page.fill('#modal [name=date]', later);
+    await page.locator('#modal [name=date]').dispatchEvent('change');
+    check('A later date switches the dialog to scheduling', await page.getAttribute('#modal [data-when=PLANNED]', 'aria-checked') === 'true' && (await text('#modal .btn.pri')) === 'Schedule');
+    await page.keyboard.press('Escape');
+    await page.click('.hl [data-schedule]');
+    await page.locator('#modal [name=body]').waitFor();
+    check('The schedule dialog has focus, so Esc reaches it', await page.evaluate(() => document.querySelector('#modal').contains(document.activeElement)));
+    const dateBox = await page.evaluate(() => { const d = document.querySelector('#modal [name=date]'); return { value: d.value, min: d.min }; });
+    check('Schedule can be for today, not before, and offers no Note', dateBox.value === dateBox.min && dateBox.min.length === 10
+      && await page.locator('#modal [name=kind] option[value=NOTE]').isDisabled(), JSON.stringify(dateBox));
+    await page.selectOption('#modal [name=kind]', 'MEETING');
+    await page.fill('#modal [name=body]', 'Visit to fix the C-Arm QA date');
+    await page.click('#modal .btn.pri');
+    await page.waitForTimeout(1500);
+    const coming = page.locator('.hl-coming .hl-ev', { hasText: 'Visit to fix the C-Arm QA date' });
+    check('A scheduled visit shows under Scheduled', await coming.count() === 1);
+    await coming.locator('[data-done]').click();
+    await page.waitForTimeout(1500);
+    check('Mark done takes it off the Scheduled list', await page.locator('.hl-coming .hl-ev', { hasText: 'Visit to fix the C-Arm QA date' }).count() === 0);
     await page.locator('.hl .hl-stack').last().hover();
     await page.waitForTimeout(500);
     check('Hovering an icon shows its details', await page.locator('.hl-tip').isVisible() && (await page.locator('.hl-tip').innerText()).length > 10);

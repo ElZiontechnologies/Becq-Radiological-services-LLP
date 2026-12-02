@@ -423,7 +423,8 @@ export function modal({ title, body, submit, danger = false, onSubmit }) {
     e.preventDefault();
     if (await busy($('.btn.pri', form), () => onSubmit(formValues(form)), form)) close();
   });
-  const first = $('input, textarea, select', form);
+  // A hidden field can't take focus; focus would then stay behind the dialog and Esc would not reach it.
+  const first = $('input:not([type=hidden]), textarea, select', form);
   if (first) first.focus();
 }
 

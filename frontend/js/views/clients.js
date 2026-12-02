@@ -24,7 +24,7 @@ export function clientsPage(box, { params, query: q }) {
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1, sort: q.get('sort') || '' };
+  const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1 };
   if (state.active === 'all') state.active = '';
   box.innerHTML = pageHead('Client Dashboard', can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
     `<div class="strip" data-strip>${'<div class="stat"></div>'.repeat(6)}</div>
@@ -33,7 +33,7 @@ function listPage(box, q) {
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
       <select data-f="health" aria-label="QA health">${options(HEALTH, state.health, 'Any QA health')}</select>
       <select data-f="active" aria-label="Active">${options({ true: 'Active', false: 'Inactive' }, state.active, 'Active and inactive')}</select>
-      ${listTools({ name: 'Client', type: 'Type', city: 'City', contact: 'Contact person', machines: 'Machines', earliestDue: 'Earliest due' }, can.exportClients())}
+      ${listTools(can.exportClients())}
     </div><div data-list></div>`;
 
   const drawList = (list, r) => {
@@ -63,8 +63,6 @@ function listPage(box, q) {
     draw: drawList
   });
   wireListTools($('.filters', box), {
-    state,
-    refresh,
     exportAs: async (kind) => {
       const filters = { ...state, page: '' };
       if (kind === 'csv') {

@@ -66,7 +66,7 @@ function eventLine(e, today) {
     d.activityId && d.planned ? `<button type="button" class="btn sm" data-done="${d.activityId}">Mark done</button>` : ''
   ].join('') : '';
   return `<div class="hl-ev">${chip(d)}<div><div>${d.link ? `<a href="${d.link}">${d.title}</a>` : d.title}</div>
-    <small>${fmtDate(e.day)}${d.sub || ''}</small>
+    <small>${e.day === today && d.planned ? '<b class="hl-today-tag">Today</b> ' : ''}${fmtDate(e.day)}${d.sub || ''}</small>
     ${d.reason ? `<q>${esc(d.reason)}</q>` : d.needsReason ? '<q class="none">No reason recorded yet</q>' : ''}
     ${actions ? `<div class="hl-act">${actions}</div>` : ''}</div></div>`;
 }
@@ -94,10 +94,13 @@ export function hospitalTimeline(host, c) {
     const contacts = thisMonth.filter((e) => e.type === 'ACTIVITY' && !e.planned).length;
     const next = items.filter((e) => e.day >= today && (e.planned || e.type === 'QA_DUE')).sort((a, b) => a.day.localeCompare(b.day))[0];
     const missed = items.filter((e) => describe(e, today).missed);
+    // Calls, meetings and visits still to come, the nearest first; one that is overdue is under "Not done".
+    const scheduled = items.filter((e) => e.planned && e.day >= today && (e.type === 'ACTIVITY' || e.type === 'VISIT'))
+      .sort((a, b) => a.day.localeCompare(b.day));
     host.innerHTML = `<section class="hl" aria-label="Timeline of ${esc(c.name)}">
       <div class="hl-head"><b>Timeline</b>
         <span class="hl-sum">This month: ${plural(reports, 'report')} issued · ${contacts} ${contacts === 1 ? 'call, meeting or note' : 'calls, meetings or notes'}${next ? ` · next: ${describe(next, today).title.replace(/<[^>]+>/g, '')} on ${fmtDate(next.day)}` : ''}</span>
-        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
+        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-schedule>+ Schedule</button><button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
       </div>
       <div class="hl-tools">
         <span class="hl-zoom" role="group" aria-label="Window">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}">${m} months</button>`).join('')}</span>
@@ -108,6 +111,7 @@ export function hospitalTimeline(host, c) {
       <div class="hl-scroll"><div class="hl-body" tabindex="0" aria-label="Timeline strip. Use + and − to zoom, the arrow keys to move."></div></div>
       <div class="hl-tip" role="tooltip" hidden></div>
       ${missed.length ? `<div class="hl-missed"><b>Not done</b>${missed.sort((a, b) => b.day.localeCompare(a.day)).map((e) => eventLine(e, today)).join('')}</div>` : ''}
+      ${scheduled.length ? `<div class="hl-coming"><b>Scheduled</b>${scheduled.map((e) => eventLine(e, today)).join('')}</div>` : ''}
     </section>`;
     drawBody();
     wireStrip();
@@ -254,6 +258,8 @@ export function hospitalTimeline(host, c) {
     $$('[data-zoom]', host).forEach((b) => b.addEventListener('click', () => setView(zoomWindow(state.view, Number(b.dataset.zoom)))));
     const log = $('[data-log]', host);
     if (log) log.addEventListener('click', () => logActivity({}));
+    const schedule = $('[data-schedule]', host);
+    if (schedule) schedule.addEventListener('click', () => logActivity({ when: 'PLANNED' }));
   }
 
   /** "Add reason" and "Mark done", wherever an event line shows them. */
@@ -276,26 +282,59 @@ export function hospitalTimeline(host, c) {
     });
   }
 
-  async function logActivity({ kind = 'CALL', equipmentId = '' }) {
+  /**
+   * Log something that happened, or schedule a call or visit. "Already done" takes today or an earlier date;
+   * "Schedule for later" takes today or a later one and only a call or a meeting. A later date switches to scheduling.
+   */
+  async function logActivity({ kind = 'CALL', equipmentId = '', when = 'DONE' }) {
     const machines = (await get(`/api/equipment?clientId=${c.id}`)).items.filter((m) => m.status !== 'DECOMMISSIONED');
     // Keys start with "m" so the whole hospital stays first: number-like keys would be put before it.
     const forMachine = { '': 'The whole hospital', ...Object.fromEntries(machines.map((m) => ['m' + m.id, `${MODALITIES[m.modality]} ${m.serialNo}`])) };
+    const today = state.data.today;
     modal({
-      title: equipmentId ? 'Why was the QA not done?' : `Log for ${c.name}`,
+      title: equipmentId ? 'Why was the QA not done?' : `Log or schedule for ${c.name}`,
       submit: 'Save',
-      body: `${field('kind', 'Type', select('kind', options(KINDS, kind)))}
-        ${field('status', 'Status', select('status', options({ DONE: 'Done', PLANNED: 'Follow-up (planned)' }, 'DONE')))}
-        ${field('date', 'Date', input('date', state.data.today, 'type="date"'), { required: true })}
+      body: `${equipmentId ? '' : `<div class="seg" role="radiogroup" aria-label="When">
+          <button type="button" role="radio" data-when="DONE">Already done</button>
+          <button type="button" role="radio" data-when="PLANNED">Schedule for later</button></div>`}
+        <input type="hidden" name="status" value="DONE">
+        ${field('kind', 'Type', select('kind', options(KINDS, kind)))}
+        ${field('date', 'Date', input('date', today, 'type="date"'), { required: true, hint: '' })}
         ${field('equipmentId', 'About', select('equipmentId', options(forMachine, equipmentId ? 'm' + equipmentId : '')))}
-        ${field('body', equipmentId ? 'Reason' : 'What happened or is planned', textarea('body', '', `rows="3" maxlength="2000" placeholder="${equipmentId ? 'e.g. Room under renovation; hospital asked for 10 Dec' : 'e.g. Spoke to the RSO; visit fixed for 12 Dec'}"`), { required: true, wide: true })}`,
+        ${field('body', equipmentId ? 'Reason' : 'What happened, or what is to be done', textarea('body', '', `rows="3" maxlength="2000" placeholder="${equipmentId ? 'e.g. Room under renovation; hospital asked for 10 Dec' : 'e.g. Call the RSO to fix the visit date'}"`), { required: true, wide: true })}`,
       onSubmit: async (v) => {
+        const planned = v.status === 'PLANNED';
         await post(`/api/clients/${c.id}/activities`, {
-          kind: v.kind, date: v.date, body: v.body, equipmentId: v.equipmentId ? Number(v.equipmentId.slice(1)) : null, planned: v.status === 'PLANNED'
+          kind: v.kind, date: v.date, body: v.body, equipmentId: v.equipmentId ? Number(v.equipmentId.slice(1)) : null, planned
         });
-        toast('Saved to the timeline');
+        toast(planned ? `Scheduled for ${fmtDate(v.date)}` : 'Saved to the timeline');
         await refresh();
       }
     });
+    const dialog = $('#modal form');
+    const date = dialog.elements.date;
+    const kindBox = dialog.elements.kind;
+    const save = $('.btn.pri', dialog);
+    const set = (mode) => {
+      dialog.elements.status.value = mode;
+      const planned = mode === 'PLANNED';
+      $$('[data-when]', dialog).forEach((b) => {
+        b.setAttribute('aria-checked', String(b.dataset.when === mode));
+        b.classList.toggle('on', b.dataset.when === mode);
+      });
+      // Scheduling is for today ("to do today") or later; something done happened today or before.
+      date.min = planned ? today : '';
+      date.max = planned ? '' : today;
+      if (planned && date.value < today) date.value = today;
+      if (!planned && date.value > today) date.value = today;
+      date.dispatchEvent(new Event('input'));
+      [...kindBox.options].forEach((o) => { o.disabled = planned && o.value === 'NOTE'; });
+      if (planned && kindBox.value === 'NOTE') kindBox.value = 'CALL';
+      save.textContent = planned ? 'Schedule' : 'Save';
+    };
+    $$('[data-when]', dialog).forEach((b) => b.addEventListener('click', () => set(b.dataset.when)));
+    date.addEventListener('change', () => { if (date.value > today && dialog.elements.status.value === 'DONE') set('PLANNED'); });
+    set(when);
   }
 
   function drawList(pane) {

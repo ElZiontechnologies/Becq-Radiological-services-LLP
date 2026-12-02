@@ -10,7 +10,7 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
-| `frontend/js/views/datatable.js` | The list tables' Sort and Export menus, resizable columns and editing a cell in place |
+| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
@@ -108,7 +108,10 @@ schedule or authorise** before calling.
     due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
   - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
     redrawn after every log, reason or "Mark done", so they never disagree.
-  - A follow-up is a call or meeting planned for today or later; a done call, meeting or note can't be in the future.
+  - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
+    date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
+    date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
+    one whose day has passed moves to **Not done**.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
@@ -116,8 +119,8 @@ schedule or authorise** before calling.
   district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
   institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
 - **List tables** (Client Dashboard, Equipment Register, Service):
-  - **Sort** menu: the database sorts the whole list (`sort=key`, `sort=-key` for descending), so page 2 carries on from
-    page 1. Only the keys each list names are accepted; anything else is a 400 on `sort`. The sort is kept in the address.
+  - Lists keep their fixed order (soonest due first, open requests first); there is no Sort menu.
+  - Column lines: the tables draw separate borders, so a hovered or ticked row's background never covers the lines.
   - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
     CSV comes from the server (`/clients/export.csv`).
   - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge

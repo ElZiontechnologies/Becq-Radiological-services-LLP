@@ -39,9 +39,8 @@ public class EquipmentController {
 	@GetMapping
 	public Map<String, Object> list(@RequestParam(required = false) Long clientId,
 			@RequestParam(required = false) String modality, @RequestParam(required = false) String status,
-			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page,
-			@RequestParam(required = false) String sort) {
-		return equipment.list(clientId, modality, status, q, page, sort);
+			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page) {
+		return equipment.list(clientId, modality, status, q, page);
 	}
 
 	@GetMapping("/due")

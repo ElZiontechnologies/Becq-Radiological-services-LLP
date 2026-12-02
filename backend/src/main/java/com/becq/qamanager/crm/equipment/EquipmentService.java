@@ -23,7 +23,6 @@ import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.crm.common.SharedSql;
-import com.becq.qamanager.crm.common.SortKey;
 import com.becq.qamanager.crm.service.ServiceRequestService;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -77,10 +76,6 @@ public class EquipmentService {
 			JOIN client c ON c.id = e.client_id
 			""" + OPEN_REQUEST_SQL;
 
-	/** What the register may be sorted by. */
-	private static final Map<String, String> LIST_SORTS = Map.of("hospital", "c.name_norm", "licensee", "lower(c.rso_name)",
-			"elora", "c.elora_institute_id", "modality", "e.modality", "serial", "e.serial_norm", "nextDue", "e.next_due_date");
-
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
 	private final Settings settings;
@@ -100,19 +95,16 @@ public class EquipmentService {
 
 	/* ---------- Reading ---------- */
 
-	/** {@code sort}: a key of LIST_SORTS, with a leading "-" for descending; blank puts the soonest due first. */
-	public Map<String, Object> list(Long clientId, String modality, String status, String q, Integer page, String sort) {
+	public Map<String, Object> list(Long clientId, String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
-		String order = SortKey.orderBy(sort, LIST_SORTS,
-				"(e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id", "e.id");
 		return page(jdbc.sql(ROW_SQL + """
 				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId)
 				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
 				  AND (CAST(:status AS text) IS NULL OR e.status = :status)
 				  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
 				       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
-				ORDER BY {order}
-				LIMIT :limit OFFSET :offset""".replace("{order}", order))
+				ORDER BY (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
+				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)

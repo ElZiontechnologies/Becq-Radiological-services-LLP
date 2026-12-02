@@ -1,17 +1,16 @@
 /*
- * What the list tables share: Sort and Export menus, columns that can be dragged wider, and editing a cell in place.
- * Sorting runs in the database over the whole list, export fetches every page, and an edit saves through the same
- * API and checks as the full form, then reloads the list, so what is shown is always what is saved.
+ * What the list tables share: an Export menu, columns that can be dragged wider, and editing a cell in place.
+ * Export fetches every page, and an edit saves through the same API and checks as the full form, then reloads the
+ * list, so what is shown is always what is saved.
  */
 import { $, $$, esc, get, put, query, toast } from '../core.js';
 
 const SVG = (path) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
-const SORT_ICON = SVG('<path d="M3 6 6 3l3 3M6 3v10M13 10l-3 3-3-3M10 13V3"/>');
 const DOWNLOAD_ICON = SVG('<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/>');
 const CHEVRON = SVG('<path d="m4 6 4 4 4-4"/>');
 const PEN = SVG('<path d="M11 2.5 13.5 5 6 12.5 3 13l.5-3z"/><path d="m9.5 4 2.5 2.5"/>');
 
-/* ---------- Sort and Export menus ---------- */
+/* ---------- Export menu ---------- */
 
 const closeMenus = (root = document) => $$('.dt-pop', root).forEach((pop) => {
   pop.hidden = true;
@@ -20,20 +19,14 @@ const closeMenus = (root = document) => $$('.dt-pop', root).forEach((pop) => {
 // One listener for every list: a click outside an open menu closes it.
 document.addEventListener('click', (e) => { if (!e.target.closest('.dt-menu')) closeMenus(); });
 
-/** The menus, for the end of a list's filter row. `sorts` maps a sort key to its label. */
-export const listTools = (sorts, canExport) => `<div class="dt-tools">
-  <div class="dt-menu"><button type="button" class="btn sm" data-menu aria-haspopup="menu" aria-expanded="false">${SORT_ICON}Sort<span class="dt-count" data-sort-count hidden>1</span>${CHEVRON}</button>
-    <div class="dt-pop" role="menu" hidden>${Object.entries(sorts).map(([key, label]) => `<button type="button" role="menuitemradio" aria-checked="false" data-sort="${key}">${esc(label)}<small></small></button>`).join('')}
-      <button type="button" role="menuitem" class="dt-reset" data-sort="">Default order</button></div></div>
-  ${canExport ? `<div class="dt-menu"><button type="button" class="btn sm" data-menu aria-haspopup="menu" aria-expanded="false">${DOWNLOAD_ICON}Export${CHEVRON}</button>
-    <div class="dt-pop narrow" role="menu" hidden><button type="button" role="menuitem" data-export="csv">CSV</button><button type="button" role="menuitem" data-export="json">JSON</button></div></div>` : ''}
-</div>`;
+/** The Export menu, for the end of a list's filter row; nothing for a role that may not export. */
+export const listTools = (canExport) => canExport ? `<div class="dt-tools">
+  <div class="dt-menu"><button type="button" class="btn sm" data-menu aria-haspopup="menu" aria-expanded="false">${DOWNLOAD_ICON}Export${CHEVRON}</button>
+    <div class="dt-pop narrow" role="menu" hidden><button type="button" role="menuitem" data-export="csv">CSV</button><button type="button" role="menuitem" data-export="json">JSON</button></div></div>
+</div>` : '';
 
-/**
- * Opens and closes the menus, keeps state.sort ("key" or "-key") and reloads the list when it changes.
- * `exportAs(kind)` writes the file.
- */
-export function wireListTools(box, { state, refresh, exportAs }) {
+/** Opens and closes the menu; `exportAs(kind)` writes the file. */
+export function wireListTools(box, { exportAs }) {
   const close = () => closeMenus(box);
   $$('[data-menu]', box).forEach((button) => button.addEventListener('click', () => {
     const pop = button.nextElementSibling;
@@ -44,37 +37,13 @@ export function wireListTools(box, { state, refresh, exportAs }) {
     if (opening) $('button', pop).focus();
   }));
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-
-  const marks = () => {
-    const key = (state.sort || '').replace(/^-/, '');
-    const down = (state.sort || '').startsWith('-');
-    $$('[data-sort]', box).forEach((b) => {
-      const on = !!key && b.dataset.sort === key;
-      b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('on', on);
-      const small = $('small', b);
-      if (small) small.textContent = on ? (down ? '↓ high to low' : '↑ low to high') : '';
-    });
-    const count = $('[data-sort-count]', box);
-    if (count) count.hidden = !key;
-  };
-  $$('[data-sort]', box).forEach((b) => b.addEventListener('click', () => {
-    const key = b.dataset.sort;
-    // The same key again turns the order round.
-    state.sort = !key ? '' : state.sort === key ? '-' + key : key;
-    if ('page' in state) state.page = 1;
-    close();
-    marks();
-    refresh();
-  }));
   $$('[data-export]', box).forEach((b) => b.addEventListener('click', async () => {
     close();
     try { await exportAs(b.dataset.export); } catch (error) { toast(error.message, 'bad'); }
   }));
-  marks();
 }
 
-/** Every row of a list, page by page, with the filters and order on screen. */
+/** Every row of a list, page by page, with the filters on screen. */
 export async function fetchAll(url, state) {
   const rows = [];
   for (let page = 1; ; page++) {

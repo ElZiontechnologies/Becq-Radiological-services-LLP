@@ -196,7 +196,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	void pagePastTheEndKeepsTheTotal() {
 		client("KG Hospital");
-		Map<String, Object> page = clients.list(null, null, null, null, null, 2, null);
+		Map<String, Object> page = clients.list(null, null, null, null, null, 2);
 		assertThat(items(page)).isEmpty();
 		assertThat(page).containsEntry("total", 1L).containsEntry("page", 2).containsEntry("pageSize", 50);
 	}
@@ -217,35 +217,13 @@ class ClientModuleTest extends CrmIntegrationTest {
 		clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
 				new ClientForm.Contact("Asha", null, "9000000001", "asha@example.com", true, null), contact("Bala", false)), admin);
 		client("Sri Murugan Scans");
-		List<Map<String, Object>> rows = items(clients.list(null, null, null, null, null, 1, null));
+		List<Map<String, Object>> rows = items(clients.list(null, null, null, null, null, 1));
 		assertThat(rows).hasSize(2);
 		assertThat(rows.getFirst()).containsEntry("name", "KG Hospital")
 			.containsEntry("contactName", "Asha")
 			.containsEntry("contactPhone", "9000000001")
 			.containsEntry("contactEmail", "asha@example.com");
 		assertThat(rows.getLast()).containsEntry("contactName", null);
-	}
-
-	/** Sorting is done by the database over the whole list, so page 2 continues page 1's order. */
-	@Test
-	void listsSortOnTheServer() {
-		long beta = client("Beta Clinic");
-		long alpha = client("Alpha Labs");
-		long gamma = client("Gamma Scans");
-		assertThat(items(clients.list(null, null, null, null, null, 1, "-name"))).extracting(row -> row.get("name"))
-			.containsExactly("Gamma Scans", "Beta Clinic", "Alpha Labs");
-		machine(beta, "B2", null);
-		machine(alpha, "A9", null);
-		machine(gamma, "C1", null);
-		assertThat(items(equipment.list(null, null, null, null, null, "-serial"))).extracting(row -> row.get("serialNo"))
-			.containsExactly("C1", "B2", "A9");
-		assertThat(items(equipment.list(null, null, null, null, null, "hospital"))).extracting(row -> row.get("clientName"))
-			.containsExactly("Alpha Labs", "Beta Clinic", "Gamma Scans");
-		request(gamma, machine(gamma, "C2", null));
-		request(alpha, machine(alpha, "A1", null));
-		assertThat(items(requests.list(null, null, null, null, null, null, false, "client"))).extracting(row -> row.get("clientName"))
-			.containsExactly("Alpha Labs", "Gamma Scans");
-		assertThat(refused(() -> clients.list(null, null, null, null, null, 1, "name; DROP TABLE client")).field()).isEqualTo("sort");
 	}
 
 	@Test
@@ -266,12 +244,12 @@ class ClientModuleTest extends CrmIntegrationTest {
 		machine(green, "G1", "2026-11-22");
 		client("Empty Hospital");
 
-		Map<String, Object> page = clients.list(null, null, null, true, null, 1, null);
+		Map<String, Object> page = clients.list(null, null, null, true, null, 1);
 		assertThat(items(page)).extracting(row -> row.get("health")).containsExactly("AMBER", "NONE", "GREEN", "RED");
 		assertThat(page).containsEntry("total", 4L);
-		assertThat(items(clients.list(null, null, null, null, "RED", 1, null))).extracting(row -> row.get("name"))
+		assertThat(items(clients.list(null, null, null, null, "RED", 1))).extracting(row -> row.get("name"))
 			.containsExactly("Red Hospital");
-		assertThat(items(clients.list(null, null, null, null, null, 1, null)).getLast())
+		assertThat(items(clients.list(null, null, null, null, null, 1)).getLast())
 			.containsEntry("machines", 2L)
 			.containsEntry("earliestDue", "2026-11-21")
 			.containsEntry("earliestStatus", "OVERDUE");
@@ -280,8 +258,8 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	void searchTreatsWildcardsAsText() {
 		client("KG Hospital");
-		assertThat(items(clients.list("hosp", null, null, null, null, 1, null))).hasSize(1);
-		assertThat(items(clients.list("%", null, null, null, null, 1, null))).isEmpty();
+		assertThat(items(clients.list("hosp", null, null, null, null, 1))).hasSize(1);
+		assertThat(items(clients.list("%", null, null, null, null, 1))).isEmpty();
 	}
 
 	@Test

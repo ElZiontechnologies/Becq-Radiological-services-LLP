@@ -26,14 +26,14 @@ function listPage(box, q) {
   const board = q.get('view') === 'board';
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
-    : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1, sort: q.get('sort') || '' };
+    : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
-      ${listTools({ requestNo: 'Request', date: 'Date', client: 'Client', ulr: 'ULR no.', nextDue: 'Next QA', visit: 'Visit', status: 'Status' }, can.exportClients())}`}</div><div data-list></div>`;
-  const refresh = filterList(box, {
+      ${listTools(can.exportClients())}`}</div><div data-list></div>`;
+  filterList(box, {
     state,
     path: 'service',
     url: '/api/requests',
@@ -42,8 +42,6 @@ function listPage(box, q) {
   });
   if (!board) {
     wireListTools($('.filters', box), {
-      state,
-      refresh,
       exportAs: async (kind) => download('becq-service-requests', kind, REQUEST_CSV, await fetchAll('/api/requests', { ...state, page: '' }))
     });
   }

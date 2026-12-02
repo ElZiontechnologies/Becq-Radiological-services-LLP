@@ -321,9 +321,9 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		jdbc.sql("UPDATE service_request SET completed_at = now() - INTERVAL '60 days' WHERE id = :id").param("id", old).update();
 		long cancelled = request(client, machine(client, "A4", null));
 		requests.cancel(cancelled, "Client asked to postpone", admin);
-		assertThat(items(requests.list(null, null, null, null, null, null, true, null))).extracting(row -> row.get("id"))
+		assertThat(items(requests.list(null, null, null, null, null, null, true))).extracting(row -> row.get("id"))
 			.containsExactlyInAnyOrder(open, recent);
-		assertThat(requests.list(null, null, null, null, null, 2, false, null)).containsEntry("total", 4L).containsEntry("page", 2);
+		assertThat(requests.list(null, null, null, null, null, 2, false)).containsEntry("total", 4L).containsEntry("page", 2);
 	}
 
 	private long completed(long client, String serial) {
@@ -377,7 +377,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		requests.markItemReportIssued(id, second, "TC-0002", TODAY, engineer);
 		long murugan = client("Sri Murugan Scans");
 		long other = request(murugan, machine(murugan, "B1", null));
-		Map<String, Object> row = items(requests.list(null, null, null, null, null, null, false, null)).stream()
+		Map<String, Object> row = items(requests.list(null, null, null, null, null, null, false)).stream()
 			.filter(r -> Long.valueOf(id).equals(r.get("id")))
 			.findFirst()
 			.orElseThrow();
@@ -385,10 +385,10 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			.containsEntry("nextDueDate", "2026-11-21")
 			.containsEntry("dueStatus", "OVERDUE")
 			.containsEntry("daysLeft", -8);
-		assertThat(items(requests.list(null, null, null, null, null, null, false, null))).filteredOn(r -> Long.valueOf(other).equals(r.get("id")))
+		assertThat(items(requests.list(null, null, null, null, null, null, false))).filteredOn(r -> Long.valueOf(other).equals(r.get("id")))
 			.singleElement()
 			.satisfies(r -> assertThat(r).containsEntry("ulrNos", null).containsEntry("dueStatus", "NO_QA"));
-		assertThat(items(requests.list(null, null, null, null, "tc-0003", null, false, null))).extracting(r -> r.get("id"))
+		assertThat(items(requests.list(null, null, null, null, "tc-0003", null, false))).extracting(r -> r.get("id"))
 			.containsExactly(id);
 	}
 
@@ -492,6 +492,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);
 		}
-		assertThat(requests.list("NEW", null, null, null, null, null, false, null)).containsEntry("total", 1L);
+		assertThat(requests.list("NEW", null, null, null, null, null, false)).containsEntry("total", 1L);
 	}
 }

@@ -34,9 +34,8 @@ public class ClientController {
 	@GetMapping
 	public Map<String, Object> list(@RequestParam(required = false) String q, @RequestParam(required = false) String type,
 			@RequestParam(required = false) String city, @RequestParam(required = false) Boolean active,
-			@RequestParam(required = false) String health, @RequestParam(defaultValue = "1") int page,
-			@RequestParam(required = false) String sort) {
-		return clients.list(q, type, city, active, health, page, sort);
+			@RequestParam(required = false) String health, @RequestParam(defaultValue = "1") int page) {
+		return clients.list(q, type, city, active, health, page);
 	}
 
 	@GetMapping("/{id}")
