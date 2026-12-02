@@ -109,6 +109,15 @@ class ImportMapperTest {
 			.hasMessageContaining("after the import");
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "Applied for licence,APPLIED", "Licence applied,APPLIED", "Applied,APPLIED",
+			"Application submitted,APPLIED", "Licence,LICENCE", "License,LICENCE", "Licensed,LICENCE",
+			"Registered,REGISTRATION", "Registration,REGISTRATION", "Not applied,NOT_YET_APPLIED", "NA,NOT_YET_APPLIED",
+			"N/A,NOT_YET_APPLIED", "-,NOT_YET_APPLIED", "Nil,NOT_YET_APPLIED" })
+	void understandsAerbStatusSpellings(String text, String status) {
+		assertThat(ImportMapper.aerbStatus(text, false)).isEqualTo(status);
+	}
+
 	@Test
 	void serialIsRequired() {
 		assertThatThrownBy(() -> ImportMapper.serial(Map.of())).hasMessage("Serial number is missing");

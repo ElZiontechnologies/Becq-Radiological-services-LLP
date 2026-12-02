@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** Understands the many ways old Excel sheets spell headers, modalities and dates. No Spring, no database. */
@@ -131,17 +132,18 @@ public final class ImportMapper {
 			return hasLicence ? "LICENCE" : "NOT_YET_APPLIED";
 		}
 		String letters = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
-		if (letters.startsWith("not")) {
+		if (letters.startsWith("not") || Set.of("", "na", "nil").contains(letters)) {
 			return "NOT_YET_APPLIED";
+		}
+		// Before licence and registration, so that "applied for licence" is not read as licensed.
+		if (letters.contains("appl")) {
+			return "APPLIED";
 		}
 		if (letters.contains("regist")) {
 			return "REGISTRATION";
 		}
 		if (letters.contains("licen")) {
 			return "LICENCE";
-		}
-		if (letters.contains("appl")) {
-			return "APPLIED";
 		}
 		throw new IllegalArgumentException("AERB status \"" + text + "\" is not known");
 	}
