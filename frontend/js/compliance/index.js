@@ -58,7 +58,7 @@ async function renderAerb(body) {
     '<p class="co-sub">BECQ\'s own authorisation as a QA service agency. Alerts start 60 days before expiry.</p></div>' +
     '<div class="co-actions">' +
     `<label class="co-check"><input type="checkbox" id="coInactive"${showInactive ? ' checked' : ''}> Show inactive</label>` +
-    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add authorisation</button>' : '') +
+    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
     '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
 
   body.querySelector('#coInactive').addEventListener('change', (e) => { showInactive = e.target.checked; loadList(body); });
@@ -72,13 +72,13 @@ async function loadList(body) {
   const r = await api('/api/compliance/aerb/authorisations' + (showInactive ? '?all=true' : ''));
   if (!r.ok) {
     box.className = 'co-error';
-    box.textContent = (r.data && r.data.error) || 'Could not load authorisations.';
+    box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
     return;
   }
   const rows = r.data;
   box.className = '';
   if (!rows.length) {
-    box.innerHTML = '<div class="co-empty">No authorisations yet.' + (canEdit() ? ' Add BECQ\'s AERB authorisation to start tracking its expiry.' : '') + '</div>';
+    box.innerHTML = '<div class="co-empty">No certificates yet.' + (canEdit() ? ' Add BECQ\'s AERB authorisation to start tracking its expiry.' : '') + '</div>';
     return;
   }
   const alerts = rows.filter((a) => a.active && a.status !== 'VALID');
@@ -109,7 +109,7 @@ async function loadList(body) {
 }
 
 async function setActive(body, id, active) {
-  if (!active && !confirm('Deactivate this authorisation? It stays in the history and can be reactivated.')) return;
+  if (!active && !confirm('Deactivate this certificate? It stays in the history and can be reactivated.')) return;
   const r = await ctx.api(`/api/compliance/aerb/authorisations/${id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST' });
   if (!r.ok) alert((r.data && r.data.error) || 'Could not save.');
   loadList(body);
@@ -120,7 +120,7 @@ function openForm(body, a) {
   const box = body.querySelector('#coForm');
   const v = (x) => esc(x == null ? '' : x);
   box.innerHTML = `<form class="form co-form" novalidate>
-    <h4>${a ? 'Edit authorisation' : 'Add authorisation'}</h4>
+    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
     <div class="co-grid">
       <div><label for="cfType">Authorisation type</label><input id="cfType" value="QA Service Agency" readonly tabindex="-1"></div>
       <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="60" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
