@@ -1,10 +1,17 @@
+<<<<<<< HEAD
 import { renderCompliance } from './compliance/index.js';
+=======
+import { $, QA_READY, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
+import { closeHover, hoverCards } from './hover.js';
+import { closePalette, openPalette } from './palette.js';
+import { loadScanBase } from './qr.js';
+import { clientHover, clientsPage } from './views/clients.js';
+import { equipmentPage } from './views/equipment.js';
+import { servicePage } from './views/service.js';
+>>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
 
 (function () {
   'use strict';
-
-  const $ = (s) => document.querySelector(s);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const ROLE_LABELS = { ADMIN: 'Administrator', ENGINEER: 'QA Engineer', ACCOUNTS: 'Accounts', VIEWER: 'Viewer' };
 
@@ -29,46 +36,36 @@ import { renderCompliance } from './compliance/index.js';
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
 
+<<<<<<< HEAD
   const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments & Calibration']];
+=======
+  /** Pages that exist. Every other route shows its title only until its module is built. */
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage]]);
+
+  /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
+  const PENDING = new Map(QA_READY ? [] : [['qa-reports', 'QA & Reports']]);
+
+>>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
   let ME = null;
 
-  /* ---------- API ---------- */
-  const readCookie = (name) => {
-    const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
-    return hit ? decodeURIComponent(hit.slice(name.length + 1)) : '';
-  };
-
-  async function csrfToken() {
-    let token = readCookie('XSRF-TOKEN');
-    if (!token) {
-      const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      if (res.ok) token = (await res.json()).token;
-    }
-    return token;
-  }
-
-  async function api(path, { method = 'GET', body } = {}) {
-    const headers = { Accept: 'application/json' };
-    if (method !== 'GET') headers['X-XSRF-TOKEN'] = await csrfToken();
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(path, {
-      method,
-      headers,
-      credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    let data = null;
-    try { data = await res.json(); } catch (_) { /* empty body */ }
-    return { ok: res.ok, status: res.status, data };
-  }
-
   /* ---------- Navigation ---------- */
+<<<<<<< HEAD
   const route = () => { const h = location.hash.slice(1).split('/')[0]; return ROUTES.some((r) => r[0] === h) ? h : 'dashboard'; };
   const subRoute = () => { const h = location.hash.slice(1).split('/')[1]; return COMPLIANCE_SUBS.some((x) => x[0] === h) ? h : 'aerb'; };
   const labelOf = (k) => ROUTES.find((r) => r[0] === k)[1];
+=======
+  /** "#key/params?query" */
+  function route() {
+    const [path, search = ''] = location.hash.slice(1).split('?');
+    const [key, ...params] = path.split('/');
+    const known = PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp');
+    return known ? { key, params, query: new URLSearchParams(search) } : { key: 'dashboard', params: [], query: new URLSearchParams() };
+  }
+  const labelOf = (k) => PENDING.get(k) || ROUTES.find((r) => r[0] === k)[1];
+>>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
 
   function renderNav() {
-    const cur = route();
+    const cur = route().key;
     $('#nav').innerHTML =
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
       ROUTES.map(([k, l]) => {
@@ -86,15 +83,32 @@ import { renderCompliance } from './compliance/index.js';
   }
 
   function render() {
+<<<<<<< HEAD
     const l = route() === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === subRoute())[1] : labelOf(route());
+=======
+    const to = route();
+    const l = labelOf(to.key);
+>>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
     renderNav();
     $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
+<<<<<<< HEAD
     if (route() === 'compliance') renderCompliance(v, { api, esc, csrfToken, me: ME }, subRoute());
     else v.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>`;
+=======
+>>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
     closeMenu();
+    closeModal();
+    closePalette();
+    // Each page draws into its own box, so a slow page can't draw over the one opened after it.
+    const box = document.createElement('div');
+    box.className = 'enter';
+    v.replaceChildren(box);
+    const page = PAGES.get(to.key);
+    if (typeof page === 'function') page(box, to);
+    else box.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>` + (PENDING.has(to.key) ? comingSoon(l) : '');
   }
 
   function closeMenu() { $('#nav').classList.remove('open'); $('#scrim').classList.remove('on'); }
@@ -103,7 +117,30 @@ import { renderCompliance } from './compliance/index.js';
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
   window.addEventListener('hashchange', () => { if (ME) render(); });
 
+  /* ---------- Shortcuts ---------- */
+  $('#searchBtn').innerHTML = icon('search') + '<span class="search-label">Search</span><kbd>Ctrl K</kbd>';
+  $('#searchBtn').addEventListener('click', openPalette);
+  document.addEventListener('keydown', (e) => {
+    if (!ME) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, #modal, #palette')) return;
+    // A page marks its search box with data-search and its "new" link with data-new.
+    const target = e.key === '/' ? $('#view [data-search]') : e.key.toLowerCase() === 'n' ? $('#view [data-new]') : null;
+    if (!target) return;
+    e.preventDefault();
+    if (e.key === '/') target.focus();
+    else target.click();
+  });
+  labelTables($('#view'));
+  hoverCards($('#view'), '[data-client-id]', clientHover);
+
   /* ---------- Auth ---------- */
+  const setMe = (u) => { ME = u; setUser(u); };
+  onSessionEnded(() => {
+    if (!ME) return;
+    setMe(null);
+    showLogin('Your session has ended. Sign in again.');
+  });
   const setError = (msg) => { $('#lerr').textContent = msg || ''; };
 
   function showApp() {
@@ -116,6 +153,10 @@ import { renderCompliance } from './compliance/index.js';
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
     $('#lp').value = '';
+    $('#view').replaceChildren();
+    closeModal();
+    closePalette();
+    closeHover();
     setError(message);
     $('#lu').focus();
   }
@@ -123,9 +164,9 @@ import { renderCompliance } from './compliance/index.js';
   async function checkSession() {
     try {
       const r = await api('/api/auth/me');
-      if (r.ok && r.data && r.data.user) { ME = r.data.user; return true; }
+      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadScanBase(); return true; }
     } catch (_) { /* offline */ }
-    ME = null;
+    setMe(null);
     return false;
   }
 
@@ -140,7 +181,8 @@ import { renderCompliance } from './compliance/index.js';
     try {
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
-        ME = r.data.user;
+        setMe(r.data.user);
+        await loadScanBase();
         $('#lp').value = '';
         setError('');
         showApp();
@@ -159,7 +201,7 @@ import { renderCompliance } from './compliance/index.js';
 
   $('#logout').addEventListener('click', async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* signed out locally anyway */ }
-    ME = null;
+    setMe(null);
     showLogin();
   });
 
