@@ -148,7 +148,7 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
     <td>${esc(makeModel(m) || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
-    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
+    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     <td class="right">${startQa(m)}</td></tr>`));
 }
 

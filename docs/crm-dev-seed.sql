@@ -79,6 +79,20 @@ JOIN equipment e ON e.serial_norm = v.serial;
 UPDATE number_series SET next_number = 7 WHERE series = 'CLIENT';
 UPDATE number_series SET next_number = 6 WHERE series = 'REQUEST';
 
+-- Calls, meetings, notes and planned follow-ups for the hospital timeline. One overdue machine gets a reason,
+-- the other overdue machines are left without one, so "Add reason" shows.
+INSERT INTO client_activity (client_id, equipment_id, kind, activity_date, body, done, created_by)
+SELECT c.id, e.id, v.kind, CURRENT_DATE + v.on_day, v.body, v.done, (SELECT min(id) FROM app_user)
+FROM (VALUES
+    ('CL-0001', NULL, 'CALL', -40, 'Asked about the renewal dates; the RSO prefers weekday visits', TRUE),
+    ('CL-0001', NULL, 'MEETING', -18, 'Met the RSO and the biomedical engineer; went through the machines falling due', TRUE),
+    ('CL-0001', NULL, 'CALL', 2, 'Call Sample Contact A to confirm the visit', FALSE),
+    ('CL-0001', NULL, 'MEETING', 6, 'Visit to collect the signed job card', FALSE),
+    ('CL-0002', 'MX-40012', 'NOTE', -5, 'Room under renovation; the hospital asked us to come next week', TRUE)
+) AS v (code, serial, kind, on_day, body, done)
+JOIN client c ON c.client_code = v.code
+LEFT JOIN equipment e ON e.serial_no = v.serial;
+
 INSERT INTO pin_code (pin, office, district, state) VALUES
     ('641001', 'Coimbatore H.O', 'Coimbatore', 'Tamil Nadu'),
     ('641004', 'Peelamedu S.O', 'Coimbatore', 'Tamil Nadu'),

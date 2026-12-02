@@ -1,8 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
-import { closeHover, hoverCards } from './hover.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
-import { clientHover, clientsPage } from './views/clients.js';
+import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { servicePage } from './views/service.js';
 
@@ -103,7 +102,6 @@ import { servicePage } from './views/service.js';
     else target.click();
   });
   labelTables($('#view'));
-  hoverCards($('#view'), '[data-client-id]', clientHover);
 
   /* ---------- Auth ---------- */
   const setMe = (u) => { ME = u; setUser(u); };
@@ -127,7 +125,6 @@ import { servicePage } from './views/service.js';
     $('#view').replaceChildren();
     closeModal();
     closePalette();
-    closeHover();
     setError(message);
     $('#lu').focus();
   }
