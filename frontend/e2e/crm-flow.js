@@ -1,8 +1,8 @@
-// Main CRM flow in a real browser. One Playwright function: (page) => results. Run it with the Playwright MCP
-// "run code" tool, or from a script: const flow = eval(readFileSync('crm-flow.js', 'utf8')); await flow(page).
+// Main CRM flow in a real browser. One Playwright function: crmFlow(page) => results. Run it with the Playwright MCP
+// "run code" tool, or from a script: const flow = eval(`(${readFileSync('crm-flow.js', 'utf8')})`); await flow(page).
 // Needs: backend + `npm run dev` running, a fresh database with docs/crm-dev-seed.sql, and the local development
 // administrator below (BOOTSTRAP_ADMIN_*). Never point it at a shared or production server.
-async (page) => {
+async function crmFlow(page) {
   const base = 'http://localhost:5173';
   const account = { username: 'devadmin', password: 'river-lamp-copper-71' };
   const results = [];
