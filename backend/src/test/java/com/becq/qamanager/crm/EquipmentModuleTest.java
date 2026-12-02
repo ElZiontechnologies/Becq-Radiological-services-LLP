@@ -1,6 +1,7 @@
 package com.becq.qamanager.crm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -17,10 +18,27 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
 class EquipmentModuleTest extends CrmIntegrationTest {
 
 	@Autowired
 	EquipmentImportService imports;
+
+	@Autowired
+	JsonMapper json;
+
+	/** The request body mapper refuses 1.5 for a whole number instead of saving 1. */
+	@Test
+	void fractionsAreNotCutToWholeNumbers() {
+		assertThat(json.readValue("{\"qaFrequencyMonths\": 24, \"clientId\": 3}", EquipmentForm.class).qaFrequencyMonths())
+			.isEqualTo(24);
+		assertThatThrownBy(() -> json.readValue("{\"qaFrequencyMonths\": 1.5}", EquipmentForm.class))
+			.isInstanceOf(JacksonException.class);
+		assertThatThrownBy(() -> json.readValue("{\"clientId\": 2.7}", EquipmentForm.class))
+			.isInstanceOf(JacksonException.class);
+	}
 
 	@Test
 	void nextDueIsComputedOnSave() {
