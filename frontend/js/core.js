@@ -47,6 +47,12 @@ export class ApiError extends Error {
 let sessionEnded = () => {};
 export const onSessionEnded = (fn) => { sessionEnded = fn; };
 
+/**
+ * True once the QA & Reports module owns #qa-reports/new. Until then no Start QA button is shown, and app.js keeps
+ * qa-reports as a Coming soon page.
+ */
+export const QA_READY = false;
+
 let saved = () => {};
 /** Called after every change the server accepted, so kept hover details are asked for again. */
 export const onSaved = (fn) => { saved = fn; };

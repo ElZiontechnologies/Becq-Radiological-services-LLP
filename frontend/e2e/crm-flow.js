@@ -450,6 +450,14 @@ async (page) => {
     check('Due tabs count the chosen modality', bmd !== all && (await text('.tabs a:nth-child(3) .count')) === String(bmd), `${bmd} of ${all}`);
   });
 
+  await attempt('no Start QA yet', async () => {
+    for (const route of ['equipment-register/1', 'equipment-register/due?tab=OVERDUE', 'service/2', 'equipment-register/1/scan']) {
+      await open(route);
+      await page.waitForTimeout(500);
+      check(`No Start QA on ${route} while QA & Reports is not built`, await page.locator('#view a[href*="qa-reports/new"]').count() === 0);
+    }
+  });
+
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];

@@ -1,4 +1,4 @@
-import { $, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
+import { $, QA_READY, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closeHover, hoverCards } from './hover.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
@@ -36,7 +36,7 @@ import { servicePage } from './views/service.js';
   const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage]]);
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
-  const PENDING = new Map([['qa-reports', 'QA & Reports']]);
+  const PENDING = new Map(QA_READY ? [] : [['qa-reports', 'QA & Reports']]);
 
   let ME = null;
 
