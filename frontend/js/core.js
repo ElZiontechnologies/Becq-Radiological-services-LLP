@@ -141,7 +141,7 @@ export const fmtTime = (instant) => instant
   : '–';
 
 /** The Indian date of a point in time, as YYYY-MM-DD. */
-export const dayOf = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
+const dayOf = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
 export const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
 
 export function ago(instant) {
@@ -234,7 +234,6 @@ export const pageHead = (title, actions = '', sub = '') =>
 export const timeline = (items, time, html) => `<ol class="timeline">${items.map((e) => `<li><time>${time(e)}</time><span>${html(e)}</span></li>`).join('')}</ol>`;
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
-/** A list's footer: how many there are, or that only the first ones are shown. */
 /** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
 export function pager(r, word) {
   const pages = Math.ceil(r.total / r.pageSize);

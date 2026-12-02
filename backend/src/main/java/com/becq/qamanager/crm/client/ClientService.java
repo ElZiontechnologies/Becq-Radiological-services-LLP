@@ -15,7 +15,6 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
-import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.NumberSeriesService;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;

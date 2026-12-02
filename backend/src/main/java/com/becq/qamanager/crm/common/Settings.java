@@ -25,14 +25,9 @@ public class Settings {
 		return number("qa_frequency_months", 24);
 	}
 
-	/** A value that is not a positive whole number is logged and replaced by the default, so no page breaks over it. */
 	/** The address QR codes link to, without a trailing slash; null when it is not set or not an http(s) address. */
 	public String publicBaseUrl() {
-		String value = jdbc.sql("SELECT value FROM app_setting WHERE key = 'public_base_url'")
-			.query(String.class)
-			.optional()
-			.map(String::strip)
-			.orElse("");
+		String value = value("public_base_url");
 		if (value.isEmpty()) {
 			return null;
 		}
@@ -43,17 +38,14 @@ public class Settings {
 		return value.replaceAll("/+$", "");
 	}
 
+	/** A value that is not a positive whole number is logged and replaced by the default, so no page breaks over it. */
 	private int number(String key, int fallback) {
-		String value = jdbc.sql("SELECT value FROM app_setting WHERE key = :key")
-			.param("key", key)
-			.query(String.class)
-			.optional()
-			.orElse(null);
-		if (value == null) {
+		String value = value(key);
+		if (value.isEmpty()) {
 			return fallback;
 		}
 		try {
-			int number = Integer.parseInt(value.strip());
+			int number = Integer.parseInt(value);
 			if (number > 0) {
 				return number;
 			}
@@ -63,5 +55,15 @@ public class Settings {
 		}
 		LOG.warn("app_setting {} = '{}' is not a positive whole number; using {}", key, value, fallback);
 		return fallback;
+	}
+
+	/** The setting without surrounding spaces; empty when it is missing. */
+	private String value(String key) {
+		return jdbc.sql("SELECT value FROM app_setting WHERE key = :key")
+			.param("key", key)
+			.query(String.class)
+			.optional()
+			.map(String::strip)
+			.orElse("");
 	}
 }
