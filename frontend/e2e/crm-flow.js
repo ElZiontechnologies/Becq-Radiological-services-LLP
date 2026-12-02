@@ -471,6 +471,15 @@ async (page) => {
     await page.keyboard.press('Escape');
   });
 
+  await attempt('manual ticks stay', async () => {
+    await open(`service/new?client=${clientId}`);
+    await page.selectOption('[name=serviceType]', 'RADIATION_SURVEY');
+    await page.locator('[data-machine]').first().check();
+    await page.selectOption('[name=serviceType]', 'OTHER');
+    await page.waitForTimeout(300);
+    check('A tick by hand stays when the service changes', await page.locator('[data-machine]').first().isChecked());
+  });
+
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
