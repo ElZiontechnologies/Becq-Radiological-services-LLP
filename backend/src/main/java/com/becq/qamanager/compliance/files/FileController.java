@@ -1,9 +1,7 @@
 package com.becq.qamanager.compliance.files;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,21 +21,16 @@ public class FileController {
 	}
 
 	@GetMapping("/api/files/{id}")
-	public ResponseEntity<InputStreamResource> download(@PathVariable long id) {
+	public ResponseEntity<byte[]> download(@PathVariable long id) {
 		return files.find(id)
-			.map(file -> {
-				InputStream body = files.open(file);
-				return ResponseEntity.ok()
-					.contentType(MediaType.parseMediaType(file.contentType()))
-					.contentLength(file.sizeBytes())
-					.header(HttpHeaders.CONTENT_DISPOSITION,
-							ContentDisposition.attachment().filename(file.originalName(), StandardCharsets.UTF_8)
-								.build().toString())
-					.header("X-Content-Type-Options", "nosniff")
-					.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-					.body(new InputStreamResource(body));
-			})
+			.flatMap(file -> files.content(id).map(bytes -> ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType(file.contentType()))
+				.contentLength(bytes.length)
+				.header(HttpHeaders.CONTENT_DISPOSITION,
+						ContentDisposition.attachment().filename(file.originalName(), StandardCharsets.UTF_8).build().toString())
+				.header("X-Content-Type-Options", "nosniff")
+				.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+				.body(bytes)))
 			.orElseGet(() -> ResponseEntity.notFound().build());
 	}
-
 }

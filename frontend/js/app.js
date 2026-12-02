@@ -38,7 +38,7 @@ import { renderCompliance } from './compliance/index.js';
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
 
   /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
-  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments & Calibration']];
+  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'Instruments & Calibration']];
   const complianceSub = (to) => (COMPLIANCE_SUBS.some((x) => x[0] === to.params[0]) ? to.params[0] : 'aerb');
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */

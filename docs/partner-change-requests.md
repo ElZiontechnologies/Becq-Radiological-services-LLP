@@ -21,11 +21,11 @@ The Compliance module reads your `client` and `equipment` tables through your AP
 
 ## 2. Client documents: real file upload
 
-**Why:** `client_document.link_or_file` only stores text. AERB licences and NABH certificates must be uploaded and kept as files. Compliance is adding a shared file service that stores files in an S3 bucket. Please use the same service so both modules store files the same way.
+**Why:** `client_document.link_or_file` only stores text. AERB licences and NABH certificates should be uploaded and kept as files. Compliance has a shared file service that saves files in PostgreSQL (`stored_file`), so backups cover them. Please use the same service so both modules store files the same way.
 
-**Change (after the Compliance file service is on `main`):**
+**Change:**
 - Add `file_id BIGINT REFERENCES stored_file(id)` to `client_document` and make `link_or_file` nullable. Add `CHECK (file_id IS NOT NULL OR link_or_file IS NOT NULL)`.
-- Upload: call `FileStorageService.store(multipartFile, "client_document", user)`, which returns the `stored_file` id. Download: `GET /api/files/{id}`.
+- Upload: call `FileStorageService.store(multipartFile, "client_document", user)`, which returns the `StoredFile` (use its `id()`). Download: `GET /api/files/{id}`.
 - Rules (enforced by the service): PDF/JPG/PNG only, max 10 MB, content type checked from the bytes.
 
 **Done when:** you can upload a PDF on the client page, download it again, and a 20 MB file or an `.exe` is rejected.
@@ -39,16 +39,11 @@ The Compliance module reads your `client` and `equipment` tables through your AP
 - Compliance uses **V20 and above**.
 - Whoever merges second checks there are no duplicate V numbers.
 
-## 4. ULR number on `service_request_item`
+## 4. Your integration tests and Compliance tables
 
-**Why:** BECQ's ULR is exactly 26 chars (`NABLT0926TN19488` + YY + location 0/1 + 7-digit running number). Compliance generates and registers it. The ULR you store must be the same value.
+**Why:** `CrmIntegrationTest.emptyTables` runs `TRUNCATE ... app_user`. Compliance tables (`compliance_audit`, `stored_file`, `becq_authorisation`) reference `app_user`, so PostgreSQL refuses ("cannot truncate a table referenced in a foreign key constraint") and 97 CRM tests error.
 
-**Change:**
-- In `markItemReportIssued`, reject an `ulrNo` that doesn't match `^NABLT0926TN19488[0-9]{2}[01][0-9]{7}$`.
-- Better: read the prefix from `app_setting.ulr_prefix` instead of hard-coding it.
-- Change the column to `VARCHAR(26)`.
-
-**Done when:** a test shows that a valid ULR is saved and `ABC123` is rejected.
+**Change (already made on `feature/sasiT1`, please keep it when you merge):** the statement ends with `RESTART IDENTITY CASCADE`.
 
 ---
 
