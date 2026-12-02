@@ -1,0 +1,486 @@
+package com.becq.qamanager.crm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.scheduler.BookingForm;
+import com.becq.qamanager.scheduler.EngineerForm;
+import com.becq.qamanager.scheduler.RenewalPlanner;
+import com.becq.qamanager.scheduler.SchedulerService;
+import com.becq.qamanager.scheduler.StaffGateway;
+import com.becq.qamanager.scheduler.VisitForm;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+
+/**
+ * SC-01, SC-02, SC-03, SC-05 and SC-07 against a real database, in BECQ's order of work: the office books the date,
+ * Staff Management assigns the engineer. Staff Management is a recording stand-in.
+ */
+@Import(SchedulerModuleTest.Staff.class)
+class SchedulerModuleTest extends CrmIntegrationTest {
+
+	static class FakeStaff implements StaffGateway {
+
+		final List<VisitTask> calls = new CopyOnWriteArrayList<>();
+		List<String> warnings = List.of();
+		boolean refuse;
+
+		@Override
+		public String upsertVisitTask(VisitTask task) {
+			if (refuse) {
+				throw ApiException.conflict(null, "The task is already completed");
+			}
+			calls.add(task);
+			return "T-" + task.visitId();
+		}
+
+		@Override
+		public List<String> certificateWarnings(long engineerUserId, LocalDate visitDate) {
+			return warnings;
+		}
+	}
+
+	@TestConfiguration
+	static class Staff {
+
+		@Bean
+		FakeStaff fakeStaff() {
+			return new FakeStaff();
+		}
+	}
+
+
+	private static final LocalDate DAY = TODAY.plusDays(11);
+
+	@Autowired
+	SchedulerService scheduler;
+
+	@Autowired
+	RenewalPlanner renewals;
+
+	@Autowired
+	FakeStaff staff;
+
+	long client;
+	long machine;
+	long request;
+
+	@BeforeEach
+	void data() {
+		staff.calls.clear();
+		staff.warnings = List.of();
+		staff.refuse = false;
+		client = client("KG Hospital");
+		machine = machine(client, "CF-1", "2024-11-01");
+		request = request(client, machine);
+	}
+
+	private BookingForm booking(LocalDate date) {
+		return new BookingForm(request, null, null, null, null, null, date);
+	}
+
+	/** The office books the date the hospital confirmed, for the request waiting in the Service module. */
+	private long book() {
+		return (long) scheduler.book(booking(DAY), accounts).get("id");
+	}
+
+	private static VisitForm move(LocalDate date, int version) {
+		return new VisitForm(date, version, "Client asked", null);
+	}
+
+	private Map<String, Object> assign(long visitId, long engineerId, int version) {
+		return scheduler.assignEngineer(visitId, new EngineerForm(engineerId, version, null, null), admin);
+	}
+
+	private SessionUser secondEngineer() {
+		jdbc.sql("UPDATE app_user SET role = 'ENGINEER' WHERE id = :id").param("id", viewer.id()).update();
+		return new SessionUser(viewer.id(), "viewer", "viewer", "ENGINEER");
+	}
+
+	private List<Map<String, Object>> calendar() {
+		return calendar(null);
+	}
+
+	private List<Map<String, Object>> calendar(Long engineerId) {
+		return items(scheduler.calendar(TODAY, TODAY.plusDays(40), engineerId, admin));
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> history(long visitId) {
+		return (List<Map<String, Object>>) scheduler.get(visitId, admin).get("history");
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> cities(int days) {
+		return (List<Map<String, Object>>) renewals.plan(days, admin).get("cities");
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Map<String, Object>> machines(Map<String, Object> city) {
+		return (List<Map<String, Object>>) city.get("machines");
+	}
+
+	/* ---------- Booking: the office fixes the date, inside the Scheduler ---------- */
+
+	@Test
+	void bookingAWaitingRequestLeavesTheServiceModuleAlone() {
+		long id = book();
+
+		// Nothing is written to the Service module until an engineer is assigned.
+		assertThat(requestStatus(request)).isEqualTo("NEW");
+		assertThat(requests.get(request)).containsEntry("visitDate", null).containsEntry("engineer", null);
+		assertThat(staff.calls).isEmpty();
+		assertThat(calendar()).singleElement()
+			.satisfies(v -> assertThat(v).containsEntry("clientName", "KG Hospital")
+				.containsEntry("requestId", request)
+				.containsEntry("engineerId", null)
+				.containsEntry("status", "NEW"));
+		assertThat(history(id)).singleElement()
+			.satisfies(h -> assertThat(h).containsEntry("action", "SCHEDULED").containsEntry("by", "accounts"));
+		assertThat(calendar(0L)).hasSize(1);
+		assertThat(calendar(engineer.id())).isEmpty();
+		assertThat(scheduler.forRequest(request, viewer)).get()
+			.satisfies(v -> assertThat(v).containsEntry("visitDate", DAY.toString()));
+	}
+
+	@Test
+	void bookingMachinesMakesTheRequestThroughTheServiceRules() {
+		long other = client("Erode Scans");
+		long first = machine(other, "ER-1", "2024-11-01");
+		long second = machine(other, "ER-2", null);
+		Map<String, Object> booked = scheduler.book(
+				new BookingForm(null, other, List.of(first, second), "QA_TEST", "URGENT", "Call Dr. Mani first", DAY), accounts);
+
+		long made = (long) booked.get("requestId");
+		assertThat((String) booked.get("requestNo")).startsWith("BRS/");
+		assertThat(requests.get(made)).containsEntry("status", "NEW").containsEntry("priority", "URGENT")
+			.containsEntry("notes", "Call Dr. Mani first");
+		assertThat(items(requests.get(made))).hasSize(2);
+		assertThat(calendar()).extracting(v -> v.get("requestId")).containsExactly(made);
+
+		// The Service rules still apply: CF-1 is already in an open QA request, and nothing is saved.
+		long visits = count("visit");
+		ApiException refused = refused(() -> scheduler.book(
+				new BookingForm(null, client, List.of(machine), "QA_TEST", null, null, DAY), accounts));
+		assertThat(refused.status().value()).isEqualTo(409);
+		assertThat(count("visit")).isEqualTo(visits);
+		assertThat(refused(() -> scheduler.book(new BookingForm(null, client, List.of(first), null, null, null, DAY),
+				accounts)).field()).isEqualTo("items");
+		assertThat(refused(() -> scheduler.book(new BookingForm(null, null, List.of(first), null, null, null, DAY),
+				accounts)).field()).isEqualTo("clientId");
+		assertThat(refused(() -> scheduler.book(new BookingForm(null, other, List.of(), null, null, null, DAY),
+				accounts)).field()).isEqualTo("items");
+	}
+
+	@Test
+	void aRequestIsBookedOnlyOnce() {
+		book();
+		assertThat(refused(this::book).status().value()).isEqualTo(409);
+		assertThat(count("visit")).isEqualTo(1);
+	}
+
+	@Test
+	void twoPeopleBookingAtOnceMakeOneVisit() throws Exception {
+		Callable<Boolean> attempt = () -> {
+			try {
+				book();
+				return true;
+			}
+			catch (ApiException ex) {
+				return false;
+			}
+		};
+		int booked = 0;
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			for (Future<Boolean> result : pool.invokeAll(List.of(attempt, attempt))) {
+				booked += result.get() ? 1 : 0;
+			}
+		}
+		assertThat(booked).isEqualTo(1);
+		assertThat(count("visit")).isEqualTo(1);
+	}
+
+	@Test
+	void theDateAndRequestAreChecked() {
+		assertThat(refused(() -> scheduler.book(booking(null), accounts)).field()).isEqualTo("visitDate");
+		assertThat(refused(() -> scheduler.book(booking(TODAY.minusDays(1)), accounts)).field()).isEqualTo("visitDate");
+		requests.cancel(request, "Client closed the clinic", admin);
+		assertThat(refused(this::book).field()).isEqualTo("requestId");
+		assertThat(count("visit")).isZero();
+	}
+
+	@Test
+	void aRequestWithoutMachinesIsRefused() {
+		jdbc.sql("DELETE FROM service_request_item").update();
+		assertThat(refused(this::book).field()).isEqualTo("requestId");
+	}
+
+	@Test
+	void severalVisitsOnOneDayAreFine() {
+		book();
+		long other = client("Erode Scans");
+		request = request(other, machine(other, "CF-2", null));
+		book();
+		assertThat(calendar()).hasSize(2);
+	}
+
+	/* ---------- Assigning: Staff Management picks the engineer ---------- */
+
+	@Test
+	void assigningTheEngineerSchedulesTheRequestAndCreatesTheTask() {
+		long id = book();
+		Map<String, Object> result = assign(id, engineer.id(), 1);
+
+		assertThat(result).containsEntry("taskCreated", true);
+		assertThat(requestStatus(request)).isEqualTo("SCHEDULED");
+		assertThat(requests.get(request)).containsEntry("engineer", "engineer").containsEntry("visitDate", DAY.toString());
+		assertThat(staff.calls).containsExactly(
+				new StaffGateway.VisitTask(id, request, (String) requests.get(request).get("requestNo"), engineer.id(), DAY));
+		assertThat(calendar(engineer.id())).singleElement()
+			.satisfies(v -> assertThat(v).containsEntry("staffTaskRef", "T-" + id).containsEntry("status", "SCHEDULED"));
+		assertThat(calendar(0L)).isEmpty();
+		assertThat(history(id).getFirst()).containsEntry("action", "REASSIGNED")
+			.containsEntry("oldEngineer", null)
+			.containsEntry("newEngineer", "engineer")
+			.containsEntry("by", "admin");
+	}
+
+	@Test
+	void changingTheEngineerUpdatesTheSameTask() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		SessionUser second = secondEngineer();
+		assign(id, second.id(), 2);
+
+		assertThat(requests.get(request)).containsEntry("engineer", "viewer").containsEntry("status", "SCHEDULED");
+		assertThat(staff.calls).hasSize(2).extracting(StaffGateway.VisitTask::visitId).containsOnly(id);
+		assertThat(history(id).getFirst()).containsEntry("oldEngineer", "engineer").containsEntry("newEngineer", "viewer");
+		assertThat(refused(() -> assign(id, second.id(), 3)).field()).isEqualTo("engineerId");
+		assertThat(refused(() -> assign(id, accounts.id(), 3)).field()).isEqualTo("engineerId");
+		assertThat(count("visit")).isEqualTo(1);
+	}
+
+	@Test
+	void expiredCertificateWarnsUntilAccepted() {
+		long id = book();
+		staff.warnings = List.of("RSO certificate expired on 1 Nov 2026");
+		ApiException warning = refused(() -> assign(id, engineer.id(), 1));
+		assertThat(warning.field()).isEqualTo("acknowledge");
+		assertThat(warning.getMessage()).contains("RSO certificate expired");
+		assertThat(requestStatus(request)).isEqualTo("NEW");
+
+		scheduler.assignEngineer(id, new EngineerForm(engineer.id(), 1, null, true), admin);
+		assertThat((String) history(id).getFirst().get("warnings")).contains("RSO");
+
+		// Moving the date asks again for the new date.
+		assertThat(refused(() -> scheduler.change(id, move(DAY.plusDays(1), 2), accounts)).field()).isEqualTo("acknowledge");
+		scheduler.change(id, new VisitForm(DAY.plusDays(1), 2, null, true), accounts);
+		assertThat(requests.get(request)).containsEntry("visitDate", DAY.plusDays(1).toString());
+	}
+
+	@Test
+	void whenStaffRefusesNothingIsSaved() {
+		long id = book();
+		staff.refuse = true;
+		refused(() -> assign(id, engineer.id(), 1));
+		assertThat(requestStatus(request)).isEqualTo("NEW");
+		assertThat(calendar(0L)).hasSize(1);
+		assertThat(history(id)).hasSize(1);
+	}
+
+	/* ---------- Moving the date ---------- */
+
+	@Test
+	void reschedulingKeepsTheEngineerAndTellsTheServiceModule() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		scheduler.change(id, move(DAY.plusDays(2), 2), accounts);
+
+		assertThat(requests.get(request)).containsEntry("status", "SCHEDULED")
+			.containsEntry("visitDate", DAY.plusDays(2).toString())
+			.containsEntry("engineer", "engineer");
+		assertThat(history(id).getFirst()).containsEntry("action", "RESCHEDULED")
+			.containsEntry("oldDate", DAY.toString())
+			.containsEntry("newDate", DAY.plusDays(2).toString())
+			.containsEntry("reason", "Client asked")
+			.containsEntry("by", "accounts");
+		assertThat(staff.calls).hasSize(2);
+		assertThat(staff.calls.getLast().visitDate()).isEqualTo(DAY.plusDays(2));
+		assertThat(staff.calls.getLast().visitId()).isEqualTo(id);
+	}
+
+	@Test
+	void reschedulingBeforeAssignmentStaysInTheScheduler() {
+		long id = book();
+		assertThat(scheduler.change(id, move(DAY.plusDays(2), 1), accounts)).containsEntry("taskCreated", false);
+		assertThat(staff.calls).isEmpty();
+		assertThat(requests.get(request)).containsEntry("status", "NEW").containsEntry("visitDate", null);
+		assertThat(calendar()).singleElement()
+			.satisfies(v -> assertThat(v).containsEntry("visitDate", DAY.plusDays(2).toString()));
+	}
+
+	@Test
+	void anOldPageCannotOverwriteANewerChange() {
+		long id = book();
+		scheduler.change(id, move(DAY.plusDays(2), 1), accounts);
+		assertThat(refused(() -> scheduler.change(id, move(DAY.plusDays(5), 1), accounts)).status().value())
+			.isEqualTo(409);
+		assertThat(refused(() -> assign(id, engineer.id(), 1)).status().value()).isEqualTo(409);
+		assertThat(calendar().getFirst()).containsEntry("visitDate", DAY.plusDays(2).toString());
+	}
+
+	@Test
+	void anUnchangedDateIsRefused() {
+		long id = book();
+		assertThat(refused(() -> scheduler.change(id, move(DAY, 1), accounts)).field()).isEqualTo("visitDate");
+		assertThat(refused(() -> scheduler.change(id, move(TODAY.minusDays(1), 1), accounts)).field())
+			.isEqualTo("visitDate");
+	}
+
+	@Test
+	void startedWorkCannotBeChanged() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		requests.markItemInProgress(request, machine, engineer);
+		assertThat(calendar()).hasSize(1);
+		assertThat(refused(() -> scheduler.change(id, move(DAY.plusDays(1), 2), accounts)).getMessage())
+			.contains("started");
+		assertThat(refused(() -> assign(id, secondEngineer().id(), 2)).getMessage()).contains("started");
+	}
+
+	@Test
+	void completedAndCancelledLeaveTheCalendarButStayInHistory() {
+		long done = book();
+		assign(done, engineer.id(), 1);
+		requests.markItemReportIssued(request, machine, "ULR-1", TODAY, admin);
+		assertThat(requestStatus(request)).isEqualTo("COMPLETED");
+
+		long other = client("Erode Scans");
+		request = request(other, machine(other, "CF-2", null));
+		long cancelled = book();
+		requests.cancel(request, "Client closed the clinic", admin);
+
+		assertThat(calendar()).isEmpty();
+		assertThat(items(scheduler.all(null, admin))).hasSize(2);
+		assertThat(refused(() -> scheduler.change(cancelled, move(DAY.plusDays(1), 1), accounts)).getMessage())
+			.contains("closed");
+	}
+
+	/* ---------- Who sees and does what ---------- */
+
+	@Test
+	void engineersSeeOnlyTheirOwnVisits() {
+		long id = book();
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, engineer))).isEmpty();
+		assign(id, engineer.id(), 1);
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, engineer))).hasSize(1);
+		assertThat(scheduler.get(id, engineer)).containsEntry("canChange", false).containsEntry("canAssign", false);
+
+		SessionUser second = secondEngineer();
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, second))).isEmpty();
+		assertThat(items(scheduler.calendar(TODAY, DAY, engineer.id(), second))).isEmpty();
+		assertThat(items(scheduler.all(null, second))).isEmpty();
+		assertThat(refused(() -> scheduler.get(id, second)).status().value()).isEqualTo(404);
+		assertThat(scheduler.forRequest(request, second)).isEmpty();
+		assertThat(scheduler.calendar(TODAY, DAY, null, second)).doesNotContainKey("engineers");
+
+		assign(id, second.id(), 2);
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, second))).hasSize(1);
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, engineer))).isEmpty();
+	}
+
+	@Test
+	void theEngineerFilterListsEngineersWithOpenVisits() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		SessionUser second = secondEngineer();
+		assertThat((List<?>) scheduler.calendar(TODAY, DAY, null, accounts).get("engineers")).hasSize(2);
+
+		// A disabled engineer stays in the filter while they still have open visits.
+		jdbc.sql("UPDATE app_user SET active = FALSE WHERE id IN (:ids)")
+			.param("ids", List.of(engineer.id(), second.id()))
+			.update();
+		assertThat((List<?>) scheduler.calendar(TODAY, DAY, null, accounts).get("engineers")).hasSize(1);
+		assertThat((List<?>) scheduler.calendar(DAY.plusDays(1), DAY.plusDays(2), null, accounts).get("engineers"))
+			.isEmpty();
+	}
+
+	@Test
+	void theOfficeBooksAndManagersAssign() {
+		long id = book();
+		assertThat(scheduler.get(id, accounts)).containsEntry("canChange", true).containsEntry("canAssign", false);
+		assertThat(scheduler.get(id, admin)).containsEntry("canChange", true).containsEntry("canAssign", true);
+		assertThat(scheduler.calendar(TODAY, DAY, null, accounts)).containsEntry("canBook", true);
+		assertThat(renewals.plan(30, accounts)).containsEntry("canBook", true);
+
+		assertThat(refused(() -> scheduler.assignEngineer(id, new EngineerForm(engineer.id(), 1, null, null), accounts))
+			.status().value()).isEqualTo(403);
+		assertThat(refused(() -> scheduler.engineers(accounts)).status().value()).isEqualTo(403);
+		assertThat(scheduler.engineers(admin)).extracting(e -> e.get("name")).containsExactly("engineer");
+
+		for (SessionUser user : List.of(engineer, viewer)) {
+			assertThat(refused(() -> scheduler.book(booking(DAY), user)).status().value()).isEqualTo(403);
+			assertThat(refused(() -> scheduler.change(id, move(DAY.plusDays(1), 1), user)).status().value())
+				.isEqualTo(403);
+			assertThat(refused(() -> scheduler.assignEngineer(id, new EngineerForm(engineer.id(), 1, null, null), user))
+				.status().value()).isEqualTo(403);
+			assertThat(refused(() -> renewals.plan(30, user)).status().value()).isEqualTo(403);
+			assertThat(refused(() -> scheduler.options(null, user)).status().value()).isEqualTo(403);
+		}
+		assertThat(refused(() -> scheduler.calendar(TODAY, DAY, null, viewer)).status().value()).isEqualTo(403);
+		assertThat(refused(() -> scheduler.all(null, viewer)).status().value()).isEqualTo(403);
+		assertThat(refused(() -> scheduler.get(id, viewer)).status().value()).isEqualTo(403);
+	}
+
+	@Test
+	void onlyRequestsWithoutAVisitAreOffered() {
+		assertThat((List<?>) scheduler.options(request, accounts).get("requests")).hasSize(1);
+		book();
+		assertThat((List<?>) scheduler.options(request, accounts).get("requests")).isEmpty();
+	}
+
+	/* ---------- Renewal planner ---------- */
+
+	@Test
+	void renewalsAreGroupedByCityWithinTheWindow() {
+		// Next due is the last QA + 24 months - 1 day. Today is 29 Nov 2026, so CF-1 is overdue.
+		machine(client, "D30", "2024-12-30"); // due 29 Dec 2026, 30 days
+		machine(client, "D31", "2024-12-31"); // due 30 Dec 2026, 31 days
+		machine(client, "D90", "2025-02-28"); // due 27 Feb 2027, 90 days
+		machine(client, "D91", "2025-03-01"); // due 28 Feb 2027, 91 days
+		machine(client, "NOQA", null);
+		equipment.decommission(machine(client, "GONE", "2024-01-01"), "Replaced by new unit", TODAY, admin);
+		long erode = (long) clients.create(clientForm("Erode Scans", "Erode", "Tamil Nadu", null), admin).get("id");
+		machine(erode, "E1", "2024-12-01");
+
+		assertThat(cities(30)).extracting(city -> city.get("city")).containsExactly("Coimbatore", "Erode");
+		assertThat(machines(cities(30).getFirst())).extracting(row -> row.get("serialNo")).containsExactly("CF-1", "D30");
+		assertThat(renewals.plan(60, admin)).containsEntry("total", 4L);
+		assertThat(renewals.plan(90, admin)).containsEntry("total", 5L);
+		assertThat(refused(() -> renewals.plan(45, admin)).field()).isEqualTo("days");
+	}
+
+	@Test
+	void renewalShowsTheOpenRequestAndItsVisit() {
+		assertThat(machines(cities(30).getFirst()).getFirst()).containsEntry("openRequestId", request)
+			.containsEntry("visitId", null);
+		long id = book();
+		assertThat(machines(cities(30).getFirst()).getFirst()).containsEntry("visitId", id)
+			.containsEntry("visitDate", DAY.toString());
+	}
+}
