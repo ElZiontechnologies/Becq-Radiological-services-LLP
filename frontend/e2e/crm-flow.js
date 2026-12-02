@@ -496,6 +496,19 @@ globalThis.crmFlow = async (page) => {
     check('"Did you mean" opens in a new tab', await page.getAttribute('[data-similar] a', 'target') === '_blank');
   });
 
+  await attempt('register columns', async () => {
+    await open('equipment-register');
+    const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
+    const want = ['S.No', 'Hospital name', 'Address', 'District', 'State', 'Pincode', 'Licensee', 'Reg. mobile no.', 'Reg. mail ID',
+      'Ins. eLORA no.', 'Contact person', 'Con. per. mobile no.', 'Con. per. mail ID', 'Machine', 'Serial no.', 'Next QA'];
+    check('Register shows the eLORA sheet columns', want.every((h, i) => heads[i] === h), heads.join(' | '));
+    const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
+    const cells = await row.innerText();
+    check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road', '641018', '0422 2345678', 'office@kg.example', 'Sample Contact A', '9000000001', 'bme@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
+    check('Hospital, serial, phones and mails are links', await row.locator('a[href^="#client-dashboard/"]').count() === 1 && await row.locator('a[href^="#equipment-register/"]').count() === 1
+      && await row.locator('a[href^="tel:"]').count() === 2 && await row.locator('a[href^="mailto:"]').count() === 2);
+  });
+
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];

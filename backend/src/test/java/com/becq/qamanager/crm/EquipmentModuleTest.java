@@ -236,6 +236,30 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(equipment.dueMonths(null)).containsEntry("noQa", 1L);
 	}
 
+	/** The register shows the hospital's eLORA sheet columns on every machine row. */
+	@Test
+	void registerRowsCarryTheHospitalDetails() {
+		long client = (long) clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null, contact("Asha", true),
+				contact("Bala", false)), admin).get("id");
+		jdbc.sql("""
+				UPDATE client SET address = '12 Race Course Road', district = 'Coimbatore', pin = '641018',
+				    phone = '9843012345', email = 'kg@example.com', elora_institute_id = 'EL-77', rso_name = 'Dr Rao'
+				WHERE id = :id""").param("id", client).update();
+		machine(client, "A1", null);
+		machine(client, "A2", null);
+		List<Map<String, Object>> rows = items(equipment.list(client, null, null, null, 1));
+		assertThat(rows).hasSize(2);
+		assertThat(rows.getFirst()).containsEntry("clientAddress", "12 Race Course Road")
+			.containsEntry("clientDistrict", "Coimbatore")
+			.containsEntry("clientState", "Tamil Nadu")
+			.containsEntry("clientPin", "641018")
+			.containsEntry("rsoName", "Dr Rao")
+			.containsEntry("clientPhone", "9843012345")
+			.containsEntry("clientEmail", "kg@example.com")
+			.containsEntry("eloraInstituteId", "EL-77")
+			.containsEntry("contactName", "Asha");
+	}
+
 	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");

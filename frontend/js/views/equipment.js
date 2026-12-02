@@ -5,7 +5,7 @@ import {
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { joined, makeModel } from '../domain.js';
+import { clientLink, joined, makeModel } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -64,7 +64,7 @@ function listPage(box, q) {
         list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
         return;
       }
-      list.innerHTML = machineTable(r.items, { pick: () => true }) + pager(r, 'machine');
+      list.innerHTML = `<div class="register">${registerTable(r)}</div>` + pager(r, 'machine');
       wirePicks(list, (ids) => {
         chosen = r.items.filter((m) => ids.includes(m.id));
         count(ids);
@@ -72,6 +72,39 @@ function listPage(box, q) {
     }
   });
   print.addEventListener('click', () => printStickers(chosen));
+}
+
+const tel = (phone) => phone ? `<a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>` : '–';
+const mail = (email) => email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '–';
+const orDash = (value) => esc(value || '–');
+
+/**
+ * The register: one row per machine with its hospital's columns from the eLORA sheet, then the machine.
+ * The hospital opens the client page (and shows its hover card), the serial number the machine page.
+ */
+function registerTable(r) {
+  const first = (r.page - 1) * r.pageSize;
+  return table(['<input type="checkbox" data-all aria-label="Select all">', 'S.No', 'Hospital name', 'Address', 'District', 'State',
+    'Pincode', 'Licensee', 'Reg. mobile no.', 'Reg. mail ID', 'Ins. eLORA no.', 'Contact person', 'Con. per. mobile no.',
+    'Con. per. mail ID', 'Machine', 'Serial no.', 'Next QA', ''], r.items.map((m, i) => `<tr>
+    <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
+    <td class="num">${first + i + 1}</td>
+    <td>${clientLink(m)}<small>${esc(m.clientCode)}</small></td>
+    <td class="addr">${orDash(m.clientAddress)}</td>
+    <td>${orDash(m.clientDistrict)}</td>
+    <td>${orDash(m.clientState)}</td>
+    <td class="nw">${orDash(m.clientPin)}</td>
+    <td>${orDash(m.rsoName)}</td>
+    <td class="nw">${tel(m.clientPhone)}</td>
+    <td>${mail(m.clientEmail)}</td>
+    <td class="nw">${orDash(m.eloraInstituteId)}</td>
+    <td>${orDash(m.contactName)}</td>
+    <td class="nw">${tel(m.contactPhone)}</td>
+    <td>${mail(m.contactEmail)}</td>
+    <td>${modality(m.modality)}</td>
+    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
+    <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
+    <td class="right">${startQa(m)}</td></tr>`));
 }
 
 /* ---------- Due tracking ---------- */
