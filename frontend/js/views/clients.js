@@ -158,6 +158,11 @@ function formPage(box, client) {
   form.addEventListener('change', meter);
   meter();
 
+  const nabhFields = ['nabhNo', 'nabhValidUntil', 'nabhNextAssessment'].map((name) => $(`[data-field="${name}"]`, form));
+  const nabh = () => nabhFields.forEach((f) => { f.hidden = form.elements.nabhStatus.value === 'NOT_ACCREDITED'; });
+  form.elements.nabhStatus.addEventListener('change', nabh);
+  nabh();
+
   form.elements.gstin.addEventListener('input', () => {
     const state = STATES[form.elements.gstin.value.trim().slice(0, 2)];
     if (state) form.elements.state.value = state;
@@ -290,7 +295,7 @@ async function clientPage(box, id) {
 }
 
 function nabhNote(c) {
-  if (!c.nabhNextAssessment) return '';
+  if (!c.nabhNextAssessment || c.nabhStatus === 'NOT_ACCREDITED') return '';
   const days = daysBetween(today(), c.nabhNextAssessment);
   if (days < 0) return '';
   const due = c.nabhMachinesDue;

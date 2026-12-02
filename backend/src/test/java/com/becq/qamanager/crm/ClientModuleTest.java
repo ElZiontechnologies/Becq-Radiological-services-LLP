@@ -153,6 +153,23 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void notAccreditedClearsTheNabhDetails() {
+		long id = (long) clients.create(nabh("H-1", TODAY), admin).get("id");
+		clients.update(id, withNabh("APPLIED", "H-1", TODAY), admin);
+		assertThat(clients.get(id, admin)).containsEntry("nabhNextAssessment", TODAY.plusDays(75).toString());
+		clients.update(id, withNabh("NOT_ACCREDITED", "H-1", TODAY), admin);
+		assertThat(clients.get(id, admin)).containsEntry("nabhNo", null)
+			.containsEntry("nabhValidUntil", null)
+			.containsEntry("nabhNextAssessment", null)
+			.doesNotContainKey("nabhMachinesDue");
+	}
+
+	private static ClientForm withNabh(String status, String number, LocalDate until) {
+		return new ClientForm("KG Hospital", "HOSPITAL", null, null, null, "Coimbatore", null, "Tamil Nadu", null, null,
+				null, null, null, status, number, until, TODAY.plusDays(75), List.of());
+	}
+
+	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");
 		assertThat(clients.similar("KG Hosptal")).extracting(row -> row.get("name")).containsExactly("KG Hospital");

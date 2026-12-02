@@ -368,15 +368,18 @@ public class ClientService {
 				throw ApiException.invalid("nabhValidUntil", "Accredited clients need a valid-until date");
 			}
 		}
+		LocalDate nabhValidUntil = Checks.date(form.nabhValidUntil(), "nabhValidUntil", "NABH valid until");
+		LocalDate nabhNext = Checks.date(form.nabhNextAssessment(), "nabhNextAssessment", "Next NABH assessment");
+		// A client that is not accredited has no NABH number or dates; old ones would show a wrong countdown.
+		boolean none = nabhStatus.equals("NOT_ACCREDITED");
 		return new Valid(name, Checks.normName(name), type, Checks.phone(form.phone(), "phone", "Phone"),
 				email(form.email(), "email"), Checks.text(form.address(), 500, "address", "Address"), city,
 				Checks.text(form.district(), 80, "district", "District"), state, pin,
 				GstinValidator.normalise(form.gstin()),
 				Checks.text(form.eloraInstituteId(), 40, "eloraInstituteId", "eLORA ID"),
 				Checks.text(form.rsoName(), 120, "rsoName", "RSO name"),
-				Checks.text(form.rsoApprovalNo(), 60, "rsoApprovalNo", "RSO approval number"), nabhStatus, nabhNo,
-				Checks.date(form.nabhValidUntil(), "nabhValidUntil", "NABH valid until"),
-				Checks.date(form.nabhNextAssessment(), "nabhNextAssessment", "Next NABH assessment"),
+				Checks.text(form.rsoApprovalNo(), 60, "rsoApprovalNo", "RSO approval number"), nabhStatus,
+				none ? null : nabhNo, none ? null : nabhValidUntil, none ? null : nabhNext,
 				contacts(form.contacts()));
 	}
 
