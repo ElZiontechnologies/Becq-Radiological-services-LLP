@@ -94,7 +94,6 @@ function duePage(box, q) {
       (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">${esc(fmtMonth(month))} ${icon('close')}</a>` : '') +
       (day ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">Due ${esc(dayLabel(day))} ${icon('close')}</a>` : '');
   }, 1);
-  tabs();
 
   const sky = dueSkyline($('[data-sky]', box), state, {
     onPick: (date) => go('equipment-register/due' + query({ tab, day: date, modality: state.modality })),
