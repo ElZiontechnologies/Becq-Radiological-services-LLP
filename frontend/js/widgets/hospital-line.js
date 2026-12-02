@@ -61,3 +61,56 @@ export function requestBars(items, from, to, today) {
 }
 
 export const todayLeft = (today, from, to) => pct(today, from, to);
+
+/** The narrowest and widest windows a zoom can reach, in days. */
+export const MIN_DAYS = 14;
+export const MAX_DAYS = 1095;
+
+/**
+ * Zooms the window by `factor` (below 1 zooms in) and keeps the day under the pointer where it is:
+ * `anchor` is the pointer's place across the strip, 0 to 1.
+ */
+export function zoomWindow(view, factor, anchor = 0.5) {
+  const from = dayNum(view.from);
+  const span = dayNum(view.to) - from;
+  const next = Math.min(MAX_DAYS, Math.max(MIN_DAYS, Math.round(span * factor)));
+  const start = Math.round(from + span * anchor - next * anchor);
+  return { from: isoOf(start * DAY), to: isoOf((start + next) * DAY) };
+}
+
+/** Moves the window by whole days, earlier when `days` is below 0. */
+export function panWindow(view, days) {
+  const d = Math.round(days);
+  return { from: isoOf((dayNum(view.from) + d) * DAY), to: isoOf((dayNum(view.to) + d) * DAY) };
+}
+
+/**
+ * Labels that suit the zoom: months for a long window, Mondays (and the 1st) for a few months, every day for a month
+ * or less. `major` marks the start of a month.
+ */
+export function timeTicks(from, to) {
+  const start = dayNum(from);
+  const end = dayNum(to);
+  const span = end - start;
+  if (span > 120) return monthTicks(from, to).map((t) => ({ ...t, major: true }));
+  const ticks = [];
+  for (let d = start; d < end; d++) {
+    const iso = isoOf(d * DAY);
+    const [, m, day] = iso.split('-').map(Number);
+    const first = day === 1;
+    if (span > 31 && !first && new Date(d * DAY).getUTCDay() !== 1) continue;
+    const named = span > 31 || first || d === start;
+    ticks.push({ day: iso, left: pct(iso, from, to), label: named ? `${day} ${MONTHS[m - 1]}` : String(day), major: first });
+  }
+  return ticks;
+}
+
+/** "1 Nov – 15 Dec 2026", the window shown, with its last day included. */
+export function windowLabel(view) {
+  const last = isoOf((dayNum(view.to) - 1) * DAY);
+  const part = (iso, year) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${d} ${MONTHS[m - 1]}${year ? ' ' + y : ''}`;
+  };
+  return `${part(view.from, view.from.slice(0, 4) !== last.slice(0, 4))} – ${part(last, true)}`;
+}

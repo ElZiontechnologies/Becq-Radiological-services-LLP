@@ -515,6 +515,29 @@ globalThis.crmFlow = async (page) => {
     await page.waitForTimeout(500);
     check('Hovering an icon shows its details', await page.locator('.hl-tip').isVisible() && (await page.locator('.hl-tip').innerText()).length > 10);
     await page.mouse.move(2, 2);
+    // Zooming spreads the icons and keeps each on its own date.
+    const range = await text('.hl-range');
+    const stacked = await page.locator('.hl .hl-stack').count();
+    const at = await page.locator('.hl-today').boundingBox();
+    for (let i = 0; i < 16; i++) { await page.mouse.move(at.x - 20, at.y + 40); await page.mouse.wheel(0, -120); await page.waitForTimeout(120); }
+    await page.waitForTimeout(500);
+    check('Scrolling on the strip zooms in', (await text('.hl-range')) !== range && await page.locator('.hl-month.minor').count() > 0, `${stacked} stacks · ${await text('.hl-range')}`);
+    const spread = await page.evaluate(() => {
+      const strip = document.querySelector('.hl-body').getBoundingClientRect();
+      const ticks = Object.fromEntries([...document.querySelectorAll('.hl-month')].map((t) => [t.textContent.trim(), t.getBoundingClientRect().left]));
+      return [...document.querySelectorAll('.hl-stack')].map((b) => {
+        const r = b.getBoundingClientRect();
+        const day = Number(b.dataset.first.slice(8));
+        const tick = ticks[String(day)] ?? Object.entries(ticks).find(([label]) => label.startsWith(day + ' '))?.[1];
+        return { single: b.dataset.first === b.dataset.last, inside: r.left + r.width / 2 >= strip.left - 1 && r.left + r.width / 2 <= strip.right + 1, onTick: tick === undefined || Math.abs(r.left + r.width / 2 - tick) < 4 };
+      });
+    });
+    check('Zoomed in, every icon stack holds one day only', spread.length > 0 && spread.every((s) => s.single), JSON.stringify(spread));
+    check('Every icon sits on its own date\'s mark', spread.every((s) => s.inside && s.onTick), JSON.stringify(spread));
+    await page.mouse.dblclick(at.x - 60, at.y + 6);
+    await page.waitForTimeout(400);
+    check('Double-click goes back to six months', (await text('.hl-range')) === range, await text('.hl-range'));
+    await page.mouse.move(2, 2);
   });
 
   await attempt('register columns', async () => {

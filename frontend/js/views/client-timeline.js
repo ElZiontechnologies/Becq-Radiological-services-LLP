@@ -3,7 +3,9 @@
  * GET /api/clients/{id}/timeline, and both are drawn again after every change, so they always agree.
  */
 import { $, $$, MODALITIES, can, esc, field, fmtDate, get, input, modal, options, plural, post, select, textarea, toast } from '../core.js';
-import { lineWindow, monthTicks, requestBars, stacks, todayLeft } from '../widgets/hospital-line.js';
+import {
+  dayNum, lineWindow, panWindow, requestBars, stacks, timeTicks, todayLeft, windowLabel, zoomWindow
+} from '../widgets/hospital-line.js';
 import { load } from './shared.js';
 
 const ICON = {
@@ -74,7 +76,7 @@ function eventLine(e, today) {
  * follow-up done or giving a reason fetches the timeline again and redraws both.
  */
 export function hospitalTimeline(host, c) {
-  const state = { data: null, months: 6, list: null, pinned: false };
+  const state = { data: null, view: null, stacks: [], list: null, pinned: false };
 
   const refresh = async () => {
     state.data = await get(`/api/clients/${c.id}/timeline`);
@@ -82,55 +84,91 @@ export function hospitalTimeline(host, c) {
     if (state.list && state.list.isConnected) drawList(state.list);
   };
 
+  /** The frame: heading, zoom controls, the strip's body, the tooltip and the "Not done" list. */
   function drawStrip() {
     const { today, items } = state.data;
-    const { from, to } = lineWindow(today, state.months);
+    if (!state.view) state.view = lineWindow(today, 6);
     const month = today.slice(0, 7);
     const thisMonth = items.filter((e) => e.day && e.day.startsWith(month) && e.day <= today);
     const reports = thisMonth.filter((e) => e.type === 'REPORT_ISSUED').length;
     const contacts = thisMonth.filter((e) => e.type === 'ACTIVITY' && !e.planned).length;
     const next = items.filter((e) => e.day >= today && (e.planned || e.type === 'QA_DUE')).sort((a, b) => a.day.localeCompare(b.day))[0];
     const missed = items.filter((e) => describe(e, today).missed);
-    // Icons closer than about one icon's width share a stack, so none hides another.
-    const gap = 44 / Math.max(540, host.clientWidth - 32) * 100;
-    const all = stacks(items, from, to, gap);
     host.innerHTML = `<section class="hl" aria-label="Timeline of ${esc(c.name)}">
       <div class="hl-head"><b>Timeline</b>
         <span class="hl-sum">This month: ${plural(reports, 'report')} issued · ${contacts} ${contacts === 1 ? 'call, meeting or note' : 'calls, meetings or notes'}${next ? ` · next: ${describe(next, today).title.replace(/<[^>]+>/g, '')} on ${fmtDate(next.day)}` : ''}</span>
-        <span class="hl-zoom" role="group" aria-label="How many months">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}" class="${m === state.months ? 'on' : ''}" aria-pressed="${m === state.months}">${m} months</button>`).join('')}</span>
         ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
       </div>
-      <div class="hl-scroll"><div class="hl-body">
-        ${monthTicks(from, to).map((t) => `<span class="hl-month" data-left="${t.left}">${esc(t.label)}</span>`).join('')}
-        <div class="hl-rail"></div>
-        ${requestBars(items, from, to, today).map((b) => `<a class="hl-bar${b.open ? ' open' : ''}" href="#service/${b.requestId}" data-left="${b.left}" data-width="${b.width}" aria-label="Request ${b.open ? 'open' : 'closed'} ${fmtDate(b.start)} to ${fmtDate(b.end)}"></a>`).join('')}
-        <span class="hl-today" data-left="${todayLeft(today, from, to)}"><i>Today</i></span>
-        ${all.map((s, i) => {
-          const shown = s.events.slice(-3).map((e) => describe(e, today));
-          const worst = s.events.some((e) => describe(e, today).missed);
-          return `<button type="button" class="hl-stack${worst ? ' warn' : ''}" data-stack="${i}" data-left="${s.left}" aria-label="${esc(fmtDate(s.day))}: ${s.events.length} ${s.events.length === 1 ? 'event' : 'events'}">${shown.map(chip).join('')}${s.events.length > 3 ? `<span class="hl-more">+${s.events.length - 3}</span>` : ''}</button>`;
-        }).join('')}
-      </div></div>
+      <div class="hl-tools">
+        <span class="hl-zoom" role="group" aria-label="Window">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}">${m} months</button>`).join('')}</span>
+        <span class="hl-zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="0.6" aria-label="Zoom in">+</button><button type="button" data-zoom="1.6" aria-label="Zoom out">−</button></span>
+        <span class="hl-range" aria-live="polite"></span>
+        <small class="hl-hint">Scroll on the strip to zoom · drag to move · double-click to reset</small>
+      </div>
+      <div class="hl-scroll"><div class="hl-body" tabindex="0" aria-label="Timeline strip. Use + and − to zoom, the arrow keys to move."></div></div>
       <div class="hl-tip" role="tooltip" hidden></div>
       ${missed.length ? `<div class="hl-missed"><b>Not done</b>${missed.sort((a, b) => b.day.localeCompare(a.day)).map((e) => eventLine(e, today)).join('')}</div>` : ''}
     </section>`;
+    drawBody();
+    wireStrip();
+  }
+
+  /**
+   * The strip itself, for the window in state.view. Every position comes from the event's own date, so zooming only
+   * spreads icons apart; it never moves one to another day. Icons closer than about one icon's width share a stack.
+   */
+  function drawBody() {
+    const { today, items } = state.data;
+    const { from, to } = state.view;
+    const body = $('.hl-body', host);
+    const gap = 44 / Math.max(540, body.clientWidth || host.clientWidth - 32) * 100;
+    state.stacks = stacks(items, from, to, gap);
+    body.innerHTML = `${timeTicks(from, to).map((t) => `<span class="hl-month${t.major ? '' : ' minor'}" data-left="${t.left}">${esc(t.label)}</span>`).join('')}
+      <div class="hl-rail"></div>
+      ${requestBars(items, from, to, today).map((b) => `<a class="hl-bar${b.open ? ' open' : ''}" href="#service/${b.requestId}" data-left="${b.left}" data-width="${b.width}" aria-label="Request ${b.open ? 'open' : 'closed'} ${fmtDate(b.start)} to ${fmtDate(b.end)}"></a>`).join('')}
+      ${today >= from && today < to ? `<span class="hl-today" data-left="${todayLeft(today, from, to)}"><i>Today</i></span>` : ''}
+      ${state.stacks.map((s, i) => {
+        const shown = s.events.slice(-3).map((e) => describe(e, today));
+        return `<button type="button" class="hl-stack" data-stack="${i}" data-left="${s.left}" data-first="${s.day}" data-last="${s.events[s.events.length - 1].day}" aria-label="${esc(fmtDate(s.day))}: ${s.events.length} ${s.events.length === 1 ? 'event' : 'events'}">${shown.map(chip).join('')}${s.events.length > 3 ? `<span class="hl-more">+${s.events.length - 3}</span>` : ''}</button>`;
+      }).join('')}`;
     // Positions are set here because the production CSP refuses style="" in HTML.
-    $$('[data-left]', host).forEach((el) => {
+    $$('[data-left]', body).forEach((el) => {
       el.style.left = el.dataset.left + '%';
       if (el.dataset.width) el.style.width = el.dataset.width + '%';
     });
-    wireStrip(all, today);
+    $('.hl-range', host).textContent = windowLabel(state.view);
+    $$('[data-months]', host).forEach((b) => {
+      const on = sameView(state.view, lineWindow(today, Number(b.dataset.months)));
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    });
   }
 
-  function wireStrip(all, today) {
+  const sameView = (a, b) => a.from === b.from && a.to === b.to;
+
+  /** Zoom and move redraw only the body, at most once a frame. */
+  let frame = 0;
+  const setView = (view) => {
+    state.view = view;
+    state.pinned = false;
+    $('.hl-tip', host).hidden = true;
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (host.isConnected) drawBody(); });
+  };
+
+  function wireStrip() {
+    const { today } = state.data;
+    const body = $('.hl-body', host);
     const tip = $('.hl-tip', host);
     let timer;
     const hide = () => { if (!state.pinned) tip.hidden = true; };
     const later = () => { clearTimeout(timer); timer = setTimeout(hide, 180); };
     const show = (button) => {
       clearTimeout(timer);
-      const s = all[Number(button.dataset.stack)];
-      tip.innerHTML = `<b class="hl-tip-day">${esc(fmtDate(s.day))}${s.events.length > 1 ? ` · ${s.events.length} events` : ''}</b>` +
+      const s = state.stacks[Number(button.dataset.stack)];
+      // A stack can hold nearby days; the heading then names the first and last, and each line its own date.
+      const last = s.events[s.events.length - 1].day;
+      const when = last === s.day ? fmtDate(s.day) : `${fmtDate(s.day)} – ${fmtDate(last)} · zoom in to spread them`;
+      tip.innerHTML = `<b class="hl-tip-day">${esc(when)}${s.events.length > 1 ? ` · ${s.events.length} events` : ''}</b>` +
         [...s.events].reverse().map((e) => eventLine(e, today)).join('');
       tip.hidden = false;
       const box = host.querySelector('.hl').getBoundingClientRect();
@@ -139,21 +177,81 @@ export function hospitalTimeline(host, c) {
       tip.style.left = Math.min(Math.max(at.left + at.width / 2 - box.left - width / 2, 8), box.width - width - 8) + 'px';
       tip.style.top = (at.bottom - box.top + 8) + 'px';
     };
-    $$('.hl-stack', host).forEach((b) => {
-      b.addEventListener('pointerenter', () => { if (!state.pinned) show(b); });
-      b.addEventListener('pointerleave', later);
-      b.addEventListener('focus', () => show(b));
-      b.addEventListener('blur', later);
-      b.addEventListener('click', () => {
-        state.pinned = !(state.pinned && !tip.hidden && tip.dataset.for === b.dataset.stack);
-        tip.dataset.for = b.dataset.stack;
-        if (state.pinned) show(b); else tip.hidden = true;
-      });
+    // The body is redrawn on every zoom, so its buttons are reached through the body.
+    const stackOf = (e) => e.target.closest('.hl-stack');
+    body.addEventListener('pointerover', (e) => { const b = stackOf(e); if (b && !state.pinned && !drag.moved) show(b); });
+    body.addEventListener('pointerout', (e) => { if (stackOf(e)) later(); });
+    body.addEventListener('focusin', (e) => { const b = stackOf(e); if (b) show(b); });
+    body.addEventListener('focusout', (e) => { if (stackOf(e)) later(); });
+    body.addEventListener('click', (e) => {
+      const b = stackOf(e);
+      if (!b || drag.moved) return;
+      state.pinned = !(state.pinned && !tip.hidden && tip.dataset.for === b.dataset.stack);
+      tip.dataset.for = b.dataset.stack;
+      if (state.pinned) show(b); else tip.hidden = true;
     });
     tip.addEventListener('pointerenter', () => clearTimeout(timer));
     tip.addEventListener('pointerleave', later);
+
+    // Scroll on the strip zooms around the pointer, like a map; a trackpad pinch arrives as the same event.
+    const anchorOf = (clientX) => {
+      const r = body.getBoundingClientRect();
+      return Math.min(Math.max((clientX - r.left) / r.width, 0), 1);
+    };
+    body.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const span = dayNum(state.view.to) - dayNum(state.view.from);
+      if (sideways) setView(panWindow(state.view, e.deltaX / body.clientWidth * span));
+      // One wheel notch (about 100) zooms by about a sixth; a fast trackpad can't jump more than a third at once.
+      else setView(zoomWindow(state.view, Math.exp(Math.max(-0.35, Math.min(0.35, e.deltaY / 600))), anchorOf(e.clientX)));
+    }, { passive: false });
+
+    // Drag with the mouse to move through time. A drag is not a click on an icon.
+    const drag = { x: 0, view: null, moved: false };
+    body.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag.x = e.clientX;
+      drag.view = state.view;
+      drag.moved = false;
+    });
+    body.addEventListener('pointermove', (e) => {
+      if (!drag.view) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 4) {
+        drag.moved = true;
+        // Once it is a drag, the strip keeps the pointer even when it leaves.
+        body.setPointerCapture(e.pointerId);
+        body.classList.add('dragging');
+      }
+      if (!drag.moved) return;
+      const span = dayNum(drag.view.to) - dayNum(drag.view.from);
+      setView(panWindow(drag.view, -dx / body.clientWidth * span));
+    });
+    const endDrag = () => {
+      if (!drag.view) return;
+      drag.view = null;
+      body.classList.remove('dragging');
+      // Let the click that ends a drag pass first, then clicks count again.
+      setTimeout(() => { drag.moved = false; }, 0);
+    };
+    body.addEventListener('pointerup', endDrag);
+    body.addEventListener('pointercancel', endDrag);
+    body.addEventListener('dblclick', (e) => { if (!stackOf(e)) setView(lineWindow(today, 6)); });
+
+    body.addEventListener('keydown', (e) => {
+      const span = dayNum(state.view.to) - dayNum(state.view.from);
+      const keys = {
+        '+': () => setView(zoomWindow(state.view, 0.6)), '=': () => setView(zoomWindow(state.view, 0.6)),
+        '-': () => setView(zoomWindow(state.view, 1.6)),
+        ArrowLeft: () => setView(panWindow(state.view, -span / 6)), ArrowRight: () => setView(panWindow(state.view, span / 6)),
+        Home: () => setView(lineWindow(today, 6))
+      };
+      if (keys[e.key] && !stackOf(e)) { e.preventDefault(); keys[e.key](); }
+    });
     host.querySelector('.hl').addEventListener('keydown', (e) => { if (e.key === 'Escape') { state.pinned = false; tip.hidden = true; } });
-    $$('[data-months]', host).forEach((b) => b.addEventListener('click', () => { state.months = Number(b.dataset.months); state.pinned = false; drawStrip(); }));
+    $$('[data-months]', host).forEach((b) => b.addEventListener('click', () => setView(lineWindow(today, Number(b.dataset.months)))));
+    $$('[data-zoom]', host).forEach((b) => b.addEventListener('click', () => setView(zoomWindow(state.view, Number(b.dataset.zoom)))));
     const log = $('[data-log]', host);
     if (log) log.addEventListener('click', () => logActivity({}));
   }

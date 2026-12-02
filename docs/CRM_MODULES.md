@@ -92,9 +92,14 @@ schedule or authorise** before calling.
   development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
 
-- **Hospital timeline.** The client page shows a strip under the details: months across (3, 6 or 12), a red TODAY line, an
-  icon on each day, and a blue bar while a request is open (dark blue while still open). Hovering or focusing an icon shows
-  its details; clicking pins them.
+- **Hospital timeline.** The client page shows a strip under the details: a red TODAY line, an icon on each day, and a blue
+  bar while a request is open (dark blue while still open). Hovering or focusing an icon shows its details; clicking pins them.
+  - Zoom: scroll on the strip (or pinch, or + / −) zooms around the pointer from 3 years down to 14 days; drag moves through
+    time; double-click or Home goes back to six months; 3 / 6 / 12 months jump to those windows. Labels follow the zoom:
+    months, then Mondays, then every day.
+  - Icons less than about one icon apart share a stack; zooming in spreads them. Every position comes from the event's own
+    date, so zooming never moves an icon to another day. A stack that still covers several days says so in its tooltip,
+    and every line in it carries its own date.
   - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
     request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
     calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
