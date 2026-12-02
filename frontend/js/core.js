@@ -404,8 +404,21 @@ export function modal({ title, body, submit, danger = false, onSubmit }) {
   const form = $('form', el);
   readDates(form);
   const close = () => { el.remove(); if (back && back.isConnected) back.focus(); };
-  el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  let typed = false;
+  form.addEventListener('input', () => { typed = true; });
+  // A click beside the dialog closes it only while nothing has been typed, so a written reason is not lost.
+  el.addEventListener('mousedown', (e) => { if (e.target === el && !typed) close(); });
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+    if (e.key !== 'Tab') return;
+    // Tab and Shift+Tab go round inside the dialog.
+    const stops = $$('input, select, textarea, button, a[href]', form).filter((x) => !x.disabled && x.offsetParent !== null);
+    const edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement === edge) {
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+    }
+  });
   $('[data-close]', el).addEventListener('click', close);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -458,6 +458,19 @@ async (page) => {
     }
   });
 
+  await attempt('dialog keeps typed text', async () => {
+    await open('service/2');
+    await page.click('[data-cancel]');
+    await page.fill('#modal [name=reason]', 'A reason typed with care');
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(300);
+    check('A click beside the dialog keeps typed text', await page.locator('#modal').count() === 1);
+    await page.focus('#modal .btn.pri');
+    await page.keyboard.press('Tab');
+    check('Tab stays inside the dialog', await page.evaluate(() => document.activeElement.name === 'reason'));
+    await page.keyboard.press('Escape');
+  });
+
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
