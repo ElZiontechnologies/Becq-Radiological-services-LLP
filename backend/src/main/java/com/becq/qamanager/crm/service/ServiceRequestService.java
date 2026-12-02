@@ -322,6 +322,30 @@ public class ServiceRequestService {
 		auditStatus(current, RequestStatus.SCHEDULED, user);
 	}
 
+	/** Moves a booked visit to another day or engineer; the request stays SCHEDULED. */
+	@Transactional
+	public void markRescheduled(long requestId, LocalDate visitDate, String engineerName, SessionUser user) {
+		if (Checks.date(visitDate, "visitDate", "Visit date") == null) {
+			throw ApiException.invalid("visitDate", "Visit date is required");
+		}
+		String engineer = Checks.required(engineerName, 120, "engineer", "Engineer");
+		Current current = lock(requestId);
+		if (current.status() != RequestStatus.SCHEDULED) {
+			throw ApiException.conflict(null, "Only a scheduled visit can be moved; this request is " + current.status().label());
+		}
+		LocalDate before = jdbc.sql("SELECT visit_date FROM service_request WHERE id = :id")
+			.param("id", requestId)
+			.query(LocalDate.class)
+			.single();
+		jdbc.sql("UPDATE service_request SET visit_date = :visitDate, visit_engineer = :engineer, updated_at = now() WHERE id = :id")
+			.param("visitDate", visitDate)
+			.param("engineer", engineer)
+			.param("id", requestId)
+			.update();
+		audit.record(user, "RESCHEDULE", CrmAudit.REQUEST, requestId,
+				Map.of("from", before.toString(), "to", visitDate.toString(), "engineer", engineer));
+	}
+
 	@Transactional
 	public void markUnscheduled(long requestId, SessionUser user) {
 		Current current = lock(requestId);

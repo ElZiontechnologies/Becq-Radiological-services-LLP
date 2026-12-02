@@ -55,7 +55,7 @@ schedule or authorise** before calling.
 | Team | Contract |
 |---|---|
 | QA & Reports | `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` and remove `qa-reports` from `PENDING` in `app.js` |
-| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)` and `markUnscheduled(requestId, user)`. To reschedule, unschedule then schedule. Read `GET /requests?status=NEW` |
+| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW` |
 | Staff Management | None. We show the engineer name the Scheduler sets |
 | Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
 | Client Feedback | Read `GET /requests?status=COMPLETED` |

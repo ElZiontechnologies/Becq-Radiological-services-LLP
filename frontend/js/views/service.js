@@ -208,6 +208,7 @@ function actionText(a) {
     case 'STATUS': return `${esc(REQUEST_STATUS[a.from])} → <b>${esc(REQUEST_STATUS[a.to])}</b>`;
     case 'ITEM': return `Machine ${esc(a.serialNo)}: <b>${esc(ITEM_STATUS[a.to])}</b>`;
     case 'NOTE': return 'Note added';
+    case 'RESCHEDULE': return `Visit moved from ${fmtDate(a.from)} to <b>${fmtDate(a.to)}</b>`;
     default: return esc(a.action);
   }
 }

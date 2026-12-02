@@ -276,6 +276,24 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void schedulerMovesAVisitInOneCall() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		assertThat(refused(() -> requests.markRescheduled(id, VISIT, "Ravi", admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		requests.markScheduled(id, VISIT, "Ravi", admin);
+		requests.markRescheduled(id, VISIT.plusDays(4), "Priya", admin);
+		assertThat(requests.get(id)).containsEntry("status", "SCHEDULED")
+			.containsEntry("visitDate", "2026-12-07")
+			.containsEntry("engineer", "Priya");
+		assertThat(requests.activity(id)).filteredOn(row -> "RESCHEDULE".equals(row.get("action")))
+			.singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("from", "2026-12-03").containsEntry("to", "2026-12-07"));
+		requests.markItemReportIssued(id, machine, "TC1", TODAY, engineer);
+		assertThat(refused(() -> requests.markRescheduled(id, VISIT, "Ravi", admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+	}
+
+	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
