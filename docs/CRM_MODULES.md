@@ -115,11 +115,12 @@ schedule or authorise** before calling.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
-  district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
-  institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
+- The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
+  hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and
+  mail in one Contact column and eLORA institute number, then the machine, serial number and next QA. `GET /equipment`
+  returns these hospital fields on every row.
 - **List tables** (Client Dashboard, Equipment Register, Service):
-  - Lists keep their fixed order (soonest due first, open requests first); there is no Sort menu.
+  - Lists keep their fixed order (clients by name, the register by client ID, open requests first); there is no Sort menu.
   - Column lines: the tables draw separate borders, so a hovered or ticked row's background never covers the lines.
   - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
     CSV comes from the server (`/clients/export.csv`).
@@ -128,12 +129,16 @@ schedule or authorise** before calling.
   - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
     The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
     full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
-    Clients: name, city, GSTIN, contact person, mobile, mail (the primary contact keeps its id). Register: hospital name,
+    Clients: name, city and state, licensee, contact person and mobile, mail, eLORA ID (the primary contact keeps its id). Register: hospital name,
     address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
     number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
   - There is no hover card on hospitals any more; their page has everything.
-- The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
-  on `GET /clients`).
+- The Client Dashboard list, without colours: client name (type under it), address (city, state), licensee (`rsoName`),
+  contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, no. of machines, valid upto (the earliest
+  next QA of its machines) and status in words. `GET /clients` returns `rsoName`, `contactName`, `contactPhone`, `contactEmail`.
+- **QA health** (the filter and the Status column) sums up a client's machines that are not decommissioned: *Overdue* (any
+  machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All valid*, *No machines*.
+  Status shows *Inactive* for an inactive client.
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
 - The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
   (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).

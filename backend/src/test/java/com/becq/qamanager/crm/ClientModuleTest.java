@@ -211,7 +211,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(clients.exportCsv(null, null, null, null, null, accounts)).contains("KG Hospital");
 	}
 
-	/** The client list shows the primary contact's name, mobile and mail. */
+	/** The client list shows the primary contact's name, mobile and mail, and the licensee (RSO name). */
 	@Test
 	void listShowsThePrimaryContact() {
 		clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
@@ -222,8 +222,10 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(rows.getFirst()).containsEntry("name", "KG Hospital")
 			.containsEntry("contactName", "Asha")
 			.containsEntry("contactPhone", "9000000001")
-			.containsEntry("contactEmail", "asha@example.com");
+			.containsEntry("contactEmail", "asha@example.com")
+			.containsKey("rsoName");
 		assertThat(rows.getLast()).containsEntry("contactName", null);
+		assertThat(clients.exportCsv(null, null, null, null, null, admin)).contains("\"Licensee\",\"Contact person\"");
 	}
 
 	@Test

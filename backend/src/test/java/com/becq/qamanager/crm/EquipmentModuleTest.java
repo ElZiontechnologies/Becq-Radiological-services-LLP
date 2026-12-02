@@ -276,6 +276,19 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 			.containsEntry("eloraInstituteId", "EL-77");
 	}
 
+	/** The register goes by client ID; one client's machines stay together, soonest due first. */
+	@Test
+	void registerIsInClientIdOrder() {
+		long first = client("Zeta Hospital");
+		long second = client("Alpha Hospital");
+		machine(second, "B1", "2025-01-10");
+		machine(first, "A1", "2026-01-10");
+		machine(second, "B2", "2024-01-10");
+		machine(first, "A2", "2024-06-10");
+		assertThat(items(equipment.list(null, null, null, null, 1))).extracting(row -> row.get("serialNo"))
+			.containsExactly("A2", "A1", "B2", "B1");
+	}
+
 	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");

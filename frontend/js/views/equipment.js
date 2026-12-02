@@ -66,7 +66,7 @@ function listPage(box, q) {
         list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
         return;
       }
-      list.innerHTML = `<div class="wide-list">${registerTable(r)}</div>` + pager(r, 'machine');
+      list.innerHTML = `<div class="wide-list">${registerTable(r.items)}</div>` + pager(r, 'machine');
       wirePicks(list, (ids) => {
         chosen = r.items.filter((m) => ids.includes(m.id));
         count(ids);
@@ -88,7 +88,7 @@ function listPage(box, q) {
 const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');
 /** The register's columns in a CSV, as the table shows them. */
 const REGISTER_CSV = [
-  ['Hospital name', (m) => m.clientName], ['Client code', (m) => m.clientCode], ['Address', address], ['Licensee', (m) => m.rsoName],
+  ['Client ID', (m) => m.clientCode], ['Hospital name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
   ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
   ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
@@ -119,16 +119,15 @@ const MACHINE_EDITS = {
 };
 
 /**
- * The register: one row per machine with its hospital's columns from the eLORA sheet, then the machine.
+ * The register: one row per machine, in client ID order, with its hospital's columns from the eLORA sheet, then the machine.
  * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
  */
-function registerTable(r) {
-  const first = (r.page - 1) * r.pageSize;
-  return table(['<input type="checkbox" data-all aria-label="Select all">', 'S.No', 'Hospital name', 'Address', 'Licensee', 'Contact',
-    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ''], r.items.map((m, i) => `<tr>
+function registerTable(items) {
+  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact',
+    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ''], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
-    <td class="num">${first + i + 1}</td>
-    <td data-edit="hospital" data-row="${i}">${clientLink(m)}<small>${esc(m.clientCode)}</small></td>
+    <td class="nw">${esc(m.clientCode)}</td>
+    <td data-edit="hospital" data-row="${i}">${clientLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
     <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
     <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>

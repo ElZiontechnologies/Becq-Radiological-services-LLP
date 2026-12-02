@@ -37,7 +37,7 @@ public class ClientService {
 	private static final String LIST_SQL = """
 			WITH listed AS (
 			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.city, c.district, c.state, c.pin,
-			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId",
+			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId", c.rso_name AS "rsoName",
 			           c.nabh_status AS "nabhStatus", c.active, k.name AS "contactName", k.phone AS "contactPhone",
 			           k.email AS "contactEmail", COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
 			           CASE WHEN m.earliest_due < :today THEN 'OVERDUE'

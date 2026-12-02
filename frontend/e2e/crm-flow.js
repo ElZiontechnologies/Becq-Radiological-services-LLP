@@ -450,16 +450,26 @@ globalThis.crmFlow = async (page) => {
     check('Nothing is saved from a refused edit', (await kgApi()).email === before.email);
 
     await open('client-dashboard');
-    const person = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().locator('td[data-edit=contactName]');
+    const person = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().locator('td[data-edit=contact]');
     await person.hover();
     await person.locator('.dt-pen').click();
-    await page.fill('.dt-form [name=v]', 'Sample Contact A1');
-    await page.press('.dt-form [name=v]', 'Enter');
+    await page.fill('.dt-form [name=name]', 'Sample Contact A1');
+    await page.press('.dt-form [name=name]', 'Enter');
     await page.waitForTimeout(1500);
     const after = (await kgApi()).contacts;
     const primary = (list) => list.find((k) => k.isPrimary);
-    check('Contact person edits the primary contact and keeps its id', primary(after).name === 'Sample Contact A1' && primary(after).id === primary(before.contacts).id
-      && after.length === before.contacts.length && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Sample Contact A1'));
+    check('Contact person edits the primary contact and keeps its id and mobile', primary(after).name === 'Sample Contact A1' && primary(after).id === primary(before.contacts).id
+      && primary(after).phone === primary(before.contacts).phone && after.length === before.contacts.length
+      && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Sample Contact A1'));
+    const licensee = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().locator('td[data-edit=licensee]');
+    await licensee.hover();
+    await licensee.locator('.dt-pen').click();
+    await page.fill('.dt-form [name=v]', 'Dr Licensee Test');
+    await page.press('.dt-form [name=v]', 'Enter');
+    await page.waitForTimeout(1500);
+    const kgNow = await kgApi();
+    check('Licensee edits the RSO name and nothing else', kgNow.rsoName === 'Dr Licensee Test' && kgNow.gstin === before.gstin && kgNow.city === before.city
+      && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Dr Licensee Test'));
   });
 
   await attempt('resize and lines', async () => {
@@ -632,8 +642,10 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register');
-    const want = ['S.No', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
+    const want = ['Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
     check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
+    const codes = await page.$$eval('.tbl tbody tr', (rows) => rows.map((r) => r.cells[1].innerText.trim()));
+    check('Register rows go in client ID order', codes.length > 3 && codes.every((c, i) => i === 0 || codes[i - 1] <= c), codes.join(' '));
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
     const cells = await row.innerText();
     check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road, Coimbatore, Tamil Nadu, 641018', '0422 2345678', 'office@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
@@ -641,10 +653,16 @@ globalThis.crmFlow = async (page) => {
       && await row.locator('a[href^="tel:"]').count() === 1 && await row.locator('a[href^="mailto:"]').count() === 1);
     await open('client-dashboard');
     const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
-    check('Client list shows the contact person', clientHeads.slice(3, 6).join('|') === 'Contact person|Con. per. mobile no.|Con. per. mail ID', clientHeads.join(' | '));
+    const clientWant = ['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', 'No. of machines', 'Valid upto', 'Status'];
+    check('Client list has the agreed columns', clientWant.every((h, i) => clientHeads[i] === h) && clientHeads.length === clientWant.length, clientHeads.join(' | '));
     const kg = page.locator('.tbl tbody tr:has-text("KG Hospital")').first();
-    check('Contact person, mobile and mail are shown and linked', (await kg.innerText()).includes('Sample Contact A')
-      && await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
+    const api = (await page.evaluate(async () => (await (await fetch('/api/clients?q=KG%20Hospital')).json()).items)).find((c) => c.name === 'KG Hospital');
+    const kgCells = (await kg.locator('td').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    check('A client row matches the API', kgCells[0].includes('Hospital') && !kgCells[0].includes(api.clientCode) && kgCells[1] === `${api.city}, ${api.state}`
+      && kgCells[2] === (api.rsoName || '–') && kgCells[3].includes(api.contactName) && kgCells[5] === (api.eloraInstituteId || '–')
+      && kgCells[6] === String(api.machines) && kgCells[8] === { RED: 'Overdue', AMBER: 'Needs attention', GREEN: 'All valid', NONE: 'No machines' }[api.health], kgCells.join(' | '));
+    check('Contact mobile and email are linked', await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
+    check('The client list has no colour dots or coloured badges', await page.locator('.tbl .dot, .tbl tbody .badge').count() === 0);
   });
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',

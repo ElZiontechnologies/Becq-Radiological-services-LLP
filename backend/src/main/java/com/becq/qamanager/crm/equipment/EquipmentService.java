@@ -103,7 +103,7 @@ public class EquipmentService {
 				  AND (CAST(:status AS text) IS NULL OR e.status = :status)
 				  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
 				       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
-				ORDER BY (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
+				ORDER BY c.client_code, (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
 				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)

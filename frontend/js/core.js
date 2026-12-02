@@ -199,7 +199,6 @@ export function dueBadge(row) {
 const STATUS_TONE = { NEW: 'blue', SCHEDULED: 'violet', IN_PROGRESS: 'amber', COMPLETED: 'green', CANCELLED: 'grey', PENDING: 'grey', REPORT_ISSUED: 'green', NOT_TESTED: 'grey' };
 export const statusBadge = (s) => badge(REQUEST_STATUS[s] || s, STATUS_TONE[s]);
 export const itemBadge = (s) => badge(ITEM_STATUS[s] || s, STATUS_TONE[s]);
-export const healthDot = (h) => `<span class="dot ${esc(h)}" title="${esc(HEALTH[h])}"></span>`;
 
 const svg = (paths) => `<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const MODALITY_ICON = {
