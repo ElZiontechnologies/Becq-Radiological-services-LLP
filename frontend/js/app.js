@@ -29,6 +29,8 @@ import { renderCompliance } from './compliance/index.js';
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
 
+  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments & Calibration']];
+  let complianceOpen = true;
   let ME = null;
 
   /* ---------- API ---------- */
@@ -62,28 +64,43 @@ import { renderCompliance } from './compliance/index.js';
   }
 
   /* ---------- Navigation ---------- */
-  const route = () => { const h = location.hash.slice(1); return ROUTES.some((r) => r[0] === h) ? h : 'dashboard'; };
+  const route = () => { const h = location.hash.slice(1).split('/')[0]; return ROUTES.some((r) => r[0] === h) ? h : 'dashboard'; };
+  const subRoute = () => { const h = location.hash.slice(1).split('/')[1]; return COMPLIANCE_SUBS.some((x) => x[0] === h) ? h : 'aerb'; };
   const labelOf = (k) => ROUTES.find((r) => r[0] === k)[1];
 
   function renderNav() {
     const cur = route();
     $('#nav').innerHTML =
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
-      ROUTES.map(([k, l]) => k === 'grp'
-        ? `<div class="grp">${esc(l)}</div>`
-        : `<a href="#${k}" class="${k === cur ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${esc(l)}</a>`
-      ).join('') +
+      ROUTES.map(([k, l]) => {
+        if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
+        const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
+        const open = complianceOpen;
+        return `<a href="#compliance/${subRoute()}" id="complianceLink" class="has-sub ${k === cur ? 'on' : ''}" aria-expanded="${open}">${svg}${esc(l)}` +
+          `<svg class="chev${open ? ' open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></a>` +
+          (open ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
+            `<a href="#compliance/${sk}" class="${k === cur && sk === subRoute() ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
+      }).join('') +
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
   }
 
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('#complianceLink');
+    if (!link || !ME) return;
+    // Clicking Compliance while already on it folds or unfolds the list instead of reloading the page
+    if (route() === 'compliance') { e.preventDefault(); complianceOpen = !complianceOpen; renderNav(); }
+    else complianceOpen = true;
+  });
+
   function render() {
-    const l = labelOf(route());
+    const l = route() === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === subRoute())[1] : labelOf(route());
     renderNav();
     $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
-    if (route() === 'compliance') renderCompliance(v, { api, esc, csrfToken, me: ME });
+    if (route() === 'compliance') renderCompliance(v, { api, esc, csrfToken, me: ME }, subRoute());
     else v.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>`;
     closeMenu();
   }

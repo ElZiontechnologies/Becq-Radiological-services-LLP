@@ -47,3 +47,10 @@
 .co-choices { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .co-form select, .co-actions select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; font: inherit; width: 100%; }
 .co-actions select { width: auto; }
+
+/* Compliance dropdown in the sidebar */
+.nav a.has-sub { position: relative; }
+.nav a .chev { margin-left: auto; width: 14px; height: 14px; transition: transform .15s; }
+.nav a .chev.open { transform: rotate(180deg); }
+.nav .subnav { margin: 2px 0 6px 18px; padding-left: 10px; border-left: 1px solid var(--line); }
+.nav .subnav a { padding: 6px 10px; font-size: 13px; }

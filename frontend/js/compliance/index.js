@@ -3,14 +3,10 @@ import { NABL_REGISTERS, renderRegister, renderUlr } from './registers.js';
 // Compliance module (Module 10). Rendered into #view by app.js when the route is #compliance.
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
-const TABS = [
-  ['home', 'Home'], ['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments']
-];
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, csrfToken, me }
-let tab = 'aerb';
 let showInactive = false;
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
@@ -40,22 +36,16 @@ async function sendForm(path, method, formData) {
   return { ok: res.ok, status: res.status, data };
 }
 
-export function renderCompliance(view, context) {
+const SECTION_NAMES = { aerb: 'AERB', nabl: 'NABL', nabh: 'NABH', instruments: 'Instruments & Calibration' };
+
+/** sub is the sidebar choice: aerb, nabl, nabh or instruments. */
+export function renderCompliance(view, context, sub) {
   ctx = context;
-  const { esc } = ctx;
-  view.innerHTML =
-    '<div class="ph"><h2>Compliance</h2></div>' +
-    '<div class="co-tabs" role="tablist">' +
-    TABS.map(([k, l]) => `<button class="co-tab${k === tab ? ' on' : ''}" role="tab" data-tab="${k}">${esc(l)}</button>`).join('') +
-    '</div><div id="coBody" class="co-body"></div>';
-  view.querySelectorAll('.co-tab').forEach((b) => b.addEventListener('click', () => {
-    tab = b.dataset.tab;
-    renderCompliance(view, ctx);
-  }));
+  view.innerHTML = '<div id="coBody" class="co-body"></div>';
   const body = view.querySelector('#coBody');
-  if (tab === 'aerb') renderAerb(body);
-  else if (tab === 'nabl') renderNabl(body);
-  else body.innerHTML = `<div class="co-empty">${esc(TABS.find((t) => t[0] === tab)[1])} is coming next.</div>`;
+  if (sub === 'aerb') renderAerb(body);
+  else if (sub === 'nabl') renderNabl(body);
+  else body.innerHTML = `<div class="co-empty">${ctx.esc(SECTION_NAMES[sub])} is coming next.</div>`;
 }
 
 /* ---------------- AERB ---------------- */
