@@ -24,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClientController {
 
 	private final ClientService clients;
+	private final ClientTimelineService timelines;
 
-	public ClientController(ClientService clients) {
+	public ClientController(ClientService clients, ClientTimelineService timelines) {
 		this.clients = clients;
+		this.timelines = timelines;
 	}
 
 	@GetMapping
@@ -70,7 +72,20 @@ public class ClientController {
 
 	@GetMapping("/{id}/timeline")
 	public Map<String, Object> timeline(@PathVariable long id) {
-		return Map.of("items", clients.timeline(id));
+		return timelines.timeline(id);
+	}
+
+	@PostMapping("/{id}/activities")
+	public Map<String, Object> addActivity(@PathVariable long id, @RequestBody ActivityForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return Map.of("id", timelines.addActivity(id, form, user));
+	}
+
+	@PostMapping("/{id}/activities/{activityId}/done")
+	public Map<String, Object> activityDone(@PathVariable long id, @PathVariable long activityId,
+			@AuthenticationPrincipal SessionUser user) {
+		timelines.markDone(id, activityId, user);
+		return Map.of("done", true);
 	}
 
 	@GetMapping("/export.csv")

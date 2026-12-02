@@ -496,6 +496,27 @@ globalThis.crmFlow = async (page) => {
     check('"Did you mean" opens in a new tab', await page.getAttribute('[data-similar] a', 'target') === '_blank');
   });
 
+  await attempt('hospital timeline', async () => {
+    await open('client-dashboard/1');
+    await page.locator('.hl .hl-stack').first().waitFor({ timeout: 6000 });
+    check('Timeline strip shows icons and today', await page.locator('.hl .hl-stack').count() > 3 && await page.locator('.hl-today').count() === 1);
+    const missed = page.locator('.hl-missed .hl-ev', { hasText: 'CF-20391' });
+    check('An overdue machine says it was not done and asks for a reason', (await missed.innerText()).includes('No reason recorded yet'));
+    await missed.locator('[data-reason]').click();
+    await page.locator('#modal [name=body]').waitFor();
+    await page.fill('#modal [name=body]', 'Machine room locked; RSO on leave until Monday');
+    await page.click('#modal .btn.pri');
+    await page.waitForTimeout(1500);
+    check('The reason shows at once on the strip', (await page.locator('.hl-missed').innerText()).includes('RSO on leave until Monday'));
+    await page.click('[data-tab=Timeline]');
+    await page.waitForTimeout(900);
+    check('The Timeline tab shows the same reason', (await text('[data-tab-body]')).includes('RSO on leave until Monday'));
+    await page.locator('.hl .hl-stack').last().hover();
+    await page.waitForTimeout(500);
+    check('Hovering an icon shows its details', await page.locator('.hl-tip').isVisible() && (await page.locator('.hl-tip').innerText()).length > 10);
+    await page.mouse.move(2, 2);
+  });
+
   await attempt('register columns', async () => {
     await open('equipment-register');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));

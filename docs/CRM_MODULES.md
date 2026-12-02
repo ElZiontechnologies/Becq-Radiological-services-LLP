@@ -6,7 +6,7 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 
 | Where | What |
 |---|---|
-| `backend/.../db/migration/V3…V6` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting |
+| `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
@@ -38,6 +38,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
+| `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
@@ -90,6 +91,18 @@ schedule or authorise** before calling.
 - **CSP rule:** production sends `style-src 'self'` without `unsafe-inline`, development does not. Never write `style="…"` into HTML: it works in
   development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
+
+- **Hospital timeline.** The client page shows a strip under the details: months across (3, 6 or 12), a red TODAY line, an
+  icon on each day, and a blue bar while a request is open (dark blue while still open). Hovering or focusing an icon shows
+  its details; clicking pins them.
+  - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
+    request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
+    calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
+  - A machine whose QA date has passed is listed under **Not done** with the latest reason written for it since it fell
+    due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
+  - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
+    redrawn after every log, reason or "Mark done", so they never disagree.
+  - A follow-up is a call or meeting planned for today or later; a done call, meeting or note can't be in the future.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.

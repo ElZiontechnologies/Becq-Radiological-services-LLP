@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import com.becq.qamanager.crm.client.ActivityForm;
 import com.becq.qamanager.crm.client.ClientForm;
 import com.becq.qamanager.crm.common.ApiException;
 import org.junit.jupiter.api.Test;
@@ -272,8 +273,63 @@ class ClientModuleTest extends CrmIntegrationTest {
 	void timelineIsNewestFirst() {
 		long id = client("KG Hospital");
 		request(id, machine(id, "A1", null));
-		assertThat(clients.timeline(id)).extracting(row -> row.get("type"))
-			.containsExactly("REQUEST_RAISED", "MACHINE_ADDED", "CLIENT_ADDED");
+		List<Map<String, Object>> events = events(id);
+		assertThat(events).extracting(row -> row.get("type"))
+			.containsExactlyInAnyOrder("REQUEST_RAISED", "MACHINE_ADDED", "CLIENT_ADDED");
+		assertThat(events).extracting(row -> (String) row.get("day")).isSortedAccordingTo((a, b) -> b.compareTo(a));
+		assertThat(refused(() -> timelines.timeline(999)).status()).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	/** Calls, meetings and notes go on the timeline; follow-ups are planned until marked done. */
+	@Test
+	void activitiesAreLoggedAndFollowUpsDone() {
+		long id = client("KG Hospital");
+		long call = timelines.addActivity(id, new ActivityForm("CALL", TODAY, "Asked for the January slot", null, false), engineer);
+		long visit = timelines.addActivity(id, new ActivityForm("MEETING", TODAY.plusDays(5), "Meet the RSO", null, true), accounts);
+		assertThat(events(id)).filteredOn(row -> "ACTIVITY".equals(row.get("type")))
+			.extracting(row -> row.get("activityId"), row -> row.get("detail"), row -> row.get("planned"), row -> row.get("by"))
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(visit, "MEETING", true, "accounts"),
+					org.assertj.core.groups.Tuple.tuple(call, "CALL", false, "engineer"));
+		timelines.markDone(id, visit, admin);
+		assertThat(events(id)).filteredOn(row -> Long.valueOf(visit).equals(row.get("activityId")))
+			.singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("planned", false));
+		assertThat(refused(() -> timelines.markDone(id, visit, admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("CALL", TODAY, "Hello", null, false), viewer)).status())
+			.isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("CALL", TODAY.plusDays(1), "Hello", null, false),
+				admin)).field()).isEqualTo("date");
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("CALL", TODAY.minusDays(1), "Hello", null, true),
+				admin)).field()).isEqualTo("date");
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("NOTE", TODAY, "Hello", null, true), admin)).field())
+			.isEqualTo("kind");
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("CALL", TODAY, " ", null, false), admin)).field())
+			.isEqualTo("body");
+		long other = machine(client("Sri Murugan Scans"), "B1", null);
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("NOTE", TODAY, "Room locked", other, false), admin))
+			.field()).isEqualTo("equipmentId");
+	}
+
+	/** A machine whose QA fell due and was not done shows why, as soon as someone writes the reason down. */
+	@Test
+	void overdueQaShowsTheReasonGiven() {
+		long id = client("KG Hospital");
+		long machine = machine(id, "A1", "2024-11-22");
+		Map<String, Object> due = events(id).stream().filter(row -> "QA_DUE".equals(row.get("type"))).findFirst().orElseThrow();
+		assertThat(due).containsEntry("day", "2026-11-21").containsEntry("planned", false).containsEntry("reason", null);
+		timelines.addActivity(id, new ActivityForm("NOTE", TODAY, "Room under renovation; hospital asked for 10 Dec", machine, false),
+				engineer);
+		assertThat(events(id)).filteredOn(row -> "QA_DUE".equals(row.get("type")))
+			.singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("reason", "Room under renovation; hospital asked for 10 Dec"));
+		long requestId = request(id, machine);
+		requests.markScheduled(requestId, TODAY.plusDays(4), "Ravi", admin);
+		assertThat(events(id)).filteredOn(row -> "VISIT".equals(row.get("type")))
+			.singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("planned", true).containsEntry("detail", "Ravi"));
+		assertThat(events(id)).filteredOn(row -> "QA_DUE".equals(row.get("type")))
+			.singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("requestId", requestId));
 	}
 
 	@Test

@@ -196,40 +196,6 @@ public class ClientService {
 			.list();
 	}
 
-	public List<Map<String, Object>> timeline(long id) {
-		List<Map<String, Object>> events = jdbc.sql("""
-				SELECT * FROM (
-				    SELECT 'CLIENT_ADDED' AS "type", c.created_at AS "at", c.client_code AS "title", NULL AS "detail",
-				           NULL::bigint AS "requestId", NULL::bigint AS "equipmentId"
-				    FROM client c WHERE c.id = :id
-				    UNION ALL
-				    SELECT 'MACHINE_ADDED', e.created_at, e.serial_no, e.modality, NULL, e.id
-				    FROM equipment e WHERE e.client_id = :id
-				    UNION ALL
-				    SELECT 'REQUEST_RAISED', r.created_at, r.request_no, r.priority, r.id, NULL
-				    FROM service_request r WHERE r.client_id = :id
-				    UNION ALL
-				    SELECT 'REQUEST_COMPLETED', r.completed_at, r.request_no, NULL, r.id, NULL
-				    FROM service_request r WHERE r.client_id = :id AND r.completed_at IS NOT NULL
-				    UNION ALL
-				    SELECT 'REPORT_ISSUED', i.report_date::timestamp AT TIME ZONE 'Asia/Kolkata', i.ulr_no, e.modality, r.id, e.id
-				    FROM service_request_item i
-				    JOIN service_request r ON r.id = i.request_id
-				    JOIN equipment e ON e.id = i.equipment_id
-				    WHERE r.client_id = :id AND i.item_status = 'REPORT_ISSUED'
-				) events
-				ORDER BY "at" DESC
-				LIMIT 200""")
-			.param("id", id)
-			.query(JsonRow.MAPPER)
-			.list();
-		// Every client has at least the event of being added.
-		if (events.isEmpty()) {
-			throw notFound();
-		}
-		return events;
-	}
-
 	/** For saving something under a client. It can't be made inactive until the caller's transaction ends. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void requireActive(long id) {

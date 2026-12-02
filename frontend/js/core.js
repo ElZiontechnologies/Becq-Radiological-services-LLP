@@ -94,7 +94,9 @@ export const can = {
   editRequests: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
   // Notes and "Not tested", which the engineers on site do too.
   workRequests: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role),
-  exportClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role)
+  exportClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
+  // Calls, meetings, notes and follow-ups on a hospital's timeline.
+  logActivity: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role)
 };
 
 /* ---------- Words ---------- */
@@ -144,7 +146,7 @@ export const fmtTime = (instant) => instant
 
 /** The Indian date of a point in time, as YYYY-MM-DD. */
 const dayOf = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
-export const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
+const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
 
 export function ago(instant) {
   const min = Math.floor((Date.now() - new Date(instant).getTime()) / 60000);

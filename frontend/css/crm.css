@@ -142,6 +142,49 @@
 .tbl b { font-weight: 500; }
 .tbl .num, .tbl .nw { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl .right { text-align: right; white-space: nowrap; }
+/* Hospital timeline strip (client page): months across, icons on their days, a blue bar while a request is open. */
+.hl { position: relative; border: 1px solid var(--hair); border-radius: 14px; background: #fff; padding: 14px 16px 12px; margin: 4px 0 8px; }
+.hl-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.hl-head > b { font-weight: 600; }
+.hl-sum { flex: 1; min-width: 180px; color: var(--mut); font-size: 12.5px; }
+.hl-zoom { display: inline-flex; border: 1px solid var(--hair); border-radius: 9px; overflow: hidden; }
+.hl-zoom button { border: 0; background: none; padding: 5px 10px; font: inherit; font-size: 12px; color: var(--mut); cursor: pointer; }
+.hl-zoom button.on { background: var(--bg); color: var(--fg); font-weight: 500; }
+.hl-scroll { overflow-x: auto; margin-top: 10px; }
+.hl-body { position: relative; min-width: 540px; height: 96px; }
+.hl-month { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--hair); padding-left: 6px; font-size: 11.5px; color: var(--mut); white-space: nowrap; }
+.hl-rail { position: absolute; left: 0; right: 0; top: 74px; height: 6px; border-radius: 3px; background: #eceef1; }
+.hl-bar { position: absolute; top: 74px; height: 6px; border-radius: 3px; background: var(--blue-soft); }
+.hl-bar.open { background: var(--blue); }
+.hl-today { position: absolute; top: 18px; bottom: 0; width: 2px; margin-left: -1px; background: var(--red); }
+.hl-today i { position: absolute; top: 0; left: 50%; transform: translate(-50%, -100%); font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--red); background: var(--red-bg); padding: 1px 6px; border-radius: 4px; }
+.hl-stack { position: absolute; top: 30px; transform: translateX(-50%); display: flex; align-items: center; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 18px; }
+.hl-stack::after { content: ""; position: absolute; left: 50%; top: 32px; width: 1px; height: 12px; background: #c9ccd2; }
+.hl-stack:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.hl-ico { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #fff; border: 1.5px solid #d4d7dc; color: var(--fg2); box-shadow: 0 1px 2px rgba(16, 24, 40, .06); transition: transform .15s var(--ease); }
+.hl-ico + .hl-ico { margin-left: -20px; }
+.hl-stack:hover .hl-ico { transform: translateY(-2px); }
+.hl-ico svg { width: 16px; height: 16px; }
+.hl-ico.t-red { color: var(--red); border-color: var(--red-soft); background: var(--red-bg); }
+.hl-ico.t-amber { color: var(--amber); border-color: #e7cf9b; background: var(--amber-bg); }
+.hl-ico.t-green { color: var(--green); border-color: var(--green-soft); background: var(--green-bg); }
+.hl-ico.t-blue { color: var(--blue); border-color: var(--blue-soft); background: var(--blue-bg); }
+.hl-ico.planned { border-style: dashed; background: #fff; }
+.hl-more { margin-left: 3px; font-size: 11px; color: var(--mut); }
+.hl-tip { position: absolute; z-index: 30; width: 330px; max-width: calc(100% - 16px); max-height: 320px; overflow: auto; background: #fff; border: 1px solid var(--hair); border-radius: 14px; padding: 12px 14px; box-shadow: var(--float); font-size: 13px; animation: pop .18s var(--ease); }
+.hl-tip-day { display: block; font-size: 12px; color: var(--mut); font-weight: 500; margin-bottom: 4px; }
+.hl-ev { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px solid #f1f2f4; line-height: 1.45; }
+.hl-tip .hl-ev:first-of-type, .hl-list h4 + .hl-ev, .hl-missed > b + .hl-ev { border-top: 0; }
+.hl-ev small { display: block; color: var(--mut); font-size: 12px; }
+.hl-ev q { display: block; margin-top: 3px; color: var(--fg2); font-style: italic; quotes: "\201C" "\201D"; overflow-wrap: anywhere; }
+.hl-ev q.none { color: var(--red); font-style: normal; quotes: none; }
+.hl-act { display: flex; gap: 6px; margin-top: 6px; }
+.hl-missed { margin-top: 10px; border-radius: 12px; background: var(--red-bg); padding: 10px 14px 4px; }
+.hl-missed > b { display: block; color: var(--red); font-weight: 600; font-size: 13px; }
+.hl-missed .hl-ev { border-top-color: rgba(163, 66, 60, .12); }
+.hl-list h4 { margin: 18px 0 2px; font-size: 13px; font-weight: 600; color: var(--mut); }
+.hl-list .actions { display: flex; justify-content: flex-end; }
+
 /* Wide lists (register, clients): cells stay on one line and the table scrolls sideways; only an address wraps. */
 @media (min-width: 641px) {
   .wide-list .tbl td { white-space: nowrap; }
