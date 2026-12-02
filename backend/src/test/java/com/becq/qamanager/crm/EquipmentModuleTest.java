@@ -1,0 +1,329 @@
+package com.becq.qamanager.crm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.equipment.EquipmentForm;
+import com.becq.qamanager.crm.equipment.EquipmentImportService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+
+class EquipmentModuleTest extends CrmIntegrationTest {
+
+	@Autowired
+	EquipmentImportService imports;
+
+	@Test
+	void nextDueIsComputedOnSave() {
+		long id = machine(client("KG Hospital"), "CF-20391", "2026-11-22");
+		assertThat(equipment.get(id)).containsEntry("nextDueDate", "2028-11-21").containsEntry("dueStatus", "VALID");
+	}
+
+	/** Today is 29 Nov 2026 and "due soon" is 60 days. */
+	@ParameterizedTest
+	@CsvSource({ "2024-11-22, 2026-11-21, OVERDUE, -8", "2024-11-29, 2026-11-28, OVERDUE, -1",
+			"2024-11-30, 2026-11-29, DUE_SOON, 0", "2025-01-16, 2027-01-15, DUE_SOON, 47",
+			"2025-01-29, 2027-01-28, DUE_SOON, 60", "2025-01-30, 2027-01-29, VALID, 61",
+			"2026-08-31, 2028-08-30, VALID, 640", "2024-02-29, 2026-02-27, OVERDUE, -275", ", , NO_QA, " })
+	void dueStatusOnEveryBoundary(String lastQa, String due, String status, Integer daysLeft) {
+		Map<String, Object> row = equipment.get(machine(client("KG Hospital"), "S1", lastQa));
+		assertThat(row).containsEntry("nextDueDate", due)
+			.containsEntry("dueStatus", status)
+			.containsEntry("daysLeft", daysLeft);
+	}
+
+	@Test
+	void sameSerialAndModalityIsRefusedHoweverItIsWritten() {
+		long client = client("KG Hospital");
+		machine(client, "CF-20391", null);
+		ApiException ex = refused(() -> machine(client, "cf 20391", null));
+		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(ex.field()).isEqualTo("serialNo");
+		equipment.create(machineForm(client, "OPG", "CF 20391", null), admin);
+	}
+
+	@Test
+	void licenceNumberIsRequiredWhenLicensed() {
+		long client = client("KG Hospital");
+		for (String status : List.of("LICENCE", "REGISTRATION")) {
+			EquipmentForm form = new EquipmentForm(client, null, "C_ARM", null, null, "L1", null, status, null, null,
+					new BigDecimal("110"), null, null, null, null, null, null, 24, null);
+			assertThat(refused(() -> equipment.create(form, admin)).field()).isEqualTo("licenceRegNo");
+		}
+	}
+
+	@Test
+	void lastQaIsKeptOnUpdateAndFutureDatesAreRefused() {
+		long client = client("KG Hospital");
+		long id = machine(client, "A1", "2025-01-01");
+		equipment.update(id, machineForm(client, "C_ARM", "A1", "2026-11-01"), admin);
+		assertThat(equipment.get(id)).containsEntry("lastQaDate", "2025-01-01").containsEntry("nextDueDate", "2026-12-31");
+		assertThat(refused(() -> machine(client, "A2", "2026-11-30")).field()).isEqualTo("lastQaDate");
+	}
+
+	@Test
+	void changingFrequencyMovesTheDueDate() {
+		long client = client("KG Hospital");
+		long id = machine(client, "A1", "2025-01-01");
+		equipment.update(id, new EquipmentForm(client, null, "C_ARM", null, null, "A1", null, null, null, null, null, null,
+				null, null, null, null, null, 12, null), admin);
+		assertThat(equipment.get(id)).containsEntry("nextDueDate", "2025-12-31").containsEntry("dueStatus", "OVERDUE");
+	}
+
+	@Test
+	void tubeChangeIsRemembered() {
+		long client = client("KG Hospital");
+		long id = equipment.create(machineForm(client, "C_ARM", "A1", null, "T-1", "IN_SERVICE"), admin);
+		equipment.update(id, machineForm(client, "C_ARM", "A1", null, "T-1", "UNDER_REPAIR"), admin);
+		equipment.update(id, machineForm(client, "C_ARM", "A1", null, "T-2", "IN_SERVICE"), admin);
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> tubes = (List<Map<String, Object>>) equipment.history(id).get("tubes");
+		assertThat(tubes).hasSize(1);
+		assertThat(tubes.getFirst()).containsEntry("oldTubeSerial", "T-1").containsEntry("newTubeSerial", "T-2");
+	}
+
+	@Test
+	void decommissionedMachinesLeaveDueListsAndRequests() {
+		long client = client("KG Hospital");
+		long id = machine(client, "A1", "2024-01-01");
+		assertThat(refused(() -> equipment.decommission(id, "old", TODAY, admin)).field()).isEqualTo("reason");
+		assertThat(refused(() -> equipment.decommission(id, "Sold to dealer", null, admin)).field()).isEqualTo("date");
+		equipment.decommission(id, "Sold to dealer", TODAY, admin);
+		assertThat(equipment.get(id)).containsEntry("dueStatus", "HIDDEN");
+		assertThat(items(equipment.due(null, null, null, null, null))).isEmpty();
+		assertThat(refused(() -> request(client, id))).hasMessageContaining("decommissioned");
+		equipment.recommission(id, admin);
+		assertThat(items(equipment.due("OVERDUE", null, null, null, null))).hasSize(1);
+	}
+
+	@Test
+	void dueListsPutUntestedThenOldestFirst() {
+		long client = client("KG Hospital");
+		long soon = machine(client, "SOON", "2025-01-16");
+		long overdue = machine(client, "LATE", "2024-11-22");
+		long none = machine(client, "NONE", null);
+		machine(client, "FINE", "2026-11-22");
+		assertThat(items(equipment.due(null, null, null, null, null))).extracting(row -> row.get("id"))
+			.containsExactly(none, overdue, soon);
+		assertThat(items(equipment.due("OVERDUE", null, null, null, null)).getFirst()).containsEntry("daysLeft", -8);
+		assertThat(items(equipment.due("DUE_SOON", null, null, null, null)).getFirst()).containsEntry("daysLeft", 47);
+		assertThat(items(equipment.due("NO_QA", "OPG", null, null, null))).isEmpty();
+		assertThat(items(equipment.due(null, null, "2027-01", null, null))).extracting(row -> row.get("id")).containsExactly(soon);
+		assertThat(refused(() -> equipment.due("ALL", null, null, null, null)).field()).isEqualTo("bucket");
+		assertThat(refused(() -> equipment.due(null, null, "Jan", null, null)).field()).isEqualTo("month");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void dueMonthsCountTwelveMonthsAndOverdueApart() {
+		long client = client("KG Hospital");
+		machine(client, "SOON", "2025-01-16");
+		machine(client, "LATE", "2024-11-22");
+		machine(client, "NONE", null);
+		Map<String, Object> result = equipment.dueMonths(null);
+		List<Map<String, Object>> months = (List<Map<String, Object>>) result.get("months");
+		assertThat(months).hasSize(12);
+		assertThat(months.getFirst()).containsEntry("month", "2026-11").containsEntry("count", 0L);
+		assertThat(months.get(2)).containsEntry("month", "2027-01").containsEntry("count", 1L);
+		assertThat(result).containsEntry("overdue", 1L).containsEntry("dueSoon", 1L).containsEntry("noQa", 1L);
+	}
+
+	/** Today is 29 Nov 2026, so the skyline ends on 28 Nov 2027. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void dueByDayCountsOneYearFromToday() {
+		long kg = client("KG Hospital");
+		long apollo = client("Apollo Scans");
+		machine(kg, "TODAY", "2024-11-30");
+		machine(kg, "LAST", "2025-11-29");
+		machine(kg, "BEYOND", "2025-11-30");
+		machine(kg, "LATE", "2024-11-22");
+		machine(kg, "NONE", null);
+		equipment.decommission(machine(kg, "GONE", "2024-11-30"), "Sold to dealer", TODAY, admin);
+		machine(kg, "PAIR1", "2025-06-13");
+		machine(apollo, "PAIR2", "2025-06-13");
+		equipment.create(machineForm(apollo, "OPG", "OPG1", "2025-06-13"), admin);
+
+		Map<String, Object> all = equipment.dueByDay(" ");
+		assertThat(all).containsEntry("today", "2026-11-29").containsEntry("overdue", 1L).containsEntry("noQa", 1L);
+		List<Map<String, Object>> days = (List<Map<String, Object>>) all.get("days");
+		assertThat(days).extracting(row -> row.get("date")).containsExactly("2026-11-29", "2027-06-12", "2027-11-28");
+		assertThat(days).extracting(row -> row.get("count")).containsExactly(1L, 3L, 1L);
+		assertThat(days.get(1)).containsEntry("clients", "Apollo Scans|KG Hospital");
+
+		Map<String, Object> opg = equipment.dueByDay("OPG");
+		assertThat(opg).containsEntry("overdue", 0L).containsEntry("noQa", 0L);
+		assertThat((List<Map<String, Object>>) opg.get("days")).extracting(row -> row.get("count")).containsExactly(1L);
+
+		// Clicking a day lists exactly the machines that were counted.
+		for (Map<String, Object> day : days) {
+			LocalDate date = LocalDate.parse((String) day.get("date"));
+			assertThat(items(equipment.due(null, null, null, date, null))).hasSize(((Long) day.get("count")).intValue())
+				.allSatisfy(row -> assertThat(row).containsEntry("nextDueDate", date.toString()));
+		}
+		clients.deactivate(apollo, "Scan centre closed", admin);
+		assertThat((List<Map<String, Object>>) equipment.dueByDay(null).get("days")).extracting(row -> row.get("count"))
+			.containsExactly(1L, 1L, 1L);
+	}
+
+	@Test
+	void inactiveClientsLeaveDueLists() {
+		long client = client("KG Hospital");
+		machine(client, "LATE", "2024-11-22");
+		clients.deactivate(client, "Hospital closed", admin);
+		assertThat(items(equipment.due(null, null, null, null, null))).isEmpty();
+		assertThat(equipment.dueMonths(null)).containsEntry("overdue", 0L);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void underRepairMachinesAreNotBundled() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		equipment.create(machineForm(client, "C_ARM", "B1", "2024-12-10", null, "UNDER_REPAIR"), admin);
+		long second = machine(client, "C1", null);
+		List<Map<String, Object>> bundled = (List<Map<String, Object>>) equipment.bundles(30, client).getFirst().get("machines");
+		assertThat(bundled).extracting(row -> row.get("id")).containsExactly(first, second);
+	}
+
+	@Test
+	void installationComesBeforeTheLastQa() {
+		long client = client("KG Hospital");
+		EquipmentForm form = new EquipmentForm(client, null, "C_ARM", null, null, "A1", null, null, null, null, null, null,
+				null, null, null, LocalDate.of(2025, 6, 1), LocalDate.of(2025, 1, 1), 24, null);
+		assertThat(refused(() -> equipment.create(form, admin)).field()).isEqualTo("installationDate");
+		long id = machine(client, "A2", "2025-01-01");
+		EquipmentForm update = new EquipmentForm(client, null, "C_ARM", null, null, "A2", null, null, null, null, null, null,
+				null, null, null, LocalDate.of(2025, 6, 1), null, 24, null);
+		assertThat(refused(() -> equipment.update(id, update, admin)).field()).isEqualTo("installationDate");
+	}
+
+	@Test
+	void longListsComeInPagesOfFifty() {
+		long client = client("KG Hospital");
+		for (int i = 1; i <= 51; i++) {
+			machine(client, "P" + i, null);
+		}
+		Map<String, Object> second = equipment.list(client, null, null, null, 2);
+		assertThat(items(second)).hasSize(1);
+		assertThat(second).containsEntry("total", 51L).containsEntry("page", 2).containsEntry("pageSize", 50);
+		assertThat(items(equipment.list(client, null, null, null, null))).hasSize(51);
+		assertThat(items(equipment.due("NO_QA", null, null, null, 1))).hasSize(50);
+		assertThat(equipment.due("NO_QA", null, null, null, 3)).containsEntry("total", 51L);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void dueCountsFollowTheModality() {
+		long client = client("KG Hospital");
+		machine(client, "A1", "2025-01-10");
+		machine(client, "A2", null);
+		equipment.create(machineForm(client, "OPG", "B1", "2025-01-10"), admin);
+		Map<String, Object> opg = equipment.dueMonths("OPG");
+		assertThat(opg).containsEntry("noQa", 0L);
+		assertThat((List<Map<String, Object>>) opg.get("months")).filteredOn(m -> "2027-01".equals(m.get("month")))
+			.singleElement()
+			.satisfies(m -> assertThat(m).containsEntry("count", 1L));
+		assertThat(equipment.dueMonths(null)).containsEntry("noQa", 1L);
+	}
+
+	@Test
+	void bundlesNeedTwoFreeMachines() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		machine(client, "A2", "2024-12-10");
+		machine(client, "A3", "2026-11-01");
+		machine(client("Single Hospital"), "B1", null);
+		assertThat(equipment.bundles(30, null)).hasSize(1);
+		assertThat((List<?>) equipment.bundles(30, null).getFirst().get("machines")).hasSize(2);
+		request(client, first);
+		assertThat(equipment.bundles(30, null)).isEmpty();
+	}
+
+	@Test
+	void passMovesTheDueDateAndFailDoesNot() {
+		long id = machine(client("KG Hospital"), "A1", "2024-11-01");
+		equipment.applyQaResult(id, LocalDate.of(2026, 11, 22), "FAIL", engineer);
+		assertThat(equipment.get(id)).containsEntry("lastQaDate", "2024-11-01");
+		equipment.applyQaResult(id, LocalDate.of(2026, 11, 22), "PASS", engineer);
+		assertThat(equipment.get(id)).containsEntry("lastQaDate", "2026-11-22").containsEntry("nextDueDate", "2028-11-21");
+		// An older report authorised later must not pull the date back.
+		equipment.applyQaResult(id, LocalDate.of(2025, 11, 22), "PASS", engineer);
+		assertThat(equipment.get(id)).containsEntry("lastQaDate", "2026-11-22");
+		assertThat(jdbc.sql("SELECT count(*) FROM crm_audit WHERE action = 'QA_RESULT'").query(Long.class).single())
+			.isEqualTo(3);
+	}
+
+	@Test
+	void machineCannotChangeClient() {
+		long id = machine(client("KG Hospital"), "A1", null);
+		long other = client("Other Hospital");
+		assertThat(refused(() -> equipment.update(id, machineForm(other, "C_ARM", "A1", null), admin)).field())
+			.isEqualTo("clientId");
+	}
+
+	@Test
+	void onlyAdminAndEngineerMayEdit() {
+		long client = client("KG Hospital");
+		for (var user : List.of(accounts, viewer)) {
+			assertThat(refused(() -> equipment.create(machineForm(client, "C_ARM", "A1", null), user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(refused(() -> imports.importRows(List.of(Map.of("serial", "A1")), true, user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+		}
+		equipment.create(machineForm(client, "C_ARM", "A1", null), engineer);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void aRefusedRowDoesNotReserveItsSerial() {
+		client("KG Hospital");
+		List<Map<String, String>> rows = List.of(
+				Map.of("Hospital", "Nobody", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "o 1"));
+		for (boolean dryRun : List.of(true, false)) {
+			Map<String, Object> result = imports.importRows(rows, dryRun, engineer);
+			List<Map<String, Object>> results = (List<Map<String, Object>>) result.get("rows");
+			assertThat(results.get(0).get("error")).asString().contains("Nobody");
+			assertThat(results.get(1)).containsEntry("ok", true);
+			assertThat(results.get(2).get("error")).asString().contains("twice");
+		}
+		assertThat(count("equipment")).isEqualTo(1);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void importChecksFirstAndSavesOnlyGoodRows() {
+		client("KG Hospital");
+		List<Map<String, String>> rows = List.of(
+				Map.of("Hospital", "kg hospital", "Equipment Type", "C arm", "Serial No", "CF-1", "QA Date", "22/11/2026"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "Ultrasound", "Serial No", "US-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "C-Arm", "Serial No", "cf 1"),
+				Map.of("Hospital", "Nobody", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "O-2", "AERB status", "Registered"));
+
+		Map<String, Object> check = imports.importRows(rows, true, engineer);
+		assertThat(check).containsEntry("valid", 1).containsEntry("invalid", 4).containsEntry("imported", 0);
+		assertThat(count("equipment")).isZero();
+		assertThat(count("crm_audit WHERE entity = 'EQUIPMENT'")).isZero();
+
+		Map<String, Object> saved = imports.importRows(rows, false, engineer);
+		List<Map<String, Object>> results = (List<Map<String, Object>>) saved.get("rows");
+		assertThat(saved).containsEntry("imported", 1);
+		assertThat(results.get(1).get("error")).isEqualTo("\"Ultrasound\" is not one of the 9 modalities");
+		assertThat(results.get(2).get("error")).asString().contains("twice");
+		assertThat(results.get(3).get("error")).asString().contains("Nobody");
+		assertThat(results.get(4).get("error")).asString().contains("registration number");
+		assertThat(count("equipment")).isEqualTo(1);
+	}
+}
