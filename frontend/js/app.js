@@ -1,6 +1,7 @@
 import { $, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closeHover, hoverCards } from './hover.js';
 import { closePalette, openPalette } from './palette.js';
+import { loadScanBase } from './qr.js';
 import { clientHover, clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { servicePage } from './views/service.js';
@@ -133,7 +134,7 @@ import { servicePage } from './views/service.js';
   async function checkSession() {
     try {
       const r = await api('/api/auth/me');
-      if (r.ok && r.data && r.data.user) { setMe(r.data.user); return true; }
+      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadScanBase(); return true; }
     } catch (_) { /* offline */ }
     setMe(null);
     return false;
@@ -151,6 +152,7 @@ import { servicePage } from './views/service.js';
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
         setMe(r.data.user);
+        await loadScanBase();
         $('#lp').value = '';
         setError('');
         showApp();

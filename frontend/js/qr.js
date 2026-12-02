@@ -1,9 +1,17 @@
 /* QR codes. A code holds a link, not the details, so a sticker printed once always opens the latest saved details. */
-import { esc, icon } from './core.js';
+import { esc, get, icon } from './core.js';
+import { scanUrl } from './scanurl.js';
 import { qrcode } from './vendor/qrcode.js';
 
-export const machineScan = (id) => `${location.origin}/#equipment-register/${id}/scan`;
-export const clientScan = (id) => `${location.origin}/#client-dashboard/${id}/scan`;
+let base = '';
+
+/** Reads the public address once after sign-in (BECQ to confirm, D5). */
+export async function loadScanBase() {
+  try { base = (await get('/api/crm/settings')).publicBaseUrl || ''; } catch { base = ''; }
+}
+
+export const machineScan = (id) => scanUrl(base, 'equipment-register', id);
+export const clientScan = (id) => scanUrl(base, 'client-dashboard', id);
 
 /** A QR code as one SVG path, so it needs no inline style and prints sharp at any size. */
 export function qrSvg(text) {
@@ -16,9 +24,10 @@ export function qrSvg(text) {
   return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${n + 8}" height="${n + 8}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
 
-const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+/** Without a public address, a page opened locally, by IP or over http would print stickers that point there. */
+const risky = () => !base && (location.protocol === 'http:' || /^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname));
 
 /** The QR panel of a client or machine page. */
 export const qrBox = (url, open, action = '') => `<aside class="qr-box">${qrSvg(url)}<small>Scan for live details. Changes you save show here at once.</small>
-  ${local ? `<small class="warn">${icon('alert')} This code points to this computer. Print stickers from the live site.</small>` : ''}
+  ${risky() ? `<small class="warn">${icon('alert')} This code points to ${esc(location.origin)}. Set the public address (public_base_url) before printing stickers.</small>` : ''}
   ${action}<a class="btn" href="${esc(open)}">Preview scan</a></aside>`;

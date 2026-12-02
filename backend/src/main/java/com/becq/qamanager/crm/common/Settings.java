@@ -26,6 +26,23 @@ public class Settings {
 	}
 
 	/** A value that is not a positive whole number is logged and replaced by the default, so no page breaks over it. */
+	/** The address QR codes link to, without a trailing slash; null when it is not set or not an http(s) address. */
+	public String publicBaseUrl() {
+		String value = jdbc.sql("SELECT value FROM app_setting WHERE key = 'public_base_url'")
+			.query(String.class)
+			.optional()
+			.map(String::strip)
+			.orElse("");
+		if (value.isEmpty()) {
+			return null;
+		}
+		if (!value.matches("https?://[^\\s/?#]+(/[^\\s?#]*)?")) {
+			LOG.warn("app_setting public_base_url = '{}' is not an http(s) address; QR codes use the page address", value);
+			return null;
+		}
+		return value.replaceAll("/+$", "");
+	}
+
 	private int number(String key, int fallback) {
 		String value = jdbc.sql("SELECT value FROM app_setting WHERE key = :key")
 			.param("key", key)

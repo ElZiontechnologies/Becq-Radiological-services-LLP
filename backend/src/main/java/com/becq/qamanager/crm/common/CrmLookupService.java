@@ -88,7 +88,12 @@ public class CrmLookupService {
 
 	/** What the forms need from app_setting. */
 	public Map<String, Object> settings() {
-		return Map.of("qaFrequencyMonths", settings.qaFrequencyMonths(), "dueSoonDays", settings.dueSoonDays());
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("qaFrequencyMonths", settings.qaFrequencyMonths());
+		result.put("dueSoonDays", settings.dueSoonDays());
+		// Null while not set: QR codes then use the address the page was opened from.
+		result.put("publicBaseUrl", settings.publicBaseUrl());
+		return result;
 	}
 
 	public List<Map<String, Object>> pinCode(String pin) {

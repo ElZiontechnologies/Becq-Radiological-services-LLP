@@ -46,6 +46,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 	void restoreSettings() {
 		jdbc.sql("UPDATE app_setting SET value = '60' WHERE key = 'due_soon_days'").update();
 		jdbc.sql("UPDATE app_setting SET value = '24' WHERE key = 'qa_frequency_months'").update();
+		jdbc.sql("UPDATE app_setting SET value = '' WHERE key = 'public_base_url'").update();
 	}
 
 	@Test
@@ -56,6 +57,15 @@ class ModuleContractTest extends CrmIntegrationTest {
 		jdbc.sql("UPDATE app_setting SET value = '0' WHERE key = 'qa_frequency_months'").update();
 		assertThat(lookups.settings()).containsEntry("qaFrequencyMonths", 24);
 		assertThat(lookups.summary()).containsKey("overdue");
+	}
+
+	@Test
+	void qrLinksUseThePublicAddressWhenSet() {
+		assertThat(lookups.settings()).containsEntry("publicBaseUrl", null);
+		jdbc.sql("UPDATE app_setting SET value = 'https://qa.example.com/' WHERE key = 'public_base_url'").update();
+		assertThat(lookups.settings()).containsEntry("publicBaseUrl", "https://qa.example.com");
+		jdbc.sql("UPDATE app_setting SET value = 'javascript:alert(1)' WHERE key = 'public_base_url'").update();
+		assertThat(lookups.settings()).containsEntry("publicBaseUrl", null);
 	}
 
 	@Test
