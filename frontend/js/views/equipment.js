@@ -91,7 +91,7 @@ const REGISTER_CSV = [
   ['Hospital name', (m) => m.clientName], ['Client code', (m) => m.clientCode], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
   ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
-  ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus], ['Open request', (m) => m.openRequest]
+  ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
 ];
 
 const inputOf = (name, label, value, type = 'text', options = null) => ({ name, label, type, value, options });
@@ -135,7 +135,7 @@ function registerTable(r) {
     <td class="nw" data-edit="elora" data-row="${i}">${esc(m.eloraInstituteId || '–')}</td>
     <td>${modality(m.modality)}</td>
     <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
-    <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
+    <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     <td class="right">${startQa(m)}</td></tr>`));
 }
 

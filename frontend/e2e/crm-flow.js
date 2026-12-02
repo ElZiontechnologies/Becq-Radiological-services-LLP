@@ -627,6 +627,10 @@ globalThis.crmFlow = async (page) => {
   await attempt('register columns', async () => {
     await open('equipment-register');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
+    check('Equipment rows show no request numbers (those are in Service)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
+    await open('equipment-register/due');
+    check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
+    await open('equipment-register');
     const want = ['S.No', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
     check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
