@@ -296,6 +296,15 @@ public class ClientService {
 		if (!lock(id)) {
 			throw ApiException.conflict(null, "This client is already inactive");
 		}
+		// BECQ to confirm (D2): open requests must be finished or cancelled before a client is made inactive.
+		List<String> open = jdbc.sql("SELECT request_no FROM service_request WHERE client_id = :id AND status IN "
+				+ SharedSql.OPEN_STATUSES + "ORDER BY id")
+			.param("id", id)
+			.query(String.class)
+			.list();
+		if (!open.isEmpty()) {
+			throw ApiException.conflict(null, "Finish or cancel the open requests first: " + String.join(", ", open));
+		}
 		jdbc.sql("""
 				UPDATE client SET active = FALSE, inactive_reason = :reason, updated_by = :userId, updated_at = now()
 				WHERE id = :id""")

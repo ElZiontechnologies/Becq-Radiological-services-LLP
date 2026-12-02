@@ -27,6 +27,7 @@ import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -235,12 +236,16 @@ public class ServiceRequestService {
 			.findFirst()
 			.orElseThrow(() -> ApiException.notFound("This machine is not in the request"));
 		requireNotDone(item);
+		notTested(id, item, reason, user);
+		completeIfDone(current, user);
+	}
+
+	private void notTested(long requestId, Item item, String reason, SessionUser user) {
 		jdbc.sql("UPDATE service_request_item SET item_status = 'NOT_TESTED', not_tested_reason = :reason WHERE id = :id")
 			.param("reason", reason)
-			.param("id", itemId)
+			.param("id", item.id())
 			.update();
-		auditItem(id, item, "NOT_TESTED", user);
-		completeIfDone(current, user);
+		auditItem(requestId, item, "NOT_TESTED", user);
 	}
 
 	@Transactional
@@ -260,6 +265,34 @@ public class ServiceRequestService {
 			.single();
 		audit.record(user, "NOTE", CrmAudit.REQUEST, id, Map.of("noteId", noteId));
 		return noteId;
+	}
+
+	/**
+	 * Called by EquipmentService when a machine is decommissioned, in the same transaction and after it locked the
+	 * machine. Its unfinished items can't be tested any more. Not role-checked: whoever may decommission may do this.
+	 */
+	// BECQ to confirm (D2): decommissioning marks the machine's open items "Not tested".
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void closeItemsOfDecommissionedMachine(long equipmentId, String reason, SessionUser user) {
+		List<Long> requestIds = jdbc.sql("""
+				SELECT DISTINCT i.request_id
+				FROM service_request_item i
+				JOIN service_request r ON r.id = i.request_id
+				WHERE i.equipment_id = :id AND r.status IN
+				""" + SharedSql.OPEN_STATUSES + " AND " + SharedSql.UNFINISHED_ITEM + """
+				ORDER BY i.request_id""")
+			.param("id", equipmentId)
+			.query(Long.class)
+			.list();
+		for (long requestId : requestIds) {
+			Current current = lock(requestId);
+			for (Item item : items(requestId)) {
+				if (item.equipmentId() == equipmentId && !item.done()) {
+					notTested(requestId, item, "Machine decommissioned: " + reason, user);
+				}
+			}
+			completeIfDone(current, user);
+		}
 	}
 
 	/* ---------- Hooks for the Scheduler ---------- */

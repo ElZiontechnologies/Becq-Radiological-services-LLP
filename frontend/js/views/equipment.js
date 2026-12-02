@@ -283,7 +283,7 @@ async function machinePage(box, id) {
   const reload = () => { if (box.isConnected) load(box, () => machinePage(box, id)); };
   onClick(box, '[data-out]', () => modal({
     title: `Decommission ${m.serialNo}`, submit: 'Decommission', danger: true,
-    body: (m.openRequestId ? warning(`Still in ${m.openRequest}. Mark it "Not tested" there too.`) : '') + reasonField(300) + field('date', 'Date', input('date', today(), `type="date" max="${today()}"`), { required: true }),
+    body: (m.openRequestId ? warning(`Still in ${m.openRequest}. It will be marked "Not tested" there.`) : '') + reasonField(300) + field('date', 'Date', input('date', today(), `type="date" max="${today()}"`), { required: true }),
     onSubmit: ({ reason, date }) => {
       requireReason(reason, 5);
       if (!date) refuse('date', 'Date is required');

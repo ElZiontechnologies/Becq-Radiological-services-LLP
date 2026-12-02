@@ -23,6 +23,7 @@ import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.crm.common.SharedSql;
+import com.becq.qamanager.crm.service.ServiceRequestService;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -77,13 +78,16 @@ public class EquipmentService {
 	private final Settings settings;
 	private final QaDates dates;
 	private final ClientService clients;
+	private final ServiceRequestService requests;
 
-	public EquipmentService(JdbcClient jdbc, CrmAudit audit, Settings settings, QaDates dates, ClientService clients) {
+	public EquipmentService(JdbcClient jdbc, CrmAudit audit, Settings settings, QaDates dates, ClientService clients,
+			ServiceRequestService requests) {
 		this.jdbc = jdbc;
 		this.audit = audit;
 		this.settings = settings;
 		this.dates = dates;
 		this.clients = clients;
+		this.requests = requests;
 	}
 
 	/* ---------- Reading ---------- */
@@ -370,6 +374,7 @@ public class EquipmentService {
 			.param("id", id)
 			.update();
 		audit.record(user, "DECOMMISSION", CrmAudit.EQUIPMENT, id, Map.of("reason", reason, "date", date.toString()));
+		requests.closeItemsOfDecommissionedMachine(id, reason, user);
 	}
 
 	@Transactional

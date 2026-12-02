@@ -86,6 +86,10 @@ schedule or authorise** before calling.
   development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
 
+- Decommissioning a machine marks its unfinished items "Not tested" with the reason "Machine decommissioned: …"
+  (`ServiceRequestService.closeItemsOfDecommissionedMachine`, called inside the decommission). A client with open requests
+  can't be made inactive; the refusal names them (BECQ to confirm, D2).
+
 - A QR code holds a link (`#equipment-register/{id}/scan` or `#client-dashboard/{id}/scan`), not the details. A sticker printed once always
   opens the latest saved details. The person scanning must be signed in. Print stickers from the live site: the link uses the address the page
   was opened from. Older `#equipment-register/{id}` links still work.

@@ -273,7 +273,7 @@ async function clientPage(box, id) {
   const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
   onClick(box, '[data-off]', () => modal({
     title: `Mark ${c.name} inactive`, submit: 'Mark inactive', danger: true,
-    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? warning(`${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Cancel or finish ${k.openRequests === 1 ? 'it' : 'them'} too.`) : '') + reasonField(300),
+    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? warning(`${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Finish or cancel ${k.openRequests === 1 ? 'it' : 'them'} first.`) : '') + reasonField(300),
     onSubmit: ({ reason }) => {
       requireReason(reason, 5);
       undoToast(`${c.name} marked inactive`, async (how) => {

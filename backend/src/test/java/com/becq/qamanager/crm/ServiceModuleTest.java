@@ -217,6 +217,35 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> request(client, pending)).status()).isEqualTo(HttpStatus.CONFLICT);
 	}
 
+	/** Decision D2: a decommissioned machine can't be tested, so its open items become Not tested. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void decommissioningClosesTheMachinesOpenItems() {
+		long client = client("KG Hospital");
+		long tested = machine(client, "A1", null);
+		long scrapped = machine(client, "A2", null);
+		long id = request(client, tested, scrapped);
+		requests.markItemReportIssued(id, tested, "TC1", TODAY, engineer);
+		equipment.decommission(scrapped, "Tube burnt out", TODAY, engineer);
+		Map<String, Object> item = ((List<Map<String, Object>>) requests.get(id).get("items")).get(1);
+		assertThat(item).containsEntry("itemStatus", "NOT_TESTED")
+			.containsEntry("notTestedReason", "Machine decommissioned: Tube burnt out");
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+		equipment.recommission(scrapped, engineer);
+		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
+		assertThat(((List<Map<String, Object>>) requests.get(id).get("items")).get(1)).containsEntry("itemStatus", "NOT_TESTED");
+	}
+
+	@Test
+	void decommissioningTheLastMachineCancelsTheRequest() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine);
+		equipment.decommission(machine, "Sold to dealer", TODAY, engineer);
+		assertThat(requests.get(id)).containsEntry("status", "CANCELLED")
+			.containsEntry("cancelReason", "All machines not tested: Machine decommissioned: Sold to dealer");
+	}
+
 	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");

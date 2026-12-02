@@ -155,6 +155,13 @@ async (page) => {
     };
     await open(`client-dashboard/${clientId}`);
     await off();
+    await page.waitForTimeout(6500);
+    check('A client with an open request stays active', (await text('#toasts')).includes('BRS/') && await page.locator('[data-off]').count() === 1);
+    // Nilgiri has no requests in the seed.
+    await open('client-dashboard');
+    await page.locator('.tbl a', { hasText: 'Nilgiri Diagnostics Lab' }).click();
+    await page.waitForTimeout(900);
+    await off();
     await page.click('.toast.undo button');
     await page.waitForTimeout(5500);
     await page.reload();
