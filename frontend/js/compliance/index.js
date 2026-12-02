@@ -84,14 +84,14 @@ async function loadList(body) {
   const alerts = rows.filter((a) => a.active && a.status !== 'VALID');
   box.innerHTML =
     (alerts.length
-      ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.authorisationNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}). Renew with AERB.</div>`).join('')}</div>`
+      ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.certificateNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}). Renew with AERB.</div>`).join('')}</div>`
       : '') +
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
-    '<th>Type</th><th>Number</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
+    '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
     rows.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
       <td>${esc(a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
-      <td class="co-mono">${esc(a.authorisationNo)}</td>
+      <td class="co-mono">${esc(a.certificateNo)}</td>
       <td>${fmtDate(a.validFrom)}</td>
       <td>${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td>${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
@@ -122,8 +122,8 @@ function openForm(body, a) {
   box.innerHTML = `<form class="form co-form" novalidate>
     <h4>${a ? 'Edit authorisation' : 'Add authorisation'}</h4>
     <div class="co-grid">
-      <div><label for="cfType">Authorisation type</label><input id="cfType" name="authorisationType" maxlength="100" placeholder="QA Service Agency" value="${v(a && a.authorisationType)}" required><div class="err" data-err="authorisationType"></div></div>
-      <div><label for="cfNo">Authorisation number</label><input id="cfNo" name="authorisationNo" maxlength="60" value="${v(a && a.authorisationNo)}" required><div class="err" data-err="authorisationNo"></div></div>
+      <div><label for="cfType">Authorisation type</label><input id="cfType" value="QA Service Agency" readonly tabindex="-1"></div>
+      <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="60" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
       <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 10 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
@@ -134,7 +134,7 @@ function openForm(body, a) {
   </form>`;
   const form = box.querySelector('form');
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
-  form.querySelector('#cfType').focus();
+  form.querySelector('#cfNo').focus();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

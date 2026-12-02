@@ -23,6 +23,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class AuthorisationService {
 
 	public static final int ALERT_DAYS = 60;
+	/** BECQ has one kind of AERB authorisation, so the type is not typed in. */
+	public static final String TYPE = "QA Service Agency";
 
 	private final JdbcClient jdbc;
 	private final FileStorageService files;
@@ -39,7 +41,7 @@ public class AuthorisationService {
 	public List<Authorisation> list(boolean includeInactive) {
 		LocalDate now = today.date();
 		return jdbc.sql("""
-				SELECT a.id, a.authorisation_type, a.authorisation_no, a.valid_from, a.valid_until, a.file_id,
+				SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
 				       f.original_name, a.remarks, a.active
 				FROM becq_authorisation a LEFT JOIN stored_file f ON f.id = a.file_id
 				WHERE a.active OR :all
@@ -48,7 +50,7 @@ public class AuthorisationService {
 			.query((rs, n) -> {
 				LocalDate until = rs.getObject("valid_until", LocalDate.class);
 				return new Authorisation(rs.getLong("id"), rs.getString("authorisation_type"),
-						rs.getString("authorisation_no"), rs.getObject("valid_from", LocalDate.class), until,
+						rs.getString("certificate_no"), rs.getObject("valid_from", LocalDate.class), until,
 						rs.getObject("file_id", Long.class), rs.getString("original_name"), rs.getString("remarks"),
 						rs.getBoolean("active"), ValidityStatus.of(until, now, ALERT_DAYS),
 						ChronoUnit.DAYS.between(now, until));
@@ -66,10 +68,10 @@ public class AuthorisationService {
 		Clean c = validate(form);
 		Long fileId = upload(file, user);
 		long id = jdbc.sql("""
-				INSERT INTO becq_authorisation (authorisation_type, authorisation_no, valid_from, valid_until, file_id,
+				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until, file_id,
 				                                remarks, created_by, updated_by)
 				VALUES (:type, :no, :from, :until, :file, :remarks, :user, :user) RETURNING id""")
-			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
+			.param("type", TYPE).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id())
 			.query(Long.class).single();
@@ -86,10 +88,10 @@ public class AuthorisationService {
 		Clean c = validate(form);
 		Long fileId = file != null && !file.isEmpty() ? upload(file, user) : existing.fileId();
 		jdbc.sql("""
-				UPDATE becq_authorisation SET authorisation_type = :type, authorisation_no = :no, valid_from = :from,
+				UPDATE becq_authorisation SET authorisation_type = :type, certificate_no = :no, valid_from = :from,
 				       valid_until = :until, file_id = :file, remarks = :remarks, updated_by = :user, updated_at = now()
 				WHERE id = :id""")
-			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
+			.param("type", TYPE).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id()).param("id", id)
 			.update();
@@ -123,20 +125,13 @@ public class AuthorisationService {
 
 	/** Package-private for tests. */
 	static Clean validate(AuthorisationForm f) {
-		String type = trim(f.authorisationType());
-		String no = trim(f.authorisationNo());
+		String no = trim(f.certificateNo());
 		String remarks = trim(f.remarks());
-		if (type == null) {
-			throw ComplianceException.invalid("authorisationType", "Enter the authorisation type");
-		}
-		if (type.length() > 100) {
-			throw ComplianceException.invalid("authorisationType", "Use at most 100 characters");
-		}
 		if (no == null) {
-			throw ComplianceException.invalid("authorisationNo", "Enter the authorisation number");
+			throw ComplianceException.invalid("certificateNo", "Enter the certificate number");
 		}
 		if (no.length() > 60) {
-			throw ComplianceException.invalid("authorisationNo", "Use at most 60 characters");
+			throw ComplianceException.invalid("certificateNo", "Use at most 60 characters");
 		}
 		if (f.validFrom() == null) {
 			throw ComplianceException.invalid("validFrom", "Enter the valid-from date");
@@ -150,7 +145,7 @@ public class AuthorisationService {
 		if (remarks != null && remarks.length() > 500) {
 			throw ComplianceException.invalid("remarks", "Use at most 500 characters");
 		}
-		return new Clean(type, no, remarks);
+		return new Clean(TYPE, no, remarks);
 	}
 
 	private static String trim(String s) {

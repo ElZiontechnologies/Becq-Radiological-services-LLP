@@ -16,23 +16,22 @@ class AuthorisationValidationTest {
 	@Test
 	void acceptsAndTrims() {
 		AuthorisationService.Clean c = AuthorisationService.validate(
-				new AuthorisationForm("  QA Service Agency ", " AERB/QA/123 ", FROM, UNTIL, " "));
-		assertThat(c.type()).isEqualTo("QA Service Agency");
+				new AuthorisationForm(" AERB/QA/123 ", FROM, UNTIL, " "));
+		assertThat(c.type()).isEqualTo(AuthorisationService.TYPE);
 		assertThat(c.no()).isEqualTo("AERB/QA/123");
 		assertThat(c.remarks()).isNull();
 	}
 
 	@Test
 	void rejectsMissingFieldsWithFieldName() {
-		assertField(new AuthorisationForm(" ", "X", FROM, UNTIL, null), "authorisationType");
-		assertField(new AuthorisationForm("T", null, FROM, UNTIL, null), "authorisationNo");
-		assertField(new AuthorisationForm("T", "X", null, UNTIL, null), "validFrom");
-		assertField(new AuthorisationForm("T", "X", FROM, null, null), "validUntil");
+		assertField(new AuthorisationForm(null, FROM, UNTIL, null), "certificateNo");
+		assertField(new AuthorisationForm("X", null, UNTIL, null), "validFrom");
+		assertField(new AuthorisationForm("X", FROM, null, null), "validUntil");
 	}
 
 	@Test
 	void rejectsUntilBeforeFrom() {
-		assertField(new AuthorisationForm("T", "X", UNTIL, FROM, null), "validUntil");
+		assertField(new AuthorisationForm("X", UNTIL, FROM, null), "validUntil");
 	}
 
 	private static void assertField(AuthorisationForm form, String field) {
