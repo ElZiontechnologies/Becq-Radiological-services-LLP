@@ -57,8 +57,8 @@ public class EquipmentController {
 	}
 
 	@GetMapping("/due-months")
-	public Map<String, Object> dueMonths() {
-		return equipment.dueMonths();
+	public Map<String, Object> dueMonths(@RequestParam(required = false) String modality) {
+		return equipment.dueMonths(modality);
 	}
 
 	@GetMapping("/bundles")

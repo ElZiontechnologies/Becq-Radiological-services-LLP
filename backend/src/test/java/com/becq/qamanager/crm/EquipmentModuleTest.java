@@ -129,7 +129,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		machine(client, "SOON", "2025-01-16");
 		machine(client, "LATE", "2024-11-22");
 		machine(client, "NONE", null);
-		Map<String, Object> result = equipment.dueMonths();
+		Map<String, Object> result = equipment.dueMonths(null);
 		List<Map<String, Object>> months = (List<Map<String, Object>>) result.get("months");
 		assertThat(months).hasSize(12);
 		assertThat(months.getFirst()).containsEntry("month", "2026-11").containsEntry("count", 0L);
@@ -181,7 +181,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		machine(client, "LATE", "2024-11-22");
 		clients.deactivate(client, "Hospital closed", admin);
 		assertThat(items(equipment.due(null, null, null, null, null))).isEmpty();
-		assertThat(equipment.dueMonths()).containsEntry("overdue", 0L);
+		assertThat(equipment.dueMonths(null)).containsEntry("overdue", 0L);
 	}
 
 	@Test
@@ -219,6 +219,21 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(items(equipment.list(client, null, null, null, null))).hasSize(51);
 		assertThat(items(equipment.due("NO_QA", null, null, null, 1))).hasSize(50);
 		assertThat(equipment.due("NO_QA", null, null, null, 3)).containsEntry("total", 51L);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void dueCountsFollowTheModality() {
+		long client = client("KG Hospital");
+		machine(client, "A1", "2025-01-10");
+		machine(client, "A2", null);
+		equipment.create(machineForm(client, "OPG", "B1", "2025-01-10"), admin);
+		Map<String, Object> opg = equipment.dueMonths("OPG");
+		assertThat(opg).containsEntry("noQa", 0L);
+		assertThat((List<Map<String, Object>>) opg.get("months")).filteredOn(m -> "2027-01".equals(m.get("month")))
+			.singleElement()
+			.satisfies(m -> assertThat(m).containsEntry("count", 1L));
+		assertThat(equipment.dueMonths(null)).containsEntry("noQa", 1L);
 	}
 
 	@Test

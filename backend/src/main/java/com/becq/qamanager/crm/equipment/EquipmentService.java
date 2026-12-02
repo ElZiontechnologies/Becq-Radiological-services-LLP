@@ -137,7 +137,8 @@ public class EquipmentService {
 	}
 
 	/** This month and the next 11. Overdue machines are counted apart, so the first month starts today. */
-	public Map<String, Object> dueMonths() {
+	public Map<String, Object> dueMonths(String rawModality) {
+		String modality = Checks.blankToNull(rawModality);
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("months", dates.bind(jdbc.sql("""
 				SELECT to_char(m.month, 'YYYY-MM') AS "month", count(d.id) AS "count"
@@ -146,13 +147,14 @@ public class EquipmentService {
 				LEFT JOIN (SELECT e.id, e.next_due_date
 				           FROM equipment e
 				           JOIN client c ON c.id = e.client_id
-				           WHERE e.next_due_date >= :today AND
+				           WHERE e.next_due_date >= :today AND (CAST(:modality AS text) IS NULL OR e.modality = :modality) AND
 				""" + SharedSql.VISITED + """
 				          ) d
 				  ON d.next_due_date >= m.month::date AND d.next_due_date < (m.month + INTERVAL '1 month')::date
 				GROUP BY m.month
 				ORDER BY m.month"""))
 			.param("start", dates.today().withDayOfMonth(1))
+			.param("modality", modality, Types.VARCHAR)
 			.query(JsonRow.MAPPER)
 			.list());
 		result.putAll(dates.bind(jdbc.sql("""
@@ -160,8 +162,9 @@ public class EquipmentService {
 				""" + SharedSql.DUE_COUNTS + """
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
-				WHERE
+				WHERE (CAST(:modality AS text) IS NULL OR e.modality = :modality) AND
 				""" + SharedSql.VISITED))
+			.param("modality", modality, Types.VARCHAR)
 			.query(JsonRow.MAPPER)
 			.single());
 		return result;

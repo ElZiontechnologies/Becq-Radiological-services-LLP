@@ -86,13 +86,15 @@ function duePage(box, q) {
     `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
   const bar = $('.tabs', box);
-  load(bar, async () => {
-    const d = await get('/api/equipment/due-months');
+  // The tab counts follow the modality filter, like the list under them.
+  const tabs = () => load(bar, async () => {
+    const d = await get('/api/equipment/due-months' + query({ modality: state.modality }));
     const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa };
-    bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due?tab=${k}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
+    bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due${query({ tab: k, modality: state.modality })}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
       (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">${esc(fmtMonth(month))} ${icon('close')}</a>` : '') +
       (day ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">Due ${esc(dayLabel(day))} ${icon('close')}</a>` : '');
   }, 1);
+  tabs();
 
   const sky = dueSkyline($('[data-sky]', box), state, {
     onPick: (date) => go('equipment-register/due' + query({ tab, day: date, modality: state.modality })),
@@ -113,7 +115,7 @@ function duePage(box, q) {
   filterList(box, {
     state,
     url: '/api/equipment/due',
-    changed: () => { count([]); sky(); },
+    changed: () => { count([]); sky(); tabs(); },
     draw: (list, r) => {
       if (!r.items.length) {
         list.innerHTML = empty('Nothing due here');
