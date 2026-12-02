@@ -236,11 +236,11 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	void importChecksFirstAndSavesOnlyGoodRows() {
 		client("KG Hospital");
 		List<Map<String, String>> rows = List.of(
-				Map.of("Hospital", "kg hospital", "Type", "C arm", "Sl No", "CF-1", "QA Date", "22/11/2026"),
-				Map.of("Hospital", "CL-0001", "Type", "Ultrasound", "Sl No", "US-1"),
-				Map.of("Hospital", "CL-0001", "Type", "C-Arm", "Sl No", "cf 1"),
-				Map.of("Hospital", "Nobody", "Type", "OPG", "Sl No", "O-1"),
-				Map.of("Hospital", "CL-0001", "Type", "OPG", "Sl No", "O-2", "AERB status", "Registered"));
+				Map.of("Hospital", "kg hospital", "Type", "C arm", "Serial No", "CF-1", "QA Date", "22/11/2026"),
+				Map.of("Hospital", "CL-0001", "Type", "Ultrasound", "Serial No", "US-1"),
+				Map.of("Hospital", "CL-0001", "Type", "C-Arm", "Serial No", "cf 1"),
+				Map.of("Hospital", "Nobody", "Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "CL-0001", "Type", "OPG", "Serial No", "O-2", "AERB status", "Registered"));
 
 		Map<String, Object> check = imports.importRows(rows, true, engineer);
 		assertThat(check).containsEntry("valid", 1).containsEntry("invalid", 4).containsEntry("imported", 0);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -50,10 +51,30 @@ class ImportMapperTest {
 
 	@Test
 	void headersAreLoose() {
-		Map<String, String> fields = ImportMapper.fields(Map.of("Client Name", "KG Hospital", "Sl. No", "CF-1",
+		Map<String, String> fields = ImportMapper.fields(Map.of("Client Name", "KG Hospital", "Serial. No", "CF-1",
 				"Equipment_Type", "C arm", "Reg-No", "AERB/1", "Date of QA", "22/11/2026", "Colour", "blue"));
 		assertThat(fields).containsOnly(Map.entry("client", "KG Hospital"), Map.entry("serial", "CF-1"),
 				Map.entry("modality", "C arm"), Map.entry("licence", "AERB/1"), Map.entry("lastQa", "22/11/2026"));
+	}
+
+	/** Sl. No. numbers the rows of a sheet; it is never the machine's serial number. */
+	@ParameterizedTest
+	@ValueSource(strings = { "Sl. No.", "Sr. No", "S.No", "Sl No" })
+	void rowNumberColumnIsNotTheSerial(String header) {
+		Map<String, String> row = new LinkedHashMap<>();
+		row.put(header, "1");
+		row.put("Serial No", "CF-20391");
+		assertThat(ImportMapper.fields(row)).containsEntry("serial", "CF-20391");
+
+		Map<String, String> onlyRowNumber = ImportMapper.fields(Map.of(header, "1"));
+		assertThatThrownBy(() -> ImportMapper.serial(onlyRowNumber)).hasMessage("Serial number is missing");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Serial", "Serial No.", "Serial Number", "Machine Serial", "Machine Serial No",
+			"Equipment Serial", "Equipment Serial No" })
+	void serialHeaders(String header) {
+		assertThat(ImportMapper.fields(Map.of(header, "CF-1"))).containsEntry("serial", "CF-1");
 	}
 
 	@Test
