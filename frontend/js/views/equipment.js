@@ -4,6 +4,7 @@ import {
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
+import { parseCells } from '../cells.js';
 import { joined, makeModel } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
@@ -312,32 +313,6 @@ const SAMPLE = `Client\tModality\tSerial No\tMake\tModel\tAERB status\tLicence N
 CL-0001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
 CL-0001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
 CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
-
-/** Reads pasted cells or CSV: tab or comma, quoted cells, quotes doubled inside quotes. */
-function parseCells(text) {
-  const clean = text.replace(/^﻿/, '');
-  const separator = clean.split('\n', 1)[0].includes('\t') ? '\t' : ',';
-  const rows = [];
-  let row = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < clean.length; i++) {
-    const ch = clean[i];
-    if (quoted) {
-      if (ch === '"' && clean[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"' && cell === '') quoted = true;
-    else if (ch === separator) { row.push(cell); cell = ''; }
-    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-    else if (ch !== '\r') cell += ch;
-  }
-  row.push(cell);
-  rows.push(row);
-  const filled = rows.filter((r) => r.some((c) => c.trim() !== ''));
-  const heads = (filled.shift() || []).map((h) => h.trim());
-  return filled.map((r) => Object.fromEntries(heads.map((h, i) => [h, (r[i] || '').trim()]).filter(([h]) => h)));
-}
 
 function importPage(box) {
   if (!allowed(box, can.editEquipment(), 'import machines')) return;
