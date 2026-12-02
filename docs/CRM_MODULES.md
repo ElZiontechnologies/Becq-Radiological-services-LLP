@@ -6,11 +6,12 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 
 | Where | What |
 |---|---|
-| `backend/.../db/migration/V3…V5` | Tables, constraints, indexes |
+| `backend/.../db/migration/V3…V6` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
+| `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
 | `frontend/e2e/crm-flow.js` | Browser test of the main flow |
@@ -44,7 +45,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
-Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
+Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms, `publicBaseUrl` for QR codes, null when not set), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
 50 rows with `total`, `page` and `pageSize`; clients are always paged, and the other lists without `page` return at most 500 rows.
 `board=true` returns open requests and those completed in the last 30 days. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
 offices.
@@ -56,7 +57,7 @@ schedule or authorise** before calling.
 
 | Team | Contract |
 |---|---|
-| QA & Reports | `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` and remove `qa-reports` from `PENDING` in `app.js` |
+| QA & Reports | Prefer `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` and set `QA_READY = true` in `core.js`: until then no Start QA button is shown and `#qa-reports` stays a Coming soon page |
 | Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW` |
 | Staff Management | None. We show the engineer name the Scheduler sets |
 | Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
@@ -64,14 +65,15 @@ schedule or authorise** before calling.
 | Compliance | Read `GET /equipment` (`aerbStatus`, `licenceRegNo`, `dueStatus`) and `GET /clients/{id}` (RSO, NABH) |
 | Password Management | Read `aerbEquipmentId`, `licenceRegNo`, `eloraInstituteId`. We store no passwords |
 | Dashboard | `GET /crm/summary`, `GET /equipment/due` |
-| Settings | Owns `app_setting` and `number_series`; we only read them. A change takes effect on the next request |
+| Settings | Owns `app_setting` and `number_series`; we only read them. A change takes effect on the next request. A number setting that is not a positive whole number is logged and its default used. `public_base_url` (e.g. `https://qa.example.com`) is the address QR codes link to; empty means the address the page was opened from |
 
 ## Run and test
 
 1. Follow "Run it locally" in the README, including the seed step.
 2. Backend tests need a PostgreSQL database whose name ends in `_test`. **It is wiped on every run.** Create it once with
    `docker compose exec db createdb -U becq becq_test`, set `TEST_DB_PASSWORD` (or `DB_PASSWORD`), then run `./mvnw test`.
-3. Browser test: see the comment at the top of `frontend/e2e/crm-flow.js`. It needs a freshly seeded database.
+3. Frontend unit tests: `node --test "frontend/test/*.test.js"` and `node --test frontend/e2e/skyline.test.js` (Node 22 or later).
+4. Browser test: see the comment at the top of `frontend/e2e/crm-flow.js`. It needs a freshly seeded database.
 
 `V5` creates `pg_trgm`. The database user must own the database or have CREATE on it.
 
@@ -91,15 +93,22 @@ schedule or authorise** before calling.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-
+- Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
+- A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
+  but can be ticked by hand.
+- Only ADMIN and ACCOUNTS can export the client CSV. Phone numbers such as `+91 98430 12345` export without the apostrophe that guards
+  against formulas.
+- A full-page form that has been typed in asks before it is left, and the browser asks before the tab is closed. A dialog keeps Tab inside
+  itself, and a click beside it does not close it once something is typed.
 - Decommissioning a machine marks its unfinished items "Not tested" with the reason "Machine decommissioned: …"
   (`ServiceRequestService.closeItemsOfDecommissionedMachine`, called inside the decommission). A client with open requests
   can't be made inactive; the refusal names them (BECQ to confirm, D2).
 - A request with an issued report can't be cancelled; mark its other machines "Not tested" instead (BECQ to confirm, D3).
 
 - A QR code holds a link (`#equipment-register/{id}/scan` or `#client-dashboard/{id}/scan`), not the details. A sticker printed once always
-  opens the latest saved details. The person scanning must be signed in. Print stickers from the live site: the link uses the address the page
-  was opened from. Older `#equipment-register/{id}` links still work.
+  opens the latest saved details. The person scanning must be signed in. The link starts with `public_base_url`; while that is empty it uses the
+  address the page was opened from, and the QR panel warns when that is an IP address, localhost or plain http (BECQ to confirm, D5). Older
+  `#equipment-register/{id}` links still work.
 - "Today" is the date in India, whatever the server's time zone.
 - A request is stuck after 7 days in NEW, when its visit date has passed while SCHEDULED, or after 14 days IN_PROGRESS with no change.
 - Machines of inactive clients leave the due lists and the summary.
@@ -114,7 +123,11 @@ schedule or authorise** before calling.
 | Question | Until answered |
 |---|---|
 | Does a failed QA move the next due date? | No (one line in `applyQaResult`) |
-| Does the request counter restart each year? | No |
+| Does the request counter restart each year? | No; the number carries the year (D4) |
+| Where do QR stickers point? | `public_base_url`, else the address the page was opened from (D5) |
+| Should a request whose machines are all "Not tested" close as cancelled? | Yes (D1) |
+| Decommissioning closes the machine's open items; a client with open requests can't be made inactive? | Yes (D2) |
+| May a request with an issued report be cancelled? | No (D3) |
 | May ACCOUNTS create requests? | Yes |
 | May ENGINEER mark "Not tested" and add notes? | Yes |
 | Should machines of inactive clients stay in the due lists? | No |
@@ -122,7 +135,14 @@ schedule or authorise** before calling.
 
 ## Verified and not verified
 
-Verified on 30 Nov 2026, PostgreSQL 18.1, Java 21, Windows 11:
+Verified on 1 Dec 2026, after the bug-fix batches, PostgreSQL 18.1, Java 21, Node 24, Windows 11:
+
+- `mvnw test`: 189 tests, 0 failures. `node --test "frontend/test/*.test.js"`: 8 of 8; `skyline.test.js`: 6 of 6.
+- `crm-flow.js` on a freshly seeded database: 118 of 118 checks passed, console clean. The 12 new checks (hover after an edit, no
+  Start QA, dialogs, ticks, unsaved forms, export button per role, due tabs per modality) were first run against the code before the
+  fixes: the 10 for frontend-only fixes failed there, as they should.
+
+Verified on 30 Nov 2026, before the bug-fix batches:
 
 - `mvnw test`: 117 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
   the way each other module will.
