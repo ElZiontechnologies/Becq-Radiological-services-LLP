@@ -298,6 +298,7 @@ public class EquipmentService {
 		Valid form = validate(raw, raw.clientId());
 		clients.requireActive(raw.clientId());
 		past(raw.lastQaDate(), "lastQaDate", "Last QA date");
+		installedBeforeQa(form.installed(), raw.lastQaDate());
 		refuseDuplicate(form, 0);
 		long id = bind(jdbc.sql("""
 				INSERT INTO equipment (client_id, site_id, modality, make, model, serial_no, serial_norm, aerb_equipment_id,
@@ -329,6 +330,7 @@ public class EquipmentService {
 			throw ApiException.invalid("clientId", "A machine can't be moved to another client here");
 		}
 		Valid form = validate(raw, stored.clientId());
+		installedBeforeQa(form.installed(), stored.lastQaDate());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
 				UPDATE equipment SET site_id = :siteId, modality = :modality, make = :make, model = :model,
@@ -469,6 +471,12 @@ public class EquipmentService {
 				rating(form.maxMa(), "maxMa", "Max mA"), rating(form.maxMas(), "maxMas", "Max mAs"),
 				rating(form.ratedContinuousMa(), "ratedContinuousMa", "Rated continuous mA"),
 				Checks.text(form.room(), 80, "room", "Room"), form.installationDate(), frequency, status);
+	}
+
+	private static void installedBeforeQa(LocalDate installed, LocalDate lastQa) {
+		if (installed != null && lastQa != null && installed.isAfter(lastQa)) {
+			throw ApiException.invalid("installationDate", "Installation date can't be after the last QA date");
+		}
 	}
 
 	private static BigDecimal rating(BigDecimal value, String field, String label) {

@@ -196,6 +196,18 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void installationComesBeforeTheLastQa() {
+		long client = client("KG Hospital");
+		EquipmentForm form = new EquipmentForm(client, null, "C_ARM", null, null, "A1", null, null, null, null, null, null,
+				null, null, null, LocalDate.of(2025, 6, 1), LocalDate.of(2025, 1, 1), 24, null);
+		assertThat(refused(() -> equipment.create(form, admin)).field()).isEqualTo("installationDate");
+		long id = machine(client, "A2", "2025-01-01");
+		EquipmentForm update = new EquipmentForm(client, null, "C_ARM", null, null, "A2", null, null, null, null, null, null,
+				null, null, null, LocalDate.of(2025, 6, 1), null, 24, null);
+		assertThat(refused(() -> equipment.update(id, update, admin)).field()).isEqualTo("installationDate");
+	}
+
+	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");
 		long first = machine(client, "A1", null);
