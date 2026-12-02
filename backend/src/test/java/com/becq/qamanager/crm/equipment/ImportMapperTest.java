@@ -93,6 +93,22 @@ class ImportMapperTest {
 		assertThat(ImportMapper.fields(Map.of(header, "OPG"))).containsEntry("modality", "OPG");
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "Not working,UNDER_REPAIR", "Out of service,UNDER_REPAIR", "Not in service,UNDER_REPAIR",
+			"Breakdown,UNDER_REPAIR", "Under repair,UNDER_REPAIR", "Repair,UNDER_REPAIR", "Working,IN_SERVICE",
+			"In service,IN_SERVICE", "Active,IN_SERVICE", "In Service,IN_SERVICE" })
+	void understandsStatusSpellings(String text, String status) {
+		assertThat(ImportMapper.status(text)).isEqualTo(status);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Condemned", "Decommissioned" })
+	void decommissionedMachinesAreDecommissionedAfterTheImport(String text) {
+		assertThatThrownBy(() -> ImportMapper.status(text)).hasMessageContaining(text)
+			.hasMessageContaining("decommission")
+			.hasMessageContaining("after the import");
+	}
+
 	@Test
 	void serialIsRequired() {
 		assertThatThrownBy(() -> ImportMapper.serial(Map.of())).hasMessage("Serial number is missing");

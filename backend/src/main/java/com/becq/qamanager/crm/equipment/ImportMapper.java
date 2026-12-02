@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Understands the many ways old Excel sheets spell headers, modalities and dates. No Spring, no database. */
 public final class ImportMapper {
@@ -150,12 +151,14 @@ public final class ImportMapper {
 			return "IN_SERVICE";
 		}
 		String letters = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
-		if (letters.contains("repair")) {
+		// First, so that "not working" is not read as working.
+		if (Stream.of("not", "out", "break", "repair", "down").anyMatch(letters::contains)) {
 			return "UNDER_REPAIR";
 		}
 		if (letters.contains("service") || letters.contains("working") || letters.equals("active")) {
 			return "IN_SERVICE";
 		}
-		throw new IllegalArgumentException("Status \"" + text + "\" is not known. Use In service or Under repair");
+		throw new IllegalArgumentException("Status \"" + text + "\" can't be imported. Use In service or Under repair, "
+				+ "and decommission the machine after the import");
 	}
 }
