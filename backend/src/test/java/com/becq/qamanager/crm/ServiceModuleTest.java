@@ -246,6 +246,19 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			.containsEntry("cancelReason", "All machines not tested: Machine decommissioned: Sold to dealer");
 	}
 
+	/** Decision D3: issued reports stay valid, so the request must be finished instead. */
+	@Test
+	void requestWithIssuedReportsCannotBeCancelled() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		long id = request(client, first, machine(client, "A2", null));
+		requests.markItemReportIssued(id, first, "TC1", TODAY, engineer);
+		ApiException ex = refused(() -> requests.cancel(id, "Client asked to postpone", admin));
+		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(ex).hasMessageContaining("Reports were already issued").hasMessageContaining("Not tested");
+		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
+	}
+
 	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");

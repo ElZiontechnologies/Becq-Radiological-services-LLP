@@ -146,7 +146,7 @@ async function requestPage(box, id) {
   const open = isOpen(r);
   const edit = can.editRequests();
   box.innerHTML = pageHead(`${esc(r.requestNo)} ${statusBadge(r.status)} ${urgentBadge(r)} ${stuck(r)}`,
-    `<button class="btn" data-job>${icon('print')}Job card</button>${edit && open ? '<button class="btn" data-cancel>Cancel request</button>' : ''}`,
+    `<button class="btn" data-job>${icon('print')}Job card</button>${edit && open && !r.items.some((i) => i.itemStatus === 'REPORT_ISSUED') ? '<button class="btn" data-cancel>Cancel request</button>' : ''}`,
     `<a href="#client-dashboard/${r.clientId}">${esc(r.clientName)}</a> · requested ${fmtDate(r.requestDate)}${r.createdBy ? ` by ${esc(r.createdBy)}` : ''} ${age(r)}`) +
     stepper(r) +
     (r.status === 'CANCELLED' ? `<div class="note">Cancelled: ${esc(r.cancelReason)}</div>` : '') +

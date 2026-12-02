@@ -222,7 +222,13 @@ public class ServiceRequestService {
 	public void cancel(long id, String rawReason, SessionUser user) {
 		Access.require(user, Access.REQUEST_EDIT);
 		String reason = Checks.reason(rawReason, 10, 500);
-		closeAsCancelled(lock(id), reason, user);
+		Current current = lock(id);
+		// BECQ to confirm (D3): issued reports stay valid, so such a request is finished, not cancelled.
+		if (items(id).stream().anyMatch(item -> item.status().equals("REPORT_ISSUED"))) {
+			throw ApiException.conflict(null,
+					"Reports were already issued for this request; mark the other machines Not tested instead");
+		}
+		closeAsCancelled(current, reason, user);
 	}
 
 	@Transactional
