@@ -11,6 +11,11 @@ public final class SharedSql {
 			('NEW', 'SCHEDULED', 'IN_PROGRESS')
 			""";
 
+	/** Items still to be done; a finished item no longer holds its machine. */
+	public static final String UNFINISHED_ITEM = """
+			i.item_status NOT IN ('REPORT_ISSUED', 'NOT_TESTED')
+			""";
+
 	/** Waiting too long in NEW, or the planned visit did not happen. */
 	public static final String STUCK = """
 			COALESCE((r.status = 'NEW' AND r.request_date < :stuckBefore)

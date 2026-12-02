@@ -432,7 +432,7 @@ public class ServiceRequestService {
 				FROM service_request_item i
 				JOIN service_request r ON r.id = i.request_id
 				WHERE i.equipment_id IN (:ids) AND r.status IN
-				""" + SharedSql.OPEN_STATUSES)
+				""" + SharedSql.OPEN_STATUSES + " AND " + SharedSql.UNFINISHED_ITEM)
 			.param("ids", items.stream().map(ServiceRequestForm.Item::equipmentId).collect(Collectors.toSet()))
 			.query(rs -> {
 				open.put(new ServiceRequestForm.Item(rs.getLong("equipment_id"), rs.getString("service_type")),

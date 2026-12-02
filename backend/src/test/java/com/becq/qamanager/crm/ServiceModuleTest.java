@@ -189,6 +189,28 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(requestStatus(id)).isEqualTo("COMPLETED");
 	}
 
+	/** Only unfinished items hold a machine: one marked Not tested or reported is free for its next visit. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void finishedMachinesAreFreeForANewRequest() {
+		long client = client("KG Hospital");
+		long pending = machine(client, "A1", null);
+		long untested = machine(client, "B1", "2024-12-10");
+		long reported = machine(client, "C1", null);
+		long id = request(client, pending, untested, reported);
+		requests.markNotTested(id, itemId(id, 1), "Room locked", admin);
+		requests.markItemReportIssued(id, reported, "TC1", TODAY, engineer);
+		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
+
+		assertThat(equipment.get(untested)).containsEntry("openRequestId", null);
+		assertThat(equipment.get(pending)).containsEntry("openRequestId", id);
+		List<Map<String, Object>> bundled = (List<Map<String, Object>>) equipment.bundles(30, client).getFirst().get("machines");
+		assertThat(bundled).extracting(row -> row.get("id")).containsExactlyInAnyOrder(untested, reported);
+		assertThat(requests.create(requestForm(client, untested), admin)).containsKey("requestNo");
+		assertThat(requests.create(requestForm(client, reported), admin)).containsKey("requestNo");
+		assertThat(refused(() -> request(client, pending)).status()).isEqualTo(HttpStatus.CONFLICT);
+	}
+
 	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");

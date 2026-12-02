@@ -93,7 +93,8 @@ schedule or authorise** before calling.
 - Machines of inactive clients leave the due lists and the summary.
 - A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
 - A request where every machine is "Not tested" does not complete; cancel it.
-- A machine stays blocked for the same service until its request is completed or cancelled, even when its own item is done.
+- A machine is held by an open request only while its item is still to be done. Once it is "Not tested" or its report is
+  issued, it can go into a new request.
 
 ## Open decisions for BECQ
 

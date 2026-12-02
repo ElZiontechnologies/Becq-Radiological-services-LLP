@@ -45,7 +45,7 @@ public class EquipmentService {
 	private static final BigDecimal MAX_RATING = new BigDecimal("99999.99");
 
 	/**
-	 * The machine's open request, its QA request first, and every open service of it as "QA_TEST=BRS/26/RN/0001,…".
+	 * The machine's open request (only items still to be done count), its QA request first, and every open service of it as "QA_TEST=BRS/26/RN/0001,…".
 	 */
 	private static final String OPEN_REQUEST_SQL = """
 			CROSS JOIN LATERAL (
@@ -55,7 +55,7 @@ public class EquipmentService {
 			    FROM service_request_item i
 			    JOIN service_request r ON r.id = i.request_id
 			    WHERE i.equipment_id = e.id AND r.status IN
-			""" + SharedSql.OPEN_STATUSES + """
+			""" + SharedSql.OPEN_STATUSES + " AND " + SharedSql.UNFINISHED_ITEM + """
 			) o
 			""";
 
