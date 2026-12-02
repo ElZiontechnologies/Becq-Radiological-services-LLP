@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -87,8 +88,9 @@ public final class ImportMapper {
 		return result;
 	}
 
-	public static String modality(String text) {
-		String letters = text == null ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+	public static String modality(String cell) {
+		String text = Objects.requireNonNullElse(cell, "");
+		String letters = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
 		if (letters.isEmpty()) {
 			throw new IllegalArgumentException("Modality is missing");
 		}
