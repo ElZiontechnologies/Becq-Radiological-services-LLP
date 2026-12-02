@@ -38,7 +38,7 @@ class ImportMapperTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "2026-11-22", "22/11/2026", "22-11-2026", "22.11.2026", "22 Nov 2026", "22-Nov-2026",
-			"22/11/26" })
+			"22/11/26", "22-Nov-26", "22-11-26", "2026/11/22", "22 November 2026", "22-November-2026" })
 	void understandsDateSpellings(String text) {
 		assertThat(ImportMapper.date(text, "Last QA date")).isEqualTo(LocalDate.of(2026, 11, 22));
 	}

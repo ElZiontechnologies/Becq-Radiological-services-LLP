@@ -55,7 +55,8 @@ public final class ImportMapper {
 	}
 
 	private static final List<DateTimeFormatter> DATES = List.of(format("uuuu-MM-dd"), format("d/M/uuuu"),
-			format("d-M-uuuu"), format("d.M.uuuu"), format("d MMM uuuu"), format("d-MMM-uuuu"), format("d/M/uu"));
+			format("d-M-uuuu"), format("d.M.uuuu"), format("d MMM uuuu"), format("d-MMM-uuuu"), format("d/M/uu"),
+			format("d-MMM-uu"), format("d-M-uu"), format("uuuu/M/d"), format("d MMMM uuuu"), format("d-MMMM-uuuu"));
 
 	private ImportMapper() {
 	}
