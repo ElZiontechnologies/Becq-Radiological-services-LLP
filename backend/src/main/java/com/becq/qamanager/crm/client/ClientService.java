@@ -418,7 +418,7 @@ public class ClientService {
 				SELECT client_code
 				FROM client
 				WHERE name_norm = :nameNorm AND id <> :ownId
-				  AND CASE WHEN CAST(:gstin AS text) IS NULL THEN lower(city) = lower(:city) ELSE gstin = :gstin END
+				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND gstin = :gstin))
 				LIMIT 1""")
 			.param("nameNorm", form.nameNorm())
 			.param("ownId", ownId)

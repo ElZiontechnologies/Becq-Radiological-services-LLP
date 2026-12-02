@@ -87,6 +87,9 @@ schedule or authorise** before calling.
   development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
 
+- A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
+  `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
+
 - Decommissioning a machine marks its unfinished items "Not tested" with the reason "Machine decommissioned: …"
   (`ServiceRequestService.closeItemsOfDecommissionedMachine`, called inside the decommission). A client with open requests
   can't be made inactive; the refusal names them (BECQ to confirm, D2).

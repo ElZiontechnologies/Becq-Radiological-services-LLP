@@ -139,6 +139,20 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void sameNameAndCityIsOneClientWithOrWithoutGstin() {
+		client("Sri Murugan Scans");
+		ApiException ex = refused(() -> clients.create(clientForm("Sri Murugan Scans", "Coimbatore", "Tamil Nadu",
+				"33AABCK1234F1Z6"), admin));
+		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(ex).hasMessageContaining("already registered as CL-0001");
+		long salem = (long) clients.create(clientForm("Sri Murugan Scans", "Salem", "Tamil Nadu", "33AABCK1234F1Z6"), admin)
+			.get("id");
+		assertThat(refused(() -> clients.create(clientForm("Sri Murugan Scans", "Erode", "Tamil Nadu", "33AABCK1234F1Z6"),
+				admin)).status()).isEqualTo(HttpStatus.CONFLICT);
+		clients.update(salem, clientForm("Sri Murugan Scans", "Salem", "Tamil Nadu", "33AABCK1234F1Z6"), admin);
+	}
+
+	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");
 		assertThat(clients.similar("KG Hosptal")).extracting(row -> row.get("name")).containsExactly("KG Hospital");
