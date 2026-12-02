@@ -93,7 +93,8 @@ public class ClientService {
 		});
 	}
 
-	public String exportCsv(String q, String type, String city, Boolean active, String health) {
+	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {
+		Access.require(user, Access.EXPORT);
 		return ClientCsv.write(rows(q, type, city, active, health, 20_000, 0));
 	}
 

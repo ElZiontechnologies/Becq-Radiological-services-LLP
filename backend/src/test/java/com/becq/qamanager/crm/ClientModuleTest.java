@@ -201,6 +201,16 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void onlyAdminAndAccountsExportClients() {
+		client("KG Hospital");
+		for (var user : List.of(engineer, viewer)) {
+			assertThat(refused(() -> clients.exportCsv(null, null, null, null, null, user)).status())
+				.isEqualTo(HttpStatus.FORBIDDEN);
+		}
+		assertThat(clients.exportCsv(null, null, null, null, null, accounts)).contains("KG Hospital");
+	}
+
+	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");
 		assertThat(clients.similar("KG Hosptal")).extracting(row -> row.get("name")).containsExactly("KG Hospital");
@@ -239,7 +249,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	void csvCannotCarryAFormula() {
 		client("=HYPERLINK(\"x\")");
-		String csv = clients.exportCsv(null, null, null, null, null);
+		String csv = clients.exportCsv(null, null, null, null, null, admin);
 		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 

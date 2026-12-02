@@ -15,6 +15,8 @@ public final class Access {
 	/** Notes and "Not tested": the engineers on site do these too. */
 	public static final Set<String> REQUEST_WORK = Set.of("ADMIN", "ACCOUNTS", "ENGINEER");
 	public static final Set<String> MONEY_READ = Set.of("ADMIN", "ACCOUNTS");
+	/** The client list as CSV: contact details of every client leave the system. */
+	public static final Set<String> EXPORT = Set.of("ADMIN", "ACCOUNTS");
 
 	private Access() {
 	}

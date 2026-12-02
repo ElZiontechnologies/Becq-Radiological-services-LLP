@@ -76,10 +76,12 @@ public class ClientController {
 	@GetMapping("/export.csv")
 	public ResponseEntity<byte[]> export(@RequestParam(required = false) String q,
 			@RequestParam(required = false) String type, @RequestParam(required = false) String city,
-			@RequestParam(required = false) Boolean active, @RequestParam(required = false) String health) {
+			@RequestParam(required = false) Boolean active, @RequestParam(required = false) String health,
+			@AuthenticationPrincipal SessionUser user) {
+		String csv = clients.exportCsv(q, type, city, active, health, user);
 		return ResponseEntity.ok()
 			.contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
 			.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"becq-clients.csv\"")
-			.body(clients.exportCsv(q, type, city, active, health).getBytes(StandardCharsets.UTF_8));
+			.body(csv.getBytes(StandardCharsets.UTF_8));
 	}
 }

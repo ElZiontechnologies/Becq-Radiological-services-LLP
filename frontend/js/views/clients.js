@@ -26,7 +26,7 @@ function listPage(box, q) {
   const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1 };
   if (state.active === 'all') state.active = '';
   box.innerHTML = pageHead('Client Dashboard',
-    `<a class="btn" data-export download>Export</a>${can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : ''}`) +
+    `${can.exportClients() ? '<a class="btn" data-export download>Export</a>' : ''}${can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : ''}`) +
     `<div class="strip" data-strip>${'<div class="stat"></div>'.repeat(6)}</div>
     <div class="filters">
       ${searchBox('Search name, city, GSTIN or eLORA ID  ( / )', state.q)}
@@ -53,7 +53,10 @@ function listPage(box, q) {
     path: 'client-dashboard',
     url: '/api/clients',
     address: () => ({ ...state, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' }),
-    changed: () => { $('[data-export]', box).href = '/api/clients/export.csv' + query({ ...state, page: '' }); },
+    changed: () => {
+      const exportLink = $('[data-export]', box);
+      if (exportLink) exportLink.href = '/api/clients/export.csv' + query({ ...state, page: '' });
+    },
     draw: drawList
   });
   drawStrip($('[data-strip]', box));
