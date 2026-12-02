@@ -185,6 +185,17 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	void underRepairMachinesAreNotBundled() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		equipment.create(machineForm(client, "C_ARM", "B1", "2024-12-10", null, "UNDER_REPAIR"), admin);
+		long second = machine(client, "C1", null);
+		List<Map<String, Object>> bundled = (List<Map<String, Object>>) equipment.bundles(30, client).getFirst().get("machines");
+		assertThat(bundled).extracting(row -> row.get("id")).containsExactly(first, second);
+	}
+
+	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");
 		long first = machine(client, "A1", null);

@@ -204,7 +204,7 @@ public class EquipmentService {
 	/** Clients where one visit can cover two or more machines. */
 	public List<Map<String, Object>> bundles(int days, Long clientId) {
 		List<Map<String, Object>> rows = dates.bind(jdbc.sql(ROW_SQL + "WHERE " + SharedSql.VISITED + """
-				  AND o.id IS NULL
+				  AND o.id IS NULL AND e.status = 'IN_SERVICE'
 				  AND (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId)
 				  AND (e.next_due_date IS NULL OR e.next_due_date <= :until)
 				ORDER BY c.name_norm, e.client_id, (e.next_due_date IS NOT NULL), e.next_due_date

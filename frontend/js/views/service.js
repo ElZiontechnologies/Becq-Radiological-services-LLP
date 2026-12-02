@@ -92,11 +92,12 @@ async function newPage(box, q) {
     if (!client) { list.innerHTML = empty('Choose a client to see its machines'); return; }
     if (!machines.length) { list.innerHTML = empty('This client has no machines in service', `<a class="btn" href="#equipment-register/new?client=${client.id}">Add a machine</a>`); return; }
     const openIn = (m) => ((m.openServices || '').split(',').find((s) => s.startsWith(type.value + '=')) || '').split('=')[1];
-    const tick = (m) => !openIn(m) && (wanted ? m.id === wanted : type.value === 'QA_TEST' && needsQa(m));
+    // A machine under repair can still be ticked by hand, but is not suggested.
+    const tick = (m) => !openIn(m) && (wanted ? m.id === wanted : type.value === 'QA_TEST' && needsQa(m) && m.status === 'IN_SERVICE');
     const ticked = machines.filter(tick).length;
     list.innerHTML = (ticked && !wanted ? `<div class="note blue">${icon('spark')}${plural(ticked, 'machine')} due soon ${ticked === 1 ? 'is' : 'are'} ticked for you</div>` : '') +
       machines.map((m) => `<label class="machine${openIn(m) ? ' off' : ''}"><input type="checkbox" data-machine="${m.id}" ${tick(m) ? 'checked' : ''} ${openIn(m) ? 'disabled' : ''}>
-        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${dueBadge(m)}${openIn(m) ? `<small>Already in ${esc(openIn(m))}</small>` : ''}</label>`).join('');
+        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? badge('Under repair', 'amber') : ''}${openIn(m) ? `<small>Already in ${esc(openIn(m))}</small>` : ''}</label>`).join('');
   };
   const pick = async (c) => {
     const mine = ++asked;
