@@ -17,6 +17,7 @@ import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.NumberSeriesService;
+import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
 
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClientService {
 
-	private static final int PAGE_SIZE = 50;
 	private static final Set<String> TYPES = Set.of("HOSPITAL", "DIAGNOSTIC_CENTRE", "DENTAL_CLINIC", "LAB", "OTHER");
 	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
 
@@ -85,14 +85,12 @@ public class ClientService {
 	/* ---------- Reading ---------- */
 
 	public Map<String, Object> list(String q, String type, String city, Boolean active, String health, int page) {
-		int safePage = Math.max(1, Math.min(page, 100_000));
-		List<Map<String, Object>> items = rows(q, type, city, active, health, PAGE_SIZE, (safePage - 1) * PAGE_SIZE);
-		// Only there to sort by.
-		items.forEach(row -> row.remove("name_norm"));
-		Map<String, Object> result = ListResult.of(items);
-		result.put("page", safePage);
-		result.put("pageSize", PAGE_SIZE);
-		return result;
+		return Paging.of(page, Paging.SIZE).run(p -> {
+			List<Map<String, Object>> items = rows(q, type, city, active, health, p.limit(), p.offset());
+			// Only there to sort by.
+			items.forEach(row -> row.remove("name_norm"));
+			return items;
+		});
 	}
 
 	public String exportCsv(String q, String type, String city, Boolean active, String health) {

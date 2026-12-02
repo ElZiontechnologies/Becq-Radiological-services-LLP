@@ -193,6 +193,14 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void pagePastTheEndKeepsTheTotal() {
+		client("KG Hospital");
+		Map<String, Object> page = clients.list(null, null, null, null, null, 2);
+		assertThat(items(page)).isEmpty();
+		assertThat(page).containsEntry("total", 1L).containsEntry("page", 2).containsEntry("pageSize", 50);
+	}
+
+	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");
 		assertThat(clients.similar("KG Hosptal")).extracting(row -> row.get("name")).containsExactly("KG Hospital");

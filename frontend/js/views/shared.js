@@ -44,7 +44,15 @@ export function filterList(box, { state, path, url, address = () => state, chang
     load(list, async () => {
       const r = await get(url + query(state));
       // A slower answer to an earlier filter must not replace a newer one.
-      if (mine === asked) draw(list, r);
+      if (mine !== asked) return;
+      // Rows were removed since this page was opened: show the last page there is.
+      if (state.page > 1 && !r.items.length && r.total > 0) {
+        state.page = Math.ceil(r.total / r.pageSize);
+        refresh();
+        return;
+      }
+      draw(list, r);
+      onClick(list, '[data-page]', (b) => { state.page += Number(b.dataset.page); refresh(); });
     });
   };
   const set = (key, value) => {

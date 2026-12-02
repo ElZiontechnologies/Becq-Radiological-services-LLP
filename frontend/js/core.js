@@ -223,7 +223,12 @@ export const timeline = (items, time, html) => `<ol class="timeline">${items.map
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
 /** A list's footer: how many there are, or that only the first ones are shown. */
-export const pager = (r, word) => `<div class="pager"><span>${r.total > r.items.length ? `Showing the first ${r.items.length} of ${r.total}. Use the filters to narrow the list.` : plural(r.total, word)}</span></div>`;
+/** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
+export function pager(r, word) {
+  if (!r.page) return `<div class="pager"><span>${r.total > r.items.length ? `Showing the first ${r.items.length} of ${r.total}. Use the filters to narrow the list.` : plural(r.total, word)}</span></div>`;
+  const pages = Math.ceil(r.total / r.pageSize);
+  return `<div class="pager"><span>${plural(r.total, word)}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
+}
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
 /** Form values as an object: trimmed, blank as null. */

@@ -1,7 +1,7 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
   $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, plural, post, put, query, reasonField, requireReason,
+  fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, statusBadge, table, textarea, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueList, healthOf, initials, joined, nabhOf, needsQa, primaryContact, rsoOf } from '../domain.js';
@@ -42,15 +42,13 @@ function listPage(box, q) {
         !filtered && can.editClients() ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    const pages = Math.ceil(r.total / r.pageSize);
     list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr data-client-id="${c.id}">
       <td><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
       <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
       <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
-      `<div class="pager"><span>${plural(r.total, 'client')}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
-    onClick(list, '[data-page]', (b) => { state.page += Number(b.dataset.page); refresh(); });
+      pager(r, 'client');
   };
-  const refresh = filterList(box, {
+  filterList(box, {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
