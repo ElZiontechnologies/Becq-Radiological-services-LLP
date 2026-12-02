@@ -195,7 +195,7 @@ function formPage(box, client) {
     }
     if (form.elements.name.value.trim() !== name) return;
     found = found.filter((s) => !client || s.id !== client.id);
-    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
+    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
   }, 300));
 
   onSave(form, {

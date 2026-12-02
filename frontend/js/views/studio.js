@@ -2,6 +2,23 @@
 import { $, $$, busy, esc, formValues, icon, toast } from '../core.js';
 import { go } from './shared.js';
 
+/* ---------- Unsaved changes ---------- */
+
+/** The studio form on screen: its address, and whether something was typed since it opened or was saved. */
+let guard = null;
+const unsaved = () => guard && guard.dirty && guard.form.isConnected;
+
+// Registered before app.js renders on hashchange, so a "stay" can stop the new page from being drawn.
+window.addEventListener('hashchange', (e) => {
+  if (!unsaved()) return;
+  if (confirm('Leave without saving? What you typed will be lost.')) { guard = null; return; }
+  e.stopImmediatePropagation();
+  history.replaceState(null, '', guard.hash);
+});
+window.addEventListener('beforeunload', (e) => {
+  if (unsaved()) e.preventDefault();
+});
+
 /** The form's HTML: the sections with Save and Cancel. */
 export const studioForm = (sections, save, back) => `<form class="form crm-form" novalidate>${sections}<div class="form-actions"><button class="btn pri">${esc(save)}</button><a class="btn" href="${esc(back)}">Cancel</a></div></form>`;
 
@@ -11,6 +28,7 @@ export function onSave(form, { path, save, done }) {
     e.preventDefault();
     busy($('.form-actions .btn.pri', form), async () => {
       const saved = await save(formValues(form));
+      if (guard && guard.form === form) guard = null;
       toast(done(saved));
       go(`${path}/${saved.id}`);
     }, form);
@@ -26,6 +44,9 @@ export const previewLines = (rows) => `<dl>${rows.map(([label, value]) => `<div>
  */
 export function studio(box, { eyebrow, title, back, preview, side = null }) {
   const form = $('form', box);
+  const mine = { form, hash: location.hash, dirty: false };
+  guard = mine;
+  form.addEventListener('input', () => { mine.dirty = true; });
   box.classList.add('studio-page');
   form.classList.add('studio');
 
