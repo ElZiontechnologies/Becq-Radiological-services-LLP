@@ -9,7 +9,8 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 | `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
-| `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
+| `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
+| `frontend/js/views/datatable.js` | The list tables' Sort and Export menus, resizable columns and editing a cell in place |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
@@ -114,6 +115,20 @@ schedule or authorise** before calling.
 - The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
   district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
   institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
+- **List tables** (Client Dashboard, Equipment Register, Service):
+  - **Sort** menu: the database sorts the whole list (`sort=key`, `sort=-key` for descending), so page 2 carries on from
+    page 1. Only the keys each list names are accepted; anything else is a 400 on `sort`. The sort is kept in the address.
+  - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
+    CSV comes from the server (`/clients/export.csv`).
+  - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
+    to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
+  - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
+    The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
+    full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
+    Clients: name, city, GSTIN, contact person, mobile, mail (the primary contact keeps its id). Register: hospital name,
+    address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
+    number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
+  - There is no hover card on hospitals any more; their page has everything.
 - The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
   on `GET /clients`).
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.

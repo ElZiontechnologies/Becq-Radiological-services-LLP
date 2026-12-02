@@ -1,6 +1,6 @@
 /* Equipment Register: list, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
@@ -9,6 +9,7 @@ import { clientLink, joined, mailLink, makeModel, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
+import { download, fetchAll, inlineEdit, listTools, resizableColumns, saveClient, saveMachine, wireListTools } from './datatable.js';
 import {
   allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
 } from './shared.js';
@@ -41,7 +42,7 @@ const printStickers = (machines) => printHtml(`<div class="stickers">${machines.
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
+  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1, sort: q.get('sort') || '' };
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
     <button class="btn" data-print disabled>Print QR stickers (0)</button>
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
@@ -49,11 +50,12 @@ function listPage(box, q) {
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
+      ${listTools({ hospital: 'Hospital name', licensee: 'Licensee', elora: 'Ins. eLORA no.', modality: 'Machine', serial: 'Serial no.', nextDue: 'Next QA' }, can.exportClients())}
     </div><div data-list></div>`;
   const print = $('[data-print]', box);
   const count = countButton(print, 'Print QR stickers');
   let chosen = [];
-  filterList(box, {
+  const refresh = filterList(box, {
     state,
     path: 'equipment-register',
     url: '/api/equipment',
@@ -69,14 +71,58 @@ function listPage(box, q) {
         chosen = r.items.filter((m) => ids.includes(m.id));
         count(ids);
       });
+      resizableColumns(list, 'register');
+      // Hospital fields need the client role, the serial number the machine role.
+      inlineEdit(list, r.items, {
+        ...(can.editClients() ? CLIENT_EDITS : {}),
+        ...(can.editEquipment() ? MACHINE_EDITS : {})
+      }, refresh);
     }
+  });
+  wireListTools($('.filters', box), {
+    state,
+    refresh,
+    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
   });
   print.addEventListener('click', () => printStickers(chosen));
 }
 
+const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');
+/** The register's columns in a CSV, as the table shows them. */
+const REGISTER_CSV = [
+  ['Hospital name', (m) => m.clientName], ['Client code', (m) => m.clientCode], ['Address', address], ['Licensee', (m) => m.rsoName],
+  ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
+  ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
+  ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus], ['Open request', (m) => m.openRequest]
+];
+
+const inputOf = (name, label, value, type = 'text', options = null) => ({ name, label, type, value, options });
+/** Hospital fields shown on each machine row. A save changes the hospital, so every row of it shows the change. */
+const CLIENT_EDITS = {
+  hospital: { label: 'Hospital name', inputs: [inputOf('name', 'Hospital name', (m) => m.clientName)], save: (m, v) => saveClient(m.clientId, (b) => { b.name = v.name; }) },
+  address: {
+    label: 'Address',
+    inputs: [inputOf('address', 'Address', (m) => m.clientAddress), inputOf('district', 'District', (m) => m.clientDistrict),
+      inputOf('state', 'State', (m) => m.clientState, 'text', Object.fromEntries(Object.values(STATES).map((s) => [s, s]))),
+      inputOf('pin', 'Pincode', (m) => m.clientPin)],
+    save: (m, v) => saveClient(m.clientId, (b) => { b.address = v.address || null; b.district = v.district || null; b.state = v.state; b.pin = v.pin || null; })
+  },
+  licensee: { label: 'Licensee', inputs: [inputOf('v', 'Licensee', (m) => m.rsoName)], save: (m, v) => saveClient(m.clientId, (b) => { b.rsoName = v.v || null; }) },
+  contact: {
+    label: 'Contact',
+    inputs: [inputOf('phone', 'Reg. mobile no.', (m) => m.clientPhone, 'tel'), inputOf('email', 'Reg. mail ID', (m) => m.clientEmail, 'email')],
+    save: (m, v) => saveClient(m.clientId, (b) => { b.phone = v.phone || null; b.email = v.email || null; })
+  },
+  elora: { label: 'Ins. eLORA no.', inputs: [inputOf('v', 'Ins. eLORA no.', (m) => m.eloraInstituteId)], save: (m, v) => saveClient(m.clientId, (b) => { b.eloraInstituteId = v.v || null; }) }
+};
+/** Machine fields shown in the register. */
+const MACHINE_EDITS = {
+  serial: { label: 'Serial no.', inputs: [inputOf('v', 'Serial no.', (m) => m.serialNo)], save: (m, v) => saveMachine(m.id, (b) => { b.serialNo = v.v; }) }
+};
+
 /**
  * The register: one row per machine with its hospital's columns from the eLORA sheet, then the machine.
- * The hospital opens the client page (and shows its hover card), the serial number the machine page.
+ * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
  */
 function registerTable(r) {
   const first = (r.page - 1) * r.pageSize;
@@ -84,13 +130,13 @@ function registerTable(r) {
     'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ''], r.items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
     <td class="num">${first + i + 1}</td>
-    <td>${clientLink(m)}<small>${esc(m.clientCode)}</small></td>
-    <td class="addr">${esc(joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ') || '–')}</td>
-    <td>${esc(m.rsoName || '–')}</td>
-    <td class="nw">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
-    <td class="nw">${esc(m.eloraInstituteId || '–')}</td>
+    <td data-edit="hospital" data-row="${i}">${clientLink(m)}<small>${esc(m.clientCode)}</small></td>
+    <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
+    <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
+    <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
+    <td class="nw" data-edit="elora" data-row="${i}">${esc(m.eloraInstituteId || '–')}</td>
     <td>${modality(m.modality)}</td>
-    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
+    <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
     <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
     <td class="right">${startQa(m)}</td></tr>`));
 }

@@ -204,20 +204,12 @@ globalThis.crmFlow = async (page) => {
     check('Enter opens it', (await text('.crm-ph h2')).includes('CF-20391'));
   });
 
-  await attempt('hover', async () => {
-    const card = async (selector) => {
-      await page.mouse.move(2, 2);
-      await page.waitForTimeout(500);
-      await page.locator(selector).first().hover({ position: { x: 20, y: 20 } });
-      await page.locator('#hover dl, #hover ul, #hover .hv-foot').first().waitFor({ timeout: 6000 });
-      return page.locator('#hover').innerText();
-    };
+  await attempt('no hover card', async () => {
     await open('client-dashboard');
-    const client = await card('.tbl tr:has-text("KG Hospital")');
-    check('Hospital hover shows its key details', ['KG Hospital', 'CL-0001', '33AABCK1234F1Z6', 'Sample Contact A', 'Overdue', 'CF-20391'].every((s) => client.includes(s)));
-    check('Hover does not navigate', page.url().endsWith('#client-dashboard'));
-    await page.keyboard.press('Escape');
-    check('Esc closes the hover card', await page.locator('#hover').count() === 0);
+    await page.locator('.tbl tr:has-text("KG Hospital")').first().hover({ position: { x: 20, y: 20 } });
+    await page.waitForTimeout(900);
+    check('Hovering a hospital shows no details card', await page.locator('#hover').count() === 0);
+    await page.mouse.move(2, 2);
   });
 
   await attempt('skyline', async () => {
@@ -398,8 +390,15 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('export', async () => {
     await open('client-dashboard');
-    const csv = await page.evaluate(async () => (await fetch(document.querySelector('[data-export]').href)).text());
-    check('Export has the clients', csv.includes('KG Hospital') && csv.includes('"Client code"'));
+    const csv = await page.evaluate(async () => (await fetch('/api/clients/export.csv')).text());
+    check('Client CSV has the clients', csv.includes('KG Hospital') && csv.includes('"Client code"'));
+    await open('equipment-register');
+    await page.click('.dt-menu:has([data-export]) [data-menu]');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-export=json]')]);
+    let json = '';
+    for await (const chunk of await file.createReadStream()) json += chunk;
+    const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
+    check('Export holds every machine, not just one page', JSON.parse(json).length === total && file.suggestedFilename().startsWith('becq-equipment-register-'), `${JSON.parse(json).length} of ${total}`);
   });
 
   await attempt('roles', async () => {
@@ -409,7 +408,7 @@ globalThis.crmFlow = async (page) => {
       await page.reload();
       await page.waitForTimeout(1200);
       const clientButton = await page.locator('[data-new]').count();
-      const exportButton = await page.locator('[data-export]').count();
+      const exportButton = await page.locator('.dt-menu:has([data-export]) > [data-menu]').count();
       await open('equipment-register');
       const machineButton = await page.locator('[data-new]').count();
       await open('service');
@@ -424,24 +423,66 @@ globalThis.crmFlow = async (page) => {
     await page.waitForTimeout(1200);
   });
 
-  await attempt('hover after an edit', async () => {
-    const hover = async () => {
-      await page.mouse.move(2, 2);
-      await page.waitForTimeout(500);
-      await page.locator('.tbl tr:has-text("KG Hospital")').first().hover({ position: { x: 20, y: 20 } });
-      await page.locator('#hover dl, #hover ul, #hover .hv-foot').first().waitFor({ timeout: 6000 });
-      return page.locator('#hover').innerText();
-    };
-    await open('client-dashboard');
-    await hover();
+  await attempt('inline edit', async () => {
+    const kgApi = () => page.evaluate(async () => (await fetch('/api/clients/1')).json());
+    const before = await kgApi();
+    await open('equipment-register');
+    const contact = () => page.locator('.tbl tbody tr', { hasText: 'CF-20391' }).first().locator('td[data-edit=contact]');
+    await contact().hover();
+    await page.waitForTimeout(300);
+    check('A pen shows on an editable cell', await contact().locator('.dt-pen').isVisible());
+    await contact().locator('.dt-pen').click();
+    await page.fill('.dt-form [name=phone]', '0422 2345678');
+    await page.press('.dt-form [name=phone]', 'Enter');
+    await page.waitForTimeout(1500);
+    const rows = await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).allInnerTexts();
+    check('Every machine of the hospital shows the new phone', rows.length > 1 && rows.every((r) => r.includes('0422 2345678')), `${rows.length} rows`);
+    const saved = await kgApi();
+    check('Only the phone changed', saved.phone === '0422 2345678' && saved.email === before.email && saved.rsoName === before.rsoName
+      && saved.gstin === before.gstin && JSON.stringify(saved.contacts) === JSON.stringify(before.contacts));
+    await contact().hover();
+    await contact().locator('.dt-pen').click();
+    await page.fill('.dt-form [name=email]', 'not-a-mail');
+    await page.press('.dt-form [name=email]', 'Enter');
+    await page.waitForTimeout(900);
+    check('A refused edit stays open and says why', (await page.locator('.dt-form .dt-err').innerText()).length > 3);
     await page.keyboard.press('Escape');
-    await open('client-dashboard/1/edit');
-    await page.fill('[name=phone]', '0422 2345678');
-    await page.click('.form-actions .btn.pri');
-    await page.waitForURL(/client-dashboard\/1$/);
+    check('Nothing is saved from a refused edit', (await kgApi()).email === before.email);
+
     await open('client-dashboard');
-    check('Hover shows a change at once', (await hover()).includes('0422 2345678'));
-    await page.keyboard.press('Escape');
+    const person = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().locator('td[data-edit=contactName]');
+    await person.hover();
+    await person.locator('.dt-pen').click();
+    await page.fill('.dt-form [name=v]', 'Sample Contact A1');
+    await page.press('.dt-form [name=v]', 'Enter');
+    await page.waitForTimeout(1500);
+    const after = (await kgApi()).contacts;
+    const primary = (list) => list.find((k) => k.isPrimary);
+    check('Contact person edits the primary contact and keeps its id', primary(after).name === 'Sample Contact A1' && primary(after).id === primary(before.contacts).id
+      && after.length === before.contacts.length && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Sample Contact A1'));
+  });
+
+  await attempt('sort and resize', async () => {
+    await open('service');
+    await page.click('.dt-tools .dt-menu:first-child [data-menu]');
+    await page.click('[data-sort=client]');
+    await page.waitForTimeout(1400);
+    const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1&sort=client')).json()).items.map((r) => r.requestNo));
+    const shown = await page.$$eval('.tbl tbody tr td:first-child', (cells) => cells.map((c) => c.innerText.trim()));
+    check('Sort by client is done by the server and kept in the address', JSON.stringify(shown) === JSON.stringify(api) && page.url().includes('sort=client'), shown.join(' '));
+    const th = () => page.locator('.tbl thead th').nth(2);
+    const w0 = (await th().boundingBox()).width;
+    const g = await th().locator('.dt-grip').boundingBox();
+    await page.mouse.move(g.x + 4, g.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 84, g.y + 10, { steps: 6 });
+    await page.mouse.up();
+    const w1 = (await th().boundingBox()).width;
+    await page.reload();
+    await page.waitForTimeout(1600);
+    const w2 = (await th().boundingBox()).width;
+    check('Dragging a header edge widens the column and the width is kept', w1 > w0 + 60 && Math.abs(w2 - w1) < 3, `${Math.round(w0)} → ${Math.round(w1)} → ${Math.round(w2)}`);
+    await th().locator('.dt-grip').dblclick();
   });
 
   await attempt('due tabs follow the modality', async () => {

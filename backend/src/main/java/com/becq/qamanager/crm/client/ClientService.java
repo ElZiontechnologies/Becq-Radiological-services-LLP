@@ -19,6 +19,7 @@ import com.becq.qamanager.crm.common.NumberSeriesService;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
+import com.becq.qamanager.crm.common.SortKey;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -64,8 +65,13 @@ public class ClientService {
 			SELECT *, count(*) OVER () AS total
 			FROM listed
 			WHERE (CAST(:health AS text) IS NULL OR "health" = :health)
-			ORDER BY name_norm, id
+			ORDER BY {order}
 			LIMIT :limit OFFSET :offset""";
+
+	/** What the client list may be sorted by. */
+	private static final Map<String, String> SORTS = Map.of("name", "name_norm", "type", "type", "city", "lower(city)",
+			"contact", "lower(\"contactName\")", "machines", "\"machines\"", "earliestDue", "\"earliestDue\"");
+	private static final String NAME_ORDER = "name_norm, id";
 
 	private final JdbcClient jdbc;
 	private final NumberSeriesService numbers;
@@ -84,9 +90,11 @@ public class ClientService {
 
 	/* ---------- Reading ---------- */
 
-	public Map<String, Object> list(String q, String type, String city, Boolean active, String health, int page) {
+	/** {@code sort}: a key of SORTS, with a leading "-" for descending; blank sorts by name. */
+	public Map<String, Object> list(String q, String type, String city, Boolean active, String health, int page, String sort) {
+		String order = SortKey.orderBy(sort, SORTS, NAME_ORDER, NAME_ORDER);
 		return Paging.of(page, Paging.SIZE).run(p -> {
-			List<Map<String, Object>> items = rows(q, type, city, active, health, p.limit(), p.offset());
+			List<Map<String, Object>> items = rows(q, type, city, active, health, order, p.limit(), p.offset());
 			// Only there to sort by.
 			items.forEach(row -> row.remove("name_norm"));
 			return items;
@@ -95,12 +103,12 @@ public class ClientService {
 
 	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {
 		Access.require(user, Access.EXPORT);
-		return ClientCsv.write(rows(q, type, city, active, health, 20_000, 0));
+		return ClientCsv.write(rows(q, type, city, active, health, NAME_ORDER, 20_000, 0));
 	}
 
-	private List<Map<String, Object>> rows(String q, String type, String city, Boolean active, String health, int limit,
-			int offset) {
-		return dates.bind(jdbc.sql(LIST_SQL))
+	private List<Map<String, Object>> rows(String q, String type, String city, Boolean active, String health, String order,
+			int limit, int offset) {
+		return dates.bind(jdbc.sql(LIST_SQL.replace("{order}", order)))
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.param("type", Checks.blankToNull(type), Types.VARCHAR)
 			.param("city", Checks.blankToNull(city), Types.VARCHAR)

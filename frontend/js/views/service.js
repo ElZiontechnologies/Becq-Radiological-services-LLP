@@ -7,6 +7,7 @@ import {
 import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
 import { allowed, clientPicker, filterList, load, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
+import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
@@ -25,20 +26,36 @@ function listPage(box, q) {
   const board = q.get('view') === 'board';
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
-    : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
+    : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1, sort: q.get('sort') || '' };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
-      <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>`}</div><div data-list></div>`;
-  filterList(box, {
+      <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
+      ${listTools({ requestNo: 'Request', date: 'Date', client: 'Client', ulr: 'ULR no.', nextDue: 'Next QA', visit: 'Visit', status: 'Status' }, can.exportClients())}`}</div><div data-list></div>`;
+  const refresh = filterList(box, {
     state,
     path: 'service',
     url: '/api/requests',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     draw: board ? drawBoard : drawList
   });
+  if (!board) {
+    wireListTools($('.filters', box), {
+      state,
+      refresh,
+      exportAs: async (kind) => download('becq-service-requests', kind, REQUEST_CSV, await fetchAll('/api/requests', { ...state, page: '' }))
+    });
+  }
 }
+
+/** The list's columns in a CSV, as the table shows them. */
+const REQUEST_CSV = [
+  ['Request', (x) => x.requestNo], ['Date', (x) => x.requestDate], ['Client', (x) => x.clientName], ['City', (x) => x.clientCity],
+  ['Machines done', (x) => `${x.machinesDone}/${x.machines}`], ['ULR no.', (x) => x.ulrNos], ['Next QA', (x) => x.nextDueDate],
+  ['QA status', (x) => x.dueStatus], ['Visit', (x) => x.visitDate], ['Engineer', (x) => x.engineer], ['Priority', (x) => x.priority],
+  ['Status', (x) => REQUEST_STATUS[x.status] || x.status]
+];
 
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
@@ -52,6 +69,7 @@ function drawList(list, r) {
     <td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
     <td>${urgentBadge(x) || 'Normal'}</td><td>${age(x) || '–'}</td>
     <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + '</div>' + pager(r, 'request');
+  resizableColumns(list, 'service');
 }
 
 /** Cards move only when their status changes, so there is no drag and drop. */

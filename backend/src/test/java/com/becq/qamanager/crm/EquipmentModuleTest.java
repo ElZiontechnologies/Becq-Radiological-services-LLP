@@ -213,10 +213,10 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		for (int i = 1; i <= 51; i++) {
 			machine(client, "P" + i, null);
 		}
-		Map<String, Object> second = equipment.list(client, null, null, null, 2);
+		Map<String, Object> second = equipment.list(client, null, null, null, 2, null);
 		assertThat(items(second)).hasSize(1);
 		assertThat(second).containsEntry("total", 51L).containsEntry("page", 2).containsEntry("pageSize", 50);
-		assertThat(items(equipment.list(client, null, null, null, null))).hasSize(51);
+		assertThat(items(equipment.list(client, null, null, null, null, null))).hasSize(51);
 		assertThat(items(equipment.due("NO_QA", null, null, null, 1))).hasSize(50);
 		assertThat(equipment.due("NO_QA", null, null, null, 3)).containsEntry("total", 51L);
 	}
@@ -246,7 +246,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 				WHERE id = :id""").param("id", client).update();
 		machine(client, "A1", null);
 		machine(client, "A2", null);
-		List<Map<String, Object>> rows = items(equipment.list(client, null, null, null, 1));
+		List<Map<String, Object>> rows = items(equipment.list(client, null, null, null, 1, null));
 		assertThat(rows).hasSize(2);
 		assertThat(rows.getFirst()).containsEntry("clientAddress", "12 Race Course Road")
 			.containsEntry("clientDistrict", "Coimbatore")
