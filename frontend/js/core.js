@@ -47,6 +47,10 @@ export class ApiError extends Error {
 let sessionEnded = () => {};
 export const onSessionEnded = (fn) => { sessionEnded = fn; };
 
+let saved = () => {};
+/** Called after every change the server accepted, so kept hover details are asked for again. */
+export const onSaved = (fn) => { saved = fn; };
+
 /** Like api(), but returns the data and throws ApiError. Sends the user to sign in when the session has ended. */
 async function call(path, options) {
   let r;
@@ -57,6 +61,7 @@ async function call(path, options) {
   }
   if (r.status === 401) sessionEnded();
   if (!r.ok) throw new ApiError(r.status, r.data);
+  if (options && options.method) saved();
   return r.data;
 }
 

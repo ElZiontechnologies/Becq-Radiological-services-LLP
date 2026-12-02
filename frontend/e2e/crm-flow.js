@@ -18,6 +18,10 @@ async (page) => {
   // Everything else in the console is a problem.
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message));
+  // Leaving a typed form asks first; the flow says yes unless a check wants to see the question kept.
+  let dialogs = 0;
+  let answer = 'accept';
+  page.on('dialog', (d) => { dialogs++; return answer === 'accept' ? d.accept() : d.dismiss(); });
 
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto(base);
@@ -402,11 +406,12 @@ async (page) => {
       await page.reload();
       await page.waitForTimeout(1200);
       const clientButton = await page.locator('[data-new]').count();
+      const exportButton = await page.locator('[data-export]').count();
       await open('equipment-register');
       const machineButton = await page.locator('[data-new]').count();
       await open('service');
       const requestButton = await page.locator('[data-new]').count();
-      check(`${role} sees only its own buttons`, clientButton === client && machineButton === machine && requestButton === request);
+      check(`${role} sees only its own buttons`, clientButton === client && exportButton === client && machineButton === machine && requestButton === request);
       await open('client-dashboard/new');
       check(`${role} ${client ? 'may open' : 'is kept out of'} the client form`, (await page.locator('form.crm-form').count()) === client);
       await page.unroute('**/api/auth/me');
@@ -414,6 +419,35 @@ async (page) => {
     await page.goto(`${base}/#client-dashboard`);
     await page.reload();
     await page.waitForTimeout(1200);
+  });
+
+  await attempt('hover after an edit', async () => {
+    const hover = async () => {
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(500);
+      await page.locator('.tbl tr:has-text("KG Hospital")').first().hover({ position: { x: 20, y: 20 } });
+      await page.locator('#hover dl, #hover ul, #hover .hv-foot').first().waitFor({ timeout: 6000 });
+      return page.locator('#hover').innerText();
+    };
+    await open('client-dashboard');
+    await hover();
+    await page.keyboard.press('Escape');
+    await open('client-dashboard/1/edit');
+    await page.fill('[name=phone]', '0422 2345678');
+    await page.click('.form-actions .btn.pri');
+    await page.waitForURL(/client-dashboard\/1$/);
+    await open('client-dashboard');
+    check('Hover shows a change at once', (await hover()).includes('0422 2345678'));
+    await page.keyboard.press('Escape');
+  });
+
+  await attempt('due tabs follow the modality', async () => {
+    await open('equipment-register/due');
+    const bmd = await page.evaluate(async () => (await (await fetch('/api/equipment/due-months?modality=BMD')).json()).noQa);
+    const all = await page.evaluate(async () => (await (await fetch('/api/equipment/due-months')).json()).noQa);
+    await page.selectOption('[data-f=modality]', 'BMD');
+    await page.waitForTimeout(1500);
+    check('Due tabs count the chosen modality', bmd !== all && (await text('.tabs a:nth-child(3) .count')) === String(bmd), `${bmd} of ${all}`);
   });
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',

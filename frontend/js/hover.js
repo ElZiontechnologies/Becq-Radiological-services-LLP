@@ -1,5 +1,5 @@
 /* One hover card for the whole app: shows details on mouse hover or keyboard focus, never instead of a click. */
-import { ApiError, esc, skeleton } from './core.js';
+import { ApiError, esc, onSaved, skeleton } from './core.js';
 
 const OPEN_AFTER = 220;
 const CLOSE_AFTER = 160;
@@ -96,9 +96,14 @@ window.addEventListener('hashchange', closeHover);
 document.addEventListener('scroll', (e) => { if (card && !card.contains(e.target)) closeHover(); }, true);
 document.addEventListener('click', (e) => { if (card && !card.contains(e.target)) closeHover(); });
 
+const caches = new Set();
+// After any save the kept answers may be out of date.
+onSaved(() => caches.forEach((kept) => kept.clear()));
+
 /** Keeps answers for a short while, so moving the mouse over a list does not ask the server again and again. */
 export function remember(load, ms = 30000) {
   const kept = new Map();
+  caches.add(kept);
   return (key) => {
     const hit = kept.get(key);
     if (hit && Date.now() - hit.at < ms) return hit.value;
