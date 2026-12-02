@@ -607,7 +607,8 @@ globalThis.crmFlow = async (page) => {
     check('Zoomed in, every icon stack holds one day only', spread.length > 0 && spread.every((s) => s.single), JSON.stringify(spread));
     check('Every icon sits on its own date\'s mark', spread.every((s) => s.inside && s.onTick), JSON.stringify(spread));
     await page.mouse.dblclick(at.x - 60, at.y + 6);
-    await page.waitForTimeout(400);
+    // The strip redraws on the next frame, which a background browser may hold back for a while.
+    for (let i = 0; i < 30 && (await text('.hl-range')) !== range; i++) await page.waitForTimeout(100);
     check('Double-click goes back to six months', (await text('.hl-range')) === range, await text('.hl-range'));
     await page.mouse.move(2, 2);
   });

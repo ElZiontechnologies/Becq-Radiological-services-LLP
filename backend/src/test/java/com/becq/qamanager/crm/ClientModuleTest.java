@@ -303,6 +303,10 @@ class ClientModuleTest extends CrmIntegrationTest {
 				admin)).field()).isEqualTo("date");
 		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("NOTE", TODAY, "Hello", null, true), admin)).field())
 			.isEqualTo("kind");
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("PARTY", TODAY, "Hello", null, false), admin)).field())
+			.isEqualTo("kind");
+		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm(null, TODAY, "Hello", null, false), admin)).field())
+			.isEqualTo("kind");
 		assertThat(refused(() -> timelines.addActivity(id, new ActivityForm("CALL", TODAY, " ", null, false), admin)).field())
 			.isEqualTo("body");
 		long other = machine(client("Sri Murugan Scans"), "B1", null);

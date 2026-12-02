@@ -112,15 +112,17 @@ export function resizableColumns(list, key) {
       grip.setPointerCapture(e.pointerId);
       table.classList.add('resizing');
       const move = (m) => { th.style.width = Math.min(560, Math.max(60, w0 + m.clientX - x0)) + 'px'; fit(); };
+      // Ends on release, and also when the browser takes the pointer away (an alert, a lost window), so the
+      // table never stays in resizing mode.
       const up = () => {
         grip.removeEventListener('pointermove', move);
-        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('lostpointercapture', up);
         table.classList.remove('resizing');
         saved[name(th, i)] = th.offsetWidth;
         localStorage.setItem(store, JSON.stringify(saved));
       };
       grip.addEventListener('pointermove', move);
-      grip.addEventListener('pointerup', up);
+      grip.addEventListener('lostpointercapture', up);
     });
     grip.addEventListener('dblclick', () => {
       localStorage.removeItem(store);

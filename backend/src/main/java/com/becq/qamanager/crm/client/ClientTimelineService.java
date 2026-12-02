@@ -152,9 +152,6 @@ public class ClientTimelineService {
 		Access.require(user, Access.CLIENT_WORK);
 		clients.requireActive(clientId);
 		String kind = Checks.oneOf(KINDS, form.kind(), "kind", "Type");
-		if (kind == null) {
-			throw ApiException.invalid("kind", "Choose call, meeting or note");
-		}
 		boolean planned = Boolean.TRUE.equals(form.planned());
 		LocalDate date = Checks.date(form.date(), "date", "Date");
 		if (date == null) {
