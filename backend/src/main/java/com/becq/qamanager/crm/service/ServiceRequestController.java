@@ -39,8 +39,9 @@ public class ServiceRequestController {
 			@RequestParam(required = false) Long clientId,
 			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
 			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
-			@RequestParam(required = false) String q) {
-		return requests.list(status, clientId, from, to, q);
+			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page,
+			@RequestParam(defaultValue = "false") boolean board) {
+		return requests.list(status, clientId, from, to, q, page, board);
 	}
 
 	@GetMapping("/{id}")

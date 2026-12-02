@@ -68,9 +68,9 @@ class ModuleContractTest extends CrmIntegrationTest {
 		long id = (long) requests.createBulk(List.of(first, second), "Due", accounts).getFirst().get("id");
 
 		// Scheduler
-		assertThat(items(requests.list("NEW", null, null, null, null))).extracting(row -> row.get("id")).containsExactly(id);
+		assertThat(items(requests.list("NEW", null, null, null, null, null, false))).extracting(row -> row.get("id")).containsExactly(id);
 		requests.markScheduled(id, TODAY, "Ravi", admin);
-		assertThat(items(requests.list("NEW", null, null, null, null))).isEmpty();
+		assertThat(items(requests.list("NEW", null, null, null, null, null, false))).isEmpty();
 
 		// QA & Reports: one machine is tested, the other could not be
 		requests.markItemInProgress(id, first, engineer);
@@ -78,7 +78,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		requests.markNotTested(id, itemId(id, 1), "Room under renovation", admin);
 
 		// Accounts and Client Feedback pick it up
-		assertThat(items(requests.list("COMPLETED", null, null, null, null))).extracting(row -> row.get("id"))
+		assertThat(items(requests.list("COMPLETED", null, null, null, null, null, false))).extracting(row -> row.get("id"))
 			.containsExactly(id);
 		// Dashboard and Compliance see the new validity
 		assertThat(lookups.summary()).containsEntry("overdue", 0L).containsEntry("openRequests", 0L);
@@ -171,7 +171,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		// Dashboard
 		assertThat(lookups.summary()).containsOnlyKeys("activeClients", "unitsInService", "overdue", "dueSoon", "noQa",
 				"openRequests", "stuckRequests");
-		Map<String, Object> due = items(equipment.due(null, null, null, null)).getFirst();
+		Map<String, Object> due = items(equipment.due(null, null, null, null, null)).getFirst();
 		assertThat(due).containsKeys("clientName", "modality", "serialNo", "nextDueDate", "dueStatus", "daysLeft", "openRequest");
 	}
 }

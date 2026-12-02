@@ -36,15 +36,16 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 |---|---|
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline`, `/clients/export.csv` | read |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month day`), `/due-months`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
-| `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
+| `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
 | `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
-Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms), `health` on clients, `month` on due, `clientId` on bundles. Client lists are paged by 50;
-equipment, due and request lists return at most 500 rows plus `total`. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
+Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
+50 rows with `total`, `page` and `pageSize`; clients are always paged, and the other lists without `page` return at most 500 rows.
+`board=true` returns open requests and those completed in the last 30 days. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
 offices.
 
 ## Hooks for other modules

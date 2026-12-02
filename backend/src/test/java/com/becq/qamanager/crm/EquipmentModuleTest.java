@@ -99,10 +99,10 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> equipment.decommission(id, "Sold to dealer", null, admin)).field()).isEqualTo("date");
 		equipment.decommission(id, "Sold to dealer", TODAY, admin);
 		assertThat(equipment.get(id)).containsEntry("dueStatus", "HIDDEN");
-		assertThat(items(equipment.due(null, null, null, null))).isEmpty();
+		assertThat(items(equipment.due(null, null, null, null, null))).isEmpty();
 		assertThat(refused(() -> request(client, id))).hasMessageContaining("decommissioned");
 		equipment.recommission(id, admin);
-		assertThat(items(equipment.due("OVERDUE", null, null, null))).hasSize(1);
+		assertThat(items(equipment.due("OVERDUE", null, null, null, null))).hasSize(1);
 	}
 
 	@Test
@@ -112,14 +112,14 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		long overdue = machine(client, "LATE", "2024-11-22");
 		long none = machine(client, "NONE", null);
 		machine(client, "FINE", "2026-11-22");
-		assertThat(items(equipment.due(null, null, null, null))).extracting(row -> row.get("id"))
+		assertThat(items(equipment.due(null, null, null, null, null))).extracting(row -> row.get("id"))
 			.containsExactly(none, overdue, soon);
-		assertThat(items(equipment.due("OVERDUE", null, null, null)).getFirst()).containsEntry("daysLeft", -8);
-		assertThat(items(equipment.due("DUE_SOON", null, null, null)).getFirst()).containsEntry("daysLeft", 47);
-		assertThat(items(equipment.due("NO_QA", "OPG", null, null))).isEmpty();
-		assertThat(items(equipment.due(null, null, "2027-01", null))).extracting(row -> row.get("id")).containsExactly(soon);
-		assertThat(refused(() -> equipment.due("ALL", null, null, null)).field()).isEqualTo("bucket");
-		assertThat(refused(() -> equipment.due(null, null, "Jan", null)).field()).isEqualTo("month");
+		assertThat(items(equipment.due("OVERDUE", null, null, null, null)).getFirst()).containsEntry("daysLeft", -8);
+		assertThat(items(equipment.due("DUE_SOON", null, null, null, null)).getFirst()).containsEntry("daysLeft", 47);
+		assertThat(items(equipment.due("NO_QA", "OPG", null, null, null))).isEmpty();
+		assertThat(items(equipment.due(null, null, "2027-01", null, null))).extracting(row -> row.get("id")).containsExactly(soon);
+		assertThat(refused(() -> equipment.due("ALL", null, null, null, null)).field()).isEqualTo("bucket");
+		assertThat(refused(() -> equipment.due(null, null, "Jan", null, null)).field()).isEqualTo("month");
 	}
 
 	@Test
@@ -167,7 +167,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		// Clicking a day lists exactly the machines that were counted.
 		for (Map<String, Object> day : days) {
 			LocalDate date = LocalDate.parse((String) day.get("date"));
-			assertThat(items(equipment.due(null, null, null, date))).hasSize(((Long) day.get("count")).intValue())
+			assertThat(items(equipment.due(null, null, null, date, null))).hasSize(((Long) day.get("count")).intValue())
 				.allSatisfy(row -> assertThat(row).containsEntry("nextDueDate", date.toString()));
 		}
 		clients.deactivate(apollo, "Scan centre closed", admin);
@@ -180,7 +180,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		long client = client("KG Hospital");
 		machine(client, "LATE", "2024-11-22");
 		clients.deactivate(client, "Hospital closed", admin);
-		assertThat(items(equipment.due(null, null, null, null))).isEmpty();
+		assertThat(items(equipment.due(null, null, null, null, null))).isEmpty();
 		assertThat(equipment.dueMonths()).containsEntry("overdue", 0L);
 	}
 
@@ -205,6 +205,20 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		EquipmentForm update = new EquipmentForm(client, null, "C_ARM", null, null, "A2", null, null, null, null, null, null,
 				null, null, null, LocalDate.of(2025, 6, 1), null, 24, null);
 		assertThat(refused(() -> equipment.update(id, update, admin)).field()).isEqualTo("installationDate");
+	}
+
+	@Test
+	void longListsComeInPagesOfFifty() {
+		long client = client("KG Hospital");
+		for (int i = 1; i <= 51; i++) {
+			machine(client, "P" + i, null);
+		}
+		Map<String, Object> second = equipment.list(client, null, null, null, 2);
+		assertThat(items(second)).hasSize(1);
+		assertThat(second).containsEntry("total", 51L).containsEntry("page", 2).containsEntry("pageSize", 50);
+		assertThat(items(equipment.list(client, null, null, null, null))).hasSize(51);
+		assertThat(items(equipment.due("NO_QA", null, null, null, 1))).hasSize(50);
+		assertThat(equipment.due("NO_QA", null, null, null, 3)).containsEntry("total", 51L);
 	}
 
 	@Test

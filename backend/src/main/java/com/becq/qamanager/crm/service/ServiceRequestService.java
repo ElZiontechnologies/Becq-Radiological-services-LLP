@@ -22,6 +22,7 @@ import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.ListResult;
 import com.becq.qamanager.crm.common.NumberSeriesService;
+import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
 
@@ -68,10 +69,12 @@ public class ServiceRequestService {
 
 	/* ---------- Reading ---------- */
 
-	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q) {
+	/** {@code board}: open requests and those completed in the last 30 days, for the board. */
+	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q, Integer page,
+			boolean board) {
 		Checks.date(from, "from", "From");
 		Checks.date(to, "to", "To");
-		return ListResult.of(dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
+		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
 				       i.machines AS "machines", i.done AS "machinesDone", count(*) OVER () AS total
 				FROM service_request r
@@ -85,14 +88,20 @@ public class ServiceRequestService {
 				  AND (CAST(:fromDate AS date) IS NULL OR r.request_date >= :fromDate)
 				  AND (CAST(:toDate AS date) IS NULL OR r.request_date <= :toDate)
 				  AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q)
+				  AND (NOT :board OR r.status IN
+				""" + SharedSql.OPEN_STATUSES + """
+				       OR (r.status = 'COMPLETED' AND r.completed_at >= :boardSince))
 				ORDER BY (r.status IN ('COMPLETED', 'CANCELLED')), r.request_date DESC, r.id DESC
-				LIMIT :limit"""))
+				LIMIT :limit OFFSET :offset"""))
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("clientId", clientId, Types.BIGINT)
 			.param("fromDate", from, Types.DATE)
 			.param("toDate", to, Types.DATE)
 			.param("q", Checks.like(q), Types.VARCHAR)
-			.param("limit", MAX_ROWS)
+			.param("board", board)
+			.param("boardSince", dates.today().minusDays(30))
+			.param("limit", p.limit())
+			.param("offset", p.offset())
 			.query(JsonRow.MAPPER)
 			.list());
 	}

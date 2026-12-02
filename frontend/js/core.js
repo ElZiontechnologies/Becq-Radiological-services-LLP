@@ -225,7 +225,6 @@ export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(
 /** A list's footer: how many there are, or that only the first ones are shown. */
 /** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
 export function pager(r, word) {
-  if (!r.page) return `<div class="pager"><span>${r.total > r.items.length ? `Showing the first ${r.items.length} of ${r.total}. Use the filters to narrow the list.` : plural(r.total, word)}</span></div>`;
   const pages = Math.ceil(r.total / r.pageSize);
   return `<div class="pager"><span>${plural(r.total, word)}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
 }

@@ -39,15 +39,16 @@ public class EquipmentController {
 	@GetMapping
 	public Map<String, Object> list(@RequestParam(required = false) Long clientId,
 			@RequestParam(required = false) String modality, @RequestParam(required = false) String status,
-			@RequestParam(required = false) String q) {
-		return equipment.list(clientId, modality, status, q);
+			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page) {
+		return equipment.list(clientId, modality, status, q, page);
 	}
 
 	@GetMapping("/due")
 	public Map<String, Object> due(@RequestParam(required = false) String bucket,
 			@RequestParam(required = false) String modality, @RequestParam(required = false) String month,
-			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate day) {
-		return equipment.due(bucket, modality, month, day);
+			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate day,
+			@RequestParam(required = false) Integer page) {
+		return equipment.due(bucket, modality, month, day, page);
 	}
 
 	@GetMapping("/due-days")

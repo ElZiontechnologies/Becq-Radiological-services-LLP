@@ -309,6 +309,27 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void theBoardShowsOpenAndRecentlyCompletedRequests() {
+		long client = client("KG Hospital");
+		long open = request(client, machine(client, "A1", null));
+		long recent = completed(client, "A2");
+		long old = completed(client, "A3");
+		jdbc.sql("UPDATE service_request SET completed_at = now() - INTERVAL '60 days' WHERE id = :id").param("id", old).update();
+		long cancelled = request(client, machine(client, "A4", null));
+		requests.cancel(cancelled, "Client asked to postpone", admin);
+		assertThat(items(requests.list(null, null, null, null, null, null, true))).extracting(row -> row.get("id"))
+			.containsExactlyInAnyOrder(open, recent);
+		assertThat(requests.list(null, null, null, null, null, 2, false)).containsEntry("total", 4L).containsEntry("page", 2);
+	}
+
+	private long completed(long client, String serial) {
+		long machine = machine(client, serial, null);
+		long id = request(client, machine);
+		requests.markItemReportIssued(id, machine, "TC-" + serial, TODAY, engineer);
+		return id;
+	}
+
+	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
@@ -408,6 +429,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);
 		}
-		assertThat(requests.list("NEW", null, null, null, null)).containsEntry("total", 1L);
+		assertThat(requests.list("NEW", null, null, null, null, null, false)).containsEntry("total", 1L);
 	}
 }

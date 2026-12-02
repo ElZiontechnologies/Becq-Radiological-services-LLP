@@ -19,7 +19,7 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
-import com.becq.qamanager.crm.common.ListResult;
+import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.crm.common.SharedSql;
@@ -92,7 +92,7 @@ public class EquipmentService {
 
 	/* ---------- Reading ---------- */
 
-	public Map<String, Object> list(Long clientId, String modality, String status, String q) {
+	public Map<String, Object> list(Long clientId, String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
 		return page(jdbc.sql(ROW_SQL + """
 				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId)
@@ -101,16 +101,16 @@ public class EquipmentService {
 				  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
 				       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
 				ORDER BY (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
-				LIMIT :limit""")
+				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
-			.param("serial", Checks.like(serial), Types.VARCHAR));
+			.param("serial", Checks.like(serial), Types.VARCHAR), page);
 	}
 
 	/** Machines of inactive clients are left out: BECQ no longer visits them. */
-	public Map<String, Object> due(String rawBucket, String modality, String rawMonth, LocalDate day) {
+	public Map<String, Object> due(String rawBucket, String modality, String rawMonth, LocalDate day, Integer page) {
 		String bucket = Checks.blankToNull(rawBucket);
 		if (bucket != null && !BUCKETS.contains(bucket)) {
 			throw ApiException.invalid("bucket", "Choose overdue, due soon or no QA");
@@ -128,12 +128,12 @@ public class EquipmentService {
 				  AND (CAST(:monthStart AS date) IS NULL
 				       OR (e.next_due_date BETWEEN :monthStart AND :monthEnd AND e.next_due_date >= :today))
 				ORDER BY (e.next_due_date IS NOT NULL), e.next_due_date, e.id
-				LIMIT :limit""")
+				LIMIT :limit OFFSET :offset""")
 			.param("bucket", bucket, Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("day", day, Types.DATE)
 			.param("monthStart", month == null ? null : month.atDay(1), Types.DATE)
-			.param("monthEnd", month == null ? null : month.atEndOfMonth(), Types.DATE));
+			.param("monthEnd", month == null ? null : month.atEndOfMonth(), Types.DATE), page);
 	}
 
 	/** This month and the next 11. Overdue machines are counted apart, so the first month starts today. */
@@ -530,8 +530,9 @@ public class EquipmentService {
 			.param("userId", user.id());
 	}
 
-	private Map<String, Object> page(JdbcClient.StatementSpec sql) {
-		return ListResult.of(dates.bind(sql).param("limit", MAX_ROWS).query(JsonRow.MAPPER).list());
+	private Map<String, Object> page(JdbcClient.StatementSpec sql, Integer page) {
+		return Paging.of(page, MAX_ROWS)
+			.run(p -> dates.bind(sql).param("limit", p.limit()).param("offset", p.offset()).query(JsonRow.MAPPER).list());
 	}
 
 	private static YearMonth month(String text) {

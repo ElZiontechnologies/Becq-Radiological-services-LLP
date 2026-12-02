@@ -40,7 +40,7 @@ const printStickers = (machines) => printHtml(`<div class="stickers">${machines.
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '' };
+  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
     <button class="btn" data-print disabled>Print QR stickers (0)</button>
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
@@ -56,6 +56,7 @@ function listPage(box, q) {
     state,
     path: 'equipment-register',
     url: '/api/equipment',
+    address: () => ({ ...state, page: state.page > 1 ? state.page : '' }),
     changed: () => count([]),
     draw: (list, r) => {
       if (!r.items.length) {
@@ -80,7 +81,7 @@ function duePage(box, q) {
   const month = q.get('month') || '';
   const day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day')) ? q.get('day') : '';
   const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
-  const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '' };
+  const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '', page: 1 };
   box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
     `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;

@@ -1,6 +1,6 @@
 /* Service: request list and board, new request, and the request page with its job card. */
 import {
-  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, badge, busy, can, dayOf, daysBetween, dueBadge, empty, esc, facts, field, fmtDate,
+  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate,
   fmtTime, formValues, get, icon, input, itemBadge, modal, modality, onClick, options, pageHead, pager, plural, post, printHtml, query, reasonField,
   requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
 } from '../core.js';
@@ -23,7 +23,9 @@ const stuck = (r) => r.stuck ? stuckBadge() : '';
 
 function listPage(box, q) {
   const board = q.get('view') === 'board';
-  const state = { q: q.get('q') || '', status: board ? '' : q.get('status') || '', from: board ? '' : q.get('from') || '', to: board ? '' : q.get('to') || '' };
+  // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
+  const state = board ? { q: q.get('q') || '', board: 'true' }
+    : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox('Search request no. or client  ( / )', state.q)}
@@ -33,7 +35,7 @@ function listPage(box, q) {
     state,
     path: 'service',
     url: '/api/requests',
-    address: () => ({ view: board ? 'board' : '', ...state }),
+    address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     draw: board ? drawBoard : drawList
   });
 }
@@ -50,10 +52,9 @@ function drawList(list, r) {
 
 /** Cards move only when their status changes, so there is no drag and drop. */
 function drawBoard(list, r) {
-  const recent = (x) => x.status !== 'COMPLETED' || daysBetween(dayOf(x.completedAt), today()) <= 30;
   const columns = [['NEW', 'New'], ['SCHEDULED', 'Scheduled'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed · last 30 days']];
   list.innerHTML = `<div class="board">${columns.map(([status, title]) => {
-    const cards = r.items.filter((x) => x.status === status && recent(x));
+    const cards = r.items.filter((x) => x.status === status);
     return `<section><h3>${title} <span class="count">${cards.length}</span></h3>${cards.map((x) => `<a class="card${x.priority === 'URGENT' ? ' urgent' : ''}" href="#service/${x.id}" data-client-id="${x.clientId}">
       <b>${esc(x.clientName)}</b><small>${esc(x.requestNo)} · ${plural(x.machines, 'machine')}</small>
       <progress max="${x.machines}" value="${x.machinesDone}" aria-label="${x.machinesDone} of ${x.machines} done"></progress>
