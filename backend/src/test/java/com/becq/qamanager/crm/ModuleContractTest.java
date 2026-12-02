@@ -49,6 +49,16 @@ class ModuleContractTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void aSettingThatIsNotANumberFallsBack() {
+		jdbc.sql("UPDATE app_setting SET value = 'sixty' WHERE key = 'due_soon_days'").update();
+		jdbc.sql("UPDATE app_setting SET value = ' 12 ' WHERE key = 'qa_frequency_months'").update();
+		assertThat(lookups.settings()).containsEntry("dueSoonDays", 60).containsEntry("qaFrequencyMonths", 12);
+		jdbc.sql("UPDATE app_setting SET value = '0' WHERE key = 'qa_frequency_months'").update();
+		assertThat(lookups.settings()).containsEntry("qaFrequencyMonths", 24);
+		assertThat(lookups.summary()).containsKey("overdue");
+	}
+
+	@Test
 	void theWholeJourneyAcrossModules() {
 		// Office
 		long client = client("KG Hospital");
