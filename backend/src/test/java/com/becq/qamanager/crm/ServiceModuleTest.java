@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.CrmLookupService;
+import com.becq.qamanager.crm.service.QaReportHook;
 import com.becq.qamanager.crm.service.ServiceRequestForm;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,9 @@ class ServiceModuleTest extends CrmIntegrationTest {
 
 	@Autowired
 	CrmLookupService lookups;
+
+	@Autowired
+	QaReportHook qaReports;
 
 	@Test
 	void numbersCarryTheYearAndCountUp() {
@@ -343,6 +347,22 @@ class ServiceModuleTest extends CrmIntegrationTest {
 			.update();
 		assertThat(requests.get(fresh)).containsEntry("stuck", false);
 		assertThat(requests.get(idle)).containsEntry("stuck", true);
+	}
+
+	@Test
+	void oneCallRecordsTheReportAndMovesTheDueDate() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", "2024-11-22");
+		long second = machine(client, "A2", null);
+		long one = request(client, first);
+		long two = request(client, second);
+		qaReports.recordQaReport(one, first, "TC1", TODAY, TODAY.minusDays(2), "PASS", engineer);
+		assertThat(equipment.get(first)).containsEntry("lastQaDate", "2026-11-27");
+		assertThat(requests.get(one)).containsEntry("status", "COMPLETED");
+		assertThat(refused(() -> qaReports.recordQaReport(two, second, "TC1", TODAY, TODAY, "PASS", engineer)).status())
+			.isEqualTo(HttpStatus.CONFLICT);
+		assertThat(equipment.get(second)).containsEntry("lastQaDate", null);
+		assertThat(requests.get(two)).containsEntry("status", "NEW");
 	}
 
 	@Test
