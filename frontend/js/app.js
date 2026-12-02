@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-import { renderCompliance } from './compliance/index.js';
-=======
 import { $, QA_READY, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closeHover, hoverCards } from './hover.js';
 import { closePalette, openPalette } from './palette.js';
@@ -8,7 +5,7 @@ import { loadScanBase } from './qr.js';
 import { clientHover, clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { servicePage } from './views/service.js';
->>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
+import { renderCompliance } from './compliance/index.js';
 
 (function () {
   'use strict';
@@ -36,24 +33,20 @@ import { servicePage } from './views/service.js';
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
 
-<<<<<<< HEAD
-  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments & Calibration']];
-=======
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage]]);
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage],
+    ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
+
+  /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
+  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['nabl', 'NABL'], ['nabh', 'NABH'], ['instruments', 'Instruments & Calibration']];
+  const complianceSub = (to) => (COMPLIANCE_SUBS.some((x) => x[0] === to.params[0]) ? to.params[0] : 'aerb');
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
   const PENDING = new Map(QA_READY ? [] : [['qa-reports', 'QA & Reports']]);
 
->>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
   let ME = null;
 
   /* ---------- Navigation ---------- */
-<<<<<<< HEAD
-  const route = () => { const h = location.hash.slice(1).split('/')[0]; return ROUTES.some((r) => r[0] === h) ? h : 'dashboard'; };
-  const subRoute = () => { const h = location.hash.slice(1).split('/')[1]; return COMPLIANCE_SUBS.some((x) => x[0] === h) ? h : 'aerb'; };
-  const labelOf = (k) => ROUTES.find((r) => r[0] === k)[1];
-=======
   /** "#key/params?query" */
   function route() {
     const [path, search = ''] = location.hash.slice(1).split('?');
@@ -62,7 +55,6 @@ import { servicePage } from './views/service.js';
     return known ? { key, params, query: new URLSearchParams(search) } : { key: 'dashboard', params: [], query: new URLSearchParams() };
   }
   const labelOf = (k) => PENDING.get(k) || ROUTES.find((r) => r[0] === k)[1];
->>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
 
   function renderNav() {
     const cur = route().key;
@@ -72,33 +64,23 @@ import { servicePage } from './views/service.js';
         if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
         if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
-        // The list is open only while a Compliance page is showing; choosing any other module closes it
-        const open = k === cur;
-        return `<a href="#compliance/${subRoute()}" id="complianceLink" class="has-sub ${k === cur ? 'on' : ''}" aria-expanded="${open}">${svg}${esc(l)}` +
-          '</a>' +
-          (open ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
-            `<a href="#compliance/${sk}" class="${k === cur && sk === subRoute() ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
+        // Open only while a Compliance page is showing; choosing another module closes it
+        const sub = complianceSub(route());
+        return `<a href="#compliance/${sub}" class="${k === cur ? 'on' : ''}" aria-expanded="${k === cur}">${svg}${esc(l)}</a>` +
+          (k === cur ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
+            `<a href="#compliance/${sk}" class="${sk === sub ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
       }).join('') +
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
   }
 
   function render() {
-<<<<<<< HEAD
-    const l = route() === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === subRoute())[1] : labelOf(route());
-=======
     const to = route();
-    const l = labelOf(to.key);
->>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
+    const l = to.key === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     renderNav();
     $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
-<<<<<<< HEAD
-    if (route() === 'compliance') renderCompliance(v, { api, esc, csrfToken, me: ME }, subRoute());
-    else v.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>`;
-=======
->>>>>>> ad0225c (Merge pull request #2 from ElZiontechnologies/ferature/sureyy)
     closeMenu();
     closeModal();
     closePalette();

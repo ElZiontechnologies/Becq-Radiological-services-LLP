@@ -23,13 +23,27 @@ function daysText(a) {
   return `${a.daysLeft} days left`;
 }
 
-/** multipart/form-data with the CSRF header; api() in app.js only sends JSON. */
+const readCookie = (name) => {
+  const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : '';
+};
+
+async function csrfToken() {
+  let token = readCookie('XSRF-TOKEN');
+  if (!token) {
+    const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (res.ok) token = (await res.json()).token;
+  }
+  return token;
+}
+
+/** multipart/form-data with the CSRF header; api() only sends JSON. */
 async function sendForm(path, method, formData) {
   const res = await fetch(path, {
     method,
     body: formData,
     credentials: 'same-origin',
-    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': await ctx.csrfToken() }
+    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': await csrfToken() }
   });
   let data = null;
   try { data = await res.json(); } catch (_) { /* empty */ }
