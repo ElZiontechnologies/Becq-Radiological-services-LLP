@@ -117,6 +117,9 @@ schedule or authorise** before calling.
 - The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
   on `GET /clients`).
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
+- The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
+  (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).
+  The request number (BRS/…) stays the request's own number; a ULR is a report's. The search box also finds a ULR.
 - Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
 - A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
   but can be ticked by hand.

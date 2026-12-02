@@ -28,7 +28,7 @@ function listPage(box, q) {
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
-    `<div class="filters">${searchBox('Search request no. or client  ( / )', state.q)}
+    `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>`}</div><div data-list></div>`;
   filterList(box, {
@@ -42,12 +42,16 @@ function listPage(box, q) {
 
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
-  list.innerHTML = table(['Request', 'Date', 'Client', 'Machines', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
+  // ULR no.: the NABL report numbers issued on this request. Next QA: the soonest due date among its machines.
+  list.innerHTML = '<div class="wide-list">' + table(['Request', 'Date', 'Client', 'Machines', 'ULR no.', 'Next QA', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
     <td class="nw"><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
     <td>${clientLink(x)}<small>${esc(x.clientCity)}</small></td>
-    <td class="num">${x.machinesDone}/${x.machines}</td><td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
+    <td class="num">${x.machinesDone}/${x.machines}</td>
+    <td>${esc(x.ulrNos || '–')}</td>
+    <td class="nw">${x.nextDueDate ? fmtDate(x.nextDueDate) + ' ' : ''}${dueBadge(x)}</td>
+    <td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
     <td>${urgentBadge(x) || 'Normal'}</td><td>${age(x) || '–'}</td>
-    <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + pager(r, 'request');
+    <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + '</div>' + pager(r, 'request');
 }
 
 /** Cards move only when their status changes, so there is no drag and drop. */

@@ -540,6 +540,18 @@ globalThis.crmFlow = async (page) => {
     await page.mouse.move(2, 2);
   });
 
+  await attempt('service ULR and next QA', async () => {
+    await open('service');
+    const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    check('Service list has ULR no. and Next QA columns', heads.slice(3, 6).join('|') === 'Machines|ULR no.|Next QA', heads.join(' | '));
+    const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1')).json()).items.find((r) => r.ulrNos));
+    const row = page.locator('.tbl tbody tr', { hasText: api.requestNo }).first();
+    check('A request shows the same ULR as the API', (await row.innerText()).includes(api.ulrNos), api.requestNo + ' · ' + api.ulrNos);
+    await page.fill('[data-search]', api.ulrNos.split(', ')[0].toLowerCase());
+    await page.waitForTimeout(1200);
+    check('Searching a ULR finds its request', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(api.requestNo));
+  });
+
   await attempt('register columns', async () => {
     await open('equipment-register');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
