@@ -131,6 +131,7 @@ function formPage(box, client) {
   const addContact = (k = {}) => {
     const row = document.createElement('div');
     row.className = 'contact-row';
+    if (k.id) row.dataset.id = k.id;
     row.innerHTML = `<input data-k="name" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
       <input data-k="designation" placeholder="Designation" aria-label="Designation" maxlength="80" value="${esc(k.designation)}">
       <input data-k="phone" placeholder="Phone" aria-label="Contact phone" maxlength="20" inputmode="tel" value="${esc(k.phone)}">
@@ -144,7 +145,8 @@ function formPage(box, client) {
   const changed = () => form.dispatchEvent(new Event('change'));
   const contacts = () => $$('.contact-row', contactsBox).map((row) => ({
     ...Object.fromEntries($$('[data-k]', row).map((i) => [i.dataset.k, i.value.trim() || null])),
-    isPrimary: $('[name=primary]', row).checked
+    isPrimary: $('[name=primary]', row).checked,
+    id: Number(row.dataset.id) || null
   })).filter((k) => k.name || k.designation || k.phone || k.email);
   const meter = () => {
     const p = profile(formValues(form), contacts().some((k) => k.name));

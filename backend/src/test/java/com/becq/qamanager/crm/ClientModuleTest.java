@@ -170,6 +170,29 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	void contactsKeepTheirIds() {
+		long id = (long) clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null, contact("Asha", true),
+				contact("Bala", false)), admin).get("id");
+		List<Map<String, Object>> before = (List<Map<String, Object>>) clients.get(id, admin).get("contacts");
+		long asha = (long) before.get(0).get("id");
+		long bala = (long) before.get(1).get("id");
+		clients.update(id, clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
+				new ClientForm.Contact("Asha", null, null, null, false, asha), new ClientForm.Contact("Bala", null, null, null, true, bala)),
+				admin);
+		List<Map<String, Object>> after = (List<Map<String, Object>>) clients.get(id, admin).get("contacts");
+		assertThat(after).extracting(row -> row.get("id")).containsExactly(bala, asha);
+		assertThat(after.getFirst()).containsEntry("isPrimary", true);
+
+		clients.update(id, clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
+				new ClientForm.Contact("Asha", null, null, null, true, asha), contact("Chitra", false)), admin);
+		List<Map<String, Object>> last = (List<Map<String, Object>>) clients.get(id, admin).get("contacts");
+		assertThat(last).extracting(row -> row.get("name")).containsExactly("Asha", "Chitra");
+		assertThat(last.getFirst()).containsEntry("id", asha);
+		assertThat((long) last.get(1).get("id")).isNotIn(asha, bala);
+	}
+
+	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");
 		assertThat(clients.similar("KG Hosptal")).extracting(row -> row.get("name")).containsExactly("KG Hospital");

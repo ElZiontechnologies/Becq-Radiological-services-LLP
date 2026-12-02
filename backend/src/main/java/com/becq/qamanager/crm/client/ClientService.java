@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Access;
@@ -283,8 +284,7 @@ public class ClientService {
 				WHERE id = :id"""), form, user)
 			.param("id", id)
 			.update();
-		jdbc.sql("DELETE FROM client_contact WHERE client_id = :id").param("id", id).update();
-		saveContacts(id, form.contacts());
+		updateContacts(id, form.contacts());
 		audit.record(user, "UPDATE", CrmAudit.CLIENT, id, Map.of("name", form.name()));
 		return Map.of("id", id);
 	}
@@ -403,7 +403,7 @@ public class ClientService {
 			result.add(new ClientForm.Contact(Checks.required(contact.name(), 120, "contacts", "Contact name"),
 					Checks.text(contact.designation(), 80, "contacts", "Designation"),
 					Checks.phone(contact.phone(), "contacts", "Contact phone"), email(contact.email(), "contacts"),
-					primaries == 0 ? i == 0 : contact.primary()));
+					primaries == 0 ? i == 0 : contact.primary(), contact.id()));
 		}
 		return result;
 	}
@@ -472,6 +472,39 @@ public class ClientService {
 				.param("isPrimary", contact.primary())
 				.update();
 		}
+	}
+
+	/** Keeps the ids of contacts that stay, so whatever refers to a contact still finds it. */
+	private void updateContacts(long clientId, List<ClientForm.Contact> contacts) {
+		Set<Long> saved = Set.copyOf(jdbc.sql("SELECT id FROM client_contact WHERE client_id = :id")
+			.param("id", clientId)
+			.query(Long.class)
+			.list());
+		// Nobody is primary for a moment, so the one-primary index never sees two.
+		jdbc.sql("UPDATE client_contact SET is_primary = FALSE WHERE client_id = :id").param("id", clientId).update();
+		Set<Long> kept = contacts.stream().map(ClientForm.Contact::id).filter(Objects::nonNull).filter(saved::contains).collect(Collectors.toSet());
+		for (long gone : saved.stream().filter(old -> !kept.contains(old)).toList()) {
+			jdbc.sql("DELETE FROM client_contact WHERE id = :id").param("id", gone).update();
+		}
+		List<ClientForm.Contact> added = new ArrayList<>();
+		for (ClientForm.Contact contact : contacts) {
+			if (!kept.contains(contact.id())) {
+				added.add(contact);
+				continue;
+			}
+			jdbc.sql("""
+					UPDATE client_contact SET name = :name, designation = :designation, phone = :phone, email = :email,
+					    is_primary = :isPrimary
+					WHERE id = :id""")
+				.param("name", contact.name())
+				.param("designation", contact.designation(), Types.VARCHAR)
+				.param("phone", contact.phone(), Types.VARCHAR)
+				.param("email", contact.email(), Types.VARCHAR)
+				.param("isPrimary", contact.primary())
+				.param("id", contact.id())
+				.update();
+		}
+		saveContacts(clientId, added);
 	}
 
 	/** Locks the client until the transaction ends and returns whether it is active. */

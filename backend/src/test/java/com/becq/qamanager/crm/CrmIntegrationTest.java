@@ -130,7 +130,7 @@ abstract class CrmIntegrationTest {
 	}
 
 	static ClientForm.Contact contact(String name, boolean primary) {
-		return new ClientForm.Contact(name, null, null, null, primary);
+		return new ClientForm.Contact(name, null, null, null, primary, null);
 	}
 
 	long client(String name) {
