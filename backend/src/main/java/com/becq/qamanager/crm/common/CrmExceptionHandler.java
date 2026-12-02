@@ -46,6 +46,9 @@ public class CrmExceptionHandler {
 		if (detail.contains("equipment_serial_modality_uq")) {
 			return body(HttpStatus.CONFLICT, "This serial number is already registered for this modality", "serialNo");
 		}
+		if (detail.contains("service_request_item_ulr_uq")) {
+			return body(HttpStatus.CONFLICT, "This ULR number is already used on another report", "ulrNo");
+		}
 		if (detail.contains("client_name_gstin_uq") || detail.contains("client_name_city_uq")) {
 			return body(HttpStatus.CONFLICT, "This client is already registered", "name");
 		}

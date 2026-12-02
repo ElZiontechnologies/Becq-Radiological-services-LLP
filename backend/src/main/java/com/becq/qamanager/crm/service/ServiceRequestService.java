@@ -400,6 +400,19 @@ public class ServiceRequestService {
 		Item item = find(requestId, equipmentId, serviceType);
 		requireNotDone(item);
 		jdbc.sql("""
+				SELECT r.request_no
+				FROM service_request_item i
+				JOIN service_request r ON r.id = i.request_id
+				WHERE i.ulr_no = :ulr AND i.id <> :id
+				LIMIT 1""")
+			.param("ulr", ulr)
+			.param("id", item.id())
+			.query(String.class)
+			.optional()
+			.ifPresent(used -> {
+				throw ApiException.conflict("ulrNo", "This ULR number is already used on " + used);
+			});
+		jdbc.sql("""
 				UPDATE service_request_item SET item_status = 'REPORT_ISSUED', ulr_no = :ulr, report_date = :reportDate
 				WHERE id = :id""")
 			.param("ulr", ulr)

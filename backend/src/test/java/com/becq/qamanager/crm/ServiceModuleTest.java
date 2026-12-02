@@ -294,6 +294,21 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void ulrNumberIsUsedOnce() {
+		long client = client("KG Hospital");
+		long first = machine(client, "A1", null);
+		long second = machine(client, "A2", null);
+		long one = request(client, first);
+		long two = request(client, second);
+		requests.markItemReportIssued(one, first, "TC1", TODAY, engineer);
+		ApiException ex = refused(() -> requests.markItemReportIssued(two, second, "TC1", TODAY, engineer));
+		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(ex).hasMessage("This ULR number is already used on BRS/26/RN/0001");
+		assertThat(refused(() -> requests.markItemReportIssued(one, first, "TC1", TODAY, engineer))).hasMessageContaining("already");
+		requests.markItemReportIssued(two, second, "TC2", TODAY, engineer);
+	}
+
+	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
