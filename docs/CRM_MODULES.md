@@ -93,10 +93,12 @@ schedule or authorise** before calling.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address, district, state,
-  PIN, licensee (the RSO name), registered mobile and mail, eLORA institute number and primary contact, then the machine, serial
-  number and next QA. Hospital, serial number, phones (`tel:`) and mails (`mailto:`) are links. `GET /equipment` returns these
-  hospital fields on every row.
+- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
+  district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
+  institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
+- The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
+  on `GET /clients`).
+- Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
 - Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
 - A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
   but can be ticked by hand.

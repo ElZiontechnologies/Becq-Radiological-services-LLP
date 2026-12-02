@@ -38,8 +38,8 @@ public class ClientService {
 			WITH listed AS (
 			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.city, c.district, c.state, c.pin,
 			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId",
-			           c.nabh_status AS "nabhStatus", c.active,
-			           COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
+			           c.nabh_status AS "nabhStatus", c.active, k.name AS "contactName", k.phone AS "contactPhone",
+			           k.email AS "contactEmail", COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
 			           CASE WHEN m.earliest_due < :today THEN 'OVERDUE'
 			                WHEN m.earliest_due <= :soon THEN 'DUE_SOON'
 			                WHEN m.earliest_due IS NOT NULL THEN 'VALID' END AS "earliestStatus",
@@ -54,6 +54,7 @@ public class ClientService {
 			               FROM equipment
 			               WHERE status <> 'DECOMMISSIONED'
 			               GROUP BY client_id) m ON m.client_id = c.id
+			    LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 			    WHERE (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(c.city) LIKE :q
 			           OR lower(c.gstin) LIKE :q OR lower(c.elora_institute_id) LIKE :q)
 			      AND (CAST(:type AS text) IS NULL OR c.type = :type)

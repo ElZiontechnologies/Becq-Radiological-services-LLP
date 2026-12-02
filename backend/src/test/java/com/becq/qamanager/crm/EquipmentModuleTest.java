@@ -239,8 +239,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	/** The register shows the hospital's eLORA sheet columns on every machine row. */
 	@Test
 	void registerRowsCarryTheHospitalDetails() {
-		long client = (long) clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null, contact("Asha", true),
-				contact("Bala", false)), admin).get("id");
+		long client = client("KG Hospital");
 		jdbc.sql("""
 				UPDATE client SET address = '12 Race Course Road', district = 'Coimbatore', pin = '641018',
 				    phone = '9843012345', email = 'kg@example.com', elora_institute_id = 'EL-77', rso_name = 'Dr Rao'
@@ -256,8 +255,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 			.containsEntry("rsoName", "Dr Rao")
 			.containsEntry("clientPhone", "9843012345")
 			.containsEntry("clientEmail", "kg@example.com")
-			.containsEntry("eloraInstituteId", "EL-77")
-			.containsEntry("contactName", "Asha");
+			.containsEntry("eloraInstituteId", "EL-77");
 	}
 
 	@Test

@@ -210,6 +210,21 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(clients.exportCsv(null, null, null, null, null, accounts)).contains("KG Hospital");
 	}
 
+	/** The client list shows the primary contact's name, mobile and mail. */
+	@Test
+	void listShowsThePrimaryContact() {
+		clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
+				new ClientForm.Contact("Asha", null, "9000000001", "asha@example.com", true, null), contact("Bala", false)), admin);
+		client("Sri Murugan Scans");
+		List<Map<String, Object>> rows = items(clients.list(null, null, null, null, null, 1));
+		assertThat(rows).hasSize(2);
+		assertThat(rows.getFirst()).containsEntry("name", "KG Hospital")
+			.containsEntry("contactName", "Asha")
+			.containsEntry("contactPhone", "9000000001")
+			.containsEntry("contactEmail", "asha@example.com");
+		assertThat(rows.getLast()).containsEntry("contactName", null);
+	}
+
 	@Test
 	void misspeltNameSuggestsTheClient() {
 		client("KG Hospital");

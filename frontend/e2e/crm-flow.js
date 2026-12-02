@@ -499,14 +499,19 @@ globalThis.crmFlow = async (page) => {
   await attempt('register columns', async () => {
     await open('equipment-register');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
-    const want = ['S.No', 'Hospital name', 'Address', 'District', 'State', 'Pincode', 'Licensee', 'Reg. mobile no.', 'Reg. mail ID',
-      'Ins. eLORA no.', 'Contact person', 'Con. per. mobile no.', 'Con. per. mail ID', 'Machine', 'Serial no.', 'Next QA'];
-    check('Register shows the eLORA sheet columns', want.every((h, i) => heads[i] === h), heads.join(' | '));
+    const want = ['S.No', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
+    check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
     const cells = await row.innerText();
-    check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road', '641018', '0422 2345678', 'office@kg.example', 'Sample Contact A', '9000000001', 'bme@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
-    check('Hospital, serial, phones and mails are links', await row.locator('a[href^="#client-dashboard/"]').count() === 1 && await row.locator('a[href^="#equipment-register/"]').count() === 1
-      && await row.locator('a[href^="tel:"]').count() === 2 && await row.locator('a[href^="mailto:"]').count() === 2);
+    check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road, Coimbatore, Tamil Nadu, 641018', '0422 2345678', 'office@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
+    check('Hospital, serial, phone and mail are links', await row.locator('a[href^="#client-dashboard/"]').count() === 1 && await row.locator('a[href^="#equipment-register/"]').count() === 1
+      && await row.locator('a[href^="tel:"]').count() === 1 && await row.locator('a[href^="mailto:"]').count() === 1);
+    await open('client-dashboard');
+    const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    check('Client list shows the contact person', clientHeads.slice(3, 6).join('|') === 'Contact person|Con. per. mobile no.|Con. per. mail ID', clientHeads.join(' | '));
+    const kg = page.locator('.tbl tbody tr:has-text("KG Hospital")').first();
+    check('Contact person, mobile and mail are shown and linked', (await kg.innerText()).includes('Sample Contact A')
+      && await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
   });
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',

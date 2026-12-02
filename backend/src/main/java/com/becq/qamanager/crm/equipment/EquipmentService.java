@@ -64,8 +64,8 @@ public class EquipmentService {
 			SELECT e.id, e.client_id AS "clientId", c.name AS "clientName", c.client_code AS "clientCode",
 			       c.city AS "clientCity", c.address AS "clientAddress", c.district AS "clientDistrict",
 			       c.state AS "clientState", c.pin AS "clientPin", c.rso_name AS "rsoName", c.phone AS "clientPhone",
-			       c.email AS "clientEmail", c.elora_institute_id AS "eloraInstituteId", k.name AS "contactName",
-			       k.phone AS "contactPhone", k.email AS "contactEmail", e.modality, e.make, e.model, e.serial_no AS "serialNo",
+			       c.email AS "clientEmail", c.elora_institute_id AS "eloraInstituteId", e.modality, e.make, e.model,
+			       e.serial_no AS "serialNo",
 			       e.aerb_equipment_id AS "aerbEquipmentId", e.aerb_status AS "aerbStatus",
 			       e.licence_reg_no AS "licenceRegNo", e.room, e.last_qa_date AS "lastQaDate",
 			       e.next_due_date AS "nextDueDate", e.status,
@@ -74,7 +74,6 @@ public class EquipmentService {
 			       count(*) OVER () AS total
 			FROM equipment e
 			JOIN client c ON c.id = e.client_id
-			LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 			""" + OPEN_REQUEST_SQL;
 
 	private final JdbcClient jdbc;

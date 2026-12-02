@@ -4,7 +4,7 @@ import {
   fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, statusBadge, table, textarea, timeline, toast, today, undoToast, warning
 } from '../core.js';
-import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueList, healthOf, initials, joined, nabhOf, needsQa, primaryContact, rsoOf } from '../domain.js';
+import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueList, healthOf, initials, joined, mailLink, nabhOf, needsQa, primaryContact, rsoOf, telLink } from '../domain.js';
 import { remember } from '../hover.js';
 import { clientScan, qrBox, qrSvg } from '../qr.js';
 import { clientScanPage } from './scan.js';
@@ -42,10 +42,13 @@ function listPage(box, q) {
         !filtered && can.editClients() ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr data-client-id="${c.id}">
+    list.innerHTML = `<div class="wide-list">${table(['Client', 'Type', 'City', 'Contact person', 'Con. per. mobile no.', 'Con. per. mail ID',
+      'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr data-client-id="${c.id}">
       <td><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
-      <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
-      <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
+      <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td>
+      <td>${esc(c.contactName || '–')}</td><td class="nw">${telLink(c.contactPhone)}</td><td>${mailLink(c.contactEmail)}</td>
+      <td class="num">${c.machines}</td>
+      <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`))}</div>` +
       pager(r, 'client');
   };
   filterList(box, {
