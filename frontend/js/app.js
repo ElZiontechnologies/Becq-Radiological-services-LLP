@@ -3,6 +3,7 @@ import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
+import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 
 (function () {
@@ -32,7 +33,7 @@ import { servicePage } from './views/service.js';
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage]]);
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage]]);
   addPages([...PAGES.keys()]);
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
