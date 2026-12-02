@@ -14,6 +14,7 @@ import javax.sql.DataSource;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.ClientForm;
 import com.becq.qamanager.crm.client.ClientService;
+import com.becq.qamanager.crm.client.ClientTimelineService;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Today;
 import com.becq.qamanager.crm.equipment.EquipmentForm;
@@ -85,6 +86,9 @@ abstract class CrmIntegrationTest {
 	ClientService clients;
 
 	@Autowired
+	ClientTimelineService timelines;
+
+	@Autowired
 	EquipmentService equipment;
 
 	@Autowired
@@ -98,7 +102,7 @@ abstract class CrmIntegrationTest {
 	@BeforeEach
 	void emptyTables() {
 		jdbc.sql("""
-				TRUNCATE crm_audit, service_request_note, service_request_item, service_request, equipment_tube_history,
+				TRUNCATE crm_audit, client_activity, service_request_note, service_request_item, service_request, equipment_tube_history,
 				         equipment, client_document, client_site, client_contact, client, pin_code, auth_audit, app_user
 				RESTART IDENTITY""").update();
 		jdbc.sql("UPDATE number_series SET next_number = 1").update();
@@ -174,6 +178,11 @@ abstract class CrmIntegrationTest {
 	@SuppressWarnings("unchecked")
 	static List<Map<String, Object>> items(Map<String, Object> response) {
 		return (List<Map<String, Object>>) response.get("items");
+	}
+
+	/** A hospital's timeline events, newest first. */
+	List<Map<String, Object>> events(long clientId) {
+		return items(timelines.timeline(clientId));
 	}
 
 	long count(String table) {
