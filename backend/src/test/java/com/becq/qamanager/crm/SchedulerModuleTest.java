@@ -37,6 +37,8 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	static class FakeStaff implements StaffGateway {
 
 		final List<VisitTask> calls = new CopyOnWriteArrayList<>();
+		/** "engineerId@date" for every certificate check, so a test can see who was checked for which day. */
+		final List<String> checked = new CopyOnWriteArrayList<>();
 		List<String> warnings = List.of();
 		boolean refuse;
 
@@ -51,6 +53,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 
 		@Override
 		public List<String> certificateWarnings(long engineerUserId, LocalDate visitDate) {
+			checked.add(engineerUserId + "@" + visitDate);
 			return warnings;
 		}
 	}
@@ -83,6 +86,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	@BeforeEach
 	void data() {
 		staff.calls.clear();
+		staff.checked.clear();
 		staff.warnings = List.of();
 		staff.refuse = false;
 		client = client("KG Hospital");
@@ -202,6 +206,10 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 				return true;
 			}
 			catch (ApiException ex) {
+				// The second booking must be refused as a conflict, not for any other reason.
+				if (ex.status().value() != 409) {
+					throw ex;
+				}
 				return false;
 			}
 		};
@@ -291,6 +299,8 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> scheduler.change(id, move(DAY.plusDays(1), 2), accounts)).field()).isEqualTo("acknowledge");
 		scheduler.change(id, new VisitForm(DAY.plusDays(1), 2, null, true), accounts);
 		assertThat(requests.get(request)).containsEntry("visitDate", DAY.plusDays(1).toString());
+		// Each check was for the assigned engineer on the date being booked.
+		assertThat(staff.checked).containsOnly(engineer.id() + "@" + DAY, engineer.id() + "@" + DAY.plusDays(1));
 	}
 
 	@Test

@@ -19,7 +19,6 @@ import com.becq.qamanager.crm.service.ServiceRequestForm;
 import com.becq.qamanager.crm.service.ServiceRequestService;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -233,21 +232,19 @@ public class SchedulerService {
 			requestId = ((Number) created.get("id")).longValue();
 			requestNo = (String) created.get("requestNo");
 		}
-		long id;
-		try {
-			id = jdbc.sql("""
-					INSERT INTO visit (request_id, visit_date, created_by)
-					VALUES (:requestId, :date, :userId)
-					RETURNING id""")
-				.param("requestId", requestId)
-				.param("date", form.visitDate())
-				.param("userId", user.id())
-				.query(Long.class)
-				.single();
-		}
-		catch (DuplicateKeyException ex) {
-			throw ApiException.conflict("requestId", "This request already has a visit. Change that visit instead");
-		}
+		// One visit per request: a second booking, even at the same moment, inserts nothing and is refused.
+		long id = jdbc.sql("""
+				INSERT INTO visit (request_id, visit_date, created_by)
+				VALUES (:requestId, :date, :userId)
+				ON CONFLICT (request_id) DO NOTHING
+				RETURNING id""")
+			.param("requestId", requestId)
+			.param("date", form.visitDate())
+			.param("userId", user.id())
+			.query(Long.class)
+			.optional()
+			.orElseThrow(() -> ApiException.conflict("requestId",
+					"This request already has a visit. Change that visit instead"));
 		addHistory(id, "SCHEDULED", null, form.visitDate(), null, null, null, null, user);
 		audit.record(user, "CREATE", VISIT, id, Map.of("requestNo", requestNo, "date", form.visitDate().toString()));
 		return Map.of("id", id, "requestId", requestId, "requestNo", requestNo, "taskCreated", false);

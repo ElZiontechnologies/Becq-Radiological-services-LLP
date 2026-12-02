@@ -25,13 +25,13 @@ class SchedulerExceptionHandler {
 		return body(ex.status(), ex.getMessage(), ex.field());
 	}
 
-	@ExceptionHandler
-	ResponseEntity<Map<String, Object>> unreadable(HttpMessageNotReadableException ex) {
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	ResponseEntity<Map<String, Object>> unreadable() {
 		return body(HttpStatus.BAD_REQUEST, "Some values could not be read. Check the dates and numbers.", null);
 	}
 
 	@ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class })
-	ResponseEntity<Map<String, Object>> badParameter(Exception ex) {
+	ResponseEntity<Map<String, Object>> badParameter() {
 		return body(HttpStatus.BAD_REQUEST, "The link or filter is not valid.", null);
 	}
 
