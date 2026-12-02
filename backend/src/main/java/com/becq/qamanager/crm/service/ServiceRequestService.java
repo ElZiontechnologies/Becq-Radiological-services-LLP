@@ -233,7 +233,7 @@ public class ServiceRequestService {
 
 	@Transactional
 	public void markNotTested(long id, long itemId, String rawReason, SessionUser user) {
-		Access.require(user, Access.REQUEST_EDIT);
+		Access.require(user, Access.REQUEST_WORK);
 		String reason = Checks.required(rawReason, 500, "reason", "Reason");
 		Current current = lock(id);
 		requireOpen(current);
@@ -256,7 +256,7 @@ public class ServiceRequestService {
 
 	@Transactional
 	public long addNote(long id, String rawBody, SessionUser user) {
-		Access.require(user, Access.REQUEST_EDIT);
+		Access.require(user, Access.REQUEST_WORK);
 		String body = Checks.required(rawBody, 2000, "body", "Note");
 		requireExists(id);
 		long noteId = jdbc.sql("""

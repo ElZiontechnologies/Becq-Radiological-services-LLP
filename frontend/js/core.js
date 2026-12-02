@@ -78,7 +78,9 @@ export const setUser = (u) => { user = u; };
 export const can = {
   editClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
   editEquipment: () => !!user && ['ADMIN', 'ENGINEER'].includes(user.role),
-  editRequests: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role)
+  editRequests: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
+  // Notes and "Not tested", which the engineers on site do too.
+  workRequests: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role)
 };
 
 /* ---------- Words ---------- */

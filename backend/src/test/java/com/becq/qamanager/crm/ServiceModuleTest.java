@@ -259,6 +259,22 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
 	}
 
+	/** Engineers on site record what happened; only the office creates and cancels requests. */
+	@Test
+	void engineersWorkOnRequestsButDoNotCreateOrCancelThem() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long id = request(client, machine, machine(client, "A2", null));
+		assertThat(refused(() -> requests.markNotTested(id, itemId(id, 0), "Room locked", viewer)).status())
+			.isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> requests.addNote(id, "Hello", viewer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		requests.addNote(id, "Gate pass needed", engineer);
+		requests.markNotTested(id, itemId(id, 0), "Room locked", engineer);
+		assertThat(requests.notes(id)).extracting(row -> row.get("authorName")).containsExactly("engineer");
+		assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", engineer)).status())
+			.isEqualTo(HttpStatus.FORBIDDEN);
+	}
+
 	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");
@@ -358,9 +374,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 				.isEqualTo(HttpStatus.FORBIDDEN);
 			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);
-			assertThat(refused(() -> requests.markNotTested(id, itemId(id, 0), "Room locked", user)).status())
-				.isEqualTo(HttpStatus.FORBIDDEN);
-			assertThat(refused(() -> requests.addNote(id, "Hello", user)).status()).isEqualTo(HttpStatus.FORBIDDEN);
 		}
 		assertThat(requests.list("NEW", null, null, null, null)).containsEntry("total", 1L);
 	}

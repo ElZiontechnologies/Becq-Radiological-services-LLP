@@ -12,6 +12,8 @@ public final class Access {
 	public static final Set<String> CLIENT_EDIT = Set.of("ADMIN", "ACCOUNTS");
 	public static final Set<String> EQUIPMENT_EDIT = Set.of("ADMIN", "ENGINEER");
 	public static final Set<String> REQUEST_EDIT = Set.of("ADMIN", "ACCOUNTS");
+	/** Notes and "Not tested": the engineers on site do these too. */
+	public static final Set<String> REQUEST_WORK = Set.of("ADMIN", "ACCOUNTS", "ENGINEER");
 	public static final Set<String> MONEY_READ = Set.of("ADMIN", "ACCOUNTS");
 
 	private Access() {

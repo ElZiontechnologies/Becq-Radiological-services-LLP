@@ -39,7 +39,8 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /equipment` (`clientId modality status q`), `/equipment/due` (`bucket modality month day`), `/due-months`, `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q`), `/requests/{id}`, `…/notes`, `…/activity` | read |
-| `POST /requests`, `/requests/bulk`, `…/cancel`, `…/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS |
+| `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
+| `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
 Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms), `health` on clients, `month` on due, `clientId` on bundles. Client lists are paged by 50;
@@ -109,7 +110,7 @@ schedule or authorise** before calling.
 | Does a failed QA move the next due date? | No (one line in `applyQaResult`) |
 | Does the request counter restart each year? | No |
 | May ACCOUNTS create requests? | Yes |
-| May ENGINEER mark "Not tested" and add notes? | No |
+| May ENGINEER mark "Not tested" and add notes? | Yes |
 | Should machines of inactive clients stay in the due lists? | No |
 | May a machine move between clients? | No |
 

@@ -145,6 +145,7 @@ async function requestPage(box, id) {
   const [r, notes, activity] = await Promise.all([get(path), get(path + '/notes'), get(path + '/activity')]);
   const open = isOpen(r);
   const edit = can.editRequests();
+  const work = can.workRequests();
   box.innerHTML = pageHead(`${esc(r.requestNo)} ${statusBadge(r.status)} ${urgentBadge(r)} ${stuck(r)}`,
     `<button class="btn" data-job>${icon('print')}Job card</button>${edit && open && !r.items.some((i) => i.itemStatus === 'REPORT_ISSUED') ? '<button class="btn" data-cancel>Cancel request</button>' : ''}`,
     `<a href="#client-dashboard/${r.clientId}">${esc(r.clientName)}</a> · requested ${fmtDate(r.requestDate)}${r.createdBy ? ` by ${esc(r.createdBy)}` : ''} ${age(r)}`) +
@@ -154,12 +155,12 @@ async function requestPage(box, id) {
       const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
       return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
-        <td class="right">${pending ? startQa(i) : ''}${pending && edit ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
+        <td class="right">${pending ? startQa(i) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
     }))}
     <div class="split even"><div><h3>Visit</h3>${r.visitDate ? facts([['Visit date', fmtDate(r.visitDate)], ['Engineer', r.engineer]]) : empty('No visit booked yet')}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}
       <h3>Notes</h3><div class="notes">${notes.items.map((n) => `<div><b>${esc(n.authorName)}</b> <time>${fmtTime(n.createdAt)}</time><p class="pre">${esc(n.body)}</p></div>`).join('') || '<p class="sub">No notes yet</p>'}</div>
-      ${edit ? `<form class="form note-form" novalidate>${field('body', 'Add a note', textarea('body', '', 'rows="2" maxlength="2000"'))}<button class="btn">Add note</button></form>` : ''}</div>
+      ${work ? `<form class="form note-form" novalidate>${field('body', 'Add a note', textarea('body', '', 'rows="2" maxlength="2000"'))}<button class="btn">Add note</button></form>` : ''}</div>
     <div><h3>Activity</h3>${activity.items.length ? timeline(activity.items, (a) => fmtTime(a.at), activityText) : empty('No activity recorded')}</div></div>`;
 
   const reload = () => load(box, () => requestPage(box, id));
