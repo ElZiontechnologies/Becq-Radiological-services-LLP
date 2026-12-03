@@ -55,12 +55,3 @@
 .form [data-part][hidden] { display: none; }
 .sch-chip.pending { background: #fff7e6; border-left-color: #d97706; }
 .sch-machines-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px 14px; color: var(--mut); background: var(--bg); }
-
-/* History: reminder buttons beside the status. */
-.sch-remind { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
-.sch-history td:first-child, .sch-history td:nth-child(3) { white-space: nowrap; }
-.sch-remind .icon-only { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
-.sch-remind .wa { color: #fff; background: #25d366; border-color: #25d366; }
-.sch-remind .wa:hover { background: #1ebe5b; }
-.sch-remind .mail { color: #fff; background: var(--blue); border-color: var(--blue); }
-.sch-remind .mail:hover { filter: brightness(1.1); }
