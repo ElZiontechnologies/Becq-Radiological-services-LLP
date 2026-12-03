@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, countUp, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
@@ -29,7 +29,7 @@ function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
   const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '', '<span class="cd-sum" data-sum></span>') +
+  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
     `<div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
@@ -74,7 +74,6 @@ function listPage(box, q) {
     address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
     draw: drawList
   });
-  drawSummary(box);
   wireListTools($('.filters', box), {
     exportAs: async (kind) => {
       const filters = { ...state, page: '' };
@@ -100,18 +99,6 @@ const validUpto = (c) => {
     : `<small>${days === 0 ? 'Runs out today' : days < 60 ? `in ${plural(days, 'day')}` : `in ${plural(Math.round(days / 30.4), 'month')}`}</small>`;
   return fmtDate(c.earliestDue) + left;
 };
-
-/** One line under the title: active clients, units in service, and how many machines are overdue or due soon. */
-async function drawSummary(box) {
-  const host = $('[data-sum]', box);
-  const s = await get('/api/crm/summary').catch(() => null);
-  if (!s || !host.isConnected) return;
-  const part = (n, words, tone = '') => `<span class="${tone}"><b data-count="${n}">${n}</b> ${words}</span>`;
-  host.innerHTML = [part(s.activeClients, s.activeClients === 1 ? 'active client' : 'active clients'),
-    part(s.unitsInService, s.unitsInService === 1 ? 'unit in service' : 'units in service'),
-    s.overdue ? part(s.overdue, 'overdue', 'cd-over') : '', s.dueSoon ? part(s.dueSoon, 'due soon') : ''].filter(Boolean).join('<i>·</i>');
-  countUp(host);
-}
 
 /** Copies a value and says so. */
 async function copyText(text, done) {
