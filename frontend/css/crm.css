@@ -268,10 +268,31 @@
 .dt-editable { position: relative; padding-right: 36px !important; }
 .dt-pen { position: absolute; right: 7px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1px solid var(--hair); border-radius: 7px; background: #fff; color: var(--mut); cursor: pointer; opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s var(--ease), color .15s, border-color .15s; }
 .dt-pen .ic { width: 14px; height: 14px; margin: 0; }
-.dt-editable:hover .dt-pen, .dt-pen:focus-visible, tr:hover > .pen-cell .dt-pen { opacity: 1; transform: scale(1); }
-/* The row pen of the client list sits in its own narrow cell, kept at the table's right edge while the row scrolls. */
-.pen-cell { position: sticky; right: 0; z-index: 1; width: 44px; min-width: 44px; background: #fff; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .12); }
-.tbl:has(.pen-cell) thead th:last-child { position: sticky; right: 0; z-index: 1; }
+.dt-editable:hover .dt-pen, .dt-pen:focus-visible { opacity: 1; transform: scale(1); }
+
+/* Client Dashboard "Actions": a "⋯" button kept at the table's right edge; it springs out edit, logins and delete. */
+.act-cell { position: sticky; right: 0; z-index: 1; width: 64px; min-width: 64px; background: #fff; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .12); }
+.tbl:has(.act-cell) thead th:last-child { position: sticky; right: 0; z-index: 2; }
+.row-act { position: relative; display: flex; justify-content: center; }
+.ra-more, .ra-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--hair); border-radius: 50%; background: #fff; color: var(--mut); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .2s var(--ease); }
+.ra-more .ic, .ra-btn .ic { width: 15px; height: 15px; margin: 0; }
+.ra-more:hover, .row-act.open .ra-more { color: var(--fg); border-color: #a1a1aa; }
+.row-act.open .ra-more { transform: rotate(90deg); }
+.ra-icons { position: absolute; right: calc(100% + 4px); top: 50%; translate: 0 -50%; display: flex; gap: 6px; padding: 4px; border-radius: 999px; pointer-events: none; visibility: hidden; }
+/* A white pill behind the icons, so the row's text never shows through them. */
+.row-act.open .ra-icons { background: #fff; box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .28), 0 0 0 1px var(--hair); animation: ra-pill .25s var(--ease); }
+@keyframes ra-pill { from { opacity: 0; transform: scaleX(.6); transform-origin: right center; } }
+.ra-btn { opacity: 0; transform: translateX(14px) scale(.4); box-shadow: 0 4px 12px -4px rgba(16, 24, 40, .25); }
+#view a.ra-btn { color: var(--mut); }
+#view a.ra-btn:hover, .ra-btn:hover { color: var(--pri); border-color: var(--blue-soft); }
+.ra-btn.bad:hover { color: #b42318; border-color: #f0b4ae; background: #fef3f2; }
+.row-act.open .ra-icons { pointer-events: auto; visibility: visible; }
+/* Each icon pops out with a small bounce, the one nearest the "⋯" first. */
+.row-act.open .ra-btn { animation: ra-pop .42s cubic-bezier(.34, 1.56, .64, 1) forwards; }
+.row-act.open .ra-btn:nth-child(3) { animation-delay: 0s; }
+.row-act.open .ra-btn:nth-child(2) { animation-delay: .06s; }
+.row-act.open .ra-btn:nth-child(1) { animation-delay: .12s; }
+@keyframes ra-pop { 0% { opacity: 0; transform: translateX(14px) scale(.4); } 60% { opacity: 1; transform: translateX(-3px) scale(1.12); } 100% { opacity: 1; transform: none; } }
 .dt-pen:hover { color: var(--blue); border-color: var(--blue-soft); }
 @media (hover: none) { .dt-pen { opacity: .75; transform: none; } }
 .tbl td.editing { background: var(--blue-bg) !important; white-space: normal; padding-right: 10px !important; }
@@ -395,7 +416,8 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .hv-due li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 
 /* ---------- Full-page form ---------- */
-#view > .studio-page { position: fixed; inset: 0; z-index: 40; max-width: none; overflow: auto; background: radial-gradient(900px 420px at 88% -8%, #eaf3fb, transparent 70%), radial-gradient(700px 380px at 6% 108%, #eef7f2, transparent 70%), #fbfcfd; scroll-padding-top: 96px; }
+/* The form fills the page beside the sidebar, so the sidebar stays in sight (on a phone the sidebar is a drawer). */
+#view > .studio-page { position: fixed; inset: 0 0 0 248px; z-index: 40; max-width: none; overflow: auto; background: radial-gradient(900px 420px at 88% -8%, #eaf3fb, transparent 70%), radial-gradient(700px 380px at 6% 108%, #eef7f2, transparent 70%), #fbfcfd; scroll-padding-top: 96px; }
 .studio { max-width: 1440px; margin: 0 auto; padding: 0 32px 64px; display: grid; grid-template-columns: 200px minmax(0, 1fr) 312px; gap: 28px 36px; align-items: start; }
 .st-top { grid-column: 1 / -1; position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 14px; margin: 0 -32px; padding: 16px 32px; background: rgba(251, 252, 253, .86); backdrop-filter: blur(10px); }
 .st-top > div:nth-child(2) { flex: 1; min-width: 0; }
@@ -505,11 +527,13 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .toast .btn { color: var(--fg); }
 
 /* ---------- Phone ---------- */
-@media (max-width: 1180px) {
+/* 1430 px = 1180 px of form beside the 248 px sidebar. */
+@media (max-width: 1430px) {
   .studio { grid-template-columns: minmax(0, 1fr) 290px; }
   .st-nav { grid-column: 1 / -1; position: static; display: flex; overflow-x: auto; }
 }
 @media (max-width: 900px) {
+  #view > .studio-page { left: 0; }
   .studio { grid-template-columns: minmax(0, 1fr); padding: 0 16px 40px; gap: 18px; }
   .st-top { margin: 0 -16px; padding: 10px 16px; }
   .st-side { position: static; }

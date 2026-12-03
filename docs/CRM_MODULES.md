@@ -42,6 +42,8 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
+| `POST /clients/import` (`rows`, `dryRun`: each row through the form's own checks, one transaction per row) | ADMIN, ACCOUNTS |
+| `POST /clients/{id}/delete` (`confirm`: the exact name; 409 when the client has machines or requests) | ADMIN, ACCOUNTS |
 | `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /equipment` (`clientId modality status q page`), `/equipment/cards` (`modality status q page`: hospitals with their matching `machines`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
@@ -138,18 +140,28 @@ schedule or authorise** before calling.
     CSV comes from the server (`/clients/export.csv`).
   - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
     to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
-  - **Client Dashboard:** one pen per row (ADMIN, ACCOUNTS), shown when the row is hovered; it opens the client's full form.
+  - **Client Dashboard Actions** (ADMIN, ACCOUNTS): a "⋯" per row, kept at the table's right edge. Pressing it springs out
+    three icons with a small bounce: Edit (the full form), Username and password (`#password-management?client={id}`, for
+    the Password Management module) and Delete. Esc or a click elsewhere folds them back.
+  - **Delete** works like deleting a GitHub repository: the button wakes up only when the client's exact name is typed.
+    A client with machines or requests is never deleted (409, "mark it inactive instead"), so no history is lost; an
+    empty one goes with its contacts, sites, documents and timeline notes, and the audit log keeps its name and code.
   - **Register table, edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves,
     Esc cancels). The save reads the record as saved now, changes only that field and sends it through the same PUT and
     checks as the full form, then reloads the list. A refused value keeps the editor open with the reason and changes
     nothing. Fields: hospital name, address (address, district, state, PIN), licensee, registered mobile and mail, eLORA
     number (client role), serial number (machine role). Service rows have no fields that can be changed directly.
   - There is no hover card on hospitals any more; their page has everything.
-- The Client Dashboard list, without colours: client name (type under it), address (city, state), licensee (`rsoName`),
-  contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, no. of machines, valid upto (the earliest
-  next QA of its machines); "inactive" shows under the name. `GET /clients` returns `rsoName`, `contactName`, `contactPhone`,
-  `contactEmail`.
-- **QA health** (the filter, and the badge on the client page) sums up a client's machines that are not decommissioned:
+- The Client Dashboard has no top tiles; its filters are search and type, then **Import** and Export. The list, without
+  colours, shows active and inactive clients ("inactive" under the name): client name (type under it), address (city,
+  state), licensee (`rsoName`), contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, **Units**
+  (machines not decommissioned), valid upto (the earliest next QA of its machines) and Actions. `GET /clients` returns
+  `rsoName`, `contactName`, `contactPhone`, `contactEmail`. `GET /crm/summary` stays for the Dashboard module.
+- **Client import** (`#client-dashboard/import`): paste cells from Excel or choose a CSV, **Check** (nothing saved), then
+  **Import** the ready rows. The eLORA sheet's headings are understood (Hospital name, Licensee, Ins. eLORA No., Contact
+  person, Con. per. Mobile No., …); Name, City and State are needed; GSTIN, PIN and duplicate names are checked as on the form.
+- The new / edit forms fill the page beside the sidebar, so the sidebar stays in sight (on a phone it is a drawer).
+- **QA health** (the badge on the client page) sums up a client's machines that are not decommissioned:
   *Overdue* (any machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All
   valid*, *No machines*.
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.

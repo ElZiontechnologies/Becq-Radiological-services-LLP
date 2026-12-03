@@ -1,11 +1,12 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, countUp, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
+import { parseCells } from '../cells.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { download, fetchAll, listTools, resizableColumns, rowPen, wireListTools } from './datatable.js';
+import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
@@ -15,6 +16,7 @@ import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'new') return load(box, () => formPage(box, null));
+  if (id === 'import') return importPage(box);
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
   if (id && action === 'scan') return clientScanPage(box, id);
   if (id) return load(box, () => clientPage(box, id));
@@ -23,30 +25,36 @@ export function clientsPage(box, { params, query: q }) {
 
 /* ---------- List ---------- */
 
+/** The three row actions: edit, the hospital's portal logins (Password Management), delete. */
+const ACTION_ICONS = {
+  edit: '<path d="M11 2.5 13.5 5 6 12.5 3 13l.5-3z"/><path d="m9.5 4 2.5 2.5"/>',
+  login: '<circle cx="5.5" cy="10.5" r="3"/><path d="m7.6 8.4 6-6M11 5l2 2M12.5 3.5l1.5 1.5"/>',
+  delete: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4"/>',
+  more: '<circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/>'
+};
+const actionIcon = (name) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACTION_ICONS[name]}</svg>`;
+
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1 };
-  if (state.active === 'all') state.active = '';
-  box.innerHTML = pageHead('Client Dashboard', can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
-    `<div class="strip" data-strip>${'<div class="stat"></div>'.repeat(6)}</div>
-    <div class="filters">
+  // Active and inactive clients are both listed; an inactive one says so under its name.
+  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
+  const edit = can.editClients();
+  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
+    `<div class="filters">
       ${searchBox('Search name, city, GSTIN or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
-      <select data-f="health" aria-label="QA health">${options(HEALTH, state.health, 'Any QA health')}</select>
-      <select data-f="active" aria-label="Active">${options({ true: 'Active', false: 'Inactive' }, state.active, 'Active and inactive')}</select>
+      ${edit ? '<a class="btn" href="#client-dashboard/import" data-import>Import</a>' : ''}
       ${listTools(can.exportClients())}
     </div><div data-list></div>`;
 
   const drawList = (list, r) => {
     if (!r.items.length) {
-      const filtered = state.q || state.type || state.health;
+      const filtered = state.q || state.type;
       list.innerHTML = empty(filtered ? 'No client matches these filters' : 'No clients yet',
-        !filtered && can.editClients() ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
+        !filtered && edit ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    // One pen per row: it opens the client's full form, where every field can be changed.
-    const pen = can.editClients();
     list.innerHTML = `<div class="wide-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
-      'No. of machines', 'Valid upto', ...(pen ? [''] : [])], r.items.map((c) => `<tr data-client-id="${c.id}">
+      'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}">
       <td><a href="#client-dashboard/${c.id}"><b>${esc(c.name)}</b></a><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></td>
       <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
       <td>${esc(c.rsoName || '–')}</td>
@@ -54,15 +62,16 @@ function listPage(box, q) {
       <td>${mailLink(c.contactEmail)}</td>
       <td class="nw">${esc(c.eloraInstituteId || '–')}</td>
       <td class="num">${c.machines}</td>
-      <td class="nw">${validUpto(c)}</td>${pen ? `<td class="pen-cell">${rowPen(`#client-dashboard/${c.id}/edit`, `Edit ${c.name}`)}</td>` : ''}</tr>`))}</div>` +
+      <td class="nw">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c, i)}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
     resizableColumns(list, 'clients');
+    if (edit) wireRowActions(list, r.items, refresh);
   };
-  filterList(box, {
+  const refresh = filterList(box, {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
-    address: () => ({ ...state, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' }),
+    address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
     draw: drawList
   });
   wireListTools($('.filters', box), {
@@ -79,7 +88,6 @@ function listPage(box, q) {
       }
     }
   });
-  drawStrip($('[data-strip]', box));
 }
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
@@ -88,17 +96,117 @@ const validUpto = (c) => {
   return c.earliestDue ? fmtDate(c.earliestDue) : 'No QA on record';
 };
 
-async function drawStrip(strip) {
-  let s;
-  try { s = await get('/api/crm/summary'); } catch (error) { strip.innerHTML = empty(error.message); return; }
-  const stat = (href, n, label, tone = '') => `<a class="stat ${tone}" href="${href}"><b data-count="${n}">${n}</b><span>${label}</span></a>`;
-  strip.innerHTML = stat('#client-dashboard', s.activeClients, 'Active clients') +
-    stat('#equipment-register', s.unitsInService, 'Machines in service') +
-    stat('#equipment-register/due?tab=OVERDUE', s.overdue, 'QA overdue', s.overdue ? 'red' : '') +
-    stat('#equipment-register/due?tab=DUE_SOON', s.dueSoon, 'QA due soon', s.dueSoon ? 'amber' : '') +
-    stat('#equipment-register/due?tab=NO_QA', s.noQa, 'No QA on record') +
-    stat('#service', s.openRequests, s.stuckRequests ? `Open requests · ${s.stuckRequests} stuck` : 'Open requests', s.stuckRequests ? 'amber' : '');
-  countUp(strip);
+/** "⋯" opens three round icons that spring out one after another: edit, logins, delete. */
+const rowActions = (c, i) => `<div class="row-act">
+  <button type="button" class="ra-more" data-more="${i}" aria-expanded="false" aria-label="Actions for ${esc(c.name)}" title="Actions">${actionIcon('more')}</button>
+  <div class="ra-icons" role="group" aria-label="Actions for ${esc(c.name)}">
+    <a class="ra-btn" href="#client-dashboard/${c.id}/edit" title="Edit" aria-label="Edit ${esc(c.name)}">${actionIcon('edit')}</a>
+    <a class="ra-btn" href="#password-management?client=${c.id}" title="Username and password" aria-label="Username and password of ${esc(c.name)}">${actionIcon('login')}</a>
+    <button type="button" class="ra-btn bad" data-delete="${i}" title="Delete" aria-label="Delete ${esc(c.name)}">${actionIcon('delete')}</button>
+  </div></div>`;
+
+function wireRowActions(list, rows, refresh) {
+  const closeAll = (except) => $$('.row-act.open', list).forEach((a) => {
+    if (a === except) return;
+    a.classList.remove('open');
+    $('.ra-more', a).setAttribute('aria-expanded', 'false');
+  });
+  onClick(list, '[data-more]', (b) => {
+    const box = b.closest('.row-act');
+    const opening = !box.classList.contains('open');
+    closeAll(box);
+    box.classList.toggle('open', opening);
+    b.setAttribute('aria-expanded', String(opening));
+    if (opening) $('.ra-btn', box).focus();
+  });
+  onClick(list, '[data-delete]', (b) => deleteClient(rows[Number(b.dataset.delete)], refresh));
+  // Esc or a click elsewhere folds the icons back. The list box stays across redraws, so this is wired once.
+  if (list.dataset.actions) return;
+  list.dataset.actions = '1';
+  list.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+  const outside = (e) => {
+    if (!list.isConnected) { document.removeEventListener('click', outside); return; }
+    if (!e.target.closest('.row-act')) closeAll();
+  };
+  document.addEventListener('click', outside);
+}
+
+/**
+ * Delete, as GitHub deletes a repository: the person types the client's name. The server refuses a client that has
+ * machines or requests (it should be made inactive), so no history is ever lost.
+ */
+function deleteClient(c, refresh) {
+  const blocked = c.machines > 0;
+  modal({
+    title: `Delete ${c.name}`, submit: 'Delete this client', danger: true,
+    body: `${warning(blocked ? `${c.name} has ${plural(c.machines, 'machine')}. A client with machines or requests can't be deleted; mark it inactive instead.`
+      : 'This deletes the client, its contacts and its timeline notes. It can\'t be undone. A client with requests can\'t be deleted.')}
+      ${field('confirm', `To confirm, type "${esc(c.name)}"`, input('confirm', '', 'autocomplete="off" spellcheck="false"'), { required: true })}`,
+    onSubmit: async ({ confirm }) => {
+      if ((confirm || '') !== c.name) refuse('confirm', 'Type the client\'s name exactly as shown');
+      await post(`/api/clients/${c.id}/delete`, { confirm });
+      toast(`${c.name} deleted`);
+      await refresh();
+    }
+  });
+  const dialog = $('#modal form');
+  const go = $('.btn.pri', dialog);
+  const typed = dialog.elements.confirm;
+  // Like GitHub: the button wakes up only when the name is typed exactly.
+  const sync = () => { go.disabled = typed.value !== c.name; };
+  typed.addEventListener('input', sync);
+  sync();
+}
+
+/* ---------- Import from Excel ---------- */
+
+const CLIENT_SAMPLE = 'Hospital name\tType\tAddress\tCity\tDistrict\tState\tPincode\tGSTIN\tLicensee\tIns. eLORA No.\tContact person\tCon. per. Mobile No.\tCon. per. Mail ID\n' +
+  'Sample Ortho Clinic\tHospital\t5, Main Road\tSalem\tSalem\tTamil Nadu\t636007\t\tDr. A. Kumar\tTN-99001\tRavi S\t9876500001\travi@sample.example\n' +
+  'Sample Scan Centre\tScan centre\t\tErode\tErode\tTamil Nadu\t6380\t\t\t\tPriya\t9876500002\t';
+
+/**
+ * Clients from Excel: paste the cells (or a CSV), Check runs every row through the client form's own rules without
+ * saving, and Import saves only the rows that were ready. The eLORA sheet's headings are understood.
+ */
+function importPage(box) {
+  if (!allowed(box, can.editClients(), 'import clients')) return;
+  box.innerHTML = pageHead('Import clients', '<a class="btn" href="#client-dashboard">Back</a>') +
+    `<ol class="steps"><li class="on">1 Paste or upload</li><li>2 Check</li><li>3 Import</li></ol>
+    <p class="sub">Copy the cells from Excel with the heading row and paste them here, or choose a CSV file. Columns: Hospital name, Type, Phone, Email, Address, City, District, State, Pincode, GSTIN, Licensee, Ins. eLORA No., Contact person, Designation, Con. per. Mobile No., Con. per. Mail ID. Name, City and State are needed.</p>
+    <textarea class="paste" data-text rows="8" aria-label="Cells to import" spellcheck="false"></textarea>
+    <div class="actions"><label class="btn">Choose CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden data-file></label><button class="btn" data-sample>Use sample rows</button><button class="btn pri" data-check>Check</button></div><div data-result></div>`;
+  const text = $('[data-text]', box);
+  const result = $('[data-result]', box);
+  const step = (n) => $$('.steps li', box).forEach((li, i) => li.classList.toggle('on', i < n));
+  const clear = () => { result.innerHTML = ''; step(1); };
+  text.addEventListener('input', clear);
+  $('[data-sample]', box).addEventListener('click', () => { text.value = CLIENT_SAMPLE; clear(); });
+  $('[data-file]', box).addEventListener('change', async (e) => {
+    const [file] = e.target.files;
+    if (file) { text.value = await file.text(); clear(); }
+    e.target.value = '';
+  });
+  $('[data-check]', box).addEventListener('click', (e) => busy(e.target, async () => {
+    const rows = parseCells(text.value);
+    if (!rows.length) refuse(null, 'Paste a heading row and at least one client');
+    const checked = await post('/api/clients/import', { rows, dryRun: true });
+    step(2);
+    draw(checked, rows);
+  }));
+
+  function draw(checked, rows) {
+    result.innerHTML = `<p><b>${plural(checked.valid, 'row')} ready</b>${checked.invalid ? ` · ${checked.invalid} with a problem, which will be left out` : ''}</p>` +
+      table(['Row', 'Result', 'Client name', 'City'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green', 'check') : badge(r.error, 'red long', 'close')}</td><td>${esc(r.name || '–')}</td><td>${esc(r.city || '–')}</td></tr>`)) +
+      `<div class="actions"><button class="btn pri" data-import ${checked.valid ? '' : 'disabled'}>Import ${plural(checked.valid, 'ready row')}</button></div>`;
+    $('[data-import]', result).addEventListener('click', (e) => busy(e.target, async () => {
+      const ready = rows.filter((_, i) => checked.rows[i].ok);
+      const saved = await post('/api/clients/import', { rows: ready, dryRun: false });
+      step(3);
+      const failed = saved.rows.filter((r) => !r.ok);
+      result.innerHTML = `<div class="note ${failed.length ? 'amber' : 'green'}"><b>${plural(saved.imported, 'client')} imported.</b> ${failed.map((r) => `${esc(r.name)}: ${esc(r.error)}`).join(' · ')} <a href="#client-dashboard">Open the Client Dashboard</a></div>`;
+      toast(`${plural(saved.imported, 'client')} imported`);
+    }));
+  }
 }
 
 /* ---------- Form ---------- */

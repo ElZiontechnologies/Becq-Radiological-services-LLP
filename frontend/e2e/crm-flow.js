@@ -329,8 +329,14 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('studio', async () => {
     await open('client-dashboard/new');
-    const size = await page.evaluate(() => { const r = document.querySelector('.studio-page').getBoundingClientRect(); return Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; });
-    check('New client fills the page', size);
+    // The form fills the page beside the sidebar, which stays visible and usable.
+    const beside = () => page.evaluate(() => {
+      const r = document.querySelector('.studio-page').getBoundingClientRect();
+      const nav = document.querySelector('.nav').getBoundingClientRect();
+      return Math.round(r.left) === Math.round(nav.right) && Math.round(r.right) === innerWidth && Math.round(r.height) === innerHeight
+        && document.elementFromPoint(nav.left + 40, nav.top + 200)?.closest('.nav') !== null;
+    });
+    check('New client fills the page beside the sidebar, which stays visible', await beside());
     await page.fill('[name=name]', 'Preview Hospital');
     check('Preview follows typing', (await text('.st-card')).includes('Preview Hospital'));
     await page.fill('[name=city]', 'Salem');
@@ -339,7 +345,7 @@ globalThis.crmFlow = async (page) => {
     await page.waitForTimeout(700);
     check('Close leaves the form', page.url().endsWith('#client-dashboard'));
     await open('equipment-register/new');
-    check('New machine fills the page', await page.evaluate(() => document.querySelector('.studio-page').getBoundingClientRect().width.toFixed() === String(innerWidth)));
+    check('New machine form also keeps the sidebar visible', await beside());
   });
 
   await attempt('filters stay', async () => {
@@ -458,19 +464,29 @@ globalThis.crmFlow = async (page) => {
     await page.keyboard.press('Escape');
     check('Nothing is saved from a refused edit', (await kgApi()).email === before.email);
 
-    // The client list has one pen per row, which opens the full form.
+    // Client list: an Actions "⋯" per row springs out edit, logins and delete.
     await open('client-dashboard');
     const kgRow = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first();
-    check('The client list has one pen per row and none on single cells', await page.locator('.tbl tbody td[data-edit]').count() === 0
-      && await page.locator('.tbl tbody .pen-cell .dt-pen').count() === await page.locator('.tbl tbody tr').count());
-    await kgRow.hover();
-    check('The row pen shows on hover, at the visible right edge without scrolling', await kgRow.locator('.pen-cell .dt-pen').isVisible()
-      && await kgRow.locator('.pen-cell .dt-pen').evaluate((p) => {
-        const box = p.getBoundingClientRect();
-        const list = p.closest('.wide-list').getBoundingClientRect();
-        return getComputedStyle(p).opacity === '1' && box.right <= list.right && box.left >= list.left;
-      }));
-    await kgRow.locator('.pen-cell .dt-pen').click();
+    check('Each row has one "⋯" in an Actions column, no pen on single cells', await page.locator('.tbl tbody td[data-edit]').count() === 0
+      && await page.locator('.tbl tbody .act-cell .ra-more').count() === await page.locator('.tbl tbody tr').count()
+      && (await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()))).at(-1) === 'Actions');
+    check('"⋯" sits at the visible right edge without scrolling', await kgRow.locator('.ra-more').evaluate((p) => {
+      const box = p.getBoundingClientRect();
+      const list = p.closest('.wide-list').getBoundingClientRect();
+      return box.right <= list.right && box.left >= list.left;
+    }));
+    check('The three icons are hidden until "⋯" is pressed', await kgRow.locator('.ra-icons').evaluate((x) => getComputedStyle(x).visibility === 'hidden'));
+    await kgRow.locator('.ra-more').click();
+    await page.waitForTimeout(700);
+    const icons = await kgRow.locator('.ra-btn').evaluateAll((all) => all.map((b) => ({ label: b.getAttribute('aria-label'), href: b.getAttribute('href'), shown: getComputedStyle(b).opacity === '1' })));
+    check('"⋯" springs out Edit, Username and password, Delete', icons.length === 3 && icons.every((i) => i.shown)
+      && icons[0].href === '#client-dashboard/1/edit' && icons[1].href === '#password-management?client=1' && /^Delete/.test(icons[2].label), JSON.stringify(icons));
+    check('Opening is animated (bounce)', await kgRow.locator('.ra-btn').first().evaluate((b) => getComputedStyle(b).animationName === 'ra-pop'));
+    await page.keyboard.press('Escape');
+    check('Esc folds the icons back', !(await kgRow.locator('.row-act').getAttribute('class')).includes('open'));
+    await kgRow.locator('.ra-more').click();
+    await page.waitForTimeout(500);
+    await kgRow.locator('.ra-btn').first().click();
     await page.waitForURL(/client-dashboard\/1\/edit$/);
     await page.waitForTimeout(700);
     await page.fill('[name=rsoName]', 'Dr Licensee Test');
@@ -482,6 +498,54 @@ globalThis.crmFlow = async (page) => {
       && kgNow.city === before.city && JSON.stringify(kgNow.contacts) === JSON.stringify(before.contacts));
     await open('client-dashboard');
     check('The list shows the change', (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Dr Licensee Test'));
+  });
+
+  await attempt('client import and delete', async () => {
+    await open('client-dashboard');
+    check('Client Dashboard: no top tiles, no QA health or Active filter, an Import button', await page.locator('#view .strip, #view .stat').count() === 0
+      && await page.locator('[data-f=health], [data-f=active]').count() === 0 && await page.locator('[data-import]').count() === 1);
+    const total = (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total));
+    check('The list shows active and inactive clients together', await page.locator('.tbl tbody tr').count() === total, `${total}`);
+    await page.click('[data-import]');
+    await page.waitForURL(/client-dashboard\/import$/);
+    await page.click('[data-sample]');
+    await page.click('[data-check]');
+    await page.locator('[data-import]').waitFor();
+    const checked = await text('[data-result]');
+    check('Import check: 1 row ready, the bad PIN row refused with its reason', checked.includes('1 row ready') && /PIN/.test(checked), checked.replace(/\s+/g, ' ').slice(0, 160));
+    check('Check saves nothing', (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total)) === total);
+    await page.click('[data-import]');
+    await page.waitForTimeout(1200);
+    check('Import saves the ready row', (await text('[data-result]')).includes('1 client imported'));
+    const imported = await page.evaluate(async () => (await (await fetch('/api/clients?q=Sample%20Ortho&active=&page=1')).json()).items[0]);
+    check('Imported client has every column as in the sheet', imported && imported.city === 'Salem' && imported.pin === '636007' && imported.rsoName === 'Dr. A. Kumar'
+      && imported.eloraInstituteId === 'TN-99001' && imported.contactName === 'Ravi S' && imported.contactPhone === '9876500001' && imported.contactEmail === 'ravi@sample.example', JSON.stringify(imported));
+
+    const openDelete = async (name) => {
+      await open('client-dashboard');
+      const row = page.locator('.tbl tbody tr', { hasText: name }).first();
+      await row.locator('.ra-more').click();
+      await page.waitForTimeout(500);
+      await row.locator('[data-delete]').click();
+      await page.locator('#modal [name=confirm]').waitFor();
+    };
+    await openDelete('KG Hospital');
+    const go = page.locator('#modal .btn.pri');
+    check('Delete button stays off until the exact name is typed', await go.isDisabled());
+    await page.fill('#modal [name=confirm]', 'KG hospital');
+    check('A near miss keeps it off', await go.isDisabled());
+    await page.fill('#modal [name=confirm]', 'KG Hospital');
+    await go.click();
+    await page.waitForTimeout(900);
+    check('A client with machines is not deleted; the dialog says why', (await text('#modal')).includes("can't be deleted")
+      && (await page.evaluate(async () => (await fetch('/api/clients/1')).status)) === 200);
+    await page.keyboard.press('Escape');
+    await openDelete('Sample Ortho Clinic');
+    await page.fill('#modal [name=confirm]', 'Sample Ortho Clinic');
+    await page.locator('#modal .btn.pri').click();
+    await page.waitForTimeout(1200);
+    check('An empty client is deleted and leaves the list', (await page.evaluate(async (id) => (await fetch('/api/clients/' + id)).status, imported.id)) === 404
+      && await page.locator('.tbl tbody tr', { hasText: 'Sample Ortho Clinic' }).count() === 0);
   });
 
   await attempt('resize and lines', async () => {
@@ -703,14 +767,14 @@ globalThis.crmFlow = async (page) => {
       && await row.locator('a[href^="tel:"]').count() === 1 && await row.locator('a[href^="mailto:"]').count() === 1);
     await open('client-dashboard');
     const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
-    const clientWant = ['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', 'No. of machines', 'Valid upto'];
-    check('Client list has the agreed columns, without Status', clientWant.every((h, i) => clientHeads[i] === h) && clientHeads.length === clientWant.length, clientHeads.join(' | '));
+    const clientWant = ['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', 'Units', 'Valid upto', 'Actions'];
+    check('Client list has the agreed columns (Units, Actions)', clientWant.every((h, i) => clientHeads[i] === h) && clientHeads.length === clientWant.length, clientHeads.join(' | '));
     const kg = page.locator('.tbl tbody tr:has-text("KG Hospital")').first();
     const api = (await page.evaluate(async () => (await (await fetch('/api/clients?q=KG%20Hospital')).json()).items)).find((c) => c.name === 'KG Hospital');
     const kgCells = (await kg.locator('td').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
     check('A client row matches the API', kgCells[0].includes('Hospital') && !kgCells[0].includes(api.clientCode) && kgCells[1] === `${api.city}, ${api.state}`
       && kgCells[2] === (api.rsoName || '–') && kgCells[3].includes(api.contactName) && kgCells[5] === (api.eloraInstituteId || '–')
-      && kgCells[6] === String(api.machines) && kgCells.length === 9 && kgCells[8] === '', kgCells.join(' | '));
+      && kgCells[6] === String(api.machines) && kgCells.length === 9, kgCells.join(' | '));
     check('Contact mobile and email are linked', await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
     check('The client list has no colour dots or coloured badges', await page.locator('.tbl .dot, .tbl tbody .badge').count() === 0);
   });

@@ -162,9 +162,6 @@ export async function saveMachine(id, change) {
   await put(`/api/equipment/${encodeURIComponent(id)}`, body);
 }
 
-/** A pen at the end of a row that opens the record's full form; it shows when the row is hovered. */
-export const rowPen = (href, label) => `<a class="dt-pen" href="${esc(href)}" aria-label="${esc(label)}" title="${esc(label)}">${PEN}</a>`;
-
 /* ---------- Editing a cell in place ---------- */
 
 /**

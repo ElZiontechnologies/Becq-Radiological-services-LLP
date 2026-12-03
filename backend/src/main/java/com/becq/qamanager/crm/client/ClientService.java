@@ -299,6 +299,40 @@ public class ClientService {
 		return Map.of("id", id);
 	}
 
+	/**
+	 * Deletes a client added by mistake. The person types the client's exact name, as GitHub asks for a repository's.
+	 * A client with machines or requests is never deleted, so no history is lost: such a client is made inactive.
+	 * Its contacts, sites, documents and timeline entries go with it; the audit log keeps who deleted what.
+	 */
+	@Transactional
+	public Map<String, Object> delete(long id, String typedName, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		Map<String, Object> client = jdbc.sql("SELECT name, client_code FROM client WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElseThrow(ClientService::notFound);
+		String name = (String) client.get("name");
+		if (typedName == null || !typedName.strip().equals(name)) {
+			throw ApiException.invalid("confirm", "Type the client's name exactly as shown to delete it");
+		}
+		long machines = count("SELECT count(*) FROM equipment WHERE client_id = :id", id);
+		long requests = count("SELECT count(*) FROM service_request WHERE client_id = :id", id);
+		if (machines > 0 || requests > 0) {
+			throw ApiException.conflict("confirm", name + " has " + machines + (machines == 1 ? " machine" : " machines") + " and "
+					+ requests + (requests == 1 ? " request" : " requests") + ", so it can't be deleted. Mark it inactive instead");
+		}
+		for (String table : List.of("client_activity", "client_document", "client_site", "client_contact", "client")) {
+			jdbc.sql("DELETE FROM " + table + " WHERE " + (table.equals("client") ? "id" : "client_id") + " = :id").param("id", id).update();
+		}
+		audit.record(user, "DELETE", CrmAudit.CLIENT, id, Map.of("name", name, "clientCode", client.get("client_code")));
+		return Map.of("id", id, "deleted", true);
+	}
+
+	private long count(String sql, long id) {
+		return jdbc.sql(sql).param("id", id).query(Long.class).single();
+	}
+
 	/* ---------- Rules ---------- */
 
 	private record Valid(String name, String nameNorm, String type, String phone, String email, String address,
