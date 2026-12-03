@@ -14,22 +14,19 @@ export function accountsPage(box, { params, query: q }) {
   if (page === 'new') return load(box, () => docForm(box, 'invoice', null, q));
   if (page === 'invoice' && id && sub === 'edit') return load(box, () => docForm(box, 'invoice', id, q));
   if (page === 'invoice' && id) return load(box, () => invoicePage(box, id, q));
-  if (page === 'quotations') return load(box, () => quotationsPage(box, q));
+  if (page === 'quotations') return load(box, () => quotationsPage(box));
   if (page === 'quotation-new') return load(box, () => docForm(box, 'quotation', null, q));
   if (page === 'quotation' && id && sub === 'edit') return load(box, () => docForm(box, 'quotation', id, q));
   if (page === 'quotation' && id) return load(box, () => quotationPage(box, id, q));
-  if (page === 'notes') return load(box, () => notesPage(box, q));
+  if (page === 'notes') return load(box, () => notesPage(box));
   if (page === 'note' && id) return load(box, () => notePage(box, id));
   if (page === 'expenses') return load(box, () => expensesPage(box, q));
+  if (page === 'receipts') return load(box, () => receiptsPage(box));
   if (page === 'outstanding') return load(box, () => outstandingPage(box));
   if (page === 'gst') return load(box, () => gstPage(box, q));
-  if (page === 'company') return load(box, () => companyPage(box));
-  return load(box, () => listPage(box, q));
+  return load(box, () => listPage(box));
 }
 
-const TABS = [['', 'Invoices'], ['quotations', 'Quotations'], ['notes', 'Credit / Debit Notes'], ['expenses', 'Expenses'],
-  ['outstanding', 'Outstanding'], ['gst', 'GST Summary'], ['company', 'Company Details']];
-const tabs = (current) => `<div class="tabs acc-tabs">${TABS.map(([key, label]) => `<a class="${key === current ? 'on' : ''}" href="#accounts${key ? '/' + key : ''}">${label}</a>`).join('')}</div>`;
 
 const PAYMENT = {
   DRAFT: ['Draft', 'grey'], UNPAID: ['Unpaid', 'blue'], PART_PAID: ['Part paid', 'amber'], PAID: ['Paid', 'green'],
@@ -38,7 +35,6 @@ const PAYMENT = {
 const paymentBadge = (status) => badge(...(PAYMENT[status] || [status, 'grey']));
 const MODES = { UPI: 'UPI', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash' };
 const num = (value) => value === null || value === undefined || value === '' ? null : Number(value);
-const createButton = (canManage) => canManage ? '<a class="btn pri" href="#accounts/new" data-new>+ Create Invoice</a>' : '';
 
 /** DELETE through the same error handling as the other calls. */
 async function remove(path) {
@@ -47,36 +43,80 @@ async function remove(path) {
   return r.data;
 }
 
-/* ---------- Invoice list ---------- */
+/* ---------- The Accounts page: one header, tabs with counts, a searchable list per tab ---------- */
 
-async function listPage(box, q) {
-  const status = ['DRAFT', 'ISSUED', 'CANCELLED'].includes(q.get('status')) ? q.get('status') : '';
-  const clientId = /^\d+$/.test(q.get('client') || '') ? q.get('client') : '';
-  const first = await get('/api/accounts/invoices' + query({ status, clientId }));
-  const link = (s) => '#accounts' + query({ status: s, client: clientId });
-  box.innerHTML = pageHead('Invoices', (first.canManage ? exportButton('') : '') + createButton(first.canManage)) + tabs('') +
-    `<div class="filters"><span class="toggle">${[['', 'All'], ['DRAFT', 'Drafts'], ['ISSUED', 'Issued'], ['CANCELLED', 'Cancelled']]
-      .map(([s, label]) => `<a class="${s === status ? 'on' : ''}" href="${link(s)}">${label}</a>`).join('')}</span>
-      <input type="search" data-search placeholder="Search invoice no., client or request ID" aria-label="Search invoices">
-      ${clientId ? '<a class="btn sm" href="#accounts">Show every client</a>' : ''}</div><div class="acc-list" data-list></div>`;
+const SUBTITLE = 'Quotations, GST invoices, receipts and outstanding.';
+const TABS = [['', 'Invoices', 'invoices'], ['quotations', 'Quotations', 'quotations'], ['receipts', 'Receipts'],
+  ['outstanding', 'Outstanding', 'outstanding'], ['notes', 'Credit / debit notes'], ['expenses', 'Expenses'], ['gst', 'GST summary']];
+
+/** The tabs; counts appear beside Invoices, Quotations and Outstanding when known. */
+const tabs = (current, counts = null) => `<div class="tabs acc-tabs">${TABS.map(([key, label, count]) =>
+  `<a class="${key === current ? 'on' : ''}" href="#accounts${key ? '/' + key : ''}">${label}${count && counts ? ` <span class="acc-count">${esc(counts[count])}</span>` : ''}</a>`).join('')}</div>`;
+
+/** "Accounts", its line and the tabs with their counts, as on every list tab. */
+async function accountsHead(current) {
+  const counts = await get('/api/accounts/counts');
+  return pageHead('Accounts', '', SUBTITLE) + tabs(current, counts);
+}
+
+/** An empty tab: a ₹ mark, what goes here, and the button to start. */
+const emptyState = (title, text, action = '') => `<div class="acc-empty"><div class="acc-empty-mark">₹</div><b>${esc(title)}</b><p>${esc(text)}</p>${action}</div>`;
+
+/**
+ * A searchable list: the search box, "x of y", the add button on the right once there are rows (an empty list shows it
+ * in its empty state instead), and the table or the empty state.
+ * Searching filters the rows already loaded, by the text each row offers.
+ */
+function listView(box, { rows, placeholder, columns, row, text, emptyTitle, emptyText, action = '', className = '' }) {
+  box.insertAdjacentHTML('beforeend', `<div class="filters acc-filters"><input type="search" data-search placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">
+    <span class="sub" data-count></span>${action && rows.length ? `<span class="acc-action">${action}</span>` : ''}</div><div class="acc-list ${className}" data-list></div>`);
   const list = $('[data-list]', box);
-  const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['Invoice No', 'Date', 'Client Name', 'Request ID', 'Total', 'Balance', 'Status'], items.map((i) => `<tr>
-      <td><a href="#accounts/invoice/${i.id}"><b>${esc(i.invoiceNo || 'Draft')}</b></a></td><td>${fmtDate(i.invoiceDate)}</td>
-      <td><a href="#accounts/invoice/${i.id}">${esc(i.clientName)}</a><small>${esc(i.clientCity)}</small></td><td>${esc(i.requestNo || '–')}</td>
-      <td class="num">${rupees(i.total)}</td><td class="num">${i.status === 'ISSUED' ? rupees(i.balance) : '–'}</td><td>${paymentBadge(i.paymentStatus)}</td></tr>`))
-      : empty('No invoices yet', first.canManage ? '<a class="btn" href="#accounts/new">+ Create Invoice</a>' : '');
-  };
-  draw(first);
   const search = $('[data-search]', box);
-  let asked = 0;
-  search.addEventListener('input', debounce(() => {
-    const mine = ++asked;
-    load(list, async () => {
-      const found = await get('/api/accounts/invoices' + query({ status, clientId, q: search.value.trim() }));
-      if (mine === asked) draw(found);
-    }, 3);
-  }));
+  const draw = () => {
+    const words = search.value.trim().toLowerCase();
+    const shown = words ? rows.filter((r) => text(r).toLowerCase().includes(words)) : rows;
+    $('[data-count]', box).textContent = `${shown.length} of ${rows.length}`;
+    list.innerHTML = !rows.length ? emptyState(emptyTitle, emptyText, action)
+      : shown.length ? table(columns, shown.map(row)) : empty('Nothing matches the search');
+  };
+  search.addEventListener('input', debounce(draw, 150));
+  draw();
+  return { list, draw };
+}
+
+/* ---------- Invoices ---------- */
+
+const addInvoice = '<a class="btn pri" href="#accounts/new" data-new>+ Add invoice</a>';
+
+async function listPage(box) {
+  const [head, r] = await Promise.all([accountsHead(''), get('/api/accounts/invoices')]);
+  box.innerHTML = head;
+  listView(box, {
+    rows: r.items, placeholder: 'Search invoices…', className: 'acc-invoices',
+    columns: ['Invoice No', 'Date', 'Client Name', 'Request ID', 'Total', 'Balance', 'Status'],
+    text: (i) => [i.invoiceNo, i.clientName, i.clientCity, i.requestNo].join(' '),
+    row: (i) => `<tr><td><a href="#accounts/invoice/${i.id}"><b>${esc(i.invoiceNo || 'Draft')}</b></a></td><td>${fmtDate(i.invoiceDate)}</td>
+      <td><a href="#accounts/invoice/${i.id}">${esc(i.clientName)}</a><small>${esc(i.clientCity)}</small></td><td>${esc(i.requestNo || '–')}</td>
+      <td class="num">${rupees(i.total)}</td><td class="num">${i.status === 'ISSUED' ? rupees(i.balance) : '–'}</td><td>${paymentBadge(i.paymentStatus)}</td></tr>`,
+    emptyTitle: 'No invoices yet', emptyText: 'Raise GST invoices against service requests. CGST + SGST or IGST is chosen automatically from the place of supply.',
+    action: r.canManage ? addInvoice : ''
+  });
+}
+
+/* ---------- Receipts ---------- */
+
+async function receiptsPage(box) {
+  const [head, rows] = await Promise.all([accountsHead('receipts'), get('/api/accounts/receipts')]);
+  box.innerHTML = head;
+  listView(box, {
+    rows, placeholder: 'Search receipts…', className: 'acc-receipts',
+    columns: ['Date', 'Invoice No', 'Client Name', 'Amount', 'TDS', 'Mode', 'Reference'],
+    text: (r) => [r.invoiceNo, r.clientName, r.reference, MODES[r.mode]].join(' '),
+    row: (r) => `<tr><td>${fmtDate(r.receiptDate)}</td><td><a href="#accounts/invoice/${r.invoiceId}"><b>${esc(r.invoiceNo)}</b></a></td>
+      <td>${esc(r.clientName)}</td><td class="num">${rupees(r.amount)}</td><td class="num">${rupees(r.tds)}</td><td>${esc(MODES[r.mode] || r.mode)}</td>
+      <td>${esc(r.reference || '–')}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td></tr>`,
+    emptyTitle: 'No receipts yet', emptyText: 'Money received is recorded against an invoice: open the invoice and choose Record payment.'
+  });
 }
 
 /* ---------- Invoice and quotation form (Swipe-style) ---------- */
@@ -281,7 +321,7 @@ async function invoicePage(box, id, q) {
   const adjusted = Number(inv.credits) || Number(inv.debits);
   const missing = !inv.company.companyName || !inv.company.gstin;
   box.innerHTML = pageHead(`${esc(inv.invoiceNo || 'Draft invoice')} ${paymentBadge(inv.paymentStatus)}`, actions) + tabs('') +
-    (missing ? '<div class="note amber">BECQ\'s name or GSTIN is not set, so the printed invoice is incomplete. <a href="#accounts/company">Fill Company Details</a></div>' : '') +
+    (missing ? '<div class="note amber">BECQ\'s name or GSTIN is not set yet, so the printed invoice is incomplete. They come from Settings.</div>' : '') +
     (inv.cancelReason ? `<div class="note">Cancelled: ${esc(inv.cancelReason)}</div>` : '') +
     `<div class="strip cards acc-money"><div class="stat"><b>${rupees(inv.total)}</b><span>Invoice total</span></div>
       ${adjusted ? `<div class="stat"><b>${rupees(Number(inv.debits) - Number(inv.credits))}</b><span>Credit / debit notes</span></div>` : ''}
@@ -365,17 +405,18 @@ function noteDialog(inv, kind, done) {
 
 const NOTE_STATUS = { ISSUED: ['Issued', 'green'], CANCELLED: ['Cancelled', 'grey'] };
 
-async function notesPage(box, q) {
-  const kind = ['CREDIT', 'DEBIT'].includes(q.get('kind')) ? q.get('kind') : '';
-  const rows = await get('/api/accounts/notes' + query({ kind }));
-  box.innerHTML = pageHead('Credit / Debit Notes') + tabs('notes') +
-    `<div class="filters"><span class="toggle">${[['', 'All'], ['CREDIT', 'Credit notes'], ['DEBIT', 'Debit notes']].map(([k, label]) => `<a class="${k === kind ? 'on' : ''}" href="#accounts/notes${k ? '?kind=' + k : ''}">${label}</a>`).join('')}</span>
-      <span class="sub">Make a note from its invoice: open the invoice and choose Credit note or Debit note.</span></div>` +
-    (rows.length ? `<div class="acc-list acc-notes">${table(['Note No', 'Type', 'Date', 'Invoice No', 'Client Name', 'Total', 'Status'], rows.map((n) => `<tr>
-      <td><a href="#accounts/note/${n.id}"><b>${esc(n.noteNo)}</b></a></td><td>${esc(KIND[n.kind])}</td><td>${fmtDate(n.noteDate)}</td>
+async function notesPage(box) {
+  const [head, rows] = await Promise.all([accountsHead('notes'), get('/api/accounts/notes')]);
+  box.innerHTML = head;
+  listView(box, {
+    rows, placeholder: 'Search notes…', className: 'acc-notes',
+    columns: ['Note No', 'Type', 'Date', 'Invoice No', 'Client Name', 'Total', 'Status'],
+    text: (n) => [n.noteNo, KIND[n.kind], n.invoiceNo, n.clientName, n.reason].join(' '),
+    row: (n) => `<tr><td><a href="#accounts/note/${n.id}"><b>${esc(n.noteNo)}</b></a></td><td>${esc(KIND[n.kind])}</td><td>${fmtDate(n.noteDate)}</td>
       <td><a href="#accounts/invoice/${n.invoiceId}">${esc(n.invoiceNo)}</a></td><td><a href="#accounts/note/${n.id}">${esc(n.clientName)}</a><small>${esc(n.reason)}</small></td>
-      <td class="num">${n.kind === 'CREDIT' ? '−' : ''}${rupees(n.total)}</td><td>${badge(...NOTE_STATUS[n.status])}</td></tr>`))}</div>`
-      : empty('No credit or debit notes yet'));
+      <td class="num">${n.kind === 'CREDIT' ? '−' : ''}${rupees(n.total)}</td><td>${badge(...NOTE_STATUS[n.status])}</td></tr>`,
+    emptyTitle: 'No credit or debit notes yet', emptyText: 'A credit note lowers what an invoice asks for; a debit note raises it. Open the invoice and choose Credit note or Debit note.'
+  });
 }
 
 function noteDocument(n) {
@@ -421,30 +462,19 @@ async function notePage(box, id) {
 const QUOTE = { DRAFT: ['Draft', 'grey'], SENT: ['Sent', 'blue'], ACCEPTED: ['Accepted', 'green'], REJECTED: ['Rejected', 'red'] };
 const quoteBadge = (qt) => badge(...QUOTE[qt.status]) + (qt.expired ? ' ' + badge('Expired', 'amber') : '');
 
-async function quotationsPage(box, q) {
-  const status = Object.hasOwn(QUOTE, q.get('status') || '') ? q.get('status') : '';
-  const first = await get('/api/accounts/quotations' + query({ status }));
-  box.innerHTML = pageHead('Quotations', first.canManage ? '<a class="btn pri" href="#accounts/quotation-new" data-new>+ Create Quotation</a>' : '') + tabs('quotations') +
-    `<div class="filters"><span class="toggle">${[['', 'All'], ...Object.entries(QUOTE).map(([k, v]) => [k, v[0]])].map(([s, label]) => `<a class="${s === status ? 'on' : ''}" href="#accounts/quotations${s ? '?status=' + s : ''}">${label}</a>`).join('')}</span>
-      <input type="search" data-search placeholder="Search quotation no. or client" aria-label="Search quotations"></div><div class="acc-list acc-quotes" data-list></div>`;
-  const list = $('[data-list]', box);
-  const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['Quotation No', 'Date', 'Valid until', 'Client Name', 'Total', 'Status', 'Invoice No'], items.map((qt) => `<tr>
-      <td><a href="#accounts/quotation/${qt.id}"><b>${esc(qt.quoteNo)}</b></a></td><td>${fmtDate(qt.quoteDate)}</td><td>${fmtDate(qt.validUntil)}</td>
+async function quotationsPage(box) {
+  const [head, r] = await Promise.all([accountsHead('quotations'), get('/api/accounts/quotations')]);
+  box.innerHTML = head;
+  listView(box, {
+    rows: r.items, placeholder: 'Search quotations…', className: 'acc-quotes',
+    columns: ['Quotation No', 'Date', 'Valid until', 'Client Name', 'Total', 'Status', 'Invoice No'],
+    text: (qt) => [qt.quoteNo, qt.clientName, qt.clientCity, QUOTE[qt.status][0], qt.invoiceNo].join(' '),
+    row: (qt) => `<tr><td><a href="#accounts/quotation/${qt.id}"><b>${esc(qt.quoteNo)}</b></a></td><td>${fmtDate(qt.quoteDate)}</td><td>${fmtDate(qt.validUntil)}</td>
       <td><a href="#accounts/quotation/${qt.id}">${esc(qt.clientName)}</a><small>${esc(qt.clientCity)}</small></td><td class="num">${rupees(qt.total)}</td>
-      <td>${quoteBadge(qt)}</td><td>${qt.invoiceId ? `<a href="#accounts/invoice/${qt.invoiceId}">${esc(qt.invoiceNo || 'Draft')}</a>` : '–'}</td></tr>`))
-      : empty('No quotations yet', first.canManage ? '<a class="btn" href="#accounts/quotation-new">+ Create Quotation</a>' : '');
-  };
-  draw(first);
-  const search = $('[data-search]', box);
-  let asked = 0;
-  search.addEventListener('input', debounce(() => {
-    const mine = ++asked;
-    load(list, async () => {
-      const found = await get('/api/accounts/quotations' + query({ status, q: search.value.trim() }));
-      if (mine === asked) draw(found);
-    }, 3);
-  }));
+      <td>${quoteBadge(qt)}</td><td>${qt.invoiceId ? `<a href="#accounts/invoice/${qt.invoiceId}">${esc(qt.invoiceNo || 'Draft')}</a>` : '–'}</td></tr>`,
+    emptyTitle: 'No quotations yet', emptyText: 'Send a client the price before the work. An accepted quotation becomes an invoice in one click.',
+    action: r.canManage ? '<a class="btn pri" href="#accounts/quotation-new" data-new>+ Add quotation</a>' : ''
+  });
 }
 
 const NEXT_LABEL = { SENT: 'Mark as sent', ACCEPTED: 'Mark accepted', REJECTED: 'Mark rejected' };
@@ -482,20 +512,25 @@ const EXPENSE_MODES = { ...MODES, CARD: 'Card' };
 
 async function expensesPage(box, q) {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.get('month') || '') ? q.get('month') : today().slice(0, 7);
-  const category = Object.hasOwn(CATEGORIES, q.get('category') || '') ? q.get('category') : '';
-  const r = await get('/api/accounts/expenses' + query({ month, category }));
-  const link = (o) => '#accounts/expenses' + query({ month, category, ...o });
-  box.innerHTML = pageHead('Expenses', r.canManage ? '<button class="btn pri" data-add>+ Add expense</button>' : '') + tabs('expenses') +
-    `<div class="filters"><input type="month" data-month value="${esc(month)}" max="${today().slice(0, 7)}" aria-label="Month">
-      <span class="toggle">${[['', 'All'], ...Object.entries(CATEGORIES)].map(([k, label]) => `<a class="${k === category ? 'on' : ''}" href="${link({ category: k })}">${label}</a>`).join('')}</span></div>
-    <div class="strip cards acc-money"><div class="stat"><b>${rupees(r.total)}</b><span>Total${category ? ' · ' + esc(CATEGORIES[category]) : ''}</span></div>
-      ${Object.entries(CATEGORIES).map(([k, label]) => `<div class="stat"><b>${rupees(r.byCategory[k])}</b><span>${label}</span></div>`).join('')}</div>` +
-    (r.items.length ? `<div class="acc-list acc-exp">${table(['Date', 'Category', 'Description', 'Paid to', 'Mode', 'Request ID', 'Amount', ''], r.items.map((e) => `<tr>
-      <td>${fmtDate(e.expenseDate)}</td><td>${esc(CATEGORIES[e.category])}</td><td>${esc(e.description)}${e.reference ? `<small>${esc(e.reference)}</small>` : ''}</td>
+  const [head, r] = await Promise.all([accountsHead('expenses'), get('/api/accounts/expenses' + query({ month }))]);
+  box.innerHTML = head +
+    `<div class="filters acc-filters"><input type="month" data-month value="${esc(month)}" max="${today().slice(0, 7)}" aria-label="Month"></div>
+    <div class="strip cards acc-money"><div class="stat"><b>${rupees(r.total)}</b><span>Total this month</span></div>
+      ${Object.entries(CATEGORIES).map(([k, label]) => `<div class="stat"><b>${rupees(r.byCategory[k])}</b><span>${label}</span></div>`).join('')}</div>
+    <div data-expenses></div>`;
+  // A fresh element each time the page is drawn, so its click handler is never added twice.
+  const wrap = $('[data-expenses]', box);
+  $('[data-month]', box).addEventListener('change', (e) => { if (e.target.value) go('accounts/expenses' + query({ month: e.target.value })); });
+  listView(wrap, {
+    rows: r.items, placeholder: 'Search expenses…', className: 'acc-exp',
+    columns: ['Date', 'Category', 'Description', 'Paid to', 'Mode', 'Request ID', 'Amount', ''],
+    text: (e) => [CATEGORIES[e.category], e.description, e.paidTo, e.reference, e.requestNo].join(' '),
+    row: (e) => `<tr><td>${fmtDate(e.expenseDate)}</td><td>${esc(CATEGORIES[e.category])}</td><td>${esc(e.description)}${e.reference ? `<small>${esc(e.reference)}</small>` : ''}</td>
       <td>${esc(e.paidTo || '–')}</td><td>${esc(EXPENSE_MODES[e.mode] || e.mode)}</td><td>${esc(e.requestNo || '–')}</td><td class="num">${rupees(e.amount)}</td>
-      <td class="right">${r.canManage ? `<button class="btn sm" data-edit="${e.id}">Edit</button> <button class="btn sm quiet" data-del="${e.id}">Delete</button>` : ''}</td></tr>`))}</div>`
-      : empty('No expenses in this month'));
-  $('[data-month]', box).addEventListener('change', (e) => { if (e.target.value) go(link({ month: e.target.value }).slice(1)); });
+      <td class="right">${r.canManage ? `<button class="btn sm" data-edit="${e.id}">Edit</button> <button class="btn sm quiet" data-del="${e.id}">Delete</button>` : ''}</td></tr>`,
+    emptyTitle: 'No expenses this month', emptyText: 'Travel, calibration, consumables and other spending, linked to a service request where it was for one.',
+    action: r.canManage ? '<button class="btn pri" data-add>+ Add expense</button>' : ''
+  });
 
   const open = async (e) => {
     const recent = await get('/api/requests' + query({ page: 1 })).catch(() => ({ items: [] }));
@@ -519,10 +554,15 @@ async function expensesPage(box, q) {
       }
     });
   };
-  onClick(box, '[data-add]', () => open(null));
-  onClick(box, '[data-edit]', (b) => open(r.items.find((e) => e.id === Number(b.dataset.edit))));
-  onClick(box, '[data-del]', (b) => {
-    const e = r.items.find((x) => x.id === Number(b.dataset.del));
+  // The list redraws as the search changes, so its buttons are reached through the wrapper.
+  wrap.addEventListener('click', (ev) => {
+    const add = ev.target.closest('[data-add]');
+    const edit = ev.target.closest('[data-edit]');
+    const del = ev.target.closest('[data-del]');
+    if (add) open(null);
+    if (edit) open(r.items.find((x) => x.id === Number(edit.dataset.edit)));
+    if (!del) return;
+    const e = r.items.find((x) => x.id === Number(del.dataset.del));
     modal({
       title: 'Delete this expense?', submit: 'Delete', danger: true, body: `<p class="sub">${esc(e.description)} · ${rupees(e.amount)}. The audit log keeps a record.</p>`,
       onSubmit: async () => {
@@ -540,17 +580,21 @@ const exportButton = (fy) => `<a class="btn" href="/api/accounts/export.xlsx${fy
 /* ---------- Outstanding ---------- */
 
 async function outstandingPage(box) {
-  const r = await get('/api/accounts/outstanding');
+  const [head, r] = await Promise.all([accountsHead('outstanding'), get('/api/accounts/outstanding')]);
   const t = r.totals;
   const stat = (value, label, tone = '') => `<div class="stat ${tone}"><b>${rupees(value)}</b><span>${label}</span></div>`;
-  box.innerHTML = pageHead('Outstanding') + tabs('outstanding') +
+  box.innerHTML = head +
     `<div class="strip cards acc-money">${stat(t.balance, 'Total outstanding')}${stat(t.overdue, 'Overdue', Number(t.overdue) ? 'red' : '')}
-      ${stat(t.days0to30, '0-30 days')}${stat(t.days31to60, '31-60 days')}${stat(t.days61to90, '61-90 days', Number(t.days61to90) ? 'amber' : '')}${stat(t.over90, 'Over 90 days', Number(t.over90) ? 'red' : '')}</div>` +
-    (r.clients.length ? '<div class="acc-out">' + table(['Client Name', 'Invoices', '0-30', '31-60', '61-90', 'Over 90', 'Overdue', 'Balance'], r.clients.map((c) => `<tr>
-      <td><a href="#accounts?client=${c.clientId}&status=ISSUED"><b>${esc(c.clientName)}</b></a><small>${esc(c.clientCity)}</small></td><td>${esc(c.invoices)}</td>
+      ${stat(t.days0to30, '0-30 days')}${stat(t.days31to60, '31-60 days')}${stat(t.days61to90, '61-90 days', Number(t.days61to90) ? 'amber' : '')}${stat(t.over90, 'Over 90 days', Number(t.over90) ? 'red' : '')}</div>`;
+  listView(box, {
+    rows: r.clients, placeholder: 'Search clients…', className: 'acc-out',
+    columns: ['Client Name', 'Invoices', '0-30', '31-60', '61-90', 'Over 90', 'Overdue', 'Balance'],
+    text: (c) => [c.clientName, c.clientCity].join(' '),
+    row: (c) => `<tr><td><b>${esc(c.clientName)}</b><small>${esc(c.clientCity)}</small></td><td>${esc(c.invoices)}</td>
       <td class="num">${rupees(c.days0to30)}</td><td class="num">${rupees(c.days31to60)}</td><td class="num">${rupees(c.days61to90)}</td><td class="num">${rupees(c.over90)}</td>
-      <td class="num">${Number(c.overdue) ? `<b class="acc-red">${rupees(c.overdue)}</b>` : rupees(0)}</td><td class="num"><b>${rupees(c.balance)}</b></td></tr>`)) + '</div>'
-      : empty('Nothing is outstanding'));
+      <td class="num">${Number(c.overdue) ? `<b class="acc-red">${rupees(c.overdue)}</b>` : rupees(0)}</td><td class="num"><b>${rupees(c.balance)}</b></td></tr>`,
+    emptyTitle: 'Nothing outstanding', emptyText: 'What each client still owes on issued invoices, split by how old the invoice is.'
+  });
 }
 
 /* ---------- GST summary ---------- */
@@ -559,48 +603,17 @@ const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 
 async function gstPage(box, q) {
   const fy = /^\d{2}-\d{2}$/.test(q.get('fy') || '') ? q.get('fy') : '';
-  const r = await get('/api/accounts/gst-summary' + query({ fy }));
+  const [head, r] = await Promise.all([accountsHead('gst'), get('/api/accounts/gst-summary' + query({ fy }))]);
   const start = Number(r.current.slice(0, 2));
   const years = [0, 1, 2].map((n) => `${String((start - n + 100) % 100).padStart(2, '0')}-${String((start - n + 101) % 100).padStart(2, '0')}`);
   const t = r.totals;
-  box.innerHTML = pageHead('GST Summary', exportButton(r.financialYear) + `<span class="toggle">${years.map((y) => `<a class="${y === r.financialYear ? 'on' : ''}" href="#accounts/gst?fy=${y}">FY 20${y}</a>`).join('')}</span>`) + tabs('gst') +
+  box.innerHTML = head +
+    `<div class="filters acc-filters"><span class="toggle">${years.map((y) => `<a class="${y === r.financialYear ? 'on' : ''}" href="#accounts/gst?fy=${y}">FY 20${y}</a>`).join('')}</span>
+      <span class="acc-action">${exportButton(r.financialYear)}</span></div>` +
     (r.months.length ? '<div class="acc-gst">' + table(['Month', 'Invoices', 'Taxable', 'CGST', 'SGST', 'IGST', 'Round off', 'Total'], [...r.months.map((m) => `<tr>
       <td>${MONTH[Number(m.month.slice(5)) - 1]} ${m.month.slice(0, 4)}</td><td>${esc(m.invoices)}</td><td class="num">${rupees(m.taxable)}</td><td class="num">${rupees(m.cgst)}</td>
       <td class="num">${rupees(m.sgst)}</td><td class="num">${rupees(m.igst)}</td><td class="num">${rupees(m.roundOff)}</td><td class="num">${rupees(m.total)}</td></tr>`),
     `<tr class="acc-sum"><td><b>Total</b></td><td><b>${esc(t.invoices)}</b></td><td class="num"><b>${rupees(t.taxable)}</b></td><td class="num"><b>${rupees(t.cgst)}</b></td>
       <td class="num"><b>${rupees(t.sgst)}</b></td><td class="num"><b>${rupees(t.igst)}</b></td><td class="num"><b>${rupees(t.roundOff)}</b></td><td class="num"><b>${rupees(t.total)}</b></td></tr>`]) + '</div>'
-      : empty(`No issued invoices in FY 20${r.financialYear}`));
-}
-
-/* ---------- BECQ's details ---------- */
-
-async function companyPage(box) {
-  const p = await get('/api/accounts/profile');
-  const f = (name, label, attrs = '', opts = {}) => field(name, label, input(name, p[name] ?? '', `${attrs}${p.canManage ? '' : ' disabled'}`), opts);
-  box.innerHTML = pageHead('Company Details') + tabs('company') +
-    '<div class="note blue">Printed on every invoice. These move to Settings once that module is ready.</div>' +
-    `<form class="form crm-form" novalidate>
-      <fieldset class="wide"><legend>Company</legend>
-        ${f('companyName', 'Company name', 'maxlength="160"', { wide: true })}
-        ${field('address', 'Address', textarea('address', p.address || '', `rows="2" maxlength="400"${p.canManage ? '' : ' disabled'}`), { wide: true })}
-        ${f('phone', 'Phone', 'maxlength="40"')}${f('email', 'Email', 'type="email" maxlength="120"')}
-        ${f('gstin', 'GSTIN', 'maxlength="15" placeholder="33AABCB1234F1Z5"', { hint: `Must start with ${p.companyStateCode}, BECQ's state` })}${f('pan', 'PAN', 'maxlength="10"')}</fieldset>
-      <fieldset class="wide"><legend>Bank details</legend>
-        ${f('bankName', 'Bank name', 'maxlength="120"')}${f('bankAccount', 'Account number', 'maxlength="40"')}
-        ${f('bankIfsc', 'IFSC', 'maxlength="11"')}${f('bankBranch', 'Branch', 'maxlength="120"')}${f('upiId', 'UPI ID', 'maxlength="80"')}</fieldset>
-      <fieldset class="wide"><legend>Invoice defaults</legend>
-        ${f('sacCode', 'SAC code', 'maxlength="8" inputmode="numeric"', { required: true })}${f('gstRate', 'GST rate (%)', 'type="number" min="0" max="28" step="0.01"', { required: true })}
-        ${f('invoicePrefix', 'Invoice prefix', 'maxlength="10"', { required: true, hint: 'Numbers look like PREFIX/26-27/0001' })}${f('paymentDays', 'Payment due in (days)', 'type="number" min="0" max="365"')}
-        ${field('terms', 'Default terms & conditions', textarea('terms', p.terms || '', `rows="3" maxlength="2000"${p.canManage ? '' : ' disabled'}`), { wide: true })}</fieldset>
-      ${p.canManage ? '<div class="form-actions wide"><button class="btn pri">Save details</button></div>' : ''}</form>`;
-  const form = $('form', box);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const v = Object.fromEntries([...form.elements].filter((el) => el.name).map((el) => [el.name, el.value.trim() || null]));
-    busy($('.btn.pri', form), async () => {
-      await put('/api/accounts/profile', { ...v, gstRate: num(v.gstRate), paymentDays: num(v.paymentDays) });
-      toast('Company details saved');
-      load(box, () => companyPage(box));
-    }, form);
-  });
+      : emptyState(`No GST in FY 20${r.financialYear}`, 'Taxable value, CGST, SGST and IGST per month from issued invoices, less credit notes and plus debit notes.'));
 }

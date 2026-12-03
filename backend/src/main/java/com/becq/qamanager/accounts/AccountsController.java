@@ -113,6 +113,16 @@ public class AccountsController {
 		return invoices.cancel(id, body.version(), body.reason(), user);
 	}
 
+	@GetMapping("/receipts")
+	public List<Map<String, Object>> receipts(@AuthenticationPrincipal SessionUser user) {
+		return invoices.receipts(user);
+	}
+
+	@GetMapping("/counts")
+	public Map<String, Object> counts(@AuthenticationPrincipal SessionUser user) {
+		return reports.counts(user);
+	}
+
 	@PostMapping("/invoices/{id}/receipts")
 	public Map<String, Object> receive(@PathVariable long id, @RequestBody ReceiptForm form,
 			@AuthenticationPrincipal SessionUser user) {

@@ -140,6 +140,21 @@ public class InvoiceService {
 		return invoice;
 	}
 
+	/** Every receipt, newest first, with the invoice it was received against (the Receipts tab). */
+	public List<Map<String, Object>> receipts(SessionUser user) {
+		AccountsAccess.requireView(user);
+		return jdbc.sql("""
+				SELECT rc.id, rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
+				       i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.bill_name AS "clientName", u.full_name AS "by"
+				FROM receipt rc
+				JOIN invoice i ON i.id = rc.invoice_id
+				LEFT JOIN app_user u ON u.id = rc.created_by
+				ORDER BY rc.receipt_date DESC, rc.id DESC
+				LIMIT 500""")
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
 	/** Completed requests of a client that are not billed yet, for the invoice form. */
 	public List<Map<String, Object>> billable(long clientId, SessionUser user) {
 		AccountsAccess.requireView(user);

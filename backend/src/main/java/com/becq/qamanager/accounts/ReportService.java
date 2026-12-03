@@ -41,6 +41,17 @@ public class ReportService implements OutstandingProvider {
 			.single());
 	}
 
+	/** The numbers on the Accounts tabs: invoices, quotations, and invoices with money still owed. */
+	public Map<String, Object> counts(SessionUser user) {
+		AccountsAccess.requireView(user);
+		return jdbc.sql("""
+				SELECT (SELECT count(*) FROM invoice) AS "invoices", (SELECT count(*) FROM quotation) AS "quotations",
+				""" + "       (SELECT count(*) FROM invoice i WHERE i.status = 'ISSUED' AND " + Books.BALANCE + " > 0)"
+				+ " AS \"outstanding\"")
+			.query(JsonRow.MAPPER)
+			.single();
+	}
+
 	/**
 	 * Balance per client, split by how old each invoice is (0-30, 31-60, 61-90, over 90 days from its date), largest
 	 * balance first.

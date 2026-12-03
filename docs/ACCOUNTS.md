@@ -2,6 +2,14 @@
 
 For developers of the other BECQ QA Manager modules: what Accounts does and how to read its data.
 
+## Layout
+
+One **Accounts** page: the title, "Quotations, GST invoices, receipts and outstanding.", and the tabs **Invoices** (count),
+**Quotations** (count), **Receipts**, **Outstanding** (count of invoices with money owed), **Credit / debit notes**, **Expenses**,
+**GST summary**. Each list has a search box with "x of y"; an empty list shows a ₹ mark, what belongs there and its add button.
+BECQ's own details (name, address, GSTIN, PAN, bank, SAC code, GST rate, invoice prefix, payment days, terms) are not edited
+in Accounts: they belong to Settings, which reads and writes `PUT /api/accounts/profile` until it has its own store.
+
 ## What is built
 
 | PRD | Built |
@@ -47,7 +55,9 @@ once that role exists). Change: ADMIN, ACCOUNTS. Engineers and viewers get 403.
 
 | Endpoint | What |
 |---|---|
-| `GET /profile`, `PUT /profile` | BECQ's invoice details, with `companyStateCode` and `canManage` |
+| `GET /profile`, `PUT /profile` | BECQ's invoice details, with `companyStateCode` and `canManage`; edited from Settings |
+| `GET /counts` | `{invoices, quotations, outstanding}` for the tabs |
+| `GET /receipts` | Every receipt with its invoice, newest first (Receipts tab) |
 | `GET /invoices?status&clientId&q` | Invoices with `total`, `settled`, `credits`, `debits`, `balance`, `paymentStatus` (DRAFT, UNPAID, PART_PAID, PAID, OVERDUE, CANCELLED) |
 | `GET /invoices/{id}` | One invoice with lines, receipts, `adjustments` (its notes) and the company details for printing |
 | `GET /billable?clientId` | Completed requests of a client not billed yet |

@@ -191,6 +191,26 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		assertThat(notes.list("CREDIT", accounts)).isEmpty();
 	}
 
+	/* ---------- Receipts tab and tab counts ---------- */
+
+	@Test
+	void receiptsAreListedAndTheTabsAreCounted() {
+		assertThat(reports.counts(accounts)).containsEntry("invoices", 0L).containsEntry("quotations", 0L)
+			.containsEntry("outstanding", 0L);
+		long paid = issue("100");
+		long open = issue("200");
+		quotations.create(quote(client, "50", null), accounts);
+		invoices.receive(paid, new ReceiptForm(null, new BigDecimal("118"), BigDecimal.ZERO, "UPI", "UTR9", null), accounts);
+
+		assertThat(invoices.receipts(accounts)).singleElement().satisfies(r -> assertThat(r)
+			.containsEntry("invoiceId", paid).containsEntry("reference", "UTR9").containsEntry("clientName", "KG Hospital"));
+		assertThat(reports.counts(accounts)).containsEntry("invoices", 2L).containsEntry("quotations", 1L)
+			.containsEntry("outstanding", 1L);
+		assertThat(open).isNotEqualTo(paid);
+		assertThat(refused(() -> invoices.receipts(engineer)).status().value()).isEqualTo(403);
+		assertThat(refused(() -> reports.counts(viewer)).status().value()).isEqualTo(403);
+	}
+
 	/* ---------- Expenses ---------- */
 
 	@Test
