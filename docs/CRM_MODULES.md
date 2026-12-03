@@ -129,8 +129,8 @@ schedule or authorise** before calling.
   title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
   fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
   window changes size. Filters and search work as in the table. A card (or its "+N") opens the hospital **inside the
-  register** (`#equipment-register/hospital/{id}`): its details (address, licensee, contact, phone, email, eLORA ID,
-  GSTIN) and its machines with their icons, ending in an **Actions** column (ADMIN, ENGINEER): "⋯" springs out Edit and
+  register** (`#equipment-register/hospital/{id}`): its details (address, licensee, contact, contact email, registered
+  mobile no., registered email ID, eLORA ID, GSTIN) and its machines with their icons, ending in an **Actions** column (ADMIN, ENGINEER): "⋯" springs out Edit and
   Delete, as on the Client Dashboard. Delete needs the exact serial number typed; a machine that has been in a request,
   has a tube change or is named on the timeline is refused ("decommission it instead"), so no history is lost. A machine
   opens its page, whose hospital link leads back here. Hospital names in the register table and the due list open this
@@ -169,6 +169,10 @@ schedule or authorise** before calling.
   **Import** the ready rows. The eLORA sheet's headings are understood (Hospital name, Licensee, Ins. eLORA No., Contact
   person, Con. per. Mobile No., …); Name, City and State are needed; GSTIN, PIN and duplicate names are checked as on the form.
 - The new / edit forms fill the page beside the sidebar, so the sidebar stays in sight (on a phone it is a drawer).
+- The client form asks for the client's **Registered mobile no.** and **Registered email ID** (the `phone` and `email`
+  fields, optional so older clients and imports still save). They show on the client's page, the register's hospital
+  view and the client QR page, never in the Client Dashboard table, whose Contact and Email columns are the primary
+  contact's.
 - **QA health** (the badge on the client page) sums up a client's machines that are not decommissioned:
   *Overdue* (any machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All
   valid*, *No machines*.

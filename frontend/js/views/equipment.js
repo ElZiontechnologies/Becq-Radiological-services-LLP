@@ -423,7 +423,8 @@ async function hospitalPage(box, id) {
   ].join(''), `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
     `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
       ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
-      ['Phone', c.phone], ['Email', (primary && primary.email) || c.email], ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
+      ['Contact email', primary && primary.email], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
+      ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
     <h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
     ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
       ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),

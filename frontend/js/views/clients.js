@@ -150,7 +150,7 @@ function importPage(box) {
 
 /* ---------- Form ---------- */
 
-const PROFILE = [['phone', 'phone'], ['email', 'email'], ['address', 'address'], ['pin', 'PIN'], ['gstin', 'GSTIN'], ['eloraInstituteId', 'eLORA ID'],
+const PROFILE = [['phone', 'registered mobile no.'], ['email', 'registered email ID'], ['address', 'address'], ['pin', 'PIN'], ['gstin', 'GSTIN'], ['eloraInstituteId', 'eLORA ID'],
   ['rsoName', 'RSO name'], ['rsoApprovalNo', 'RSO approval no.']];
 
 /** How complete a client's details are, and what is missing. */
@@ -173,8 +173,8 @@ function formPage(box, client) {
       ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { two: true, required: true })}
       ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
       <div class="similar wide" data-similar></div>
-      ${field('phone', 'Phone', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
-      ${field('email', 'Email', input('email', c.email, 'type="email" maxlength="150"'))}
+      ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
+      ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
       ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500"'), { two: true })}
       ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
@@ -285,7 +285,7 @@ function formPage(box, client) {
       const p = profile(formValues(form), contacts().some((k) => k.name));
       return `<div class="pv-head"><span class="pv-mark">${esc(initials(name))}</span>${ring(p.percent, `Profile ${p.percent}% complete`)}</div>
         <b class="pv-name">${esc(name || 'Client name')}</b><span class="pv-sub">${esc(CLIENT_TYPES[v.type.value])}${v.city.value.trim() ? ' · ' + esc(v.city.value.trim()) : ''}</span>
-        ${previewLines([['State', v.state.value], ['Phone', v.phone.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
+        ${previewLines([['State', v.state.value], ['Registered mobile', v.phone.value.trim()], ['Registered email', v.email.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
     }
   });
   form.elements.name.focus();
@@ -319,7 +319,7 @@ async function clientPage(box, id) {
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
-    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Phone', c.phone], ['Email', c.email],
+    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
       `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>`;
 
