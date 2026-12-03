@@ -6,7 +6,7 @@ import {
   $, $$, ApiError, api, badge, busy, empty, esc, field, fmtDate, get, input, modal, onClick,
   options, pageHead, post, printHtml, put, query, reasonField, requireReason, select, table, textarea, toast, today, debounce
 } from '../core.js';
-import { amountInWords, invoiceTotals, rupees } from '../money.js';
+import { amountInWords, amountInWordsInr, invoiceTotals, rupees } from '../money.js';
 import { clientPicker, go, load } from './shared.js';
 
 export function accountsPage(box, { params, query: q }) {
@@ -279,37 +279,77 @@ async function docForm(box, kind, id, q) {
 
 /* ---------- One invoice ---------- */
 
+/** The logo printed at the top left of every document. Replace this file to change it. */
+const DOC_LOGO = '/images/logo.png';
+
+/** "33-TAMIL NADU", as Swipe prints the place of supply. */
+const placeOfSupply = (code, state) => `${code || ''}-${String(state || '').toUpperCase()}`;
+
+/**
+ * One A4 document laid out like BECQ's Swipe invoices: logo and title on the left, the company on the right, a blue
+ * rule, "Bill To" beside the document's numbers, the items under a blue header, the totals, the amount in words, the
+ * amount payable, and the signatory. Used for invoices, quotations and credit and debit notes.
+ */
+function swipeDocument({ title, keys, company: c, bill, lines, money, payable, stamp, notes, terms }) {
+  const half = Number(money.gstRate) / 2;
+  const pct = (n) => `${Number(n).toFixed(1)}%`;
+  const qty = lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+  // Printed line by line as typed in the company address.
+  const companyLines = String(c.address || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const bank = c.bankAccount ? `<div class="sw-block"><h4>Bank Details</h4><p>Bank: <b>${esc(c.bankName)}</b></p><p>Account #: <b>${esc(c.bankAccount)}</b></p>
+    <p>IFSC Code: <b>${esc(c.bankIfsc)}</b></p>${c.bankBranch ? `<p>Branch: <b>${esc(c.bankBranch)}</b></p>` : ''}${c.upiId ? `<p>UPI: <b>${esc(c.upiId)}</b></p>` : ''}</div>` : '';
+  return `<article class="inv-doc sw-doc">${stamp ? `<div class="inv-stamp">${esc(stamp)}</div>` : ''}
+    <header class="sw-head">
+      <div class="sw-brand"><div class="sw-logo"><img src="${DOC_LOGO}" alt=""></div><div class="sw-title">${esc(title)}</div></div>
+      <div class="sw-company"><h1>${esc(c.companyName || 'Company name not set')}</h1>
+        ${c.gstin ? `<p class="sw-gstin">GSTIN <b>${esc(c.gstin)}</b></p>` : ''}
+        ${companyLines.map((x) => `<p>${esc(x)}</p>`).join('')}
+        ${c.phone || c.email ? `<p>${esc([c.phone ? 'Ph: ' + c.phone : '', c.email].filter(Boolean).join(' · '))}</p>` : ''}</div>
+    </header>
+    <section class="sw-parties">
+      <div class="sw-bill"><h4>Bill To:</h4><b>${esc(bill.name)}</b>
+        ${bill.gstin ? `<p>GSTIN: ${esc(bill.gstin)}</p>` : ''}${bill.phone ? `<p>Ph: ${esc(bill.phone)}</p>` : ''}${bill.email ? `<p>${esc(bill.email)}</p>` : ''}
+        ${bill.address ? `<p>${esc(bill.address)}</p>` : ''}</div>
+      <dl class="sw-keys">${keys.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}:</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    </section>
+    <table class="sw-items"><thead><tr><th>#</th><th>Item</th><th class="sw-sac">HSN/SAC</th><th class="num">Amount</th></tr></thead>
+      <tbody>${lines.map((l, n) => {
+        const detail = Number(l.quantity) !== 1 || Number(l.discountPct) ? `<small>${esc(l.quantity)} × ${rupees(l.unitPrice)}${Number(l.discountPct) ? ` less ${esc(l.discountPct)}%` : ''}</small>` : '';
+        return `<tr><td>${n + 1}</td><td><b>${esc(l.description)}</b>${detail}</td><td class="sw-sac">${esc(l.sacCode || '-')}</td><td class="num">${rupees(l.amount).slice(1)}</td></tr>`;
+      }).join('')}</tbody></table>
+    <section class="sw-totals">
+      <dl><div><dt>Taxable Amount</dt><dd>${rupees(money.taxable)}</dd></div>
+        ${money.intraState ? `<div><dt>CGST ${pct(half)}</dt><dd>${rupees(money.cgst)}</dd></div><div><dt>SGST ${pct(half)}</dt><dd>${rupees(money.sgst)}</dd></div>`
+          : `<div><dt>IGST ${pct(money.gstRate)}</dt><dd>${rupees(money.igst)}</dd></div>`}
+        ${Number(money.roundOff) ? `<div><dt>Round Off</dt><dd>${rupees(money.roundOff)}</dd></div>` : ''}
+        <div class="sw-total"><dt>Total</dt><dd>${rupees(money.total)}</dd></div></dl>
+    </section>
+    <div class="sw-words"><span>Total Items / Qty : ${lines.length} / ${Number(qty.toFixed(2))}</span><span>Total amount (in words): ${esc(amountInWordsInr(money.total))}</span></div>
+    ${payable ? `<div class="sw-payable"><span>${esc(payable[0])}:</span><b>${rupees(payable[1]).replace("₹", "₹ ")}</b></div>` : ''}
+    <section class="sw-foot">
+      <div>${bank}${notes ? `<div class="sw-block"><h4>Notes</h4><p>${esc(notes)}</p></div>` : ''}${terms ? `<div class="sw-block"><h4>Terms and Conditions</h4><p>${esc(terms)}</p></div>` : ''}</div>
+      <div class="sw-sign"><p>For ${esc(c.companyName || 'BECQ')}</p><p class="sw-signatory">Authorized Signatory</p></div>
+    </section>
+    <footer class="sw-page">Page 1 / 1 • This is a computer generated document and requires no signature.</footer>
+  </article>`;
+}
+
 /** The A4 tax invoice or quotation, the same on screen and on paper. */
 function documentHtml(inv, kind = 'invoice') {
   const quote = kind === 'quotation';
-  const c = inv.company;
-  const half = Number(inv.gstRate) / 2;
-  const line = (k, v) => v ? `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>` : '';
-  const stamp = quote ? (inv.status === 'REJECTED' ? '<div class="inv-stamp">REJECTED</div>' : '')
-    : inv.status === 'DRAFT' ? '<div class="inv-stamp">DRAFT</div>' : inv.status === 'CANCELLED' ? '<div class="inv-stamp">CANCELLED</div>' : '';
-  return `<article class="inv-doc">${stamp}
-    <header class="inv-head"><div><h1>${esc(c.companyName || 'Company name not set')}</h1>
-      <p>${esc(c.address || '')}</p><p>${esc([c.phone, c.email].filter(Boolean).join(' · '))}</p>
-      <p>${c.gstin ? `GSTIN: <b>${esc(c.gstin)}</b>` : ''}${c.pan ? ` · PAN: <b>${esc(c.pan)}</b>` : ''}</p></div>
-      <div class="inv-title">${quote ? `<h2>QUOTATION</h2>${line('Quotation No', inv.quoteNo)}${line('Date', fmtDate(inv.quoteDate))}${line('Valid until', fmtDate(inv.validUntil))}`
-        : `<h2>TAX INVOICE</h2>${line('Invoice No', inv.invoiceNo || 'Draft')}${line('Invoice date', fmtDate(inv.invoiceDate))}${line('Due date', fmtDate(inv.dueDate))}${line('Request ID', inv.requestNo)}`}
-        ${line('Reference', inv.reference)}</div></header>
-    <section class="inv-parties"><div><h3>${quote ? 'To' : 'Bill to'}</h3><b>${esc(inv.billName)}</b><p>${esc(inv.billAddress || '')}</p>
-      ${inv.billGstin ? `<p>GSTIN: <b>${esc(inv.billGstin)}</b></p>` : ''}</div>
-      <div><h3>Place of supply</h3><b>${esc(inv.billState)} (${esc(inv.billStateCode)})</b><p>${inv.intraState ? 'Intra-state: CGST + SGST' : 'Inter-state: IGST'}</p></div></section>
-    <table class="inv-lines"><thead><tr><th>#</th><th>Description</th><th>SAC</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc %</th><th class="num">Amount</th></tr></thead>
-      <tbody>${inv.lines.map((l, n) => `<tr><td>${n + 1}</td><td>${esc(l.description)}</td><td>${esc(l.sacCode)}</td><td class="num">${esc(l.quantity)}</td>
-        <td class="num">${rupees(l.unitPrice)}</td><td class="num">${Number(l.discountPct) ? esc(l.discountPct) : '–'}</td><td class="num">${rupees(l.amount)}</td></tr>`).join('')}</tbody></table>
-    <section class="inv-sum"><div class="inv-words"><h3>Amount in words</h3><p>${esc(amountInWords(inv.total))}</p>
-      ${c.bankAccount ? `<h3>Bank details</h3><p>${esc(c.bankName)}<br>A/c No: <b>${esc(c.bankAccount)}</b> · IFSC: <b>${esc(c.bankIfsc)}</b>${c.bankBranch ? `<br>Branch: ${esc(c.bankBranch)}` : ''}${c.upiId ? `<br>UPI: ${esc(c.upiId)}` : ''}</p>` : ''}</div>
-      <dl class="inv-totals"><div><dt>Taxable amount</dt><dd>${rupees(inv.taxable)}</dd></div>
-        ${inv.intraState ? `<div><dt>CGST @ ${half}%</dt><dd>${rupees(inv.cgst)}</dd></div><div><dt>SGST @ ${half}%</dt><dd>${rupees(inv.sgst)}</dd></div>`
-          : `<div><dt>IGST @ ${esc(inv.gstRate)}%</dt><dd>${rupees(inv.igst)}</dd></div>`}
-        <div><dt>Round off</dt><dd>${rupees(inv.roundOff)}</dd></div><div class="inv-grand"><dt>Total</dt><dd>${rupees(inv.total)}</dd></div></dl></section>
-    ${inv.notes ? `<section class="inv-notes"><h3>Notes</h3><p>${esc(inv.notes)}</p></section>` : ''}
-    ${inv.terms ? `<section class="inv-notes"><h3>Terms & conditions</h3><p>${esc(inv.terms)}</p></section>` : ''}
-    <footer class="inv-sign"><div>${quote ? 'Accepted by (name, seal, date)' : 'Receiver\'s signature'}</div><div>For ${esc(c.companyName || 'BECQ')}<br><br><br>Authorised signatory</div></footer>
-  </article>`;
+  return swipeDocument({
+    title: quote ? 'QUOTATION' : 'TAX INVOICE',
+    keys: quote
+      ? [['Quotation #', inv.quoteNo], ['Quotation Date', fmtDate(inv.quoteDate)], ['Valid Until', fmtDate(inv.validUntil)], ['Reference', inv.reference], ['Place of Supply', placeOfSupply(inv.billStateCode, inv.billState)]]
+      : [['Invoice #', inv.invoiceNo || 'Draft'], ['Invoice Date', fmtDate(inv.invoiceDate)], ['Due Date', fmtDate(inv.dueDate)], ['Request ID', inv.requestNo], ['Reference', inv.reference], ['Place of Supply', placeOfSupply(inv.billStateCode, inv.billState)]],
+    company: inv.company,
+    bill: { name: inv.billName, gstin: inv.billGstin, phone: inv.billPhone, email: inv.billEmail, address: inv.billAddress },
+    lines: inv.lines,
+    money: inv,
+    payable: quote ? null : ['Amount Payable', inv.total],
+    stamp: quote ? (inv.status === 'REJECTED' ? 'REJECTED' : '') : inv.status === 'DRAFT' ? 'DRAFT' : inv.status === 'CANCELLED' ? 'CANCELLED' : '',
+    notes: inv.notes, terms: inv.terms
+  });
 }
 
 async function invoicePage(box, id, q) {
@@ -420,23 +460,17 @@ async function notesPage(box) {
 }
 
 function noteDocument(n) {
-  const c = n.company;
-  const half = Number(n.gstRate) / 2;
-  const line = (k, v) => v ? `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>` : '';
-  return `<article class="inv-doc">${n.status === 'CANCELLED' ? '<div class="inv-stamp">CANCELLED</div>' : ''}
-    <header class="inv-head"><div><h1>${esc(c.companyName || 'Company name not set')}</h1><p>${esc(c.address || '')}</p>
-      <p>${c.gstin ? `GSTIN: <b>${esc(c.gstin)}</b>` : ''}${c.pan ? ` · PAN: <b>${esc(c.pan)}</b>` : ''}</p></div>
-      <div class="inv-title"><h2>${n.kind === 'CREDIT' ? 'CREDIT NOTE' : 'DEBIT NOTE'}</h2>${line('Note No', n.noteNo)}${line('Date', fmtDate(n.noteDate))}
-        ${line('Against invoice', n.invoiceNo)}${line('Invoice date', fmtDate(n.invoiceDate))}</div></header>
-    <section class="inv-parties"><div><h3>Party</h3><b>${esc(n.billName)}</b><p>${esc(n.billAddress || '')}</p>${n.billGstin ? `<p>GSTIN: <b>${esc(n.billGstin)}</b></p>` : ''}</div>
-      <div><h3>Place of supply</h3><b>${esc(n.billState)} (${esc(n.billStateCode)})</b></div></section>
-    <section class="inv-notes"><h3>Reason</h3><p>${esc(n.reason)}</p></section>
-    <section class="inv-sum"><div class="inv-words"><h3>Amount in words</h3><p>${esc(amountInWords(n.total))}</p></div>
-      <dl class="inv-totals"><div><dt>Taxable value</dt><dd>${rupees(n.taxable)}</dd></div>
-        ${n.intraState ? `<div><dt>CGST @ ${half}%</dt><dd>${rupees(n.cgst)}</dd></div><div><dt>SGST @ ${half}%</dt><dd>${rupees(n.sgst)}</dd></div>`
-          : `<div><dt>IGST @ ${esc(n.gstRate)}%</dt><dd>${rupees(n.igst)}</dd></div>`}
-        <div><dt>Round off</dt><dd>${rupees(n.roundOff)}</dd></div><div class="inv-grand"><dt>Total</dt><dd>${rupees(n.total)}</dd></div></dl></section>
-    <footer class="inv-sign"><div>Receiver's signature</div><div>For ${esc(c.companyName || 'BECQ')}<br><br><br>Authorised signatory</div></footer></article>`;
+  const credit = n.kind === 'CREDIT';
+  return swipeDocument({
+    title: credit ? 'CREDIT NOTE' : 'DEBIT NOTE',
+    keys: [['Note #', n.noteNo], ['Note Date', fmtDate(n.noteDate)], ['Against Invoice #', n.invoiceNo], ['Invoice Date', fmtDate(n.invoiceDate)], ['Place of Supply', placeOfSupply(n.billStateCode, n.billState)]],
+    company: n.company,
+    bill: { name: n.billName, gstin: n.billGstin, phone: n.billPhone, email: n.billEmail, address: n.billAddress },
+    lines: [{ description: n.reason, sacCode: n.company.sacCode, quantity: 1, unitPrice: n.taxable, discountPct: 0, amount: n.taxable }],
+    money: n,
+    payable: [credit ? 'Amount Credited' : 'Amount Payable', n.total],
+    stamp: n.status === 'CANCELLED' ? 'CANCELLED' : ''
+  });
 }
 
 async function notePage(box, id) {

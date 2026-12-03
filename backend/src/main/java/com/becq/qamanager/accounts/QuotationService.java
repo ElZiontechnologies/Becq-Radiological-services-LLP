@@ -86,7 +86,7 @@ public class QuotationService {
 				       qt.valid_until AS "validUntil", qt.reference, qt.intra_state AS "intraState", qt.gst_rate AS "gstRate",
 				       qt.taxable, qt.cgst, qt.sgst, qt.igst, qt.round_off AS "roundOff", qt.total, qt.notes, qt.terms,
 				       qt.invoice_id AS "invoiceId", i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus", qt.version,
-				       c.name AS "billName", c.gstin AS "billGstin", c.state AS "billState", c.state_code AS "billStateCode",
+				       c.name AS "billName", c.gstin AS "billGstin", c.phone AS "billPhone", c.email AS "billEmail", c.state AS "billState", c.state_code AS "billStateCode",
 				       concat_ws(', ', nullif(c.address, ''), nullif(c.city, ''), nullif(c.state, '')) AS "billAddress"
 				FROM quotation qt
 				JOIN client c ON c.id = qt.client_id

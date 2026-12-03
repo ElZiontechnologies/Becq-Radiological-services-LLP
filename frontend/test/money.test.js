@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountInWords, invoiceTotals, rupees } from '../js/money.js';
+import { amountInWords, amountInWordsInr, invoiceTotals, rupees } from '../js/money.js';
 
 test('amount in words uses lakh and crore', () => {
   assert.equal(amountInWords(18290), 'Rupees Eighteen Thousand Two Hundred Ninety Only');
@@ -29,4 +29,10 @@ test('live totals match the server for the same lines', () => {
   assert.equal(discounted.total, 5310);
   assert.equal(discounted.roundOff, 0.01);
   assert.equal(invoiceTotals([{ quantity: 1, unitPrice: 100.4 }], 18, false).roundOff, -0.47);
+});
+
+test('invoice wording follows Swipe', () => {
+  assert.equal(amountInWordsInr(25000), 'INR Twenty-Five Thousand Rupees Only.');
+  assert.equal(amountInWordsInr(7080), 'INR Seven Thousand Eighty Rupees Only.');
+  assert.equal(amountInWordsInr(1234567.5), 'INR Twelve Lakh Thirty-Four Thousand Five Hundred Sixty-Seven Rupees and Fifty Paise Only.');
 });

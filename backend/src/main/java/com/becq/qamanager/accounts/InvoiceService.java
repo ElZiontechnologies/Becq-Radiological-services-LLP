@@ -96,6 +96,7 @@ public class InvoiceService {
 				SELECT i.id, i.invoice_no AS "invoiceNo", i.status, i.client_id AS "clientId", i.request_id AS "requestId",
 				       r.request_no AS "requestNo", i.invoice_date AS "invoiceDate", i.due_date AS "dueDate", i.reference,
 				       i.bill_name AS "billName", i.bill_address AS "billAddress", i.bill_gstin AS "billGstin",
+				       i.bill_phone AS "billPhone", i.bill_email AS "billEmail",
 				       i.bill_state AS "billState", i.bill_state_code AS "billStateCode", i.intra_state AS "intraState",
 				       i.gst_rate AS "gstRate", i.taxable, i.cgst, i.sgst, i.igst, i.round_off AS "roundOff", i.total,
 				       i.notes, i.terms, i.cancel_reason AS "cancelReason", i.issued_at AS "issuedAt",
@@ -380,7 +381,7 @@ public class InvoiceService {
 	private Map<String, Object> write(long id, Checked checked, InvoiceForm form, SessionUser user, String action) {
 		Map<String, Object> profile = setup.profile();
 		Map<String, Object> client = jdbc.sql("""
-				SELECT name, address, city, district, state, state_code AS "stateCode", pin, gstin
+				SELECT name, address, city, district, state, state_code AS "stateCode", pin, gstin, phone, email
 				FROM client WHERE id = :id""")
 			.param("id", checked.clientId())
 			.query(JsonRow.MAPPER)
@@ -413,11 +414,14 @@ public class InvoiceService {
 		}
 		InvoiceMath.Totals totals = InvoiceMath.totals(math, rate, intra);
 		jdbc.sql("""
-				UPDATE invoice SET bill_name = :name, bill_address = :address, bill_gstin = :gstin, bill_state = :state,
+				UPDATE invoice SET bill_name = :name, bill_address = :address, bill_gstin = :gstin, bill_phone = :phone,
+				    bill_email = :email, bill_state = :state,
 				    bill_state_code = :stateCode, intra_state = :intra, gst_rate = :rate, taxable = :taxable, cgst = :cgst,
 				    sgst = :sgst, igst = :igst, round_off = :roundOff, total = :total
 				WHERE id = :id""")
 			.param("name", client.get("name"))
+			.param("phone", client.get("phone"), Types.VARCHAR)
+			.param("email", client.get("email"), Types.VARCHAR)
 			.param("address", address(client), Types.VARCHAR)
 			.param("gstin", client.get("gstin"), Types.VARCHAR)
 			.param("state", Objects.toString(client.get("state"), ""))

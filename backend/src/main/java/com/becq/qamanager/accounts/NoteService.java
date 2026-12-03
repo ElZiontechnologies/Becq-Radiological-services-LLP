@@ -71,6 +71,7 @@ public class NoteService {
 				       n.cgst, n.sgst, n.igst, n.round_off AS "roundOff", n.total, n.cancel_reason AS "cancelReason",
 				       i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.invoice_date AS "invoiceDate",
 				       i.bill_name AS "billName", i.bill_address AS "billAddress", i.bill_gstin AS "billGstin",
+				       i.bill_phone AS "billPhone", i.bill_email AS "billEmail",
 				       i.bill_state AS "billState", i.bill_state_code AS "billStateCode", i.intra_state AS "intraState",
 				       i.gst_rate AS "gstRate"
 				FROM invoice_note n JOIN invoice i ON i.id = n.invoice_id

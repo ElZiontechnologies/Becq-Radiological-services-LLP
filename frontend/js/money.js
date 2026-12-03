@@ -37,6 +37,15 @@ export function amountInWords(value) {
   return `Rupees ${wholeInWords(rupees)}${paise ? ` and ${twoDigits(paise)} Paise` : ''} Only`;
 }
 
+/** Swipe's wording on invoices: 25000 → "INR Twenty-Five Thousand Rupees Only." */
+export function amountInWordsInr(value) {
+  const paiseTotal = Math.round(Math.abs(Number(value) || 0) * 100);
+  const rupees = Math.floor(paiseTotal / 100);
+  const paise = paiseTotal % 100;
+  const hyphen = (words) => words.replace(/\b(Twenty|Thirty|Forty|Fifty|Sixty|Seventy|Eighty|Ninety) (One|Two|Three|Four|Five|Six|Seven|Eight|Nine)\b/g, '$1-$2');
+  return `INR ${hyphen(wholeInWords(rupees))} Rupees${paise ? ` and ${hyphen(twoDigits(paise))} Paise` : ''} Only.`;
+}
+
 /** 1234567.5 → "₹12,34,567.50": Indian grouping, always two decimals. */
 export function rupees(value) {
   const n = Number(value) || 0;

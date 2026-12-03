@@ -15,7 +15,7 @@ in Accounts: they belong to Settings, which reads and writes `PUT /api/accounts/
 | PRD | Built |
 |---|---|
 | AC-03, AC-04 | GST invoices on a Swipe-style form: client, a completed request to bill (one item per machine with a report; the office enters the prices) or a manual invoice, dates, reference, items with quantity and discount, notes and terms, live totals. **Save as Draft** (no number), **Save**, **Save & Print**. Same state as BECQ: CGST + SGST; other state: IGST, at the rate in Company Details |
-| AC-05 | A4 tax invoice: BECQ letterhead, GSTIN, PAN, bill-to and place of supply, items with SAC, taxes, round-off, amount in words, bank details, signatory. "DRAFT" / "CANCELLED" across the page when it applies |
+| AC-05 | Printed in BECQ's Swipe invoice layout: logo and TAX INVOICE, company name, GSTIN and address; Bill To (name, GSTIN, phone, email, address) beside Invoice #, dates and Place of Supply (33-TAMIL NADU); items under a blue header (#, Item, HSN/SAC, Amount); Taxable Amount, CGST/SGST or IGST, Total; items and quantity; amount in words ("INR … Rupees Only."); Amount Payable; bank details, notes, terms; For BECQ / Authorized Signatory. Quotations and credit and debit notes use the same layout. The logo is `frontend/public/images/logo.png` |
 | AC-06 | Receipts: amount, TDS, mode (UPI, bank transfer, cheque, cash), UTR or cheque number. Can be recorded while saving the invoice |
 | AC-07 | Outstanding per client with ageing 0-30, 31-60, 61-90, over 90 days (from the invoice date) and overdue (past the due date) |
 | AC-10 | Monthly GST summary per financial year: taxable, CGST, SGST, IGST, round-off, total; credit notes lower their month, debit notes raise it |
