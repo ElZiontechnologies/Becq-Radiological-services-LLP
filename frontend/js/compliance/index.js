@@ -65,8 +65,7 @@ async function renderAerb(body) {
   const { esc } = ctx;
   body.innerHTML =
     '<section class="co-card">' +
-    '<div class="co-card-head"><div><h3>BECQ AERB authorisations</h3>' +
-    '<p class="co-sub">BECQ\'s own authorisation as a QA service agency. Alerts start 60 days before expiry.</p></div>' +
+    '<div class="co-card-head"><h3>AERB certificates</h3>' +
     '<div class="co-actions">' +
     `<label class="co-check"><input type="checkbox" id="coInactive"${showInactive ? ' checked' : ''}> Show inactive</label>` +
     (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
@@ -89,13 +88,13 @@ async function loadList(body) {
   const rows = r.data;
   box.className = '';
   if (!rows.length) {
-    box.innerHTML = '<div class="co-empty">No certificates yet.' + (canEdit() ? ' Add BECQ\'s AERB authorisation to start tracking its expiry.' : '') + '</div>';
+    box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
     return;
   }
   const alerts = rows.filter((a) => a.active && a.status !== 'VALID');
   box.innerHTML =
     (alerts.length
-      ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.certificateNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}). Renew with AERB.</div>`).join('')}</div>`
+      ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.certificateNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}).</div>`).join('')}</div>`
       : '') +
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
@@ -140,7 +139,7 @@ async function showFile(slot, a) {
     if (!res.ok) throw new Error(String(res.status));
     blob = await res.blob();
   } catch (_) {
-    slot.innerHTML = '<div class="co-error">Could not open the file. Edit the certificate and upload it again.</div>';
+    slot.innerHTML = '<div class="co-error">Could not open the file. Please upload it again.</div>';
     return;
   }
   previewUrl = URL.createObjectURL(blob);
