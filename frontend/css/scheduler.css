@@ -59,5 +59,8 @@
 /* History: reminder buttons beside the status. */
 .sch-remind { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
 .sch-history td:first-child, .sch-history td:nth-child(3) { white-space: nowrap; }
-.sch-remind .wa { color: #128c4a; border-color: #b9e3c8; }
-.sch-remind .mail { color: var(--blue); border-color: var(--blue-soft); }
+.sch-remind .icon-only { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
+.sch-remind .wa { color: #fff; background: #25d366; border-color: #25d366; }
+.sch-remind .wa:hover { background: #1ebe5b; }
+.sch-remind .mail { color: #fff; background: var(--blue); border-color: var(--blue); }
+.sch-remind .mail:hover { filter: brightness(1.1); }
