@@ -82,7 +82,8 @@ class CrmApiTest extends CrmIntegrationTest {
 		assertThat(refused.statusCode()).isEqualTo(403);
 		assertThat(refused.body()).contains("Your role is not allowed");
 		assertThat(browser.get("/api/clients/" + id).body()).contains("KG Hospital").doesNotContain("outstanding");
-		assertThat(new Browser().signIn("accounts").get("/api/clients/" + id).body()).contains("outstanding");
+		assertThat(new Browser().signIn("accounts").get("/api/clients/" + id).body()).doesNotContain("outstanding");
+		assertThat(new Browser().signIn("admin").get("/api/clients/" + id).body()).contains("outstanding");
 	}
 
 	@Test

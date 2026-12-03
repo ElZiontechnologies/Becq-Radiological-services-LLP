@@ -424,7 +424,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void onlyAdminAndAccountsMayEditAndSeeMoney() {
+	void onlyAdminAndAccountsMayEditAndOnlyAdminSeesMoney() {
 		long id = client("KG Hospital");
 		for (var user : List.of(engineer, viewer)) {
 			assertThat(refused(() -> clients.create(clientForm("New One", "Salem", "Tamil Nadu", null), user)).status())
@@ -433,6 +433,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 				.isEqualTo(HttpStatus.FORBIDDEN);
 			assertThat(clients.get(id, user)).doesNotContainKey("outstanding");
 		}
-		assertThat(clients.get(id, accounts)).containsKey("outstanding");
+		assertThat(clients.get(id, accounts)).doesNotContainKey("outstanding");
+		assertThat(clients.get(id, admin)).containsKey("outstanding");
 	}
 }
