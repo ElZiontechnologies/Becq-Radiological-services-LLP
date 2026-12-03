@@ -1,4 +1,4 @@
-/* ---------- Password Management ---------- */
+/* ---------- Credential Manager ---------- */
 
 .vault-card { max-width: 640px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: #fff; box-shadow: var(--sh); }
 #view .vault-card h3 { margin: 0 0 4px; font-size: 15px; }

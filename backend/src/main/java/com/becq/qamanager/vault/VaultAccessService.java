@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * Who may use Password Management: every Admin, and the users an Admin has ticked. Roles are read from the
+ * Who may use Credential Manager: every Admin, and the users an Admin has ticked. Roles are read from the
  * database each time, because a session may be older than a change to the account.
  */
 @Service
@@ -42,7 +42,7 @@ public class VaultAccessService {
 
 	public void requireAllowed(SessionUser user) {
 		if (!isAllowed(user)) {
-			throw new VaultException(HttpStatus.FORBIDDEN, "You do not have access to Password Management", null);
+			throw new VaultException(HttpStatus.FORBIDDEN, "You do not have access to Credential Manager", null);
 		}
 	}
 

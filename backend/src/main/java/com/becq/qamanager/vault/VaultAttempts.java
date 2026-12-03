@@ -56,7 +56,7 @@ public class VaultAttempts {
 	}
 
 	private VaultException locked() {
-		return new VaultException(HttpStatus.LOCKED, "Too many wrong tries. Password Management is locked for you for "
+		return new VaultException(HttpStatus.LOCKED, "Too many wrong tries. Credential Manager is locked for you for "
 				+ limits.lockMinutes() + " minutes.", null);
 	}
 

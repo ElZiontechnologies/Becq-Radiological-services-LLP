@@ -1,16 +1,16 @@
-// Password Management (PRD section 10). No inline styles: the Content Security Policy only allows stylesheets.
+// Credential Manager (PRD section 10). No inline styles: the Content Security Policy only allows stylesheets.
 
 import { api, busy, empty, esc, field, formValues, get, input, pageHead, post, skeleton, warning } from '../core.js';
 
-export const NOT_CONFIGURED = 'Password Management is not configured on the server (VAULT_KEY).';
+export const NOT_CONFIGURED = 'Credential Manager is not configured on the server (VAULT_KEY).';
 
-/** Whether this user sees Password Management at all; the server checks again on every request. */
+/** Whether this user sees Credential Manager at all; the server checks again on every request. */
 export async function mayUseVault() {
   try { return (await get('/api/vault/state')).allowed; } catch { return false; }
 }
 
 export async function passwordsPage(box) {
-  const title = pageHead('Password Management');
+  const title = pageHead('Credential Manager');
   box.innerHTML = title + skeleton(3);
   let state;
   try {
@@ -20,7 +20,7 @@ export async function passwordsPage(box) {
     return;
   }
   if (!state.allowed) {
-    box.innerHTML = title + empty('You do not have access to Password Management. Ask an Administrator.');
+    box.innerHTML = title + empty('You do not have access to Credential Manager. Ask an Administrator.');
     return;
   }
   if (!state.available) {

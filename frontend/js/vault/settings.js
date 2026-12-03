@@ -1,4 +1,4 @@
-// The Password Management part of the Settings page, for Administrators.
+// The Credential Manager part of the Settings page, for Administrators.
 
 import { ApiError, api, busy, comingSoon, empty, esc, field, fmtTime, formValues, get, input, modal, pageHead, post, put, toast, warning } from '../core.js';
 import { qrSvg } from '../qr.js';

@@ -45,7 +45,7 @@ public class VaultCrypto {
 	public void requireConfigured() {
 		if (key == null) {
 			throw new VaultException(HttpStatus.SERVICE_UNAVAILABLE,
-					"Password Management is not configured on the server (VAULT_KEY).", null);
+					"Credential Manager is not configured on the server (VAULT_KEY).", null);
 		}
 	}
 
@@ -97,7 +97,7 @@ public class VaultCrypto {
 			// reported below, without echoing the value
 		}
 		LoggerFactory.getLogger(VaultCrypto.class)
-			.error("VAULT_KEY must be 32 random bytes in Base64. Password Management is unavailable.");
+			.error("VAULT_KEY must be 32 random bytes in Base64. Credential Manager is unavailable.");
 		return null;
 	}
 }

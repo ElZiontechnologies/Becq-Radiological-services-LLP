@@ -7,7 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** {"error", "field"?} for Password Management errors. */
+/** {"error", "field"?} for Credential Manager errors. */
 @RestControllerAdvice(basePackages = "com.becq.qamanager.vault")
 public class VaultErrors {
 
