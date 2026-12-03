@@ -707,6 +707,28 @@ globalThis.crmFlow = async (page) => {
     await page.mouse.move(2, 2);
   });
 
+  await attempt('pages of 10 rows', async () => {
+    await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
+    await open('equipment-register?view=table');
+    const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
+    const seen = new Set();
+    const pages = Math.ceil(total / 10);
+    for (let n = 1; n <= pages; n++) {
+      if (n > 1) { await page.click(`.pager-num[data-go="${n}"]`); await page.waitForTimeout(900); }
+      const rows = await page.$$eval('.tbl tbody tr', (all) => all.map((r) => r.cells[8].innerText.trim().split('\n')[0]));
+      check(`Page ${n} shows at most 10 rows`, rows.length <= 10 && rows.length > 0, rows.length);
+      rows.forEach((s) => seen.add(s));
+    }
+    check('Paging through shows every machine once', seen.size === total, `${seen.size} of ${total}`);
+    if (total > 10) {
+      await page.selectOption('[data-size]', '25');
+      await page.waitForTimeout(900);
+      check('Rows per page 25 shows up to 25 and is remembered', await page.locator('.tbl tbody tr').count() === Math.min(25, total)
+        && await page.evaluate(() => localStorage.getItem('becq.pageSize.10')) === '25');
+      await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
+    }
+  });
+
   await attempt('ULR register', async () => {
     await open('service');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));

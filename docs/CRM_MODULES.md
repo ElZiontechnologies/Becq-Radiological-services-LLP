@@ -54,7 +54,10 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
 Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms, `publicBaseUrl` for QR codes, null when not set), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
-50 rows with `total`, `page` and `pageSize`; clients are always paged, and the other lists without `page` return at most 500 rows.
+50 rows with `total`, `page` and `pageSize`, or `size` rows (5 to 100) when the request names one; clients are always
+paged, and the other lists without `page` return at most 500 rows. The pages show 10 rows (cards 12) under a pager
+with page numbers, Previous / Next and **Rows per page** (10 / 25 / 50; cards 12 / 24 / 48), which the browser
+remembers. Export still fetches every row.
 `board=true` returns open requests and those completed in the last 30 days. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
 offices.
 

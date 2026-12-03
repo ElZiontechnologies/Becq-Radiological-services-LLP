@@ -1,6 +1,6 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, PAGE_SIZES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
@@ -72,9 +72,10 @@ function listPage(box, q) {
       path: 'equipment-register',
       url: '/api/equipment/cards',
       address: pageAddress,
+      sizes: PAGE_SIZES.cards,
       draw: (list, r) => {
         if (!r.items.length) return nothing(list);
-        list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital');
+        list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital', PAGE_SIZES.cards);
         fitChips(list);
         // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
         $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {

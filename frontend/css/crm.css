@@ -252,7 +252,13 @@
 .tbl th:has([data-all]), .tbl td.pick { width: 44px; padding-right: 0; }
 .tbl th input, .tbl td.pick input { display: block; }
 .pager { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; color: var(--mut); font-size: 12.5px; padding: 14px 4px; }
-.pager-nav { display: flex; gap: 6px; }
+.pager-nav { display: flex; gap: 4px; align-items: center; }
+.pager-num { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s, border-color .15s; }
+.pager-num:hover { background: var(--blue-bg); }
+.pager-num.on { border-color: var(--blue); color: var(--blue); font-weight: 600; background: #fff; cursor: default; }
+.pager-gap { padding: 0 4px; }
+.pager-size { display: flex; gap: 8px; align-items: center; }
+.pager-size select { height: 30px; padding: 0 6px; font-size: 12.5px; }
 
 /* Export menu. */
 .dt-tools { display: flex; gap: 8px; margin-left: auto; }

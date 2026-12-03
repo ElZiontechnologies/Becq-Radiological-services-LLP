@@ -47,7 +47,7 @@ export function wireListTools(box, { exportAs }) {
 export async function fetchAll(url, state) {
   const rows = [];
   for (let page = 1; ; page++) {
-    const r = await get(url + query({ ...state, page }));
+    const r = await get(url + query({ ...state, page, size: 100 }));
     rows.push(...r.items);
     if (!r.items.length || rows.length >= r.total) return rows;
   }

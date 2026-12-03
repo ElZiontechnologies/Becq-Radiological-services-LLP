@@ -234,9 +234,27 @@ export const timeline = (items, time, html) => `<ol class="timeline">${items.map
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
 /** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
-export function pager(r, word) {
-  const pages = Math.ceil(r.total / r.pageSize);
-  return `<div class="pager"><span>${pages > 1 ? `Page ${r.page} of ${pages} • ` : ''}${plural(r.total, word)}</span>${pages > 1 ? `<span class="pager-nav"><button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button></span>` : ''}</div>`;
+/** Rows per page a list may offer; cards come in rows of four. */
+export const PAGE_SIZES = { rows: [10, 25, 50], cards: [12, 24, 48] };
+
+/** The page numbers to show: the first, the last and two either side of this one, with "…" between gaps. */
+function pageNumbers(page, pages) {
+  const shown = [...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  return shown.flatMap((n, i) => i && n - shown[i - 1] > 1 ? ['…', n] : [n]);
+}
+
+/** "Showing 11–20 of 134 machines", page numbers with Previous / Next, and Rows per page. */
+export function pager(r, word, sizes = PAGE_SIZES.rows) {
+  const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
+  const first = r.total ? (r.page - 1) * r.pageSize + 1 : 0;
+  const last = Math.min(r.total, r.page * r.pageSize);
+  const nav = pages > 1 ? `<nav class="pager-nav" aria-label="Pages">
+      <button type="button" class="btn sm" data-go="${r.page - 1}" ${r.page <= 1 ? 'disabled' : ''}>Previous</button>
+      ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap">…</span>'
+        : `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+      <button type="button" class="btn sm" data-go="${r.page + 1}" ${r.page >= pages ? 'disabled' : ''}>Next</button></nav>` : '';
+  const size = r.total > sizes[0] ? `<label class="pager-size">Rows per page <select data-size aria-label="Rows per page">${sizes.map((n) => `<option${n === r.pageSize ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : '';
+  return `<div class="pager"><span>${r.total > r.pageSize ? `Showing ${first}–${last} of ` : ''}${plural(r.total, word)}</span>${nav}${size}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 

@@ -86,6 +86,22 @@ class CrmApiTest extends CrmIntegrationTest {
 		assertThat(new Browser().signIn("admin").get("/api/clients/" + id).body()).contains("outstanding");
 	}
 
+	/** "Rows per page": every paged list takes ?size=, kept between 5 and 100; without it a page holds 50. */
+	@Test
+	void pagedListsTakeTheRowsPerPage() throws Exception {
+		for (int i = 1; i <= 12; i++) {
+			client("Hospital " + i);
+		}
+		Browser browser = new Browser().signIn("admin");
+		assertThat(browser.get("/api/clients?page=1&size=10").body()).contains("\"pageSize\":10").contains("\"total\":12");
+		assertThat(browser.get("/api/clients?page=2&size=10").body()).contains("Hospital").contains("\"page\":2");
+		assertThat(browser.get("/api/clients?page=1&size=1").body()).contains("\"pageSize\":5");
+		assertThat(browser.get("/api/clients?page=1&size=9999").body()).contains("\"pageSize\":50");
+		assertThat(browser.get("/api/clients?page=1&size=500").body()).contains("\"pageSize\":100");
+		assertThat(browser.get("/api/clients?page=1").body()).contains("\"pageSize\":50");
+		assertThat(browser.get("/api/requests/items?page=1&size=25").body()).contains("\"pageSize\":25");
+	}
+
 	@Test
 	void writesNeedTheCsrfToken() throws Exception {
 		Browser browser = new Browser().signIn("admin");
