@@ -106,17 +106,51 @@ async function loadList(body) {
       <td>${fmtDate(a.validFrom)}</td>
       <td>${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td>${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
-      <td>${a.fileId ? `<a class="co-link" href="/api/files/${a.fileId}">${esc(a.fileName || 'Download')}</a>` : '<span class="co-sub">No file</span>'}</td>
+      <td>${a.fileId ? `<a class="co-link" href="/api/files/${a.fileId}">${esc(a.fileName || 'Download')}</a><div><button class="btn sm" data-view="${a.id}">View</button></div>` : '<span class="co-sub">No file</span>'}</td>
       ${canEdit() ? `<td class="co-row-actions">${a.active
         ? `<button class="btn ghost sm" data-edit="${a.id}">Edit</button><button class="btn ghost sm" data-off="${a.id}">Deactivate</button>`
         : `<button class="btn ghost sm" data-on="${a.id}">Reactivate</button>`}</td>` : ''}
     </tr>`).join('') +
-    '</tbody></table></div>';
+    '</tbody></table></div><div data-preview></div>';
 
+  box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
+    showFile(box.querySelector('[data-preview]'), rows.find((a) => a.id === Number(b.dataset.view)))));
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
     openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
   box.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => setActive(body, b.dataset.off, false)));
   box.querySelectorAll('[data-on]').forEach((b) => b.addEventListener('click', () => setActive(body, b.dataset.on, true)));
+}
+
+let previewUrl = null;   // the open file, released when another one is opened or the preview is closed
+
+function closePreview(slot) {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+  slot.innerHTML = '';
+}
+
+/** Shows the uploaded certificate under the table. The file is read into the page, so it never leaves the app. */
+async function showFile(slot, a) {
+  const { esc } = ctx;
+  closePreview(slot);
+  slot.innerHTML = '<div class="co-loading">Opening…</div>';
+  let blob;
+  try {
+    const res = await fetch(`/api/files/${a.fileId}`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(String(res.status));
+    blob = await res.blob();
+  } catch (_) {
+    slot.innerHTML = '<div class="co-error">Could not open the file. Edit the certificate and upload it again.</div>';
+    return;
+  }
+  previewUrl = URL.createObjectURL(blob);
+  slot.innerHTML = `<div class="co-preview"><div class="co-card-head"><h3>${esc(a.certificateNo)} · ${esc(a.fileName)}</h3>
+    <div class="co-actions"><a class="btn sm" href="${previewUrl}" target="_blank" rel="noopener">Open in new tab</a><button class="btn sm" data-close>Close</button></div></div>
+    ${blob.type === 'application/pdf'
+      ? `<iframe class="co-frame" src="${previewUrl}" title="Certificate"></iframe>`
+      : `<img class="co-image" src="${previewUrl}" alt="Certificate">`}</div>`;
+  slot.querySelector('[data-close]').addEventListener('click', () => closePreview(slot));
+  slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function setActive(body, id, active) {
