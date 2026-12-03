@@ -12,37 +12,79 @@ button, input { font: inherit; color: inherit; }
 ::selection { background: #d5eee5; }
 
 /* ---------- Sign in ---------- */
-#login { position: fixed; inset: 0; display: none; grid-template-columns: 1.1fr 1fr; background: #fff; z-index: 50; }
-#login .side { position: relative; overflow: hidden; background: radial-gradient(ellipse at 100% 100%, rgba(2, 84, 183, .45), transparent 55%), var(--brand-navy); color: #fafafa; padding: 44px 52px; display: flex; flex-direction: column; justify-content: space-between; }
-#login .side:before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px); background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%); }
-#login .side:after { content: ""; position: absolute; width: 620px; height: 620px; left: -140px; top: -120px; background: radial-gradient(circle, rgba(31, 163, 119, .34), transparent 62%); filter: blur(20px); }
-#login .side > * { position: relative; z-index: 1; }
-#login .side h1 { font-size: 40px; line-height: 1.08; margin: 0 0 16px; font-weight: 600; letter-spacing: -.035em; max-width: 560px; background: linear-gradient(180deg, #fff 30%, #a9b8d0); -webkit-background-clip: text; background-clip: text; color: transparent; }
-#login .side p { color: #a9b8d0; max-width: 470px; line-height: 1.6; margin: 0; }
-#login .legal { font-size: 12px; color: #7b8aa3; }
-#login .eyebrow { display: inline-block; margin-bottom: 18px; padding: 5px 11px; border: 1px solid rgba(70, 217, 163, .3); border-radius: 999px; background: rgba(70, 217, 163, .08); color: var(--brand-mint); font-size: 11.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
-#login .trust { list-style: none; margin: 30px 0 0; padding: 0; display: grid; gap: 12px; }
-#login .trust li { display: flex; align-items: center; gap: 12px; color: #c9d4e5; font-size: 13.5px; opacity: 0; animation: login-rise .6s cubic-bezier(.2, .8, .2, 1) forwards; }
-#login .trust li:nth-child(1) { animation-delay: .35s; }
-#login .trust li:nth-child(2) { animation-delay: .5s; }
-#login .trust li:nth-child(3) { animation-delay: .65s; }
-#login .trust svg { width: 30px; height: 30px; padding: 6px; flex: none; border-radius: 9px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); fill: none; stroke: var(--brand-mint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#login { position: fixed; inset: 0; display: none; grid-template-columns: 1.15fr 1fr; background: radial-gradient(ellipse at 100% 0%, rgba(2, 84, 183, .08), transparent 55%), radial-gradient(ellipse at 0% 100%, rgba(31, 163, 119, .07), transparent 50%), #f4f7fb; z-index: 50; }
 @keyframes login-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-/* Radiation: rings leave the BECQ mark one after another and fade, like waves from a source. */
-#login .rad { position: absolute; z-index: 0; right: -150px; top: 50%; width: 520px; height: 520px; translate: 0 -50%; display: grid; place-items: center; pointer-events: none; }
-#login .rad img { width: 120px; height: 120px; opacity: .9; filter: drop-shadow(0 0 30px rgba(70, 217, 163, .45)); animation: login-spin 60s linear infinite; }
-#login .rad i { position: absolute; inset: 0; margin: auto; width: 140px; height: 140px; border-radius: 50%; border: 1.5px solid rgba(70, 217, 163, .55); animation: login-wave 6s cubic-bezier(.2, .6, .4, 1) infinite; opacity: 0; }
-#login .rad i:nth-child(2) { animation-delay: 1.5s; }
-#login .rad i:nth-child(3) { animation-delay: 3s; }
-#login .rad i:nth-child(4) { animation-delay: 4.5s; }
-@keyframes login-wave { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(3.7); opacity: 0; } }
 @keyframes login-spin { to { transform: rotate(360deg); } }
-/* A slow X-ray scan line down the panel. */
-#login .scan { position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: 120px; background: linear-gradient(180deg, transparent, rgba(70, 217, 163, .07) 70%, rgba(70, 217, 163, .35) 99%, transparent); border-bottom: 1px solid rgba(70, 217, 163, .4); animation: login-scan 7s ease-in-out infinite; pointer-events: none; }
-@keyframes login-scan { 0% { transform: translateY(-130px); } 100% { transform: translateY(100vh); } }
 
-#login .box { display: flex; flex-direction: column; justify-content: center; padding: 48px; max-width: 440px; width: 100%; margin: 0 auto; animation: login-rise .5s cubic-bezier(.2, .8, .2, 1); }
+/* ---- Left: the machines BECQ tests, on white. --tone follows the front machine's colour. ---- */
+@property --tone { syntax: "<color>"; inherits: true; initial-value: #4f46e5; }
+#login .side { --tone: #4f46e5; --turn: .95s cubic-bezier(.7, 0, .2, 1); position: relative; overflow: hidden; background: #fff; border-right: 1px solid #e9edf3; padding: 40px 52px 30px; display: flex; flex-direction: column; transition: --tone .9s; }
+#login .side[data-tone="indigo"] { --tone: #4f46e5; }
+#login .side[data-tone="orange"] { --tone: #ea580c; }
+#login .side[data-tone="purple"] { --tone: #7c3aed; }
+#login .side[data-tone="pink"] { --tone: #db2777; }
+#login .side[data-tone="green"] { --tone: #0d9488; }
+#login .side[data-tone="blue"] { --tone: #2563eb; }
+#login .side:before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(#dfe5ee 1px, transparent 1.2px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(ellipse at 50% 55%, #000 25%, transparent 72%); mask-image: radial-gradient(ellipse at 50% 55%, #000 25%, transparent 72%); pointer-events: none; }
+#login .side > * { position: relative; }
+#login .eyebrow { display: inline-block; margin-bottom: 14px; padding: 5px 11px; border: 1px solid rgba(31, 163, 119, .28); border-radius: 999px; background: rgba(31, 163, 119, .07); color: var(--brand-green); font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+#login .side h1 { font-size: 34px; line-height: 1.1; margin: 0; font-weight: 600; letter-spacing: -.035em; color: var(--brand-navy); }
+#login .side h1 em { font-style: normal; color: var(--tone); }
+#login .legal { font-size: 12px; color: #8a94a6; text-align: center; }
+
+#login .stage { flex: 1; min-height: 0; margin: 4px -52px 0; perspective: 1400px; }
+/* A soft glow in the front machine's colour, and a floor ring it stands on. */
+#login .halo { position: absolute; left: 50%; top: 50%; width: min(520px, 75%); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--tone) 22%, transparent), transparent 66%); animation: login-breathe 4.5s ease-in-out infinite; }
+#login .floor { position: absolute; left: 50%; top: calc(50% + min(176px, 24.5%, 23vh)); width: min(400px, 55%, 52vh); aspect-ratio: 1; translate: -50% -50%; transform: rotateX(78deg); }
+#login .floor i { position: absolute; inset: 0; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--tone) 40%, transparent); animation: login-spin 24s linear infinite; }
+#login .floor i:after { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 14px var(--tone); }
+@keyframes login-breathe { 50% { scale: 1.08; } }
+
+/* The deck: the front card big, two at each side smaller and turned away, the rest off stage.
+   The cards sit in .stage beside the glow, so multiply drops their white and the glow shows through. */
+#login .mc { position: absolute; left: 50%; top: 50%; width: min(460px, 64%, 58vh); margin: 0; translate: -50% -50%; mix-blend-mode: multiply; transition: transform var(--turn), opacity var(--turn), filter var(--turn); }
+#login .mc img { display: block; width: 100%; height: auto; }
+#login .mc[data-slot="0"] { transform: none; z-index: 3; }
+#login .mc[data-slot="0"] img { animation: login-bob 3.6s ease-in-out infinite; }
+#login .mc[data-slot="1"] { transform: translateX(96%) translateZ(-420px) rotateY(-30deg); opacity: .42; filter: saturate(.5) blur(.8px); z-index: 2; }
+#login .mc[data-slot="-1"] { transform: translateX(-96%) translateZ(-420px) rotateY(30deg); opacity: .42; filter: saturate(.5) blur(.8px); z-index: 2; }
+#login .mc[data-slot="2"] { transform: translateX(160%) translateZ(-900px) rotateY(-42deg); opacity: .14; filter: saturate(.3) blur(1.6px); z-index: 1; }
+#login .mc[data-slot="-2"] { transform: translateX(-160%) translateZ(-900px) rotateY(42deg); opacity: .14; filter: saturate(.3) blur(1.6px); z-index: 1; }
+#login .mc[data-slot="out"] { transform: translateX(-200%) translateZ(-1200px) rotateY(50deg); opacity: 0; }
+/* Waiting cards jump to the right side at once, so they slide in from there later. */
+#login .mc[data-slot="wait"] { transform: translateX(200%) translateZ(-1200px) rotateY(-50deg); opacity: 0; transition: none; }
+@keyframes login-bob { 50% { transform: translateY(-8px); } }
+
+/* When a machine lands at the front, a QA scan line sweeps over it and a "QA passed" stamp pops. */
+#login .beam { position: absolute; left: 50%; top: 50%; width: min(460px, 64%, 58vh); height: min(380px, 53%, 50vh); translate: -50% -50%; pointer-events: none; opacity: 0; z-index: 4; }
+#login .beam:before { content: ""; position: absolute; left: -4%; right: -4%; top: -64px; height: 64px; background: linear-gradient(180deg, transparent, rgba(70, 217, 163, .16) 75%, rgba(70, 217, 163, .5)); border-bottom: 2px solid var(--brand-mint); box-shadow: 0 6px 18px rgba(70, 217, 163, .55); border-radius: 0 0 4px 4px; }
+#login .side.run .beam { animation: login-sweep 1.3s cubic-bezier(.5, 0, .5, 1) .75s; }
+#login .side.run .beam:before { animation: login-sweep-line 1.3s cubic-bezier(.5, 0, .5, 1) .75s; }
+@keyframes login-sweep { 0%, 100% { opacity: 0; } 12%, 85% { opacity: 1; } }
+@keyframes login-sweep-line { from { top: -64px; } to { top: calc(100% - 40px); } }
+#login .stamp { position: absolute; left: calc(50% + min(150px, 18%)); top: 14%; display: flex; align-items: center; gap: 6px; padding: 7px 13px 7px 9px; border-radius: 999px; background: #fff; color: #0f766e; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 26px -10px rgba(6, 22, 52, .35), 0 0 0 1px rgba(13, 148, 136, .18); opacity: 0; z-index: 4; }
+#login .stamp svg { width: 18px; height: 18px; padding: 3px; border-radius: 50%; background: var(--brand-green); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#login .side.run .stamp { animation: login-stamp 4.5s cubic-bezier(.2, .8, .2, 1); }
+@keyframes login-stamp { 0%, 44% { opacity: 0; transform: translateY(6px) scale(.6) rotate(-8deg); } 52% { opacity: 1; transform: scale(1.08) rotate(3deg); } 58%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+
+/* Caption, arrows and the progress line; the line filling up moves the deck on (login-stage.js). */
+#login .mc-bar { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 6px; }
+#login .mc-bar button { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid #e4e8ef; border-radius: 50%; background: #fff; color: #52525b; cursor: pointer; transition: border-color .2s, color .2s, transform .15s; }
+#login .mc-bar button:hover { border-color: var(--tone); color: var(--tone); transform: scale(1.06); }
+#login .mc-bar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#login .mc-cap { min-width: 250px; display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+#login .mc-dot { width: 9px; height: 9px; flex: none; align-self: center; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); }
+#login .mc-cap b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--brand-navy); }
+#login .mc-cap small { font-size: 12px; color: #8a94a6; font-variant-numeric: tabular-nums; }
+#login .side.run .mc-cap b { animation: login-rise .55s cubic-bezier(.2, .8, .2, 1) .35s backwards; }
+#login .mc-track { width: 160px; height: 3px; margin: 12px auto 22px; border-radius: 3px; background: #edf0f5; overflow: hidden; }
+#login .mc-track i { display: block; height: 100%; border-radius: inherit; background: var(--tone); transform-origin: left; transform: scaleX(0); }
+#login .side.run .mc-track i { animation: login-fill 4.5s linear; }
+#login .side:hover .mc-track i, #login .side:hover .stamp, #login .side:hover .mc[data-slot="0"] img { animation-play-state: paused; }
+@keyframes login-fill { to { transform: scaleX(1); } }
+
+/* ---- Right: the sign-in card. ---- */
+#login .box { align-self: center; justify-self: center; display: flex; flex-direction: column; padding: 40px 40px 34px; max-width: 432px; width: calc(100% - 48px); background: #fff; border: 1px solid #e6eaf1; border-radius: 20px; box-shadow: 0 1px 2px rgba(6, 22, 52, .04), 0 30px 60px -28px rgba(6, 22, 52, .28); animation: login-rise .5s cubic-bezier(.2, .8, .2, 1); }
 #login .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
 #login .brand img { width: 46px; height: 46px; }
 #login .brand b { display: block; font-size: 22px; font-weight: 700; letter-spacing: .02em; color: var(--brand-blue); line-height: 1.1; }
@@ -72,14 +114,16 @@ button, input { font: inherit; color: inherit; }
 /* A wrong password shakes the form once. */
 #loginForm.shake { animation: login-shake .4s cubic-bezier(.36, .07, .19, .97); }
 @keyframes login-shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+/* Reduced motion: the deck stays on one machine (no progress line, so it never moves on by
+   itself); the arrows still change it, without the slide. */
 @media (prefers-reduced-motion: reduce) {
-  #login .rad i, #login .rad img, #login .scan, #login .box, #login .trust li, #loginForm.shake { animation: none; }
-  #login .trust li { opacity: 1; }
-  #login .rad i:first-child { opacity: .4; transform: scale(1.6); }
+  #login .box, #loginForm.shake, #login .halo, #login .floor i, #login .mc img, #login .side.run .beam, #login .side.run .beam:before,
+  #login .side.run .stamp, #login .side.run .mc-cap b, #login .side.run .mc-track i { animation: none; }
+  #login .mc { transition: none; }
+  #login .mc-track { visibility: hidden; }
 }
 
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
-.logo.on-dark { color: #fafafa; }
 .logo .mark { width: 32px; height: 32px; flex: none; }
 
 .form { display: grid; grid-template-columns: 1fr; gap: 14px; }

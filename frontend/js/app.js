@@ -1,6 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
+import { startMachineShow } from './login-stage.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
@@ -144,6 +145,7 @@ import { renderCompliance } from './compliance/index.js';
     closePalette();
     setError(message);
     $('#greet').textContent = greeting();
+    startMachineShow();
     $('#lu').focus();
   }
 

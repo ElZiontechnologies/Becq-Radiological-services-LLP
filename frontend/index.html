@@ -20,21 +20,24 @@
 
 <!-- Sign in -->
 <div id="login">
-  <div class="side">
-    <!-- Radiation waves from the BECQ mark, and a slow scan line, behind the text -->
-    <div class="rad" aria-hidden="true"><i></i><i></i><i></i><i></i><img src="/images/logo-mark.svg" alt=""></div>
-    <div class="scan" aria-hidden="true"></div>
-    <div class="logo on-dark"><img class="mark" src="/images/logo-mark.svg" alt=""><div>Becq Radiological Service Provider LLP</div></div>
+  <!-- The X-ray machines BECQ tests, shuffled one after another (filled by js/login-stage.js) -->
+  <div class="side" id="machineShow">
     <div class="pitch">
       <span class="eyebrow">QA · Compliance · Service</span>
-      <h1>Every client, X-ray unit and QA report in one place.</h1>
-      <p>Clients, equipment, service, scheduling, compliance and accounts for Becq Radiological Services.</p>
-      <ul class="trust">
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>AERB authorised service provider</li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v3"/><path d="M14 3v5h5"/><circle cx="17.5" cy="16.5" r="3"/></svg>ULR register for every QA report</li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>QA due dates tracked for every unit</li>
-      </ul>
+      <h1>Every X-ray unit. <em>Every QA report.</em></h1>
     </div>
+    <div class="stage" id="deck" aria-hidden="true">
+      <div class="halo"></div>
+      <div class="floor"><i></i></div>
+      <div class="beam"></div>
+      <div class="stamp"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>QA passed</div>
+    </div>
+    <div class="mc-bar" aria-hidden="true">
+      <button type="button" tabindex="-1" data-step="-1" title="Previous machine"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div class="mc-cap"><span class="mc-dot"></span><b id="mcName"></b><small id="mcCount"></small></div>
+      <button type="button" tabindex="-1" data-step="1" title="Next machine"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <div class="mc-track" aria-hidden="true"><i id="mcFill"></i></div>
     <div class="legal">AERB, Govt of India Authorized Service Provider · Internal use only</div>
   </div>
   <div class="box">
