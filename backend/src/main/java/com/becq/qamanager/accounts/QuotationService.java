@@ -30,7 +30,13 @@ public class QuotationService {
 
 	/** A quotation as the form sends it. */
 	public record QuotationForm(Long clientId, LocalDate quoteDate, LocalDate validUntil, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines, Integer version) {
+			String terms, List<InvoiceForm.Line> lines, Integer version, BigDecimal gstRate) {
+
+		/** Without a GST rate: the company's default applies. */
+		public QuotationForm(Long clientId, LocalDate quoteDate, LocalDate validUntil, String reference, String notes,
+				String terms, List<InvoiceForm.Line> lines, Integer version) {
+			this(clientId, quoteDate, validUntil, reference, notes, terms, lines, version, null);
+		}
 	}
 
 	private static final String QUOTATION = "QUOTATION";
@@ -245,7 +251,7 @@ public class QuotationService {
 	/* ---------- Rules ---------- */
 
 	private record Checked(long clientId, LocalDate date, LocalDate validUntil, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines) {
+			String terms, List<InvoiceForm.Line> lines, BigDecimal gstRate) {
 	}
 
 	private Checked check(QuotationForm form) {
@@ -272,14 +278,15 @@ public class QuotationService {
 		List<InvoiceForm.Line> lines = books.cleanLines(form.lines(), form.clientId(),
 				(String) setup.profile().get("sacCode"), "quotation");
 		return new Checked(form.clientId(), date, valid, Checks.text(form.reference(), 120, "reference", "Reference"),
-				Checks.text(form.notes(), 2000, "notes", "Notes"), Checks.text(form.terms(), 2000, "terms", "Terms"), lines);
+				Checks.text(form.notes(), 2000, "notes", "Notes"), Checks.text(form.terms(), 2000, "terms", "Terms"), lines,
+				form.gstRate());
 	}
 
 	/** Items, GST type and totals, the same way as an invoice. */
 	private BigDecimal writeLines(long id, Checked checked) {
 		Map<String, Object> profile = setup.profile();
 		boolean intra = books.clientStateCode(checked.clientId()).equals(profile.get("companyStateCode"));
-		BigDecimal rate = (BigDecimal) profile.get("gstRate");
+		BigDecimal rate = Books.gstRate(checked.gstRate(), (BigDecimal) profile.get("gstRate"));
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {
 			InvoiceForm.Line line = checked.lines().get(n);

@@ -391,7 +391,7 @@ public class InvoiceService {
 			throw ApiException.invalid("clientId", "Set the client's state in Client Dashboard first; GST depends on it");
 		}
 		boolean intra = stateCode.equals(profile.get("companyStateCode"));
-		BigDecimal rate = (BigDecimal) profile.get("gstRate");
+		BigDecimal rate = Books.gstRate(form.gstRate(), (BigDecimal) profile.get("gstRate"));
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {
 			InvoiceForm.Line line = checked.lines().get(n);

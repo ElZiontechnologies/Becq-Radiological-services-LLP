@@ -157,6 +157,7 @@ async function docForm(box, kind, id, q) {
       <div class="acc-numbering wide"><b>${quote ? (existing ? esc(existing.quoteNo) : 'QT/…') : `${esc(profile.invoicePrefix)}/…`}</b><span class="sub">${quote ? (existing ? 'Status: ' + esc(existing.status.toLowerCase()) : 'The quotation number is given when you save.') : 'The invoice number is given when you save. A draft has none.'}</span></div>
       ${field('clientId', 'Client Name', '<div data-client></div>', { wide: true, required: true })}
       ${quote ? '' : field('requestId', 'Bill a completed request', select('requestId', options({}, '', 'No request: a manual invoice')), { wide: true })}
+      ${field('gstRate', 'GST %', input('gstRate', existing ? existing.gstRate : profile.gstRate, 'type="number" min="0" max="28" step="0.01"'), { required: true, hint: 'Same state: half CGST + half SGST. Other state: all IGST' })}
       ${field(dateName, quote ? 'Quotation date' : 'Invoice date', input(dateName, existing ? existing[dateName] : today(), `type="date" max="${today()}"`), { required: true })}
       ${quote ? field('validUntil', 'Valid until', input('validUntil', existing ? existing.validUntil : '', 'type="date"'), { hint: 'Empty: 30 days after the quotation date' })
         : field('dueDate', 'Due date', input('dueDate', existing ? existing.dueDate : '', 'type="date"'), { hint: `Empty: ${profile.paymentDays} days after the invoice date` })}
@@ -197,12 +198,14 @@ async function docForm(box, kind, id, q) {
   const recompute = () => {
     const all = lines();
     $$('[data-line]', rows).forEach((tr, n) => { $('[data-amount]', tr).textContent = rupees(invoiceTotals([all[n]], 0, true).taxable); });
-    totals = invoiceTotals(all, profile.gstRate, intra);
-    const half = Number(profile.gstRate) / 2;
+    const rate = Number(form.elements.gstRate.value) || 0;
+    totals = invoiceTotals(all, rate, intra);
+    const half = rate / 2;
     $('[data-totals]', form).innerHTML = `<dl>
       <div><dt>Taxable amount</dt><dd>${rupees(totals.taxable)}</dd></div>
-      ${intra ? `<div><dt>CGST @ ${half}%</dt><dd>${rupees(totals.cgst)}</dd></div><div><dt>SGST @ ${half}%</dt><dd>${rupees(totals.sgst)}</dd></div>`
-        : `<div><dt>IGST @ ${esc(profile.gstRate)}%</dt><dd>${rupees(totals.igst)}</dd></div>`}
+      <div><dt>CGST @ ${intra ? half : 0}%</dt><dd>${rupees(totals.cgst)}</dd></div>
+      <div><dt>SGST @ ${intra ? half : 0}%</dt><dd>${rupees(totals.sgst)}</dd></div>
+      <div><dt>IGST @ ${intra ? 0 : rate}%</dt><dd>${rupees(totals.igst)}</dd></div>
       <div><dt>Round off</dt><dd>${rupees(totals.roundOff)}</dd></div>
       <div class="acc-total"><dt>Total</dt><dd>${rupees(totals.total)}</dd></div></dl>
       <p class="sub">${esc(amountInWords(totals.total))}</p>
@@ -244,6 +247,7 @@ async function docForm(box, kind, id, q) {
   else setLines([]);
 
   rows.addEventListener('input', recompute);
+  form.elements.gstRate.addEventListener('input', recompute);
   onClick(form, '[data-add]', () => addLine({}));
   rows.addEventListener('click', (e) => {
     const drop = e.target.closest('[data-drop]');
@@ -263,7 +267,7 @@ async function docForm(box, kind, id, q) {
   const save = (how) => {
     const keys = quote ? ['quoteDate', 'validUntil', 'reference', 'notes', 'terms'] : ['invoiceDate', 'dueDate', 'reference', 'notes', 'terms'];
     const v = Object.fromEntries(keys.map((k) => [k, form.elements[k].value.trim() || null]));
-    const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null };
+    const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null, gstRate: num(form.elements.gstRate.value) };
     const payment = !quote && how !== 'draft' && payBox.checked ? { amount: num(form.elements.amount.value), tds: num(form.elements.tds.value) || 0, mode: form.elements.mode.value, reference: form.elements.payReference.value.trim() || null } : null;
     const body = quote ? common : { ...common, requestId: num(requestSelect.value.trim()), issue: how !== 'draft', payment };
     busy($(`[data-save="${how}"]`, form), async () => {
@@ -296,21 +300,25 @@ function swipeDocument({ title, keys, company: c, bill, lines, money, payable, s
   const qty = lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
   // Printed line by line as typed in the company address.
   const companyLines = String(c.address || '').split('\n').map((x) => x.trim()).filter(Boolean);
-  const bank = c.bankAccount ? `<div class="sw-block"><h4>Bank Details</h4><p>Bank: <b>${esc(c.bankName)}</b></p><p>Account #: <b>${esc(c.bankAccount)}</b></p>
-    <p>IFSC Code: <b>${esc(c.bankIfsc)}</b></p>${c.bankBranch ? `<p>Branch: <b>${esc(c.bankBranch)}</b></p>` : ''}${c.upiId ? `<p>UPI: <b>${esc(c.upiId)}</b></p>` : ''}</div>` : '';
+  const set = (v) => v ? `<b>${esc(v)}</b>` : '<i>Not set</i>';
+  const bank = `<div class="sw-block"><h4>Bank Account Details</h4><p>Bank: ${set(c.bankName)}</p><p>Account #: ${set(c.bankAccount)}</p>
+    <p>IFSC Code: ${set(c.bankIfsc)}</p>${c.bankBranch ? `<p>Branch: <b>${esc(c.bankBranch)}</b></p>` : ''}${c.upiId ? `<p>UPI: <b>${esc(c.upiId)}</b></p>` : ''}</div>`;
+  const sacs = [...new Set(lines.map((l) => l.sacCode).filter(Boolean))].join(', ');
   return `<article class="inv-doc sw-doc">${stamp ? `<div class="inv-stamp">${esc(stamp)}</div>` : ''}
     <header class="sw-head">
       <div class="sw-brand"><div class="sw-logo"><img src="${DOC_LOGO}" alt=""></div><div class="sw-title">${esc(title)}</div></div>
       <div class="sw-company"><h1>${esc(c.companyName || 'Company name not set')}</h1>
-        ${c.gstin ? `<p class="sw-gstin">GSTIN <b>${esc(c.gstin)}</b></p>` : ''}
-        ${companyLines.map((x) => `<p>${esc(x)}</p>`).join('')}
-        ${c.phone || c.email ? `<p>${esc([c.phone ? 'Ph: ' + c.phone : '', c.email].filter(Boolean).join(' · '))}</p>` : ''}</div>
+        <p class="sw-gstin">GSTIN ${c.gstin ? `<b>${esc(c.gstin)}</b>` : '<i>not set</i>'}</p></div>
     </header>
     <section class="sw-parties">
+      <div class="sw-bill"><h4>From:</h4><b>${esc(c.companyName || 'Company name not set')}</b>
+        <p>GSTIN: ${c.gstin ? esc(c.gstin) : '<i>not set</i>'}</p>
+        ${companyLines.map((x) => `<p>${esc(x)}</p>`).join('')}
+        ${c.phone ? `<p>Ph: ${esc(c.phone)}</p>` : ''}${c.email ? `<p>${esc(c.email)}</p>` : ''}</div>
       <div class="sw-bill"><h4>Bill To:</h4><b>${esc(bill.name)}</b>
-        ${bill.gstin ? `<p>GSTIN: ${esc(bill.gstin)}</p>` : ''}${bill.phone ? `<p>Ph: ${esc(bill.phone)}</p>` : ''}${bill.email ? `<p>${esc(bill.email)}</p>` : ''}
+        <p>GSTIN: ${bill.gstin ? esc(bill.gstin) : 'Unregistered'}</p>${bill.phone ? `<p>Ph: ${esc(bill.phone)}</p>` : ''}${bill.email ? `<p>${esc(bill.email)}</p>` : ''}
         ${bill.address ? `<p>${esc(bill.address)}</p>` : ''}</div>
-      <dl class="sw-keys">${keys.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}:</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <dl class="sw-keys">${[...keys, ['SAC', sacs], ['GST Rate', pct(money.gstRate)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}:</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     </section>
     <table class="sw-items"><thead><tr><th>#</th><th>Item</th><th class="sw-sac">HSN/SAC</th><th class="num">Amount</th></tr></thead>
       <tbody>${lines.map((l, n) => {
@@ -319,8 +327,9 @@ function swipeDocument({ title, keys, company: c, bill, lines, money, payable, s
       }).join('')}</tbody></table>
     <section class="sw-totals">
       <dl><div><dt>Taxable Amount</dt><dd>${rupees(money.taxable)}</dd></div>
-        ${money.intraState ? `<div><dt>CGST ${pct(half)}</dt><dd>${rupees(money.cgst)}</dd></div><div><dt>SGST ${pct(half)}</dt><dd>${rupees(money.sgst)}</dd></div>`
-          : `<div><dt>IGST ${pct(money.gstRate)}</dt><dd>${rupees(money.igst)}</dd></div>`}
+        <div><dt>CGST ${pct(money.intraState ? half : 0)}</dt><dd>${rupees(money.cgst)}</dd></div>
+        <div><dt>SGST ${pct(money.intraState ? half : 0)}</dt><dd>${rupees(money.sgst)}</dd></div>
+        <div><dt>IGST ${pct(money.intraState ? 0 : money.gstRate)}</dt><dd>${rupees(money.igst)}</dd></div>
         ${Number(money.roundOff) ? `<div><dt>Round Off</dt><dd>${rupees(money.roundOff)}</dd></div>` : ''}
         <div class="sw-total"><dt>Total</dt><dd>${rupees(money.total)}</dd></div></dl>
     </section>

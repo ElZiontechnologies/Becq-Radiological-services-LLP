@@ -106,6 +106,17 @@ public class Books {
 		return clean;
 	}
 
+	/** The GST rate typed on a form (0 to 28%, at most 2 decimals), or the company's default when left empty. */
+	static BigDecimal gstRate(BigDecimal given, BigDecimal fallback) {
+		if (given == null) {
+			return fallback;
+		}
+		if (given.signum() < 0 || given.compareTo(BigDecimal.valueOf(28)) > 0 || given.scale() > 2) {
+			throw ApiException.invalid("gstRate", "GST rate must be between 0 and 28%");
+		}
+		return given;
+	}
+
 	/** The client's state decides CGST + SGST or IGST; it must be known. */
 	String clientStateCode(long clientId) {
 		String code = jdbc.sql("SELECT state_code FROM client WHERE id = :id")

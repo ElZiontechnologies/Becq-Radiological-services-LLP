@@ -191,6 +191,36 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		assertThat(notes.list("CREDIT", accounts)).isEmpty();
 	}
 
+	/* ---------- GST rate typed on the form ---------- */
+
+	@Test
+	void theGstRateIsTypedOnTheForm() {
+		long id = (long) invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null, items("1000"), true, null,
+				null, new BigDecimal("12")), accounts).get("id");
+		Map<String, Object> invoice = invoices.get(id, accounts);
+		assertThat((BigDecimal) invoice.get("gstRate")).isEqualByComparingTo("12");
+		assertThat((BigDecimal) invoice.get("cgst")).isEqualByComparingTo("60");
+		assertThat((BigDecimal) invoice.get("total")).isEqualByComparingTo("1120");
+		// A credit note is taxed at the invoice's own rate.
+		notes.create(id, note("CREDIT", "100"), accounts);
+		assertThat(balance(id)).isEqualByComparingTo("1008");
+
+		assertThat(refused(() -> invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null, items("1"), true,
+				null, null, new BigDecimal("30")), accounts)).field()).isEqualTo("gstRate");
+		// Left empty, the company's 18% applies.
+		long plain = issue("1000");
+		assertThat((BigDecimal) invoices.get(plain, accounts).get("total")).isEqualByComparingTo("1180");
+
+		long kerala = (long) clients.create(clientForm("Palakkad Medical Centre", "Palakkad", "Kerala", null), admin)
+			.get("id");
+		long q = (long) quotations.create(new QuotationService.QuotationForm(kerala, TODAY, null, null, null, null,
+				items("2000"), null, new BigDecimal("5")), accounts).get("id");
+		assertThat((BigDecimal) quotations.get(q, accounts).get("igst")).isEqualByComparingTo("100");
+		quotations.setStatus(q, "ACCEPTED", 1, accounts);
+		long converted = (long) quotations.convert(q, 2, accounts).get("invoiceId");
+		assertThat((BigDecimal) invoices.get(converted, accounts).get("gstRate")).isEqualByComparingTo("5");
+	}
+
 	/* ---------- Receipts tab and tab counts ---------- */
 
 	@Test
