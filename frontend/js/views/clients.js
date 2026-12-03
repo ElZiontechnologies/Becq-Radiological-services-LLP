@@ -119,7 +119,7 @@ function wireRowActions(list, rows, refresh) {
     b.setAttribute('aria-expanded', String(opening));
     if (opening) $('.ra-btn', box).focus();
   });
-  onClick(list, '[data-delete]', (b) => deleteClient(rows[Number(b.dataset.delete)], refresh));
+  onClick(list, '[data-delete]', (b) => { closeAll(); deleteClient(rows[Number(b.dataset.delete)], refresh); });
   // Esc or a click elsewhere folds the icons back. The list box stays across redraws, so this is wired once.
   if (list.dataset.actions) return;
   list.dataset.actions = '1';

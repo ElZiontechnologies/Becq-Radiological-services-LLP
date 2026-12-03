@@ -270,9 +270,8 @@
 .dt-pen .ic { width: 14px; height: 14px; margin: 0; }
 .dt-editable:hover .dt-pen, .dt-pen:focus-visible { opacity: 1; transform: scale(1); }
 
-/* Client Dashboard "Actions": a "⋯" button kept at the table's right edge; it springs out edit, logins and delete. */
-.act-cell { position: sticky; right: 0; z-index: 1; width: 64px; min-width: 64px; background: #fff; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .12); }
-.tbl:has(.act-cell) thead th:last-child { position: sticky; right: 0; z-index: 2; }
+/* Client Dashboard "Actions": an ordinary last column with a "⋯" button; it springs out edit, logins and delete. */
+.act-cell { width: 76px; min-width: 76px; }
 .row-act { position: relative; display: flex; justify-content: center; }
 .ra-more, .ra-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--hair); border-radius: 50%; background: #fff; color: var(--mut); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .2s var(--ease); }
 .ra-more .ic, .ra-btn .ic { width: 15px; height: 15px; margin: 0; }

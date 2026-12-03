@@ -470,10 +470,11 @@ globalThis.crmFlow = async (page) => {
     check('Each row has one "⋯" in an Actions column, no pen on single cells', await page.locator('.tbl tbody td[data-edit]').count() === 0
       && await page.locator('.tbl tbody .act-cell .ra-more').count() === await page.locator('.tbl tbody tr').count()
       && (await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()))).at(-1) === 'Actions');
-    check('"⋯" sits at the visible right edge without scrolling', await kgRow.locator('.ra-more').evaluate((p) => {
-      const box = p.getBoundingClientRect();
-      const list = p.closest('.wide-list').getBoundingClientRect();
-      return box.right <= list.right && box.left >= list.left;
+    check('Actions is an ordinary column: not pinned, no shadow, lines up with its header', await kgRow.locator('.act-cell').evaluate((td) => {
+      const th = [...td.closest('table').querySelectorAll('thead th')].at(-1).getBoundingClientRect();
+      const box = td.getBoundingClientRect();
+      return getComputedStyle(td).position === 'static' && getComputedStyle(td).boxShadow === 'none'
+        && Math.abs(box.left - th.left) <= 1 && Math.abs(box.right - th.right) <= 1;
     }));
     check('The three icons are hidden until "⋯" is pressed', await kgRow.locator('.ra-icons').evaluate((x) => getComputedStyle(x).visibility === 'hidden'));
     await kgRow.locator('.ra-more').click();
