@@ -646,7 +646,8 @@ globalThis.crmFlow = async (page) => {
     check('The reason shows at once on the strip', (await page.locator('.hl-missed').innerText()).includes('RSO on leave until Monday'));
     const tips = await page.evaluate(async () => (await (await fetch('/api/clients/1/timeline')).json()).items.map((e) => e.type));
     check('The timeline has no "Client added" event', !tips.includes('CLIENT_ADDED') && !(await text('.hl')).includes('Client added'));
-    // Scheduling: + Schedule, or a later date while "Already done" is chosen, plans a call or visit.
+    // Scheduling: "Schedule for later" in + Log activity, or a later date while "Already done" is chosen, plans a call or visit.
+    check('The timeline has no separate + Schedule button', await page.locator('.hl [data-schedule]').count() === 0);
     await page.click('.hl [data-log]');
     await page.locator('#modal [name=body]').waitFor();
     const later = await page.evaluate(() => { const d = new Date(Date.now() + 3 * 86400000); return d.toISOString().slice(0, 10); });
@@ -654,8 +655,9 @@ globalThis.crmFlow = async (page) => {
     await page.locator('#modal [name=date]').dispatchEvent('change');
     check('A later date switches the dialog to scheduling', await page.getAttribute('#modal [data-when=PLANNED]', 'aria-checked') === 'true' && (await text('#modal .btn.pri')) === 'Schedule');
     await page.keyboard.press('Escape');
-    await page.click('.hl [data-schedule]');
+    await page.click('.hl [data-log]');
     await page.locator('#modal [name=body]').waitFor();
+    await page.click('#modal [data-when=PLANNED]');
     check('The schedule dialog has focus, so Esc reaches it', await page.evaluate(() => document.querySelector('#modal').contains(document.activeElement)));
     const dateBox = await page.evaluate(() => { const d = document.querySelector('#modal [name=date]'); return { value: d.value, min: d.min }; });
     check('Schedule can be for today, not before, and offers no Note', dateBox.value === dateBox.min && dateBox.min.length === 10

@@ -115,7 +115,7 @@ schedule or authorise** before calling.
   - The strip draws `GET /clients/{id}/timeline` (`{today, items}`) and is redrawn after every log, reason or "Mark done".
 - **Client page** (`#client-dashboard/{id}`): details, QR code and the timeline strip; it has no tabs. **+ Add machine** opens
   the Equipment Register's new machine form with this hospital already chosen; the hospital's machines are in the register.
-  - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
+  - "Schedule for later" in **+ Log activity** (there is no separate Schedule button) plans a call or meeting for today or a later day; a later
     date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
     date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
     one whose day has passed moves to **Not done**.

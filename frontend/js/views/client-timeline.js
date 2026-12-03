@@ -97,7 +97,7 @@ export function hospitalTimeline(host, c) {
     host.innerHTML = `<section class="hl" aria-label="Timeline of ${esc(c.name)}">
       <div class="hl-head"><b>Timeline</b>
         <span class="hl-sum">This month: ${plural(reports, 'report')} issued · ${contacts} ${contacts === 1 ? 'call, meeting or note' : 'calls, meetings or notes'}${next ? ` · next: ${describe(next, today).title.replace(/<\/?b>/g, '')} on ${fmtDate(next.day)}` : ''}</span>
-        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-schedule>+ Schedule</button><button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
+        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
       </div>
       <div class="hl-tools">
         <span class="hl-zoom" role="group" aria-label="Window">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}">${m} months</button>`).join('')}</span>
@@ -255,8 +255,6 @@ export function hospitalTimeline(host, c) {
     $$('[data-zoom]', host).forEach((b) => b.addEventListener('click', () => setView(zoomWindow(state.view, Number(b.dataset.zoom)))));
     const log = $('[data-log]', host);
     if (log) log.addEventListener('click', () => logActivity({}));
-    const schedule = $('[data-schedule]', host);
-    if (schedule) schedule.addEventListener('click', () => logActivity({ when: 'PLANNED' }));
   }
 
   /** "Add reason" and "Mark done", wherever an event line shows them. */
@@ -283,7 +281,7 @@ export function hospitalTimeline(host, c) {
    * Log something that happened, or schedule a call or visit. "Already done" takes today or an earlier date;
    * "Schedule for later" takes today or a later one and only a call or a meeting. A later date switches to scheduling.
    */
-  async function logActivity({ kind = 'CALL', equipmentId = '', when = 'DONE' }) {
+  async function logActivity({ kind = 'CALL', equipmentId = '' }) {
     const machines = (await get(`/api/equipment?clientId=${c.id}`)).items.filter((m) => m.status !== 'DECOMMISSIONED');
     // Keys start with "m" so the whole hospital stays first: number-like keys would be put before it.
     const forMachine = { '': 'The whole hospital', ...Object.fromEntries(machines.map((m) => ['m' + m.id, `${MODALITIES[m.modality]} ${m.serialNo}`])) };
@@ -331,7 +329,7 @@ export function hospitalTimeline(host, c) {
     };
     $$('[data-when]', dialog).forEach((b) => b.addEventListener('click', () => set(b.dataset.when)));
     date.addEventListener('change', () => { if (date.value > today && dialog.elements.status.value === 'DONE') set('PLANNED'); });
-    set(when);
+    set('DONE');
   }
 
   wireActions(host);
