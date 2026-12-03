@@ -1,0 +1,153 @@
+/* Accounts. No inline styles anywhere: the production CSP refuses them. */
+.acc-tabs { margin-bottom: 16px; }
+.acc-list td.num { text-align: right; }
+#view td.num, #view th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-red { color: var(--red); }
+.acc-out th:nth-child(n+3), .acc-gst th:nth-child(n+3) { text-align: right; }
+.acc-sum td { border-top: 2px solid var(--line); }
+.acc-money { margin-bottom: 18px; }
+
+/* Invoice form */
+.acc-numbering { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
+.acc-numbering b { font-size: 15px; }
+.acc-lines { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.acc-lines table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.acc-lines th { text-align: left; font-size: 12px; color: var(--mut); font-weight: 500; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.acc-lines td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.acc-lines tr:last-child td { border-bottom: 0; }
+.acc-lines td:first-child { width: 40%; }
+.acc-lines input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff; font: inherit; }
+.acc-lines input[type=number] { text-align: right; }
+.acc-lines td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.acc-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+.acc-bottom > div:first-child { display: grid; gap: 12px; }
+.acc-totals { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+.acc-totals dl { margin: 0; display: grid; gap: 6px; }
+.acc-totals dl > div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.acc-totals dt { color: var(--fg2); }
+.acc-totals dd { margin: 0; }
+.acc-totals .acc-total { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; font-size: 18px; font-weight: 600; }
+.acc-totals .acc-total dt { color: var(--fg); }
+.acc-totals p { margin: 8px 0 0; font-size: 12px; }
+.acc-pay { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px 14px; }
+.acc-pay legend { padding: 0 6px; }
+.acc-pay-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 8px; }
+.acc-pay-fields[hidden] { display: none; }
+.acc-pay-fields .wide { grid-column: 1 / -1; }
+.acc-form .form-actions { gap: 8px; }
+
+@media (max-width: 860px) {
+  .acc-bottom { grid-template-columns: 1fr; }
+}
+
+/* The tax invoice, on screen and on A4 paper */
+.inv-doc { position: relative; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin: 4px 0 24px; color: #111; font-size: 13px; line-height: 1.45; }
+.inv-doc h1 { font-size: 20px; margin: 0 0 4px; }
+.inv-doc h2 { font-size: 16px; letter-spacing: .08em; margin: 0 0 8px; }
+.inv-doc h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 0 0 4px; }
+.inv-doc p { margin: 0 0 2px; }
+.inv-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 14px; border-bottom: 2px solid #111; }
+.inv-title { text-align: right; min-width: 230px; }
+.inv-title div { display: flex; justify-content: space-between; gap: 16px; }
+.inv-title span { color: #555; }
+.inv-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 14px 0; border-bottom: 1px solid #ccc; }
+.inv-lines { width: 100%; border-collapse: collapse; margin: 14px 0; }
+.inv-lines th { text-align: left; font-size: 11px; text-transform: uppercase; color: #555; border-bottom: 1px solid #111; padding: 6px 6px; }
+.inv-lines td { padding: 7px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+.inv-lines .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-sum { display: grid; grid-template-columns: 1fr 300px; gap: 24px; }
+.inv-words p { margin-bottom: 10px; }
+.inv-totals { margin: 0; display: grid; gap: 4px; }
+.inv-totals > div { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.inv-totals dd { margin: 0; }
+.inv-grand { border-top: 2px solid #111; padding-top: 6px; margin-top: 4px; font-size: 16px; font-weight: 700; }
+.inv-notes { margin-top: 12px; white-space: pre-line; }
+.inv-sign { display: flex; justify-content: space-between; gap: 24px; margin-top: 36px; text-align: center; font-size: 12px; }
+.inv-sign div { min-width: 200px; border-top: 1px solid #111; padding-top: 6px; }
+.inv-stamp { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 84px; font-weight: 800; letter-spacing: .1em; color: rgba(200, 30, 30, .12); pointer-events: none; }
+
+@media (max-width: 720px) {
+  .inv-doc { padding: 18px 14px; }
+  .inv-head, .inv-sign { flex-direction: column; }
+  .inv-title { text-align: left; }
+  .inv-parties, .inv-sum { grid-template-columns: 1fr; }
+  .inv-lines { display: block; overflow-x: auto; }
+}
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.printing #print .inv-doc { border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; }
+  body.printing #print .inv-lines tr { break-inside: avoid; }
+}
+.acc-notes th:nth-child(6), .acc-quotes th:nth-child(5), .acc-exp th:nth-child(7) { text-align: right; }
+.filters input[type=month] { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
+
+/* Accounts header, tabs with counts, list bar and empty state */
+.acc-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; line-height: 18px; text-align: center; color: var(--mut); }
+.acc-tabs a.on .acc-count { color: var(--fg); border-color: var(--fg2); }
+.acc-filters { align-items: center; }
+.acc-filters input[type=search] { flex: 0 1 380px; }
+.acc-action { margin-left: auto; display: inline-flex; gap: 8px; }
+.acc-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 56px 24px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.acc-empty-mark { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; font-size: 20px; margin-bottom: 6px; }
+.acc-empty b { font-size: 16px; }
+.acc-empty p { margin: 0 0 8px; max-width: 520px; color: var(--fg2); line-height: 1.5; }
+.acc-receipts th:nth-child(4), .acc-receipts th:nth-child(5), .acc-invoices th:nth-child(5), .acc-invoices th:nth-child(6) { text-align: right; }
+
+/* Printed documents laid out like BECQ's Swipe invoices */
+.sw-doc { --sw-blue: #2f6fe8; font-family: inherit; color: #1b1b1b; }
+.sw-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 12px; border-bottom: 1.5px solid var(--sw-blue); }
+.sw-brand { display: flex; flex-direction: column; gap: 10px; }
+.sw-logo { width: 84px; height: 84px; display: grid; place-items: center; overflow: hidden; }
+.sw-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.sw-title { font-size: 13px; font-weight: 700; letter-spacing: .22em; color: #444; }
+.sw-company { text-align: right; }
+.sw-company h1 { font-size: 21px; font-weight: 800; text-transform: uppercase; margin: 0 0 4px; }
+.sw-company p { margin: 0; font-size: 12.5px; color: #333; }
+.sw-company .sw-gstin { font-size: 11.5px; color: #555; }
+.sw-company .sw-gstin b { color: #111; }
+.sw-parties { display: grid; grid-template-columns: 1fr 1fr auto; gap: 24px; padding: 14px 0; }
+.sw-doc i { color: #999; font-style: normal; }
+.sw-bill h4 { font-size: 12px; margin: 0 0 6px; }
+.sw-bill b { display: block; font-size: 14px; margin-bottom: 2px; }
+.sw-bill p { margin: 0; font-size: 13px; color: #333; }
+.sw-keys { margin: 0; display: grid; gap: 3px; min-width: 300px; }
+.sw-keys > div { display: grid; grid-template-columns: 1fr auto; gap: 18px; }
+.sw-keys dt { text-align: right; font-weight: 700; font-size: 12.5px; }
+.sw-keys dd { margin: 0; text-align: right; font-weight: 700; font-size: 12.5px; min-width: 110px; }
+.sw-items { width: 100%; border-collapse: collapse; }
+.sw-items th { background: var(--sw-blue); color: #fff; text-align: left; font-size: 12.5px; font-weight: 700; padding: 6px 8px; }
+.sw-items td { padding: 6px 8px; border-bottom: 1px solid #cfdcf5; vertical-align: top; font-size: 13px; }
+.sw-items td small { display: block; color: #666; font-size: 11.5px; }
+.sw-items .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw-items .sw-sac { text-align: right; width: 120px; }
+.sw-items th:first-child, .sw-items td:first-child { width: 40px; }
+.sw-totals { display: flex; justify-content: flex-end; }
+.sw-totals dl { margin: 0; min-width: 300px; }
+.sw-totals dl > div { display: flex; justify-content: space-between; gap: 20px; padding: 4px 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sw-totals dl > div:first-child { font-weight: 700; border-bottom: 1px solid #cfdcf5; }
+.sw-totals dd { margin: 0; }
+.sw-totals .sw-total { font-size: 19px; font-weight: 800; padding-top: 6px; }
+.sw-words { display: flex; justify-content: space-between; gap: 16px; font-size: 11.5px; color: #444; padding: 2px 8px 4px; border-bottom: 1.5px solid var(--sw-blue); }
+.sw-words span:last-child { text-align: right; }
+.sw-payable { display: flex; justify-content: flex-end; gap: 30px; padding: 4px 8px; font-size: 13px; color: #555; }
+.sw-payable b { color: #333; }
+.sw-foot { display: grid; grid-template-columns: 1fr 260px; gap: 24px; margin-top: 18px; }
+.sw-block { margin-bottom: 10px; font-size: 12px; }
+.sw-block h4 { margin: 0 0 3px; font-size: 12px; }
+.sw-block p { margin: 0; white-space: pre-line; }
+.sw-sign { text-align: right; font-size: 12px; color: #444; }
+.sw-sign p { margin: 0; }
+.sw-sign .sw-signatory { margin-top: 56px; }
+.sw-page { margin-top: 40px; font-size: 11px; font-weight: 600; color: #333; }
+
+@media (max-width: 720px) {
+  .sw-head, .sw-parties, .sw-foot { display: block; }
+  .sw-company, .sw-keys dt, .sw-keys dd { text-align: left; }
+  .sw-keys { min-width: 0; margin-top: 12px; }
+  .sw-totals dl { min-width: 0; width: 100%; }
+  .sw-words { flex-direction: column; }
+}
+@media print {
+  body.printing #print .sw-items th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

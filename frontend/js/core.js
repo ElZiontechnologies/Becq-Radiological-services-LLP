@@ -48,14 +48,13 @@ let sessionEnded = () => {};
 export const onSessionEnded = (fn) => { sessionEnded = fn; };
 
 /**
- * True once the QA & Reports module owns #qa-reports/new. Until then no Start QA button is shown, and app.js keeps
- * qa-reports as a Coming soon page.
+ * Pages that are built, filled in by app.js. A button that opens another module's page, such as Start QA, shows only
+ * once that page is built, so it never leads to a Coming soon page.
  */
-export const QA_READY = false;
+const pages = new Set();
+export const addPages = (keys) => keys.forEach((key) => pages.add(key));
+export const hasPage = (key) => pages.has(key);
 
-let saved = () => {};
-/** Called after every change the server accepted, so kept hover details are asked for again. */
-export const onSaved = (fn) => { saved = fn; };
 
 /** Like api(), but returns the data and throws ApiError. Sends the user to sign in when the session has ended. */
 async function call(path, options) {
@@ -67,7 +66,6 @@ async function call(path, options) {
   }
   if (r.status === 401) sessionEnded();
   if (!r.ok) throw new ApiError(r.status, r.data);
-  if (options && options.method) saved();
   return r.data;
 }
 
@@ -92,7 +90,9 @@ export const can = {
   editRequests: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
   // Notes and "Not tested", which the engineers on site do too.
   workRequests: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role),
-  exportClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role)
+  exportClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
+  // Calls, meetings, notes and follow-ups on a hospital's timeline.
+  logActivity: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role)
 };
 
 /* ---------- Words ---------- */
@@ -142,7 +142,7 @@ export const fmtTime = (instant) => instant
 
 /** The Indian date of a point in time, as YYYY-MM-DD. */
 const dayOf = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
-export const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
+const fmtTimeDate = (instant) => fmtDate(dayOf(instant));
 
 export function ago(instant) {
   const min = Math.floor((Date.now() - new Date(instant).getTime()) / 60000);
@@ -237,7 +237,7 @@ export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(
 /** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
 export function pager(r, word) {
   const pages = Math.ceil(r.total / r.pageSize);
-  return `<div class="pager"><span>${plural(r.total, word)}</span>${pages > 1 ? `<button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><span>Page ${r.page} of ${pages}</span><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button>` : ''}</div>`;
+  return `<div class="pager"><span>${pages > 1 ? `Page ${r.page} of ${pages} • ` : ''}${plural(r.total, word)}</span>${pages > 1 ? `<span class="pager-nav"><button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button></span>` : ''}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
@@ -423,7 +423,8 @@ export function modal({ title, body, submit, danger = false, onSubmit }) {
     e.preventDefault();
     if (await busy($('.btn.pri', form), () => onSubmit(formValues(form)), form)) close();
   });
-  const first = $('input, textarea, select', form);
+  // A hidden field can't take focus; focus would then stay behind the dialog and Esc would not reach it.
+  const first = $('input:not([type=hidden]), textarea, select', form);
   if (first) first.focus();
 }
 

@@ -1,6 +1,6 @@
 /* Pieces used by more than one CRM page. */
 import {
-  $, $$, ApiError, MODALITIES, QA_READY, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, icon, modality, onClick, post, query,
+  $, $$, ApiError, MODALITIES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
   skeleton, table, toast
 } from '../core.js';
 import { clientLink, makeModel } from '../domain.js';
@@ -148,13 +148,13 @@ export function machineTable(rows, { client = true, pick = null } = {}) {
     <td>${esc(makeModel(m) || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
-    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}${m.openRequestId ? `<small><a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a></small>` : ''}</td>
+    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     <td class="right">${startQa(m)}</td></tr>`));
 }
 
 /** The QA & Reports module owns this route. */
 export const qaLink = (m) => '#qa-reports/new' + query({ equipment: m.equipmentId || m.id, modality: m.modality });
-export const startQa = (m) => !QA_READY || m.status === 'DECOMMISSIONED' ? ''
+export const startQa = (m) => !hasPage('qa-reports') || m.status === 'DECOMMISSIONED' ? ''
   : `<a class="btn sm quiet" href="${qaLink(m)}">Start QA ${icon('arrow')}</a>`;
 
 /** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */

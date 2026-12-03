@@ -8,6 +8,9 @@ export const HEALTH_TONE = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: '
 export const isOpen = (request) => OPEN_STATUSES.includes(request.status);
 export const needsQa = (machine) => ['OVERDUE', 'DUE_SOON', 'NO_QA'].includes(machine.dueStatus);
 export const joined = (parts, separator = ' · ') => parts.filter(Boolean).join(separator);
+/** A phone number that dials and a mail address that opens the mail app; a dash when there is none. */
+export const telLink = (phone) => phone ? `<a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>` : '–';
+export const mailLink = (email) => email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '–';
 
 /* ---------- Machines ---------- */
 export const makeModel = (m) => joined([m.make, m.model], ' ');

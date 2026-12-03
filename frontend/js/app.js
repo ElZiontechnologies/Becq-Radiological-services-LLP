@@ -1,9 +1,10 @@
-import { $, QA_READY, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
-import { closeHover, hoverCards } from './hover.js';
+import { $, addPages, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
-import { clientHover, clientsPage } from './views/clients.js';
+import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
+import { accountsPage } from './views/accounts.js';
+import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { renderCompliance } from './compliance/index.js';
 
@@ -34,15 +35,16 @@ import { renderCompliance } from './compliance/index.js';
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage],
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
+  addPages([...PAGES.keys()]);
 
   /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
   const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'Instruments & Calibration']];
   const complianceSub = (to) => (COMPLIANCE_SUBS.some((x) => x[0] === to.params[0]) ? to.params[0] : 'aerb');
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
-  const PENDING = new Map(QA_READY ? [] : [['qa-reports', 'QA & Reports']]);
+  const PENDING = new Map([['qa-reports', 'QA & Reports']]);
 
   let ME = null;
 
@@ -114,7 +116,6 @@ import { renderCompliance } from './compliance/index.js';
     else target.click();
   });
   labelTables($('#view'));
-  hoverCards($('#view'), '[data-client-id]', clientHover);
 
   /* ---------- Auth ---------- */
   const setMe = (u) => { ME = u; setUser(u); };
@@ -138,7 +139,6 @@ import { renderCompliance } from './compliance/index.js';
     $('#view').replaceChildren();
     closeModal();
     closePalette();
-    closeHover();
     setError(message);
     $('#lu').focus();
   }
