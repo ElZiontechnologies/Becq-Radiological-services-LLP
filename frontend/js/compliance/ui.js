@@ -45,7 +45,8 @@ export const fileCell = (x, esc, canEdit) => {
   if (!x.fileId) {
     return canEdit ? `<button class="btn sm co-add-file" data-attach="${x.id}" title="Add file" aria-label="Add file">${PLUS}</button>` : '<span class="co-sub">No file</span>';
   }
-  return `<div class="co-file-name">${esc(x.fileName)}</div><div class="co-file-actions"><button class="btn sm" data-view="${x.id}">View</button>${downloadButton(x, esc)}
+  const kind = /\.pdf$/i.test(x.fileName) ? 'PDF' : 'image';
+  return `<div class="co-file-actions"><button class="btn sm" data-view="${x.id}">View ${kind}</button>${downloadButton(x, esc)}
     ${canEdit ? `<button class="btn sm co-unfile" data-unfile="${x.id}" title="Delete file" aria-label="Delete file ${esc(x.fileName)}">${TRASH}</button>` : ''}</div>`;
 };
 

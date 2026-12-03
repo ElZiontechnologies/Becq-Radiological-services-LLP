@@ -78,7 +78,6 @@
 .co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; box-shadow: var(--sh); }
 
 /* Uploaded file in a table */
-.co-file-name { margin-bottom: 6px; }
 .co-file-actions { display: flex; gap: 6px; }
 .co-download { text-decoration: none; color: var(--pri); }
 .co-ic { width: 18px; height: 18px; }
@@ -103,3 +102,9 @@
 .co-drop .co-ic { width: 28px; height: 28px; color: var(--pri); }
 .co-drop > * { pointer-events: none; }
 .co-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* Row content sits in the vertical middle of the row; the buttons share one height */
+.co-table td { vertical-align: middle; }
+.co-file-actions { align-items: center; }
+.co-file-actions .btn, .co-add-file { height: 32px; }
+@media (min-width: 901px) { .co-table tbody tr { align-items: center; } }
