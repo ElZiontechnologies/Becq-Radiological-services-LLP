@@ -17,6 +17,10 @@ spring:
     jdbc:
       initialize-schema: never
       cleanup-cron: "0 */10 * * * *"
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   web:
     resources:
       # API only. The frontend has its own server (Vite in development, Nginx in production).

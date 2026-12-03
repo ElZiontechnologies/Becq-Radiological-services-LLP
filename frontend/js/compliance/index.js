@@ -1,0 +1,184 @@
+// Compliance module (Module 10). Rendered into #view by app.js when the route is #compliance.
+// No inline styles: the Content Security Policy only allows the app's own stylesheets.
+
+import { renderInstruments } from './instruments.js';
+import { rowMenu } from './menu.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
+
+/** The equipment types of a certificate; the codes match the Equipment Register. */
+const TYPE_LABELS = {
+  FIXED_RADIOGRAPHY: 'Fixed Radiography', MOBILE_PORTABLE_RADIOGRAPHY: 'Mobile & Portable Radiography', C_ARM: 'C-Arm',
+  CATH_LAB: 'Cath Lab', MAMMOGRAPHY: 'Mammography', IOPA: 'IOPA (Intra-oral)', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
+};
+
+const EDIT_ROLES = ['ADMIN'];
+const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
+
+let ctx = null;       // { api, esc, me }
+let page = 1;
+
+const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;   // BECQ writes dates as DD.MM.YYYY
+}
+
+function daysText(a) {
+  if (a.daysLeft < 0) return `${-a.daysLeft} days ago`;
+  if (a.daysLeft === 0) return 'Today';
+  return `${a.daysLeft} days left`;
+}
+
+const readCookie = (name) => {
+  const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : '';
+};
+
+async function csrfToken() {
+  let token = readCookie('XSRF-TOKEN');
+  if (!token) {
+    const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (res.ok) token = (await res.json()).token;
+  }
+  return token;
+}
+
+/** multipart/form-data with the CSRF header; api() only sends JSON. */
+async function sendForm(path, method, formData) {
+  const res = await fetch(path, {
+    method,
+    body: formData,
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': await csrfToken() }
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* empty */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
+/** sub is the sidebar choice: aerb or instruments. */
+export function renderCompliance(view, context, sub) {
+  ctx = context;
+  view.innerHTML = '<div id="coBody" class="co-body"></div>';
+  const body = view.querySelector('#coBody');
+  if (sub === 'aerb') renderAerb(body);
+  else renderInstruments(body, { ctx, sendForm, canEdit: canEdit(), fmtDate, daysText });
+}
+
+/* ---------------- AERB ---------------- */
+
+async function renderAerb(body) {
+  body.innerHTML =
+    '<section class="co-card">' +
+    '<div class="co-card-head"><h3>AERB certificates</h3>' +
+    '<div class="co-actions">' +
+    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
+    '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
+
+  if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
+  loadList(body);
+}
+
+async function loadList(body) {
+  const { esc, api } = ctx;
+  const box = body.querySelector('#coList');
+  const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
+  if (!r.ok) {
+    box.className = 'co-error';
+    box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
+    return;
+  }
+  const rows = r.data.items;
+  page = r.data.page;
+  box.className = '';
+  if (!rows.length) {
+    box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
+    return;
+  }
+  box.innerHTML =
+    '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
+    '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
+    (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    rows.map((a) => `<tr>
+      <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
+      <td class="co-mono">${esc(a.certificateNo)}</td>
+      <td class="co-fit">${fmtDate(a.validFrom)}</td>
+      <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
+      <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
+      <td>${fileCell(a, esc, canEdit())}</td>
+      ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
+    </tr>`).join('') +
+    '</tbody></table></div>' + pagerBar(r.data) + '<div data-preview></div>';
+
+  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
+
+  wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
+  box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
+    { const row = rows.find((a) => a.id === Number(b.dataset.view)); viewFile(box.querySelector('[data-preview]'), row, row.certificateNo, esc); }));
+  box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
+    openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
+  box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () =>
+    remove(body, rows.find((a) => a.id === Number(b.dataset.delete)))));
+}
+
+async function remove(body, a) {
+  if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
+  const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
+  if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
+  loadList(body);
+}
+
+function openForm(body, a) {
+  const { esc } = ctx;
+  const box = body.querySelector('#coForm');
+  const v = (x) => esc(x == null ? '' : x);
+  const form = openDialog(box, `<form class="form co-form" novalidate>
+    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
+    <div class="co-grid">
+      <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
+        .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
+      <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="60" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
+      <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
+      <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
+      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
+    </div>
+    <div class="err" data-err="_"></div>
+    <div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div>
+  </form>`);
+  form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+  form.querySelector('#cfType').focus();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    form.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });
+    const file = form.querySelector('#cfFile').files[0];
+    if (file && file.size > MAX_FILE_BYTES) {
+      form.querySelector('[data-err="file"]').textContent = TOO_LARGE;
+      return;
+    }
+    const fd = new FormData(form);
+    if (!file) fd.delete('file');
+    const btn = form.querySelector('[data-save]');
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      const r = await sendForm('/api/compliance/aerb/authorisations' + (a ? `/${a.id}` : ''), a ? 'PUT' : 'POST', fd);
+      if (r.ok) {
+        box.innerHTML = '';
+        loadList(body);
+        return;
+      }
+      const msg = (r.data && r.data.error) || 'Could not save. Try again.';
+      const slot = form.querySelector(`[data-err="${r.data && r.data.field}"]`) || form.querySelector('[data-err="_"]');
+      slot.textContent = msg;
+    } catch (_) {
+      form.querySelector('[data-err="_"]').textContent = "Can't reach the server. Try again.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save';
+    }
+  });
+}

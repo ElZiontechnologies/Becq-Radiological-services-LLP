@@ -6,6 +6,7 @@ import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
+import { renderCompliance } from './compliance/index.js';
 
 (function () {
   'use strict';
@@ -34,8 +35,13 @@ import { servicePage } from './views/service.js';
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage]]);
+  const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
+    ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
   addPages([...PAGES.keys()]);
+
+  /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
+  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'Testing Equipments']];
+  const complianceSub = (to) => (COMPLIANCE_SUBS.some((x) => x[0] === to.params[0]) ? to.params[0] : 'aerb');
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
   const PENDING = new Map([['qa-reports', 'QA & Reports']]);
@@ -56,16 +62,22 @@ import { servicePage } from './views/service.js';
     const cur = route().key;
     $('#nav').innerHTML =
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
-      ROUTES.map(([k, l]) => k === 'grp'
-        ? `<div class="grp">${esc(l)}</div>`
-        : `<a href="#${k}" class="${k === cur ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${esc(l)}</a>`
-      ).join('') +
+      ROUTES.map(([k, l]) => {
+        if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
+        const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
+        // Open only while a Compliance page is showing; choosing another module closes it
+        const sub = complianceSub(route());
+        return `<a href="#compliance/${sub}" class="${k === cur ? 'on' : ''}" aria-expanded="${k === cur}">${svg}${esc(l)}</a>` +
+          (k === cur ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
+            `<a href="#compliance/${sk}" class="${sk === sub ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
+      }).join('') +
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
   }
 
   function render() {
     const to = route();
-    const l = labelOf(to.key);
+    const l = to.key === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     renderNav();
     $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';
