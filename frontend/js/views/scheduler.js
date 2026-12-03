@@ -340,17 +340,24 @@ async function renewalsPage(box, q) {
 
 /* ---------- History ---------- */
 
+/** Reminder to the hospital about its visit. The buttons are placeholders until sending is built. */
+const reminderButtons = (v) => `<span class="sch-remind">
+  <button type="button" class="btn sm wa" data-remind="WhatsApp" aria-label="WhatsApp reminder for ${esc(v.requestNo)}">WhatsApp</button>
+  <button type="button" class="btn sm mail" data-remind="Mail" aria-label="Mail reminder for ${esc(v.requestNo)}">Mail</button></span>`;
+
 async function historyPage(box) {
   const first = await get('/api/scheduler/history');
   box.innerHTML = pageHead('Scheduling history', bookButton(first.canBook), 'Every visit, with completed and cancelled requests') + tabs('history', first.canBook) +
-    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div data-list></div>';
+    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div class="sch-history" data-list></div>';
   const list = $('[data-list]', box);
   let asked = 0;
   const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['Visit date', 'Client Name', 'Request ID', 'Engineer', 'Status', ''], items.map((v) => `<tr><td>${fmtDate(v.visitDate)}</td><td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
+    list.innerHTML = items.length ? table(['Visit date', 'Client Name', 'Request ID', 'Engineer', 'Status', 'Reminder', ''], items.map((v) => `<tr><td>${fmtDate(v.visitDate)}</td><td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
       <td>${esc(v.requestNo)}</td><td>${esc(v.engineer || 'To be assigned')}</td><td>${visitBadge(v)}${v.cancelledAt ? `<small>${esc(v.cancelReason)}</small>` : ''}</td>
+      <td>${v.canCancel ? reminderButtons(v) : ''}</td>
       <td class="right">${v.canCancel ? `<button class="btn sm" data-cancel="${v.id}">Cancel</button>` : ''}</td></tr>`)) : empty('No visits found');
     // Every redraw makes new buttons, so they are wired here.
+    onClick(list, '[data-remind]', (button) => toast(`${button.dataset.remind} reminder is coming soon`));
     onClick(list, '[data-cancel]', (button) => cancelVisit(items.find((v) => v.id === Number(button.dataset.cancel)), refresh));
   };
   draw(first);
