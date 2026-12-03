@@ -9,8 +9,12 @@ import java.util.Map;
 import com.becq.qamanager.crm.client.ActivityForm;
 import com.becq.qamanager.crm.client.ClientForm;
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.scheduler.BookingForm;
+import com.becq.qamanager.scheduler.EngineerForm;
+import com.becq.qamanager.scheduler.SchedulerService;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 class ClientModuleTest extends CrmIntegrationTest {
@@ -271,6 +275,29 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 
+	@Autowired
+	SchedulerService scheduler;
+
+	/**
+	 * A visit the Scheduler booked shows on the timeline at once, "engineer to be assigned"; once an engineer is
+	 * assigned it is the request's visit, shown once with the engineer.
+	 */
+	@Test
+	void visitBookedInTheSchedulerIsOnTheTimelineOnce() {
+		long id = client("KG Hospital");
+		long machine = machine(id, "A1", null);
+		LocalDate day = TODAY.plusDays(3);
+		long visit = ((Number) scheduler.book(new BookingForm(null, id, List.of(machine), "QA_TEST", "NORMAL", null, day), admin).get("id")).longValue();
+		assertThat(events(id)).filteredOn(e -> "VISIT".equals(e.get("type")))
+			.extracting(e -> e.get("day"), e -> e.get("detail"), e -> e.get("planned"))
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(day.toString(), "engineer to be assigned", true));
+		int version = ((Number) scheduler.get(visit, admin).get("version")).intValue();
+		scheduler.assignEngineer(visit, new EngineerForm(engineer.id(), version, "Coimbatore route", true), admin);
+		assertThat(events(id)).filteredOn(e -> "VISIT".equals(e.get("type")))
+			.extracting(e -> e.get("day"), e -> e.get("detail"))
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(day.toString(), "engineer"));
+	}
+
 	/** The day a client was added is not an event; a new client has an empty timeline, not a 404. */
 	@Test
 	void timelineIsNewestFirst() {
@@ -294,6 +321,10 @@ class ClientModuleTest extends CrmIntegrationTest {
 			.extracting(row -> row.get("activityId"), row -> row.get("detail"), row -> row.get("planned"), row -> row.get("by"))
 			.containsExactly(org.assertj.core.groups.Tuple.tuple(visit, "MEETING", true, "accounts"),
 					org.assertj.core.groups.Tuple.tuple(call, "CALL", false, "engineer"));
+		// Logging on the timeline is not editing the client: "last edited" still names who saved its details.
+		@SuppressWarnings("unchecked")
+		Map<String, Object> edited = (Map<String, Object>) clients.get(id, admin).get("lastEdited");
+		assertThat(edited).containsEntry("by", "admin").containsEntry("action", "CREATE");
 		timelines.markDone(id, visit, admin);
 		assertThat(events(id)).filteredOn(row -> Long.valueOf(visit).equals(row.get("activityId")))
 			.singleElement()

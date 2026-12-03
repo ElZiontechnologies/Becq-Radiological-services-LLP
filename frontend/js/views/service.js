@@ -1,6 +1,6 @@
 /* Service: request list and board, new request, and the request page with its job card. */
 import {
-  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate,
+  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, api, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate,
   fmtTime, formValues, get, icon, input, itemBadge, modal, modality, onClick, options, pageHead, pager, plural, post, printHtml, query, reasonField,
   requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
 } from '../core.js';
@@ -165,10 +165,25 @@ async function newPage(box, q) {
 
 /* ---------- Request page ---------- */
 
+/** The visit the Scheduler has booked for a request, or null (none, or a role that may not see it). */
+async function visitInScheduler(requestId) {
+  const r = await api(`/api/scheduler/requests/${encodeURIComponent(requestId)}/visit`);
+  return r.ok && r.data ? r.data.visit : null;
+}
+
+/** The visit on the request (engineer assigned), else the date booked in the Scheduler, else that there is none. */
+function visitFacts(r, booked, open) {
+  if (r.visitDate) return facts([['Visit date', fmtDate(r.visitDate)], ['Engineer', r.engineer]]);
+  if (booked) return facts([['Visit date', fmtDate(booked.visitDate)], ['Engineer', booked.engineer || 'To be assigned']]);
+  return empty(open ? 'No visit booked yet' : 'No visit was booked');
+}
+
 async function requestPage(box, id) {
   const path = `/api/requests/${encodeURIComponent(id)}`;
   const [r, notes, activity] = await Promise.all([get(path), get(path + '/notes'), get(path + '/activity')]);
   const open = isOpen(r);
+  // A visit the Scheduler has booked but not yet given an engineer is not on the request yet: read it from the Scheduler.
+  const booked = !r.visitDate && open ? await visitInScheduler(r.id) : null;
   const edit = can.editRequests();
   const work = can.workRequests();
   box.innerHTML = pageHead(`${esc(r.requestNo)} ${statusBadge(r.status)} ${urgentBadge(r)} ${stuck(r)}`,
@@ -182,7 +197,7 @@ async function requestPage(box, id) {
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
         <td class="right">${pending ? startQa(i) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
     }))}
-    <div class="split even"><div><h3>Visit</h3>${r.visitDate ? facts([['Visit date', fmtDate(r.visitDate)], ['Engineer', r.engineer]]) : empty('No visit booked yet')}<p class="sub">Booked in the Scheduler</p>
+    <div class="split even"><div><h3>Visit</h3>${visitFacts(r, booked, open)}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}
       <h3>Notes</h3><div class="notes">${notes.items.map((n) => `<div><b>${esc(n.authorName)}</b> <time>${fmtTime(n.createdAt)}</time><p class="pre">${esc(n.body)}</p></div>`).join('') || '<p class="sub">No notes yet</p>'}</div>
       ${work ? `<form class="form note-form" novalidate>${field('body', 'Add a note', textarea('body', '', 'rows="2" maxlength="2000"'))}<button class="btn">Add note</button></form>` : ''}</div>

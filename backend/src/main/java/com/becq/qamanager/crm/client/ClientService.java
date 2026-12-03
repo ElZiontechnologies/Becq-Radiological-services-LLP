@@ -149,11 +149,13 @@ public class ClientService {
 			.query(JsonRow.MAPPER)
 			.single());
 
+		// Only changes to the client's own details; a call or note logged on its timeline is not an edit.
 		client.put("lastEdited", jdbc.sql("""
 				SELECT u.full_name AS "by", a.created_at AS "at", a.action
 				FROM crm_audit a
 				LEFT JOIN app_user u ON u.id = a.user_id
 				WHERE a.entity = 'CLIENT' AND a.entity_id = :id
+				  AND a.action IN ('CREATE', 'UPDATE', 'DEACTIVATE', 'REACTIVATE')
 				ORDER BY a.created_at DESC, a.id DESC
 				LIMIT 1""")
 			.param("id", id)

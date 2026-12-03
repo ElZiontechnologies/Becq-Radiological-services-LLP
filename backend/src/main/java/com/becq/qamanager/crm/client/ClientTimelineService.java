@@ -59,6 +59,12 @@ public class ClientTimelineService {
 			           r.status = 'SCHEDULED', NULL, NULL, NULL
 			    FROM service_request r WHERE r.client_id = :id AND r.visit_date IS NOT NULL AND r.status <> 'CANCELLED'
 			    UNION ALL
+			    -- Booked in the Scheduler but no engineer yet, so not on the request: read from the Scheduler's visit.
+			    SELECT 'VISIT', v.visit_date, NULL, r.request_no, 'engineer to be assigned', NULL, NULL, r.id, NULL, NULL,
+			           TRUE, NULL, NULL, NULL
+			    FROM visit v JOIN service_request r ON r.id = v.request_id
+			    WHERE r.client_id = :id AND v.cancelled_at IS NULL AND r.visit_date IS NULL AND r.status = 'NEW'
+			    UNION ALL
 			    SELECT 'REPORT_ISSUED', i.report_date, NULL, i.ulr_no, NULL, NULL, NULL, r.id, e.id, NULL, FALSE, NULL, e.modality,
 			           e.serial_no
 			    FROM service_request_item i
