@@ -1,5 +1,5 @@
 /*
- * Scheduler: month, week and day calendar, booking, moving a visit, renewal planner and history.
+ * Scheduler: month, week and day calendar, booking, moving a visit, renewal reminder and history.
  * BECQ's order of work: the office confirms the date with the hospital and books it here; Admin or Technical Manager
  * then assign the engineer from Staff Management.
  */
@@ -20,7 +20,7 @@ export function schedulerPage(box, { params, query: q }) {
 }
 
 function tabs(current, canBook) {
-  const all = [['', 'Calendar', true], ['renewals', 'Renewal planner', canBook], ['history', 'History', true]];
+  const all = [['', 'Calendar', true], ['renewals', 'Renewal reminder', canBook], ['history', 'History', true]];
   const links = all.filter((t) => t[2]).map(([key, label]) => `<a class="${key === current ? 'on' : ''}" href="#scheduler${key ? '/' + key : ''}">${label}</a>`);
   // The workload board is Staff Management's own screen, never a copy of it.
   if (canBook) links.push('<a href="#staff-management?tasks=VISIT">Engineer workload ↗</a>');
@@ -298,7 +298,7 @@ function engineerNote(v) {
   return v.canAssign ? `<p class="sub"><a href="#staff-management?visit=${v.id}">Change the engineer in Staff Management</a></p>` : '';
 }
 
-/* ---------- Renewal planner ---------- */
+/* ---------- Renewal reminder ---------- */
 
 const dueText = (days) => days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
 
@@ -312,7 +312,7 @@ async function renewalsPage(box, q) {
     if (m.openRequestId) return `${statusBadge(m.openStatus)}<small>${esc(m.openRequest)}</small>`;
     return r.canBook ? `<a class="btn pri sm" href="#scheduler/new?client=${m.clientId}&equipment=${m.id}">Book visit</a>` : '–';
   };
-  box.innerHTML = pageHead('Renewal planner', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`, 'Overdue machines are included') +
+  box.innerHTML = pageHead('Renewal reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`, 'Overdue machines are included') +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
     (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client', 'Modality', 'Serial no.', 'Last QA', 'Next due', 'Status', 'Request'], c.machines.map((m) => `<tr>

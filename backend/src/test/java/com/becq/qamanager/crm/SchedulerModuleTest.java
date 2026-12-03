@@ -464,7 +464,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assertThat((List<?>) scheduler.options(request, accounts).get("requests")).isEmpty();
 	}
 
-	/* ---------- Renewal planner ---------- */
+	/* ---------- Renewal reminder ---------- */
 
 	@Test
 	void renewalsAreGroupedByCityWithinTheWindow() {
