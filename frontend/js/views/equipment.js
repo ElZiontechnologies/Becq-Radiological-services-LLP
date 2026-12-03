@@ -5,7 +5,7 @@ import {
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { clientLink, joined, mailLink, makeModel, telLink } from '../domain.js';
+import { clientLink, initials, joined, mailLink, makeModel, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -142,11 +142,17 @@ function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
   const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
     m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
-  return `<article class="hcard">
+  // Each hospital keeps one of six accent colours, so neighbouring cards look different and a hospital is easy to spot again.
+  return `<article class="hcard tone${h.id % 6}">
+    <div class="hcard-head">
+      <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
+      <div class="hcard-title">
+        <a class="hcard-name" href="#client-dashboard/${h.id}" title="${esc(h.name)}">${esc(h.name)}</a>
+        <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
+        <b class="hcard-code">${esc(h.clientCode)}</b>
+      </div>
+    </div>
     <div class="hcard-body">
-      <a class="hcard-name" href="#client-dashboard/${h.id}">${esc(h.name)}</a>
-      <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
-      <span class="hcard-place">${esc(h.clientCode)}</span>
       <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register?view=table&q=${encodeURIComponent(h.name)}" hidden></a></div>
       <div class="hcard-foot"><span>No. of machines</span><b data-count>${h.machines.length}</b></div>
     </div></article>`;

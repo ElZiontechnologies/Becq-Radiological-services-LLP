@@ -117,8 +117,9 @@ schedule or authorise** before calling.
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
 - The Equipment Register opens as **cards**: one per hospital in client ID order, four in a row (three, two or one on
-  narrower screens), wrapping onto new rows; no photos. Every card is a rectangle of the same size (210 px high) with a
-  thin blue top edge: name, city and state, client ID, a small rounded chip for each matching machine (short name; its
+  narrower screens), wrapping onto new rows; no photos. Every card is a rectangle of the same size (246 px high) in one
+  of six accent colours (by client id, so neighbours differ and a hospital keeps its colour): a tinted head with the
+  hospital's monogram, name, city and state and client ID, a small rounded chip for each matching machine (short name; its
   title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
   fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
   window changes size. Filters and search work as in the table. **Cards | Table** switches view (`?view=table`); the
