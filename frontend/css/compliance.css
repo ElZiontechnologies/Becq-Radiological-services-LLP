@@ -69,3 +69,12 @@
 .co-table td.co-row-actions { padding-right: 10px; }
 .co-table th { padding-right: 20px; }
 .co-table .co-badge { overflow-wrap: normal; }
+
+/* Popup form */
+.co-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .3); color: var(--fg); }
+.co-dialog::backdrop { background: rgba(9, 9, 11, .45); }
+.co-dialog .co-form { border: 0; margin: 0; padding: 22px; background: #fff; }
+
+/* Pages */
+.co-pager { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.co-pager > span:first-child { margin-right: auto; }

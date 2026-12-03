@@ -3,12 +3,14 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
+import { openDialog, paginate } from './ui.js';
 
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, csrfToken, me }
 let showInactive = false;
+let page = 1;
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -72,7 +74,7 @@ async function renderAerb(body) {
     (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
     '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
 
-  body.querySelector('#coInactive').addEventListener('change', (e) => { showInactive = e.target.checked; loadList(body); });
+  body.querySelector('#coInactive').addEventListener('change', (e) => { showInactive = e.target.checked; page = 1; loadList(body); });
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
 }
@@ -92,6 +94,8 @@ async function loadList(body) {
     box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
     return;
   }
+  const view = paginate(rows, page);
+  page = view.page;
   const alerts = rows.filter((a) => a.active && a.status !== 'VALID');
   box.innerHTML =
     (alerts.length
@@ -100,7 +104,7 @@ async function loadList(body) {
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    rows.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
+    view.shown.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
       <td>${esc(a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="co-mono">${esc(a.certificateNo)}</td>
       <td class="co-fit">${fmtDate(a.validFrom)}</td>
@@ -111,7 +115,9 @@ async function loadList(body) {
         ? `<button data-edit="${a.id}">Edit</button><button data-off="${a.id}">Deactivate</button>`
         : `<button data-on="${a.id}">Reactivate</button>`)}</td>` : ''}
     </tr>`).join('') +
-    '</tbody></table></div><div data-preview></div>';
+    '</tbody></table></div>' + view.bar + '<div data-preview></div>';
+
+  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
 
   box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
     showFile(box.querySelector('[data-preview]'), rows.find((a) => a.id === Number(b.dataset.view)))));
@@ -164,7 +170,7 @@ function openForm(body, a) {
   const { esc } = ctx;
   const box = body.querySelector('#coForm');
   const v = (x) => esc(x == null ? '' : x);
-  box.innerHTML = `<form class="form co-form" novalidate>
+  const form = openDialog(box, `<form class="form co-form" novalidate>
     <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
     <div class="co-grid">
       <div><label for="cfType">Authorisation type</label><input id="cfType" value="QA Service Agency" readonly tabindex="-1"></div>
@@ -176,8 +182,7 @@ function openForm(body, a) {
     </div>
     <div class="err" data-err="_"></div>
     <div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div>
-  </form>`;
-  const form = box.querySelector('form');
+  </form>`);
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
   form.querySelector('#cfNo').focus();
 
