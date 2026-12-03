@@ -29,13 +29,13 @@ public class CrmExceptionHandler {
 		return body(ex.status(), ex.getMessage(), ex.field());
 	}
 
-	@ExceptionHandler(HttpMessageNotReadableException.class)
-	ResponseEntity<Map<String, Object>> unreadable() {
+	@ExceptionHandler
+	ResponseEntity<Map<String, Object>> unreadable(HttpMessageNotReadableException ex) {
 		return body(HttpStatus.BAD_REQUEST, "Some values could not be read. Check the dates and numbers.", null);
 	}
 
 	@ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class })
-	ResponseEntity<Map<String, Object>> badParameter() {
+	ResponseEntity<Map<String, Object>> badParameter(Exception ex) {
 		return body(HttpStatus.BAD_REQUEST, "The link or filter is not valid.", null);
 	}
 

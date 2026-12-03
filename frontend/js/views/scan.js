@@ -1,6 +1,6 @@
 /* What a QR code opens: one calm card with the latest saved details, made for a phone. */
 import {
-  $, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, HEALTH, MODALITIES, badge, can, dueBadge, empty, esc, facts, fmtDate, get, hasPage, icon, modality, plural, query,
+  $, AERB, CLIENT_TYPES, QA_READY, EQUIPMENT_STATUS, HEALTH, MODALITIES, badge, can, dueBadge, empty, esc, facts, fmtDate, get, icon, modality, plural, query,
   statusBadge
 } from '../core.js';
 import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueIn, healthOf, isOpen, joined, makeModel, nabhOf, primaryContact, rsoOf } from '../domain.js';
@@ -41,7 +41,7 @@ export const machineScanPage = (box, id) => scanPage(box, async () => {
         ['AERB status', AERB[m.aerbStatus]], ['Licence / registration', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
         ['Tube serial', m.tubeSerial], ['Max kVp / mA', m.maxKvp || m.maxMa ? `${m.maxKvp ?? '–'} / ${m.maxMa ?? '–'}` : null]]) +
       (m.openRequestId ? row(`#service/${m.openRequestId}`, m.openRequest, 'Open service request') : ''),
-    actions: (!hasPage('qa-reports') || m.status === 'DECOMMISSIONED' ? '' : `<a class="btn pri" href="${qaLink(m)}">Start QA</a>`) +
+    actions: (!QA_READY || m.status === 'DECOMMISSIONED' ? '' : `<a class="btn pri" href="${qaLink(m)}">Start QA</a>`) +
       (requestable ? `<a class="btn" href="#service/new?client=${m.clientId}&equipment=${m.id}">New request</a>` : '') +
       `<a class="btn" href="#equipment-register/${m.id}">Full page</a>`
   };
