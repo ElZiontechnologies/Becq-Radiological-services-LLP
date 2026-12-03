@@ -5,8 +5,7 @@ import {
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { clientLink, initials, joined, mailLink, makeModel, telLink } from '../domain.js';
-import { photoUrl } from '../widgets/photo.js';
+import { clientLink, joined, mailLink, makeModel, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -136,17 +135,14 @@ function fitChips(list) {
 }
 
 /**
- * One hospital, always the same size: its photo (or initials), name, city and state, a small chip for each machine
- * (opens the machine) and the number of machines. The photo and name open the hospital.
+ * One hospital, always the same size: name, city and state, client ID, a small chip for each machine (opens the
+ * machine) and the number of machines. The name opens the hospital.
  */
 function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
   const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
     m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
   return `<article class="hcard">
-    <a class="hcard-photo" href="#client-dashboard/${h.id}" tabindex="-1" aria-hidden="true">${h.imageVersion
-      ? `<img src="${esc(photoUrl(h.id, h.imageVersion))}" alt="" loading="lazy">`
-      : `<span class="photo-mark">${esc(initials(h.name))}</span>`}</a>
     <div class="hcard-body">
       <a class="hcard-name" href="#client-dashboard/${h.id}">${esc(h.name)}</a>
       <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>

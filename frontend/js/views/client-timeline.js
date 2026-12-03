@@ -1,6 +1,6 @@
 /*
- * A hospital's timeline: the strip under its details and the Timeline tab. Both draw the same answer of
- * GET /api/clients/{id}/timeline, and both are drawn again after every change, so they always agree.
+ * A hospital's timeline: the strip under its details, drawn from GET /api/clients/{id}/timeline and drawn again after
+ * every change.
  */
 import { $, $$, MODALITIES, can, esc, field, fmtDate, get, input, modal, options, plural, post, select, textarea, toast } from '../core.js';
 import {
@@ -19,20 +19,18 @@ const ICON = {
   REFUSED: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   DUE: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   NABH: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>',
-  MACHINE: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
-  CLIENT: '<path d="M4 21V8l6-4 6 4v13M16 21V11h4v10M8 10h4M8 14h4M8 18h4"/>'
+  MACHINE: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'
 };
 const KINDS = { CALL: 'Call', MEETING: 'Meeting / visit', NOTE: 'Note' };
 const svg = (key) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[key]}</svg>`;
 const machineOf = (e) => e.machine ? `${esc(MODALITIES[e.modality] || e.modality)} <b>${esc(e.machine)}</b>` : '';
 
-/** What one event says, its icon and colour. Used by the strip, its tooltip and the Timeline tab alike. */
+/** What one event says, its icon and colour. Used by the strip, its tooltip and its lists alike. */
 function describe(e, today) {
   const past = e.day < today;
   const soon = !past && e.day <= addDays(today, 60);
   const by = e.by ? ` · ${esc(e.by)}` : '';
   switch (e.type) {
-    case 'CLIENT_ADDED': return { icon: 'CLIENT', tone: '', title: `Client added as <b>${esc(e.title)}</b>` };
     case 'MACHINE_ADDED': return { icon: 'MACHINE', tone: '', title: `Machine added: ${machineOf(e)}`, link: `#equipment-register/${e.equipmentId}` };
     case 'REQUEST_RAISED': return { icon: 'REQUEST', tone: 'blue', title: `Request <b>${esc(e.title)}</b> raised${e.detail === 'URGENT' ? ' · urgent' : ''}`, sub: by, link: `#service/${e.requestId}` };
     case 'REQUEST_COMPLETED': return { icon: 'CLOSED', tone: 'green', title: `Request <b>${esc(e.title)}</b> completed`, link: `#service/${e.requestId}` };
@@ -72,16 +70,15 @@ function eventLine(e, today) {
 }
 
 /**
- * Mounts the strip into `host` and returns { list(pane) } for the Timeline tab. Logging an activity, marking a
- * follow-up done or giving a reason fetches the timeline again and redraws both.
+ * Mounts the strip into `host`. Logging an activity, marking a follow-up done or giving a reason fetches the timeline
+ * again and redraws it.
  */
 export function hospitalTimeline(host, c) {
-  const state = { data: null, view: null, stacks: [], list: null, pinned: false };
+  const state = { data: null, view: null, stacks: [], pinned: false };
 
   const refresh = async () => {
     state.data = await get(`/api/clients/${c.id}/timeline`);
     if (host.isConnected) drawStrip();
-    if (state.list && state.list.isConnected) drawList(state.list);
   };
 
   /** The frame: heading, zoom controls, the strip's body, the tooltip and the "Not done" list. */
@@ -337,26 +334,6 @@ export function hospitalTimeline(host, c) {
     set(when);
   }
 
-  function drawList(pane) {
-    const { today, items } = state.data;
-    const coming = items.filter((e) => e.day >= today && describe(e, today).planned).sort((a, b) => a.day.localeCompare(b.day));
-    const rest = items.filter((e) => !coming.includes(e));
-    pane.innerHTML = `<div class="hl-list">
-      ${can.logActivity() && c.active ? '<div class="actions"><button type="button" class="btn" data-log>+ Log activity</button></div>' : ''}
-      ${coming.length ? `<h4>Coming up</h4>${coming.map((e) => eventLine(e, today)).join('')}` : ''}
-      <h4>History</h4>${rest.map((e) => eventLine(e, today)).join('')}</div>`;
-    const log = $('[data-log]', pane);
-    if (log) log.addEventListener('click', () => logActivity({}));
-    if (!pane.dataset.wired) { wireActions(pane); pane.dataset.wired = '1'; }
-  }
-
   wireActions(host);
   load(host, refresh, 3);
-  return {
-    list: async (pane) => {
-      state.list = pane;
-      if (!state.data) await refresh();
-      drawList(pane);
-    }
-  };
 }

@@ -102,7 +102,7 @@ abstract class CrmIntegrationTest {
 	@BeforeEach
 	void emptyTables() {
 		jdbc.sql("""
-				TRUNCATE crm_audit, client_image, client_activity, service_request_note, service_request_item, service_request, equipment_tube_history,
+				TRUNCATE crm_audit, client_activity, service_request_note, service_request_item, service_request, equipment_tube_history,
 				         equipment, client_document, client_site, client_contact, client, pin_code, auth_audit, app_user
 				RESTART IDENTITY CASCADE""").update();
 		jdbc.sql("UPDATE number_series SET next_number = 1").update();

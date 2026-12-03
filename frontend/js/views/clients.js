@@ -1,17 +1,16 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, del, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
-  searchBox, select, statusBadge, table, textarea, toast, today, undoToast, warning
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, countUp, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
+  searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { download, fetchAll, inlineEdit, listTools, resizableColumns, saveClient, wireListTools } from './datatable.js';
+import { download, fetchAll, listTools, resizableColumns, rowPen, wireListTools } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
-import { allowed, bundleCards, filterList, load, machineTable, wireBundles } from './shared.js';
+import { allowed, bundleCards, filterList, load, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
-import { PHOTO_TYPES, dataUrl, photoUrl, shrinkPhoto } from '../widgets/photo.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
@@ -44,21 +43,22 @@ function listPage(box, q) {
         !filtered && can.editClients() ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
+    // One pen per row: it opens the client's full form, where every field can be changed.
+    const pen = can.editClients();
     list.innerHTML = `<div class="wide-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
-      'No. of machines', 'Valid upto', 'Status'], r.items.map((c, i) => `<tr data-client-id="${c.id}">
-      <td data-edit="name" data-row="${i}"><a href="#client-dashboard/${c.id}"><b>${esc(c.name)}</b></a><small>${esc(CLIENT_TYPES[c.type])}</small></td>
-      <td data-edit="address" data-row="${i}">${esc(joined([c.city, c.state], ', ') || '–')}</td>
-      <td data-edit="licensee" data-row="${i}">${esc(c.rsoName || '–')}</td>
-      <td class="nw" data-edit="contact" data-row="${i}">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
-      <td data-edit="contactEmail" data-row="${i}">${mailLink(c.contactEmail)}</td>
-      <td class="nw" data-edit="elora" data-row="${i}">${esc(c.eloraInstituteId || '–')}</td>
+      'No. of machines', 'Valid upto', ...(pen ? [''] : [])], r.items.map((c) => `<tr data-client-id="${c.id}">
+      <td><a href="#client-dashboard/${c.id}"><b>${esc(c.name)}</b></a><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></td>
+      <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
+      <td>${esc(c.rsoName || '–')}</td>
+      <td class="nw">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
+      <td>${mailLink(c.contactEmail)}</td>
+      <td class="nw">${esc(c.eloraInstituteId || '–')}</td>
       <td class="num">${c.machines}</td>
-      <td class="nw">${validUpto(c)}</td><td class="nw">${esc(c.active ? HEALTH[c.health] : 'Inactive')}</td></tr>`))}</div>` +
+      <td class="nw">${validUpto(c)}</td>${pen ? `<td class="pen-cell">${rowPen(`#client-dashboard/${c.id}/edit`, `Edit ${c.name}`)}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
     resizableColumns(list, 'clients');
-    if (can.editClients()) inlineEdit(list, r.items, CLIENT_EDITS, refresh);
   };
-  const refresh = filterList(box, {
+  filterList(box, {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
@@ -81,34 +81,6 @@ function listPage(box, q) {
   });
   drawStrip($('[data-strip]', box));
 }
-
-/** The primary contact, or the first; a new client without contacts gets one from its name. */
-function setContact(body, key, value) {
-  const primary = body.contacts.find((k) => k.isPrimary) || body.contacts[0];
-  if (primary) primary[key] = value || null;
-  else if (key === 'name' && value) body.contacts.push({ id: null, name: value, designation: null, phone: null, email: null, isPrimary: true });
-  else refuse(null, 'Add the contact person first');
-}
-
-const one = (name, label, value, type = 'text') => [{ name, label, type, value }];
-/** Client fields that can be edited right in the list. Each save reads the latest client and changes only this. */
-const CLIENT_EDITS = {
-  name: { label: 'Client name', inputs: one('v', 'Client name', (c) => c.name), save: (c, v) => saveClient(c.id, (b) => { b.name = v.v; }) },
-  address: {
-    label: 'Address',
-    inputs: [{ name: 'city', label: 'City', value: (c) => c.city },
-      { name: 'state', label: 'State', value: (c) => c.state, options: Object.fromEntries(Object.values(STATES).map((s) => [s, s])) }],
-    save: (c, v) => saveClient(c.id, (b) => { b.city = v.city; b.state = v.state; })
-  },
-  licensee: { label: 'Licensee', inputs: one('v', 'Licensee', (c) => c.rsoName), save: (c, v) => saveClient(c.id, (b) => { b.rsoName = v.v || null; }) },
-  contact: {
-    label: 'Contact',
-    inputs: [{ name: 'name', label: 'Contact person', value: (c) => c.contactName }, { name: 'phone', label: 'Mobile no.', type: 'tel', value: (c) => c.contactPhone }],
-    save: (c, v) => saveClient(c.id, (b) => { setContact(b, 'name', v.name); setContact(b, 'phone', v.phone); })
-  },
-  contactEmail: { label: 'Email', inputs: one('v', 'Email', (c) => c.contactEmail, 'email'), save: (c, v) => saveClient(c.id, (b) => setContact(b, 'email', v.v)) },
-  elora: { label: 'Ins. eLORA ID', inputs: one('v', 'Ins. eLORA ID', (c) => c.eloraInstituteId), save: (c, v) => saveClient(c.id, (b) => { b.eloraInstituteId = v.v || null; }) }
-};
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => {
@@ -173,16 +145,9 @@ function formPage(box, client) {
       ${field('nabhNextAssessment', 'Next NABH assessment', input('nabhNextAssessment', c.nabhNextAssessment, 'type="date"'))}
     </fieldset>
     <fieldset data-field="contacts"><legend>Contacts</legend><div class="wide" data-contacts></div>
-      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>
-    <fieldset data-field="photo"><legend>Hospital photo</legend>
-      <div class="photo-pick wide"><div class="photo-frame" data-photo-view></div>
-        <div class="photo-tools"><label class="btn sm">Choose photo<input type="file" accept="${PHOTO_TYPES.join(',')}" data-photo hidden></label>
-          <button type="button" class="btn ghost sm" data-photo-remove hidden>Remove photo</button>
-          <small>JPEG, PNG or WebP. It is shrunk before upload and shows on the Equipment Register card.</small></div></div>
-      <div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
+      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
 
   const form = $('form', box);
-  const photo = photoPicker(form, client);
   const contactsBox = $('[data-contacts]', form);
   const addContact = (k = {}) => {
     const row = document.createElement('div');
@@ -255,12 +220,9 @@ function formPage(box, client) {
 
   onSave(form, {
     path: 'client-dashboard',
-    save: async (values) => {
+    save: (values) => {
       const body = { ...values, contacts: contacts() };
-      const saved = await (client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body));
-      // The client is saved by now, so a refused photo must not keep the form open (a second save would add it twice).
-      try { await photo.commit(saved.id); } catch (error) { toast(`Client saved, but not the photo: ${error.message}`, 'bad'); }
-      return saved;
+      return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
     },
     done: (saved) => client ? 'Changes saved' : `Client ${saved.clientCode} added`
   });
@@ -280,50 +242,6 @@ function formPage(box, client) {
     }
   });
   form.elements.name.focus();
-}
-
-/**
- * The photo field: shows the saved photo, a newly chosen one (shrunk at once, so a bad file is refused while the person
- * is still on the form) or the hospital's initials. commit(id) uploads or removes it after the client is saved.
- */
-function photoPicker(form, client) {
-  const view = $('[data-photo-view]', form);
-  const remove = $('[data-photo-remove]', form);
-  const error = $('[data-field=photo] .err', form);
-  let chosen = null;
-  let removed = false;
-  const show = (src) => {
-    view.innerHTML = src ? `<img src="${esc(src)}" alt="Hospital photo">` : `<span class="photo-mark">${esc(initials(form.elements.name.value.trim() || 'Hospital'))}</span>`;
-    remove.hidden = !src;
-  };
-  show(client && client.imageVersion ? photoUrl(client.id, client.imageVersion) : '');
-  $('[data-photo]', form).addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    error.textContent = '';
-    try {
-      chosen = await shrinkPhoto(file);
-      removed = false;
-      show(await dataUrl(chosen));
-      form.dispatchEvent(new Event('change'));
-    } catch (failure) {
-      error.textContent = failure.message;
-    }
-  });
-  remove.addEventListener('click', () => {
-    chosen = null;
-    removed = true;
-    show('');
-    form.dispatchEvent(new Event('change'));
-  });
-  form.elements.name.addEventListener('input', () => { if (!$('img', view)) show(''); });
-  return {
-    commit: async (id) => {
-      if (chosen) await put(`/api/clients/${id}/image`, chosen);
-      else if (removed && client && client.imageVersion) await del(`/api/clients/${id}/image`);
-    }
-  };
 }
 
 /* ---------- Client 360 ---------- */
@@ -356,11 +274,10 @@ async function clientPage(box, id) {
     </div>` +
     '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Phone', c.phone], ['Email', c.email],
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
-      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
-    '<div class="tabs" role="tablist"></div><div data-tab-body></div>';
+      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>`;
 
   wireBundles(box, bundles);
-  wireTabs(box, c, hospitalTimeline($('[data-line]', box), c));
+  hospitalTimeline($('[data-line]', box), c);
 
   const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
   onClick(box, '[data-off]', () => modal({
@@ -387,38 +304,4 @@ function nabhNote(c) {
   if (days < 0) return '';
   const due = c.nabhMachinesDue;
   return `<div class="note ${due ? 'amber' : 'green'}">${icon('shield')}NABH assessment ${days === 0 ? 'today' : 'in ' + plural(days, 'day')} (${fmtDate(c.nabhNextAssessment)}) · ${due ? `${plural(due, 'machine')} ${due === 1 ? 'needs' : 'need'} QA before that` : 'all machines stay valid until then'}</div>`;
-}
-
-/** The tabs under a client. Timeline draws the same events as the strip above it. */
-function wireTabs(box, c, line) {
-  const tabs = {
-    Equipment: async (body) => {
-      const { items } = await get('/api/equipment' + query({ clientId: c.id }));
-      body.innerHTML = items.length ? machineTable(items, { client: false }) : empty('No machines yet',
-        can.editEquipment() && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '');
-    },
-    Requests: async (body) => {
-      const { items } = await get('/api/requests' + query({ clientId: c.id }));
-      body.innerHTML = items.length ? table(['Request', 'Date', 'Machines', 'Visit', 'Status'], items.map((r) => `<tr><td><a href="#service/${r.id}"><b>${esc(r.requestNo)}</b></a></td><td>${fmtDate(r.requestDate)}</td><td>${r.machinesDone}/${r.machines}</td><td>${fmtDate(r.visitDate)}</td><td>${statusBadge(r.status)}</td></tr>`)) : empty('No requests yet');
-    },
-    Timeline: (body) => line.list(body),
-    Contacts: async (body) => {
-      body.innerHTML = c.contacts.length ? table(['Name', 'Designation', 'Phone', 'Email'], c.contacts.map((k) => `<tr><td><b>${esc(k.name)}</b> ${k.isPrimary ? badge('Primary', 'blue') : ''}</td><td>${esc(k.designation || '–')}</td><td>${esc(k.phone || '–')}</td><td>${esc(k.email || '–')}</td></tr>`)) : empty('No contacts yet');
-    },
-    Reports: async (body) => { body.innerHTML = comingSoon('QA & Reports'); },
-    Invoices: async (body) => { body.innerHTML = comingSoon('Accounts'); },
-    Feedback: async (body) => { body.innerHTML = comingSoon('Client Feedback'); }
-  };
-  const bar = $('.tabs', box);
-  const body = $('[data-tab-body]', box);
-  bar.innerHTML = Object.keys(tabs).map((t) => `<button role="tab" data-tab="${t}">${t}</button>`).join('');
-  const open = (name) => {
-    $$('[data-tab]', bar).forEach((b) => { b.classList.toggle('on', b.dataset.tab === name); b.setAttribute('aria-selected', b.dataset.tab === name); });
-    // A fresh box per tab, so a slow tab can't draw over the one opened after it.
-    const pane = document.createElement('div');
-    body.replaceChildren(pane);
-    load(pane, () => tabs[name](pane), 4);
-  };
-  onClick(bar, '[data-tab]', (b) => open(b.dataset.tab));
-  open('Equipment');
 }

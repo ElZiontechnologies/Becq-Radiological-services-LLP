@@ -300,7 +300,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		machine(first, "A2", "2024-06-10");
 		List<Map<String, Object>> cards = items(equipment.cards(null, null, null, 1));
 		assertThat(cards).extracting(card -> card.get("name")).containsExactly("Zeta Hospital", "Alpha Hospital");
-		assertThat(cards.getFirst()).containsEntry("clientCode", "CL-0001").containsEntry("imageVersion", null);
+		assertThat(cards.getFirst()).containsEntry("clientCode", "CL-0001");
 		assertThat(machinesOf(cards.getFirst())).containsExactly("A2", "A1");
 		assertThat(equipment.cards(null, null, null, 1)).containsEntry("total", 2L);
 		// A search for one serial keeps its hospital and only that machine.

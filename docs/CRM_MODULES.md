@@ -6,14 +6,13 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 
 | Where | What |
 |---|---|
-| `backend/.../db/migration/V3…V8` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups); V8: `client_image` (one photo per hospital) |
+| `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
-| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
+| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns, row pen and editing a cell in place |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
-| `frontend/js/widgets/photo.js` | Shrinks a hospital photo to a JPEG in the browser before upload; its size rule is tested with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
 | `frontend/e2e/crm-flow.js` | Browser test of the main flow |
@@ -27,7 +26,7 @@ The PRD itself is not in this repository, so features are mapped to the PRD seri
 
 | PRD | Built | Not built |
 |---|---|---|
-| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports, Invoices, Feedback, Outstanding show "Coming soon" |
+| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports issued and Outstanding show "Coming soon" on the client page |
 | EQ-01…09 | Register, due tracking, bundles, import, QR stickers, tube history, decommission/recommission | Choosing a site on the form (the API accepts `siteId`) |
 | SV-01…04 | List, board, new/bulk request, request page, notes, activity, job card, cancel, not tested | – |
 
@@ -40,8 +39,6 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `GET /clients/{id}/image?v=` (the photo; 404 when none) | read |
-| `PUT /clients/{id}/image` (body: the photo's bytes, JPEG/PNG/WebP by their first bytes, at most 900 KB), `DELETE /clients/{id}/image` | ADMIN, ACCOUNTS |
 | `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /equipment` (`clientId modality status q page`), `/equipment/cards` (`modality status q page`: hospitals with their matching `machines`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
@@ -104,13 +101,14 @@ schedule or authorise** before calling.
   - Icons less than about one icon apart share a stack; zooming in spreads them. Every position comes from the event's own
     date, so zooming never moves an icon to another day. A stack that still covers several days says so in its tooltip,
     and every line in it carries its own date.
-  - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
+  - Events (the day a client was added is not one; a new client's timeline is empty): machines added, request raised / completed / cancelled (with reason), visits (planned while the
     request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
     calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
   - A machine whose QA date has passed is listed under **Not done** with the latest reason written for it since it fell
     due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
-  - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
-    redrawn after every log, reason or "Mark done", so they never disagree.
+  - The strip draws `GET /clients/{id}/timeline` (`{today, items}`) and is redrawn after every log, reason or "Mark done".
+- **Client page** (`#client-dashboard/{id}`): details, QR code and the timeline strip; it has no tabs. **+ Add machine** opens
+  the Equipment Register's new machine form with this hospital already chosen; the hospital's machines are in the register.
   - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
     date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
     date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
@@ -118,16 +116,13 @@ schedule or authorise** before calling.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-- The Equipment Register opens as **cards**: one per hospital in client ID order, as many in a row as fit (four on a laptop),
-  wrapping onto new rows. Every card has the same size (400 px high): the hospital's photo (or its initials), name, city,
-  state and client ID, a small rounded chip for each matching machine (short name; its title gives the full name, serial
-  number and next QA; it opens the machine) and **No. of machines**. Chips that do not fit are counted on a "+N" chip that
-  opens the hospital's machines in the table; this is worked out again when the window changes size. Filters and search
-  work as in the table. **Cards | Table** switches view (`?view=table`); the table keeps the eLORA columns, editing in place and picking
-  machines for QR stickers.
-- **Hospital photo:** chosen on the client form (new or edit). The browser shrinks it to a JPEG of at most 1200 px on its
-  long side, so it passes the proxy's 1 MB limit; a file that is not a photo is refused on the form. It is uploaded after
-  the client is saved (`imageVersion` on the client changes with it), and "Remove photo" deletes it.
+- The Equipment Register opens as **cards**: one per hospital in client ID order, four in a row (three, two or one on
+  narrower screens), wrapping onto new rows; no photos. Every card is a rectangle of the same size (210 px high) with a
+  thin blue top edge: name, city and state, client ID, a small rounded chip for each matching machine (short name; its
+  title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
+  fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
+  window changes size. Filters and search work as in the table. **Cards | Table** switches view (`?view=table`); the
+  table keeps the eLORA columns, editing in place and picking machines for QR stickers.
 - The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
   hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and
   mail in one Contact column and eLORA institute number, then the machine, serial number and next QA. `GET /equipment`
@@ -139,19 +134,20 @@ schedule or authorise** before calling.
     CSV comes from the server (`/clients/export.csv`).
   - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
     to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
-  - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
-    The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
-    full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
-    Clients: name, city and state, licensee, contact person and mobile, mail, eLORA ID (the primary contact keeps its id). Register: hospital name,
-    address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
-    number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
+  - **Client Dashboard:** one pen per row (ADMIN, ACCOUNTS), shown when the row is hovered; it opens the client's full form.
+  - **Register table, edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves,
+    Esc cancels). The save reads the record as saved now, changes only that field and sends it through the same PUT and
+    checks as the full form, then reloads the list. A refused value keeps the editor open with the reason and changes
+    nothing. Fields: hospital name, address (address, district, state, PIN), licensee, registered mobile and mail, eLORA
+    number (client role), serial number (machine role). Service rows have no fields that can be changed directly.
   - There is no hover card on hospitals any more; their page has everything.
 - The Client Dashboard list, without colours: client name (type under it), address (city, state), licensee (`rsoName`),
   contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, no. of machines, valid upto (the earliest
-  next QA of its machines) and status in words. `GET /clients` returns `rsoName`, `contactName`, `contactPhone`, `contactEmail`.
-- **QA health** (the filter and the Status column) sums up a client's machines that are not decommissioned: *Overdue* (any
-  machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All valid*, *No machines*.
-  Status shows *Inactive* for an inactive client.
+  next QA of its machines); "inactive" shows under the name. `GET /clients` returns `rsoName`, `contactName`, `contactPhone`,
+  `contactEmail`.
+- **QA health** (the filter, and the badge on the client page) sums up a client's machines that are not decommissioned:
+  *Overdue* (any machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All
+  valid*, *No machines*.
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
 - The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
   (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).

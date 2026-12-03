@@ -124,9 +124,7 @@ public class EquipmentService {
 	public Map<String, Object> cards(String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
 		Map<String, Object> result = Paging.of(page, MAX_ROWS).run(p -> jdbc.sql("""
-				SELECT c.id, c.client_code AS "clientCode", c.name, c.city, c.state, c.active,
-				""" + ClientService.IMAGE_VERSION_SQL + """
-				       , count(*) OVER () AS total
+				SELECT c.id, c.client_code AS "clientCode", c.name, c.city, c.state, c.active, count(*) OVER () AS total
 				FROM client c
 				WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.client_id = c.id AND
 				""" + REGISTER_FILTER_SQL + """
