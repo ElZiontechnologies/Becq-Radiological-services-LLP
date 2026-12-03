@@ -299,8 +299,8 @@ globalThis.crmFlow = async (page) => {
   });
 
   await attempt('scan', async () => {
-    await open('equipment-register');
-    await page.locator('.hcard a', { hasText: 'CF-20391' }).click();
+    await open('equipment-register?view=table');
+    await page.locator('.tbl a', { hasText: 'CF-20391' }).click();
     await page.waitForTimeout(900);
     const id = page.url().match(/(\d+)$/)[1];
     await open(`equipment-register/${id}/scan`);
@@ -639,18 +639,29 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register');
     await page.locator('.hcard').first().waitFor();
     const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1')).json());
-    const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => ({
-      name: c.querySelector('.hcard-name').textContent.trim(), machines: c.querySelectorAll('.hcard-machines li').length, top: Math.round(c.getBoundingClientRect().top)
-    })));
-    check('Cards: one per hospital, in client ID order, each with its own machines', shown.length === api.items.length
-      && shown.every((s, i) => s.name === api.items[i].name && s.machines === api.items[i].machines.length), JSON.stringify(shown.map((s) => s.machines)));
+    const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => {
+      const box = c.getBoundingClientRect();
+      const chips = c.querySelector('.hchips').getBoundingClientRect();
+      const visible = [...c.querySelectorAll('.hchip')].filter((x) => !x.hidden);
+      const more = c.querySelector('.hchip.more');
+      return {
+        name: c.querySelector('.hcard-name').textContent.trim(), count: Number(c.querySelector('[data-count]').textContent),
+        chips: visible.filter((x) => x !== more).length, more: more.hidden ? 0 : Number(more.textContent.slice(1)),
+        top: Math.round(box.top), height: Math.round(box.height), inside: visible.every((x) => x.getBoundingClientRect().bottom <= chips.bottom + 1)
+      };
+    }));
+    check('Cards: one per hospital, in client ID order, with the number of machines', shown.length === api.items.length
+      && shown.every((s, i) => s.name === api.items[i].name && s.count === api.items[i].machines.length), JSON.stringify(shown.map((s) => s.count)));
+    check('Every machine has a chip; those that do not fit are counted on +N', shown.every((s, i) => s.chips + s.more === api.items[i].machines.length && s.chips > 0),
+      JSON.stringify(shown.map((s) => [s.chips, s.more])));
+    check('Every card has the same size and its chips stay inside it', new Set(shown.map((s) => s.height)).size === 1 && shown.every((s) => s.inside), JSON.stringify(shown.map((s) => s.height)));
     check('Cards fill the row (four on a laptop) and wrap, no sideways scroll', shown.filter((s) => s.top === shown[0].top).length === 4
       && await page.evaluate(() => document.querySelector('.hcards').scrollWidth <= document.querySelector('.hcards').clientWidth));
     const kg = page.locator('.hcard', { hasText: 'KG Hospital' });
     const kgApi = api.items.find((h) => h.name === 'KG Hospital');
-    check('A hospital card shows its city and state, and every machine on its own line', (await kg.locator('.hcard-place').innerText()).startsWith(`${kgApi.city}, ${kgApi.state}`)
-      && await kg.locator('.hcard-machines li').count() === kgApi.machines.length && kgApi.machines.length > 1
-      && (await kg.locator('.hcard-machines li').allInnerTexts()).every((t, i) => t.includes(kgApi.machines[i].serialNo)));
+    const firstChip = kg.locator('.hchip').first();
+    check('A hospital card shows its city and state, and a chip names its machine and serial', (await kg.locator('.hcard-place').first().innerText()).startsWith(`${kgApi.city}, ${kgApi.state}`)
+      && (await firstChip.getAttribute('title')).includes(kgApi.machines[0].serialNo) && (await firstChip.getAttribute('href')) === `#equipment-register/${kgApi.machines[0].id}`);
     await page.click('[data-view=table]');
     await page.waitForTimeout(900);
     check('Table switch keeps the table view', page.url().includes('view=table') && await page.locator('.tbl tbody tr').count() > 0);

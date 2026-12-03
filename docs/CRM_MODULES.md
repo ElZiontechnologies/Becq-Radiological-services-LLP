@@ -119,9 +119,11 @@ schedule or authorise** before calling.
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
 - The Equipment Register opens as **cards**: one per hospital in client ID order, as many in a row as fit (four on a laptop),
-  wrapping onto new rows. A card shows the hospital's photo (or its initials), name, city, state and client ID, then each
-  matching machine on its own line with its icon, serial number, next QA and due status. Filters and search work as in the
-  table. **Cards | Table** switches view (`?view=table`); the table keeps the eLORA columns, editing in place and picking
+  wrapping onto new rows. Every card has the same size (400 px high): the hospital's photo (or its initials), name, city,
+  state and client ID, a small rounded chip for each matching machine (short name; its title gives the full name, serial
+  number and next QA; it opens the machine) and **No. of machines**. Chips that do not fit are counted on a "+N" chip that
+  opens the hospital's machines in the table; this is worked out again when the window changes size. Filters and search
+  work as in the table. **Cards | Table** switches view (`?view=table`); the table keeps the eLORA columns, editing in place and picking
   machines for QR stickers.
 - **Hospital photo:** chosen on the client form (new or edit). The browser shrinks it to a JPEG of at most 1200 px on its
   long side, so it passes the proxy's 1 MB limit; a file that is not a photo is refused on the form. It is uploaded after

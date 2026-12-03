@@ -1,6 +1,6 @@
 /* Equipment Register: list, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
@@ -73,8 +73,13 @@ function listPage(box, q) {
       draw: (list, r) => {
         if (!r.items.length) return nothing(list);
         list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital');
+        fitChips(list);
       }
     });
+    const list = $('[data-list]', box);
+    const refit = debounce(() => fitChips(list), 150);
+    const onResize = () => { if (box.isConnected) refit(); else removeEventListener('resize', onResize); };
+    addEventListener('resize', onResize);
     return;
   }
   const print = $('[data-print]', box);
@@ -104,22 +109,50 @@ function listPage(box, q) {
   print.addEventListener('click', () => printStickers(chosen));
 }
 
+/** Short machine names that fit a chip; the chip's title has the full name, serial number and next QA. */
+const SHORT_MODALITY = {
+  FIXED_RADIOGRAPHY: 'X-ray', MOBILE_PORTABLE_RADIOGRAPHY: 'Mobile X-ray', C_ARM: 'C-Arm', CATH_LAB: 'Cath lab', MAMMOGRAPHY: 'Mammo',
+  IOPA: 'IOPA', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
+};
 /**
- * One hospital: its photo (or initials), name, city and state, then each of its machines on a line of its own with the
- * machine's icon, serial number and next QA. The photo and name open the hospital, a machine opens the machine.
+ * Every card keeps the same size: the chips that do not fit the chip area are hidden and counted on a "+N" chip, which
+ * opens the hospital's machines in the table. Run after drawing and when the window changes size.
+ */
+function fitChips(list) {
+  $$('.hchips', list).forEach((box) => {
+    const chips = $$('.hchip:not(.more)', box);
+    const more = $('.more', box);
+    chips.forEach((c) => { c.hidden = false; });
+    more.hidden = true;
+    if (box.scrollHeight <= box.clientHeight) return;
+    more.hidden = false;
+    let shown = chips.length;
+    while (shown > 0 && box.scrollHeight > box.clientHeight) {
+      chips[--shown].hidden = true;
+      more.textContent = `+${chips.length - shown}`;
+      more.title = plural(chips.length - shown, 'more machine');
+    }
+  });
+}
+
+/**
+ * One hospital, always the same size: its photo (or initials), name, city and state, a small chip for each machine
+ * (opens the machine) and the number of machines. The photo and name open the hospital.
  */
 function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
+  const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
+    m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
   return `<article class="hcard">
     <a class="hcard-photo" href="#client-dashboard/${h.id}" tabindex="-1" aria-hidden="true">${h.imageVersion
       ? `<img src="${esc(photoUrl(h.id, h.imageVersion))}" alt="" loading="lazy">`
       : `<span class="photo-mark">${esc(initials(h.name))}</span>`}</a>
     <div class="hcard-body">
       <a class="hcard-name" href="#client-dashboard/${h.id}">${esc(h.name)}</a>
-      <span class="hcard-place">${esc(joined([place, h.clientCode], ' · '))}${h.active ? '' : ' · inactive'}</span>
-      <ul class="hcard-machines" aria-label="${esc(plural(h.machines.length, 'machine'))}">${h.machines.map((m) => `<li>
-        <a href="#equipment-register/${m.id}">${modality(m.modality)}<small>${esc(m.serialNo)}</small></a>
-        <span class="hcard-due">${m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA'} ${dueBadge(m)}${m.status === 'IN_SERVICE' ? '' : ' ' + badge(EQUIPMENT_STATUS[m.status], 'grey')}</span></li>`).join('')}</ul>
+      <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
+      <span class="hcard-place">${esc(h.clientCode)}</span>
+      <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register?view=table&q=${encodeURIComponent(h.name)}" hidden></a></div>
+      <div class="hcard-foot"><span>No. of machines</span><b data-count>${h.machines.length}</b></div>
     </div></article>`;
 }
 
