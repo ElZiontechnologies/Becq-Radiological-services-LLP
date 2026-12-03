@@ -1,0 +1,123 @@
+package com.becq.qamanager.accounts;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.client.OutstandingProvider;
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.Today;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+
+/**
+ * Outstanding with ageing (AC-07), the monthly GST summary for filing (AC-10), and the Client Dashboard's outstanding
+ * card through the CRM's OutstandingProvider hook. Only issued invoices count; drafts and cancelled ones never do.
+ */
+@Service
+public class ReportService implements OutstandingProvider {
+
+	private final JdbcClient jdbc;
+	private final Today today;
+
+	public ReportService(JdbcClient jdbc, Today today) {
+		this.jdbc = jdbc;
+		this.today = today;
+	}
+
+	/** For the Client Dashboard; the CRM shows it only to ADMIN and ACCOUNTS. */
+	@Override
+	public Optional<BigDecimal> outstanding(long clientId) {
+		return Optional.of(jdbc.sql("""
+				SELECT coalesce(sum(i.total - coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc
+				                                        WHERE rc.invoice_id = i.id), 0)), 0)
+				FROM invoice i WHERE i.client_id = :clientId AND i.status = 'ISSUED'""")
+			.param("clientId", clientId)
+			.query(BigDecimal.class)
+			.single());
+	}
+
+	/**
+	 * Balance per client, split by how old each invoice is (0-30, 31-60, 61-90, over 90 days from its date), largest
+	 * balance first.
+	 */
+	public Map<String, Object> outstanding(SessionUser user) {
+		AccountsAccess.requireView(user);
+		List<Map<String, Object>> clients = jdbc.sql("""
+				WITH open AS (
+				    SELECT i.client_id, i.due_date, CAST(:today AS date) - i.invoice_date AS age,
+				           i.total - coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0)
+				               AS balance
+				    FROM invoice i WHERE i.status = 'ISSUED')
+				SELECT c.id AS "clientId", c.name AS "clientName", c.city AS "clientCity", count(*) AS "invoices",
+				       sum(balance) AS "balance",
+				       sum(balance) FILTER (WHERE age <= 30) AS "days0to30",
+				       sum(balance) FILTER (WHERE age BETWEEN 31 AND 60) AS "days31to60",
+				       sum(balance) FILTER (WHERE age BETWEEN 61 AND 90) AS "days61to90",
+				       sum(balance) FILTER (WHERE age > 90) AS "over90",
+				       sum(balance) FILTER (WHERE due_date < CAST(:today AS date)) AS "overdue",
+				       max(age) AS "oldestDays"
+				FROM open JOIN client c ON c.id = open.client_id
+				WHERE balance > 0
+				GROUP BY c.id, c.name, c.city
+				ORDER BY sum(balance) DESC, c.name""")
+			.param("today", today.date())
+			.query(JsonRow.MAPPER)
+			.list();
+		Map<String, Object> totals = new LinkedHashMap<>();
+		for (String key : List.of("balance", "days0to30", "days31to60", "days61to90", "over90", "overdue")) {
+			totals.put(key, clients.stream()
+				.map(row -> row.get(key) == null ? BigDecimal.ZERO : (BigDecimal) row.get(key))
+				.reduce(BigDecimal.ZERO, BigDecimal::add));
+		}
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("clients", clients);
+		result.put("totals", totals);
+		return result;
+	}
+
+	/**
+	 * Taxable value and CGST, SGST, IGST per month of a financial year ("26-27"), from issued invoices by invoice
+	 * date, for the chartered accountant's GST filing.
+	 */
+	public Map<String, Object> gstSummary(String financialYear, SessionUser user) {
+		AccountsAccess.requireView(user);
+		String fy = financialYear == null || financialYear.isBlank() ? InvoiceMath.financialYear(today.date())
+				: financialYear.strip();
+		if (!fy.matches("[0-9]{2}-[0-9]{2}")
+				|| (Integer.parseInt(fy.substring(0, 2)) + 1) % 100 != Integer.parseInt(fy.substring(3))) {
+			throw ApiException.invalid("fy", "Choose a financial year like 26-27");
+		}
+		int start = 2000 + Integer.parseInt(fy.substring(0, 2));
+		LocalDate from = LocalDate.of(start, 4, 1);
+		LocalDate to = LocalDate.of(start + 1, 3, 31);
+		List<Map<String, Object>> months = jdbc.sql("""
+				SELECT to_char(date_trunc('month', invoice_date), 'YYYY-MM') AS "month", count(*) AS "invoices",
+				       sum(taxable) AS "taxable", sum(cgst) AS "cgst", sum(sgst) AS "sgst", sum(igst) AS "igst",
+				       sum(round_off) AS "roundOff", sum(total) AS "total"
+				FROM invoice
+				WHERE status = 'ISSUED' AND invoice_date BETWEEN :from AND :to
+				GROUP BY 1 ORDER BY 1""")
+			.param("from", from)
+			.param("to", to)
+			.query(JsonRow.MAPPER)
+			.list();
+		Map<String, Object> totals = new LinkedHashMap<>();
+		for (String key : List.of("taxable", "cgst", "sgst", "igst", "roundOff", "total")) {
+			totals.put(key, months.stream().map(row -> (BigDecimal) row.get(key)).reduce(BigDecimal.ZERO, BigDecimal::add));
+		}
+		totals.put("invoices", months.stream().mapToLong(row -> ((Number) row.get("invoices")).longValue()).sum());
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("financialYear", fy);
+		result.put("current", InvoiceMath.financialYear(today.date()));
+		result.put("months", months);
+		result.put("totals", totals);
+		return result;
+	}
+}

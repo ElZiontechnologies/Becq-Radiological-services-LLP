@@ -1,0 +1,81 @@
+/* Accounts. No inline styles anywhere: the production CSP refuses them. */
+.acc-tabs { margin-bottom: 16px; }
+.acc-list td.num, .acc-list th:nth-child(5), .acc-list th:nth-child(6) { text-align: right; }
+#view td.num, #view th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-red { color: var(--red); }
+.acc-out th:nth-child(n+3), .acc-gst th:nth-child(n+3) { text-align: right; }
+.acc-sum td { border-top: 2px solid var(--line); }
+.acc-money { margin-bottom: 18px; }
+
+/* Invoice form */
+.acc-numbering { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
+.acc-numbering b { font-size: 15px; }
+.acc-lines { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.acc-lines table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.acc-lines th { text-align: left; font-size: 12px; color: var(--mut); font-weight: 500; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.acc-lines td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.acc-lines tr:last-child td { border-bottom: 0; }
+.acc-lines td:first-child { width: 40%; }
+.acc-lines input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff; font: inherit; }
+.acc-lines input[type=number] { text-align: right; }
+.acc-lines td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.acc-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+.acc-bottom > div:first-child { display: grid; gap: 12px; }
+.acc-totals { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+.acc-totals dl { margin: 0; display: grid; gap: 6px; }
+.acc-totals dl > div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.acc-totals dt { color: var(--fg2); }
+.acc-totals dd { margin: 0; }
+.acc-totals .acc-total { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; font-size: 18px; font-weight: 600; }
+.acc-totals .acc-total dt { color: var(--fg); }
+.acc-totals p { margin: 8px 0 0; font-size: 12px; }
+.acc-pay { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px 14px; }
+.acc-pay legend { padding: 0 6px; }
+.acc-pay-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 8px; }
+.acc-pay-fields[hidden] { display: none; }
+.acc-pay-fields .wide { grid-column: 1 / -1; }
+.acc-form .form-actions { gap: 8px; }
+
+@media (max-width: 860px) {
+  .acc-bottom { grid-template-columns: 1fr; }
+}
+
+/* The tax invoice, on screen and on A4 paper */
+.inv-doc { position: relative; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin: 4px 0 24px; color: #111; font-size: 13px; line-height: 1.45; }
+.inv-doc h1 { font-size: 20px; margin: 0 0 4px; }
+.inv-doc h2 { font-size: 16px; letter-spacing: .08em; margin: 0 0 8px; }
+.inv-doc h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 0 0 4px; }
+.inv-doc p { margin: 0 0 2px; }
+.inv-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 14px; border-bottom: 2px solid #111; }
+.inv-title { text-align: right; min-width: 230px; }
+.inv-title div { display: flex; justify-content: space-between; gap: 16px; }
+.inv-title span { color: #555; }
+.inv-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 14px 0; border-bottom: 1px solid #ccc; }
+.inv-lines { width: 100%; border-collapse: collapse; margin: 14px 0; }
+.inv-lines th { text-align: left; font-size: 11px; text-transform: uppercase; color: #555; border-bottom: 1px solid #111; padding: 6px 6px; }
+.inv-lines td { padding: 7px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+.inv-lines .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-sum { display: grid; grid-template-columns: 1fr 300px; gap: 24px; }
+.inv-words p { margin-bottom: 10px; }
+.inv-totals { margin: 0; display: grid; gap: 4px; }
+.inv-totals > div { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.inv-totals dd { margin: 0; }
+.inv-grand { border-top: 2px solid #111; padding-top: 6px; margin-top: 4px; font-size: 16px; font-weight: 700; }
+.inv-notes { margin-top: 12px; white-space: pre-line; }
+.inv-sign { display: flex; justify-content: space-between; gap: 24px; margin-top: 36px; text-align: center; font-size: 12px; }
+.inv-sign div { min-width: 200px; border-top: 1px solid #111; padding-top: 6px; }
+.inv-stamp { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 84px; font-weight: 800; letter-spacing: .1em; color: rgba(200, 30, 30, .12); pointer-events: none; }
+
+@media (max-width: 720px) {
+  .inv-doc { padding: 18px 14px; }
+  .inv-head, .inv-sign { flex-direction: column; }
+  .inv-title { text-align: left; }
+  .inv-parties, .inv-sum { grid-template-columns: 1fr; }
+  .inv-lines { display: block; overflow-x: auto; }
+}
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.printing #print .inv-doc { border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; }
+  body.printing #print .inv-lines tr { break-inside: avoid; }
+}
