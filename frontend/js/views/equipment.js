@@ -5,7 +5,8 @@ import {
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { clientLink, joined, mailLink, makeModel, telLink } from '../domain.js';
+import { clientLink, initials, joined, mailLink, makeModel, telLink } from '../domain.js';
+import { photoUrl } from '../widgets/photo.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -43,15 +44,39 @@ const printStickers = (machines) => printHtml(`<div class="stickers">${machines.
 
 function listPage(box, q) {
   const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
+  // Cards by default; the table keeps the eLORA columns, editing in place and picking machines for QR stickers.
+  const cards = q.get('view') !== 'table';
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
-    <button class="btn" data-print disabled>Print QR stickers (0)</button>
+    ${cards ? '' : '<button class="btn" data-print disabled>Print QR stickers (0)</button>'}
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
+      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}">Cards</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}">Table</button></div>
       ${listTools(can.exportClients())}
     </div><div data-list></div>`;
+  const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
+  onClick(box, '[data-view]', (b) => { if ((b.dataset.view === 'cards') !== cards) go('equipment-register' + query({ ...state, page: '', view: cards ? 'table' : '' })); });
+  wireListTools($('.filters', box), {
+    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
+  });
+  const nothing = (list) => {
+    list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
+  };
+  if (cards) {
+    filterList(box, {
+      state,
+      path: 'equipment-register',
+      url: '/api/equipment/cards',
+      address: pageAddress,
+      draw: (list, r) => {
+        if (!r.items.length) return nothing(list);
+        list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital');
+      }
+    });
+    return;
+  }
   const print = $('[data-print]', box);
   const count = countButton(print, 'Print QR stickers');
   let chosen = [];
@@ -59,13 +84,10 @@ function listPage(box, q) {
     state,
     path: 'equipment-register',
     url: '/api/equipment',
-    address: () => ({ ...state, page: state.page > 1 ? state.page : '' }),
+    address: pageAddress,
     changed: () => count([]),
     draw: (list, r) => {
-      if (!r.items.length) {
-        list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
-        return;
-      }
+      if (!r.items.length) return nothing(list);
       list.innerHTML = `<div class="wide-list">${registerTable(r.items)}</div>` + pager(r, 'machine');
       wirePicks(list, (ids) => {
         chosen = r.items.filter((m) => ids.includes(m.id));
@@ -79,10 +101,26 @@ function listPage(box, q) {
       }, refresh);
     }
   });
-  wireListTools($('.filters', box), {
-    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
-  });
   print.addEventListener('click', () => printStickers(chosen));
+}
+
+/**
+ * One hospital: its photo (or initials), name, city and state, then each of its machines on a line of its own with the
+ * machine's icon, serial number and next QA. The photo and name open the hospital, a machine opens the machine.
+ */
+function hospitalCard(h) {
+  const place = joined([h.city, h.state], ', ');
+  return `<article class="hcard">
+    <a class="hcard-photo" href="#client-dashboard/${h.id}" tabindex="-1" aria-hidden="true">${h.imageVersion
+      ? `<img src="${esc(photoUrl(h.id, h.imageVersion))}" alt="" loading="lazy">`
+      : `<span class="photo-mark">${esc(initials(h.name))}</span>`}</a>
+    <div class="hcard-body">
+      <a class="hcard-name" href="#client-dashboard/${h.id}">${esc(h.name)}</a>
+      <span class="hcard-place">${esc(joined([place, h.clientCode], ' · '))}${h.active ? '' : ' · inactive'}</span>
+      <ul class="hcard-machines" aria-label="${esc(plural(h.machines.length, 'machine'))}">${h.machines.map((m) => `<li>
+        <a href="#equipment-register/${m.id}">${modality(m.modality)}<small>${esc(m.serialNo)}</small></a>
+        <span class="hcard-due">${m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA'} ${dueBadge(m)}${m.status === 'IN_SERVICE' ? '' : ' ' + badge(EQUIPMENT_STATUS[m.status], 'grey')}</span></li>`).join('')}</ul>
+    </div></article>`;
 }
 
 const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');

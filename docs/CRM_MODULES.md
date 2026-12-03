@@ -6,13 +6,14 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 
 | Where | What |
 |---|---|
-| `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
+| `backend/.../db/migration/V3…V8` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups); V8: `client_image` (one photo per hospital) |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
 | `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
+| `frontend/js/widgets/photo.js` | Shrinks a hospital photo to a JPEG in the browser before upload; its size rule is tested with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
 | `frontend/e2e/crm-flow.js` | Browser test of the main flow |
@@ -39,8 +40,10 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
+| `GET /clients/{id}/image?v=` (the photo; 404 when none) | read |
+| `PUT /clients/{id}/image` (body: the photo's bytes, JPEG/PNG/WebP by their first bytes, at most 900 KB), `DELETE /clients/{id}/image` | ADMIN, ACCOUNTS |
 | `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
-| `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q page`), `/equipment/cards` (`modality status q page`: hospitals with their matching `machines`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
@@ -115,6 +118,14 @@ schedule or authorise** before calling.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
+- The Equipment Register opens as **cards**: one per hospital in client ID order, as many in a row as fit (four on a laptop),
+  wrapping onto new rows. A card shows the hospital's photo (or its initials), name, city, state and client ID, then each
+  matching machine on its own line with its icon, serial number, next QA and due status. Filters and search work as in the
+  table. **Cards | Table** switches view (`?view=table`); the table keeps the eLORA columns, editing in place and picking
+  machines for QR stickers.
+- **Hospital photo:** chosen on the client form (new or edit). The browser shrinks it to a JPEG of at most 1200 px on its
+  long side, so it passes the proxy's 1 MB limit; a file that is not a photo is refused on the form. It is uploaded after
+  the client is saved (`imageVersion` on the client changes with it), and "Remove photo" deletes it.
 - The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
   hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and
   mail in one Contact column and eLORA institute number, then the machine, serial number and next QA. `GET /equipment`

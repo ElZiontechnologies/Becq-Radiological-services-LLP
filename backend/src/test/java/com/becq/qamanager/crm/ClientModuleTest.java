@@ -8,14 +8,56 @@ import java.util.Map;
 
 import com.becq.qamanager.crm.client.ActivityForm;
 import com.becq.qamanager.crm.client.ClientForm;
+import com.becq.qamanager.crm.client.ClientImageService;
 import com.becq.qamanager.crm.common.ApiException;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 class ClientModuleTest extends CrmIntegrationTest {
 
 	private static final String GSTIN = "33AABCK1234F1Z6";
+
+	@Autowired
+	ClientImageService images;
+
+	private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0 };
+
+	/** A photo is stored as sent, replaced by the next one, and removed; its version follows each change. */
+	@Test
+	void hospitalPhotoIsSavedReplacedAndRemoved() {
+		long id = client("KG Hospital");
+		assertThat(clients.get(id, admin)).containsEntry("imageVersion", null);
+		images.save(id, PNG, accounts);
+		assertThat(images.image(id)).hasValueSatisfying(image -> {
+			assertThat(image.contentType()).isEqualTo("image/png");
+			assertThat(image.bytes()).isEqualTo(PNG);
+		});
+		assertThat(clients.get(id, admin).get("imageVersion")).isNotNull();
+		byte[] jpeg = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2 };
+		images.save(id, jpeg, admin);
+		assertThat(images.image(id)).hasValueSatisfying(image -> assertThat(image.contentType()).isEqualTo("image/jpeg"));
+		images.remove(id, admin);
+		assertThat(images.image(id)).isEmpty();
+		assertThat(clients.get(id, admin)).containsEntry("imageVersion", null);
+	}
+
+	@Test
+	void onlyRealPhotosWithinTheLimitAreTaken() {
+		long id = client("KG Hospital");
+		assertThat(refused(() -> images.save(id, "<svg onload=alert(1)>".getBytes(), admin)).field()).isEqualTo("image");
+		assertThat(refused(() -> images.save(id, new byte[0], admin)).field()).isEqualTo("image");
+		byte[] huge = new byte[900_001];
+		System.arraycopy(PNG, 0, huge, 0, PNG.length);
+		assertThat(refused(() -> images.save(id, huge, admin))).hasMessageContaining("900 KB");
+		assertThat(refused(() -> images.save(id, PNG, engineer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> images.save(id, PNG, viewer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> images.save(999, PNG, admin)).status()).isEqualTo(HttpStatus.NOT_FOUND);
+		clients.deactivate(id, "Hospital closed", admin);
+		assertThat(refused(() -> images.save(id, PNG, admin)).status()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(images.image(id)).isEmpty();
+	}
 
 	@Test
 	void codesCountUp() {

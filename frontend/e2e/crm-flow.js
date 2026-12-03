@@ -300,7 +300,7 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('scan', async () => {
     await open('equipment-register');
-    await page.locator('.tbl a', { hasText: 'CF-20391' }).click();
+    await page.locator('.hcard a', { hasText: 'CF-20391' }).click();
     await page.waitForTimeout(900);
     const id = page.url().match(/(\d+)$/)[1];
     await open(`equipment-register/${id}/scan`);
@@ -426,7 +426,7 @@ globalThis.crmFlow = async (page) => {
   await attempt('inline edit', async () => {
     const kgApi = () => page.evaluate(async () => (await fetch('/api/clients/1')).json());
     const before = await kgApi();
-    await open('equipment-register');
+    await open('equipment-register?view=table');
     const contact = () => page.locator('.tbl tbody tr', { hasText: 'CF-20391' }).first().locator('td[data-edit=contact]');
     await contact().hover();
     await page.waitForTimeout(300);
@@ -475,7 +475,7 @@ globalThis.crmFlow = async (page) => {
   await attempt('resize and lines', async () => {
     await open('service');
     check('There is no Sort menu', await page.locator('[data-sort]').count() === 0);
-    await open('equipment-register');
+    await open('equipment-register?view=table');
     await page.locator('.tbl tbody tr').nth(2).hover();
     const lines = await page.evaluate(() => {
       const t = document.querySelector('.tbl');
@@ -635,13 +635,66 @@ globalThis.crmFlow = async (page) => {
     check('Searching a ULR finds its request', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(api.requestNo));
   });
 
-  await attempt('register columns', async () => {
+  await attempt('register cards and hospital photo', async () => {
     await open('equipment-register');
+    await page.locator('.hcard').first().waitFor();
+    const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1')).json());
+    const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => ({
+      name: c.querySelector('.hcard-name').textContent.trim(), machines: c.querySelectorAll('.hcard-machines li').length, top: Math.round(c.getBoundingClientRect().top)
+    })));
+    check('Cards: one per hospital, in client ID order, each with its own machines', shown.length === api.items.length
+      && shown.every((s, i) => s.name === api.items[i].name && s.machines === api.items[i].machines.length), JSON.stringify(shown.map((s) => s.machines)));
+    check('Cards fill the row (four on a laptop) and wrap, no sideways scroll', shown.filter((s) => s.top === shown[0].top).length === 4
+      && await page.evaluate(() => document.querySelector('.hcards').scrollWidth <= document.querySelector('.hcards').clientWidth));
+    const kg = page.locator('.hcard', { hasText: 'KG Hospital' });
+    const kgApi = api.items.find((h) => h.name === 'KG Hospital');
+    check('A hospital card shows its city and state, and every machine on its own line', (await kg.locator('.hcard-place').innerText()).startsWith(`${kgApi.city}, ${kgApi.state}`)
+      && await kg.locator('.hcard-machines li').count() === kgApi.machines.length && kgApi.machines.length > 1
+      && (await kg.locator('.hcard-machines li').allInnerTexts()).every((t, i) => t.includes(kgApi.machines[i].serialNo)));
+    await page.click('[data-view=table]');
+    await page.waitForTimeout(900);
+    check('Table switch keeps the table view', page.url().includes('view=table') && await page.locator('.tbl tbody tr').count() > 0);
+    await page.click('[data-view=cards]');
+    await page.waitForTimeout(900);
+    check('Cards switch goes back', !page.url().includes('view=') && await page.locator('.hcard').count() > 0);
+
+    await open('client-dashboard/1/edit');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await page.setInputFiles('[data-photo]', { name: 'not-a-photo.png', mimeType: 'image/png', buffer: Buffer.from('hello') });
+    await page.waitForTimeout(500);
+    check('A file that is not a photo is refused on the form', (await text('[data-field=photo] .err')).length > 5);
+    await page.setInputFiles('[data-photo]', { name: 'front.png', mimeType: 'image/png', buffer: png });
+    await page.waitForTimeout(800);
+    check('A chosen photo is shrunk to a JPEG and previewed', (await page.getAttribute('[data-photo-view] img', 'src')).startsWith('data:image/jpeg'));
+    await page.click('.form-actions .btn.pri');
+    await page.waitForURL(/client-dashboard\/1$/);
+    await page.waitForTimeout(800);
+    const saved = await page.evaluate(async () => {
+      const c = await (await fetch('/api/clients/1')).json();
+      const r = await fetch(`/api/clients/1/image?v=${c.imageVersion}`);
+      return { version: c.imageVersion, type: r.headers.get('content-type'), size: (await r.arrayBuffer()).byteLength };
+    });
+    check('The photo is saved as a JPEG', !!saved.version && saved.type === 'image/jpeg' && saved.size > 100, JSON.stringify(saved));
+    await open('equipment-register');
+    await page.waitForTimeout(800);
+    const img = page.locator('.hcard', { hasText: 'KG Hospital' }).locator('.hcard-photo img');
+    check('The card shows the hospital photo', await img.count() === 1 && await img.evaluate((i) => i.complete && i.naturalWidth > 0));
+    check('A hospital without a photo shows its initials', await page.locator('.hcard', { hasText: 'Sri Murugan Scans' }).locator('.photo-mark').count() === 1);
+    await open('client-dashboard/1/edit');
+    await page.click('[data-photo-remove]');
+    await page.click('.form-actions .btn.pri');
+    await page.waitForURL(/client-dashboard\/1$/);
+    await page.waitForTimeout(800);
+    check('Remove photo takes it away', (await page.evaluate(async () => (await (await fetch('/api/clients/1')).json()).imageVersion)) === null);
+  });
+
+  await attempt('register columns', async () => {
+    await open('equipment-register?view=table');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
     check('Equipment rows show no request numbers (those are in Service)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
-    await open('equipment-register');
+    await open('equipment-register?view=table');
     const want = ['Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
     check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
     const codes = await page.$$eval('.tbl tbody tr', (rows) => rows.map((r) => r.cells[1].innerText.trim()));

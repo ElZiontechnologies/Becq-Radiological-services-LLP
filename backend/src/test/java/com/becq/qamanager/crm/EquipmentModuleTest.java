@@ -289,6 +289,32 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 			.containsExactly("A2", "A1", "B2", "B1");
 	}
 
+	/** Cards: one per hospital in client ID order, each with only its machines that match, soonest due first. */
+	@Test
+	void cardsGroupMachinesByHospital() {
+		long first = client("Zeta Hospital");
+		long second = client("Alpha Hospital");
+		client("Empty Clinic");
+		machine(second, "B1", "2025-01-10");
+		machine(first, "A1", "2026-01-10");
+		machine(first, "A2", "2024-06-10");
+		List<Map<String, Object>> cards = items(equipment.cards(null, null, null, 1));
+		assertThat(cards).extracting(card -> card.get("name")).containsExactly("Zeta Hospital", "Alpha Hospital");
+		assertThat(cards.getFirst()).containsEntry("clientCode", "CL-0001").containsEntry("imageVersion", null);
+		assertThat(machinesOf(cards.getFirst())).containsExactly("A2", "A1");
+		assertThat(equipment.cards(null, null, null, 1)).containsEntry("total", 2L);
+		// A search for one serial keeps its hospital and only that machine.
+		List<Map<String, Object>> found = items(equipment.cards(null, null, "a1", 1));
+		assertThat(found).hasSize(1);
+		assertThat(machinesOf(found.getFirst())).containsExactly("A1");
+		assertThat(items(equipment.cards("BMD", null, null, 1))).isEmpty();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object> machinesOf(Map<String, Object> card) {
+		return ((List<Map<String, Object>>) card.get("machines")).stream().map(m -> m.get("serialNo")).toList();
+	}
+
 	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");

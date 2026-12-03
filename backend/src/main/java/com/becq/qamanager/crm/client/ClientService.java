@@ -33,6 +33,11 @@ public class ClientService {
 	private static final Set<String> TYPES = Set.of("HOSPITAL", "DIAGNOSTIC_CENTRE", "DENTAL_CLINIC", "LAB", "OTHER");
 	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
 
+	/** When the client's photo last changed, in milliseconds, for the photo's address; null when it has none. */
+	public static final String IMAGE_VERSION_SQL = """
+			(SELECT floor(extract(epoch FROM i.updated_at) * 1000)::bigint FROM client_image i WHERE i.client_id = c.id) AS "imageVersion"
+			""";
+
 	/** One row per client with its machine counts; health: RED any overdue, AMBER any due soon or untested. */
 	private static final String LIST_SQL = """
 			WITH listed AS (
@@ -119,8 +124,8 @@ public class ClientService {
 				       rso_name AS "rsoName", rso_approval_no AS "rsoApprovalNo", nabh_status AS "nabhStatus",
 				       nabh_no AS "nabhNo", nabh_valid_until AS "nabhValidUntil",
 				       nabh_next_assessment AS "nabhNextAssessment", active, inactive_reason AS "inactiveReason",
-				       created_at AS "createdAt"
-				FROM client
+				       created_at AS "createdAt", """ + IMAGE_VERSION_SQL + """
+				FROM client c
 				WHERE id = :id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)

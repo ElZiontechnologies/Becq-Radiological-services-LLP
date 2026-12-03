@@ -98,11 +98,8 @@ public class EquipmentService {
 	public Map<String, Object> list(Long clientId, String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
 		return page(jdbc.sql(ROW_SQL + """
-				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId)
-				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
-				  AND (CAST(:status AS text) IS NULL OR e.status = :status)
-				  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
-				       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
+				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId) AND
+				""" + REGISTER_FILTER_SQL + """
 				ORDER BY c.client_code, (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
 				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
@@ -110,6 +107,65 @@ public class EquipmentService {
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.param("serial", Checks.like(serial), Types.VARCHAR), page);
+	}
+
+	/** The filters of the register, for machines (e) of a client (c). */
+	private static final String REGISTER_FILTER_SQL = """
+			(CAST(:modality AS text) IS NULL OR e.modality = :modality)
+			  AND (CAST(:status AS text) IS NULL OR e.status = :status)
+			  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
+			       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
+			""";
+
+	/**
+	 * The register as cards: one per hospital in client ID order, each with its machines that match the filters, in the
+	 * same order as the table. A page holds up to 50 hospitals.
+	 */
+	public Map<String, Object> cards(String modality, String status, String q, Integer page) {
+		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
+		Map<String, Object> result = Paging.of(page, MAX_ROWS).run(p -> jdbc.sql("""
+				SELECT c.id, c.client_code AS "clientCode", c.name, c.city, c.state, c.active,
+				""" + ClientService.IMAGE_VERSION_SQL + """
+				       , count(*) OVER () AS total
+				FROM client c
+				WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.client_id = c.id AND
+				""" + REGISTER_FILTER_SQL + """
+				)
+				ORDER BY c.client_code, c.id
+				LIMIT :limit OFFSET :offset""")
+			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
+			.param("status", Checks.blankToNull(status), Types.VARCHAR)
+			.param("q", Checks.like(q), Types.VARCHAR)
+			.param("serial", Checks.like(serial), Types.VARCHAR)
+			.param("limit", p.limit())
+			.param("offset", p.offset())
+			.query(JsonRow.MAPPER)
+			.list());
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> hospitals = (List<Map<String, Object>>) result.get("items");
+		if (hospitals.isEmpty()) {
+			return result;
+		}
+		Map<Object, List<Map<String, Object>>> byClient = new LinkedHashMap<>();
+		hospitals.forEach(h -> {
+			List<Map<String, Object>> machines = new ArrayList<>();
+			h.put("machines", machines);
+			byClient.put(h.get("id"), machines);
+		});
+		dates.bind(jdbc.sql(ROW_SQL + "WHERE e.client_id IN (:ids) AND " + REGISTER_FILTER_SQL + """
+				ORDER BY (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id"""))
+			.param("ids", List.copyOf(byClient.keySet()))
+			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
+			.param("status", Checks.blankToNull(status), Types.VARCHAR)
+			.param("q", Checks.like(q), Types.VARCHAR)
+			.param("serial", Checks.like(serial), Types.VARCHAR)
+			.query(JsonRow.MAPPER)
+			.list()
+			.forEach(m -> {
+				m.remove("total");
+				byClient.get(m.get("clientId")).add(m);
+			});
+		return result;
 	}
 
 	/** Machines of inactive clients are left out: BECQ no longer visits them. */

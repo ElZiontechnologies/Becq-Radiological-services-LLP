@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, del, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, statusBadge, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
@@ -11,6 +11,7 @@ import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
 import { allowed, bundleCards, filterList, load, machineTable, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
+import { PHOTO_TYPES, dataUrl, photoUrl, shrinkPhoto } from '../widgets/photo.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
@@ -172,9 +173,16 @@ function formPage(box, client) {
       ${field('nabhNextAssessment', 'Next NABH assessment', input('nabhNextAssessment', c.nabhNextAssessment, 'type="date"'))}
     </fieldset>
     <fieldset data-field="contacts"><legend>Contacts</legend><div class="wide" data-contacts></div>
-      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
+      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>
+    <fieldset data-field="photo"><legend>Hospital photo</legend>
+      <div class="photo-pick wide"><div class="photo-frame" data-photo-view></div>
+        <div class="photo-tools"><label class="btn sm">Choose photo<input type="file" accept="${PHOTO_TYPES.join(',')}" data-photo hidden></label>
+          <button type="button" class="btn ghost sm" data-photo-remove hidden>Remove photo</button>
+          <small>JPEG, PNG or WebP. It is shrunk before upload and shows on the Equipment Register card.</small></div></div>
+      <div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
 
   const form = $('form', box);
+  const photo = photoPicker(form, client);
   const contactsBox = $('[data-contacts]', form);
   const addContact = (k = {}) => {
     const row = document.createElement('div');
@@ -247,9 +255,12 @@ function formPage(box, client) {
 
   onSave(form, {
     path: 'client-dashboard',
-    save: (values) => {
+    save: async (values) => {
       const body = { ...values, contacts: contacts() };
-      return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
+      const saved = await (client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body));
+      // The client is saved by now, so a refused photo must not keep the form open (a second save would add it twice).
+      try { await photo.commit(saved.id); } catch (error) { toast(`Client saved, but not the photo: ${error.message}`, 'bad'); }
+      return saved;
     },
     done: (saved) => client ? 'Changes saved' : `Client ${saved.clientCode} added`
   });
@@ -269,6 +280,50 @@ function formPage(box, client) {
     }
   });
   form.elements.name.focus();
+}
+
+/**
+ * The photo field: shows the saved photo, a newly chosen one (shrunk at once, so a bad file is refused while the person
+ * is still on the form) or the hospital's initials. commit(id) uploads or removes it after the client is saved.
+ */
+function photoPicker(form, client) {
+  const view = $('[data-photo-view]', form);
+  const remove = $('[data-photo-remove]', form);
+  const error = $('[data-field=photo] .err', form);
+  let chosen = null;
+  let removed = false;
+  const show = (src) => {
+    view.innerHTML = src ? `<img src="${esc(src)}" alt="Hospital photo">` : `<span class="photo-mark">${esc(initials(form.elements.name.value.trim() || 'Hospital'))}</span>`;
+    remove.hidden = !src;
+  };
+  show(client && client.imageVersion ? photoUrl(client.id, client.imageVersion) : '');
+  $('[data-photo]', form).addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    error.textContent = '';
+    try {
+      chosen = await shrinkPhoto(file);
+      removed = false;
+      show(await dataUrl(chosen));
+      form.dispatchEvent(new Event('change'));
+    } catch (failure) {
+      error.textContent = failure.message;
+    }
+  });
+  remove.addEventListener('click', () => {
+    chosen = null;
+    removed = true;
+    show('');
+    form.dispatchEvent(new Event('change'));
+  });
+  form.elements.name.addEventListener('input', () => { if (!$('img', view)) show(''); });
+  return {
+    commit: async (id) => {
+      if (chosen) await put(`/api/clients/${id}/image`, chosen);
+      else if (removed && client && client.imageVersion) await del(`/api/clients/${id}/image`);
+    }
+  };
 }
 
 /* ---------- Client 360 ---------- */

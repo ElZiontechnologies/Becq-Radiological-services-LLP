@@ -43,6 +43,13 @@ public class EquipmentController {
 		return equipment.list(clientId, modality, status, q, page);
 	}
 
+	@GetMapping("/cards")
+	public Map<String, Object> cards(@RequestParam(required = false) String modality,
+			@RequestParam(required = false) String status, @RequestParam(required = false) String q,
+			@RequestParam(required = false) Integer page) {
+		return equipment.cards(modality, status, q, page);
+	}
+
 	@GetMapping("/due")
 	public Map<String, Object> due(@RequestParam(required = false) String bucket,
 			@RequestParam(required = false) String modality, @RequestParam(required = false) String month,

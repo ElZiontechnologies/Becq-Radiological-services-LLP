@@ -19,16 +19,18 @@ async function csrfToken() {
   return token;
 }
 
+/** A Blob body (a photo) is sent as it is, with its own type; anything else as JSON. */
 export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const headers = { Accept: 'application/json' };
+  const raw = body instanceof Blob;
   if (method !== 'GET') headers['X-XSRF-TOKEN'] = await csrfToken();
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined) headers['Content-Type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
   const res = await fetch(path, {
     method,
     headers,
     keepalive,
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: body === undefined || raw ? body : JSON.stringify(body)
   });
   let data = null;
   try { data = await res.json(); } catch (_) { /* empty body */ }
@@ -72,6 +74,7 @@ async function call(path, options) {
 export const get = (path) => call(path);
 export const post = (path, body, options = {}) => call(path, { method: 'POST', body, ...options });
 export const put = (path, body) => call(path, { method: 'PUT', body });
+export const del = (path) => call(path, { method: 'DELETE' });
 
 /** Builds "?a=1&b=2" from the values that are set. */
 export function query(params) {
