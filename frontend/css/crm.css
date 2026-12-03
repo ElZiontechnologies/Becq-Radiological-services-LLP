@@ -272,28 +272,27 @@
 .dt-pen .ic { width: 14px; height: 14px; margin: 0; }
 .dt-editable:hover .dt-pen, .dt-pen:focus-visible { opacity: 1; transform: scale(1); }
 
-/* Client Dashboard "Actions": an ordinary last column with a "⋯" button; it springs out edit, logins and delete. */
-.act-cell { width: 76px; min-width: 76px; }
-.row-act { position: relative; display: flex; justify-content: center; }
-.ra-more, .ra-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--hair); border-radius: 50%; background: #fff; color: var(--mut); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .2s var(--ease); }
-.ra-more .ic, .ra-btn .ic { width: 15px; height: 15px; margin: 0; }
-.ra-more:hover, .row-act.open .ra-more { color: var(--fg); border-color: #a1a1aa; }
-.row-act.open .ra-more { transform: rotate(90deg); }
-.ra-icons { position: absolute; right: calc(100% + 4px); top: 50%; translate: 0 -50%; display: flex; gap: 6px; padding: 4px; border-radius: 999px; pointer-events: none; visibility: hidden; }
-/* A white pill behind the icons, so the row's text never shows through them. */
-.row-act.open .ra-icons { background: #fff; box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .28), 0 0 0 1px var(--hair); animation: ra-pill .25s var(--ease); }
-@keyframes ra-pill { from { opacity: 0; transform: scaleX(.6); transform-origin: right center; } }
-.ra-btn { opacity: 0; transform: translateX(14px) scale(.4); box-shadow: 0 4px 12px -4px rgba(16, 24, 40, .25); }
+/* "Actions": an ordinary last column with a "⋯" button. Pressed, the "⋯" spins away and its icons bloom in the same
+   cell, so nothing next to it is ever covered. */
+.act-cell { width: 120px; min-width: 120px; }
+.row-act { display: grid; place-items: center; }
+.ra-more, .ra-icons { grid-area: 1 / 1; }
+.ra-more, .ra-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--hair); border-radius: 50%; background: #fff; color: var(--mut); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .2s var(--ease); }
+.ra-more { transition: color .15s, border-color .15s, opacity .2s, transform .3s var(--ease), visibility .3s; }
+.ra-more .ic, .ra-btn .ic { width: 14px; height: 14px; margin: 0; }
+.ra-more:hover { color: var(--fg); border-color: #a1a1aa; }
+.row-act.open .ra-more { opacity: 0; transform: rotate(180deg) scale(.3); visibility: hidden; pointer-events: none; }
+.ra-icons { display: flex; gap: 4px; pointer-events: none; visibility: hidden; }
+.ra-btn { opacity: 0; transform: scale(.3); }
 #view a.ra-btn { color: var(--mut); }
 #view a.ra-btn:hover, .ra-btn:hover { color: var(--pri); border-color: var(--blue-soft); }
 .ra-btn.bad:hover { color: #b42318; border-color: #f0b4ae; background: #fef3f2; }
 .row-act.open .ra-icons { pointer-events: auto; visibility: visible; }
-/* Each icon pops out with a small bounce, the one nearest the "⋯" first. */
-.row-act.open .ra-btn { animation: ra-pop .42s cubic-bezier(.34, 1.56, .64, 1) forwards; }
-.row-act.open .ra-btn:nth-child(3) { animation-delay: 0s; }
+/* The icons bloom out of where the "⋯" was, left to right, with a small bounce. */
+.row-act.open .ra-btn { animation: ra-pop .45s cubic-bezier(.34, 1.56, .64, 1) forwards; }
 .row-act.open .ra-btn:nth-child(2) { animation-delay: .06s; }
-.row-act.open .ra-btn:nth-child(1) { animation-delay: .12s; }
-@keyframes ra-pop { 0% { opacity: 0; transform: translateX(14px) scale(.4); } 60% { opacity: 1; transform: translateX(-3px) scale(1.12); } 100% { opacity: 1; transform: none; } }
+.row-act.open .ra-btn:nth-child(3) { animation-delay: .12s; }
+@keyframes ra-pop { 0% { opacity: 0; transform: translateY(6px) scale(.3) rotate(-30deg); } 60% { opacity: 1; transform: translateY(-2px) scale(1.12) rotate(4deg); } 100% { opacity: 1; transform: none; } }
 .dt-pen:hover { color: var(--blue); border-color: var(--blue-soft); }
 @media (hover: none) { .dt-pen { opacity: .75; transform: none; } }
 .tbl td.editing { background: var(--blue-bg) !important; white-space: normal; padding-right: 10px !important; }

@@ -148,8 +148,8 @@ schedule or authorise** before calling.
     CSV comes from the server (`/clients/export.csv`).
   - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
     to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
-  - **Client Dashboard Actions** (ADMIN, ACCOUNTS): an ordinary last column with a "⋯" per row. Pressing it springs out
-    three icons with a small bounce: Edit (the full form), Username and password (`#password-management?client={id}`, for
+  - **Client Dashboard Actions** (ADMIN, ACCOUNTS): an ordinary last column with a "⋯" per row. Pressing it spins the
+    "⋯" away and three icons bloom in its place, inside the same cell, so the column beside it is never covered: Edit (the full form), Username and password (`#password-management?client={id}`, for
     the Password Management module) and Delete. Esc or a click elsewhere folds them back.
   - **Delete** works like deleting a GitHub repository: the button wakes up only when the client's exact name is typed.
     A client with machines or requests is never deleted (409, "mark it inactive instead"), so no history is lost; an

@@ -478,13 +478,19 @@ globalThis.crmFlow = async (page) => {
     }));
     check('The three icons are hidden until "⋯" is pressed', await kgRow.locator('.ra-icons').evaluate((x) => getComputedStyle(x).visibility === 'hidden'));
     await kgRow.locator('.ra-more').click();
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1500);
+    check('The icons open inside the Actions cell, in place of "⋯", covering nothing next to it', await kgRow.evaluate((tr) => {
+      const td = tr.querySelector('.act-cell').getBoundingClientRect();
+      return getComputedStyle(tr.querySelector('.ra-more')).visibility === 'hidden' && [...tr.querySelectorAll('.ra-btn')]
+        .every((b) => { const r = b.getBoundingClientRect(); return r.left >= td.left && r.right <= td.right && r.top >= td.top && r.bottom <= td.bottom; });
+    }));
     const icons = await kgRow.locator('.ra-btn').evaluateAll((all) => all.map((b) => ({ label: b.getAttribute('aria-label'), href: b.getAttribute('href'), shown: getComputedStyle(b).opacity === '1' })));
     check('"⋯" springs out Edit, Username and password, Delete', icons.length === 3 && icons.every((i) => i.shown)
       && icons[0].href === '#client-dashboard/1/edit' && icons[1].href === '#password-management?client=1' && /^Delete/.test(icons[2].label), JSON.stringify(icons));
     check('Opening is animated (bounce)', await kgRow.locator('.ra-btn').first().evaluate((b) => getComputedStyle(b).animationName === 'ra-pop'));
     await page.keyboard.press('Escape');
-    check('Esc folds the icons back', !(await kgRow.locator('.row-act').getAttribute('class')).includes('open'));
+    check('Esc folds the icons back and focus returns to "⋯"', !(await kgRow.locator('.row-act').getAttribute('class')).includes('open')
+      && await kgRow.locator('.ra-more').evaluate((b) => document.activeElement === b));
     await kgRow.locator('.ra-more').click();
     await page.waitForTimeout(500);
     await kgRow.locator('.ra-btn').first().click();

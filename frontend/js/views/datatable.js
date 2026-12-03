@@ -202,7 +202,13 @@ export function wireRowActions(list, onDelete) {
   // The list box can stay across redraws, so these are wired once.
   if (list.dataset.actions) return;
   list.dataset.actions = '1';
-  list.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+  list.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    // The icons hide on closing, so focus goes back to their "⋯".
+    const open = e.target.closest && e.target.closest('.row-act.open');
+    closeAll();
+    if (open) $('.ra-more', open).focus();
+  });
   const outside = (e) => {
     if (!list.isConnected) { document.removeEventListener('click', outside); return; }
     if (!e.target.closest('.row-act')) closeAll();
