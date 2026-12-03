@@ -136,12 +136,44 @@ import { renderCompliance } from './compliance/index.js';
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
     $('#lp').value = '';
+    $('#lp').type = 'password';
+    $('#lpShow').setAttribute('aria-pressed', 'false');
+    $('#lcaps').hidden = true;
     $('#view').replaceChildren();
     closeModal();
     closePalette();
     setError(message);
+    $('#greet').textContent = greeting();
     $('#lu').focus();
   }
+
+  /** "Good morning" and so on, by the time in India. */
+  function greeting() {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  }
+
+  /** The form shakes once when the sign in is refused. */
+  function shake() {
+    const form = $('#loginForm');
+    form.classList.remove('shake');
+    void form.offsetWidth; // restart the animation
+    form.classList.add('shake');
+  }
+
+  $('#lpShow').addEventListener('click', (e) => {
+    const box = $('#lp');
+    const show = box.type === 'password';
+    box.type = show ? 'text' : 'password';
+    e.currentTarget.setAttribute('aria-pressed', String(show));
+    e.currentTarget.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    e.currentTarget.title = show ? 'Hide password' : 'Show password';
+    box.focus();
+  });
+  // Caps Lock is told while typing in either box.
+  ['#lu', '#lp'].forEach((id) => ['keydown', 'keyup'].forEach((type) => $(id).addEventListener(type, (e) => {
+    if (e.getModifierState) $('#lcaps').hidden = !e.getModifierState('CapsLock');
+  })));
 
   async function checkSession() {
     try {
@@ -156,10 +188,11 @@ import { renderCompliance } from './compliance/index.js';
     e.preventDefault();
     const username = $('#lu').value.trim();
     const password = $('#lp').value;
-    if (!username || !password) { setError('Enter your username and password'); return; }
+    if (!username || !password) { setError('Enter your username and password'); shake(); return; }
     const btn = $('#loginBtn');
     btn.disabled = true;
-    btn.textContent = 'Signing in…';
+    btn.classList.add('busy');
+    $('#loginLabel').textContent = 'Signing in…';
     try {
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
@@ -170,14 +203,17 @@ import { renderCompliance } from './compliance/index.js';
         showApp();
       } else if (r.status === 400 || r.status === 401) {
         setError('Invalid username or password');
+        shake();
       } else {
         setError((r.data && r.data.error) || 'Could not sign in. Try again.');
+        shake();
       }
     } catch (_) {
       setError("Can't reach the server. Check your connection and try again.");
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Sign in';
+      btn.classList.remove('busy');
+      $('#loginLabel').textContent = 'Sign in';
     }
   });
 
