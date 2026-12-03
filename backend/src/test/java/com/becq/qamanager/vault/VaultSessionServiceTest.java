@@ -48,6 +48,16 @@ class VaultSessionServiceTest extends VaultTestSupport {
 	}
 
 	@Test
+	void aDisabledAuthenticatorDoesNotOpenUntilEnabledAgain() {
+		MockHttpSession session = new MockHttpSession();
+		authenticator.setEnabled(admin, admin.id(), false, PASSWORD, HERE);
+		assertThat(refused(() -> vault.open(admin, code(secret, 0), session, HERE))).isEqualTo(HttpStatus.CONFLICT);
+		authenticator.setEnabled(admin, admin.id(), true, PASSWORD, HERE);
+		vault.open(admin, code(secret, 0), session, HERE);
+		assertThat(vault.state(admin, session).open()).isTrue();
+	}
+
+	@Test
 	void locksAfterTenIdleMinutesAndOnRequest() {
 		MockHttpSession session = new MockHttpSession();
 		vault.open(admin, code(secret, 0), session, HERE);

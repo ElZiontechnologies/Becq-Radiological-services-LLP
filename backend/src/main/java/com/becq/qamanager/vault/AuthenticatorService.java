@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthenticatorService {
 
-	public record AdminState(long id, String name, boolean setUp) {
+	public record AdminState(long id, String name, boolean setUp, boolean disabled) {
 	}
 
 	/** available is false while the server has no VAULT_KEY. */
@@ -56,11 +56,12 @@ public class AuthenticatorService {
 	public Status status(SessionUser user) {
 		access.requireAdmin(user);
 		List<AdminState> admins = jdbc.sql("""
-				SELECT u.id, u.full_name, v.activated_at IS NOT NULL AS set_up
+				SELECT u.id, u.full_name, v.activated_at IS NOT NULL AS set_up, coalesce(v.disabled, FALSE) AS disabled
 				FROM app_user u LEFT JOIN vault_authenticator v ON v.user_id = u.id
 				WHERE u.role = 'ADMIN' AND u.active
 				ORDER BY u.full_name, u.id""")
-			.query((rs, n) -> new AdminState(rs.getLong("id"), rs.getString("full_name"), rs.getBoolean("set_up")))
+			.query((rs, n) -> new AdminState(rs.getLong("id"), rs.getString("full_name"), rs.getBoolean("set_up"),
+					rs.getBoolean("disabled")))
 			.list();
 		return new Status(crypto.isConfigured(), admins.stream().anyMatch(a -> a.id() == user.id() && a.setUp()), admins);
 	}
@@ -121,6 +122,19 @@ public class AuthenticatorService {
 			throw new VaultException(HttpStatus.NOT_FOUND, "Google Authenticator is not set up for this user.", null);
 		}
 		audit.record(user, "AUTHENTICATOR_RESET", from, Map.of("adminId", adminId));
+	}
+
+	/** Switches an Admin's authenticator off or on again. While off, its codes do not open the vault. */
+	public void setEnabled(SessionUser user, long adminId, boolean enabled, String password, ClientInfo from) {
+		access.requireAdmin(user);
+		requirePassword(user, password, from);
+		if (jdbc.sql("UPDATE vault_authenticator SET disabled = :disabled WHERE user_id = :id AND secret_enc IS NOT NULL")
+			.param("disabled", !enabled)
+			.param("id", adminId)
+			.update() == 0) {
+			throw new VaultException(HttpStatus.NOT_FOUND, "Google Authenticator is not set up for this user.", null);
+		}
+		audit.record(user, enabled ? "AUTHENTICATOR_ENABLED" : "AUTHENTICATOR_DISABLED", from, Map.of("adminId", adminId));
 	}
 
 	private void requirePassword(SessionUser user, String password, ClientInfo from) {

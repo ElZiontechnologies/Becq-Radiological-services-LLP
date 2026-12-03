@@ -57,12 +57,12 @@ public class VaultSessionService {
 		List<Authenticator> authenticators = jdbc.sql("""
 				SELECT v.user_id, v.secret_enc, coalesce(v.last_used_step, 0) AS last_used_step
 				FROM vault_authenticator v JOIN app_user u ON u.id = v.user_id
-				WHERE v.secret_enc IS NOT NULL AND u.active AND u.role = 'ADMIN'""")
+				WHERE v.secret_enc IS NOT NULL AND NOT v.disabled AND u.active AND u.role = 'ADMIN'""")
 			.query((rs, n) -> new Authenticator(rs.getLong("user_id"), rs.getBytes("secret_enc"),
 					rs.getLong("last_used_step")))
 			.list();
 		if (authenticators.isEmpty()) {
-			throw new VaultException(HttpStatus.CONFLICT, "No Administrator has set up Google Authenticator yet.", null);
+			throw new VaultException(HttpStatus.CONFLICT, "No Administrator has an enabled Google Authenticator.", null);
 		}
 		long[] admin = new long[1];
 		boolean right = attempts.attempt(user, from, () -> {

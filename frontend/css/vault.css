@@ -3,14 +3,20 @@
 .vault-card { max-width: 640px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: #fff; box-shadow: var(--sh); }
 #view .vault-card h3 { margin: 0 0 4px; font-size: 15px; }
 .vault-sub { color: var(--mut); font-size: 12.5px; margin: 0; }
-.vault-admins { list-style: none; margin: 14px 0; padding: 0; }
-.vault-admins li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.vault-admins small { display: block; color: var(--mut); }
+
+.vault-center { display: flex; align-items: center; justify-content: center; min-height: 60vh; }
+.vault-lock { width: 100%; max-width: 340px; padding: 26px; text-align: center; }
+#view .vault-lock h3 { margin-bottom: 16px; }
+.vault-open-form { display: grid; gap: 12px; margin-top: 12px; text-align: left; }
+
+.vault-list { list-style: none; margin: 14px 0; padding: 0; }
+.vault-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.vault-list small { display: block; color: var(--mut); }
+.vault-list input { width: 18px; height: 18px; }
+.vault-actions { display: flex; gap: 8px; }
+
 .vault-scan { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; }
 .vault-qr { width: 200px; }
 .vault-qr svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
 .vault-scan form { flex: 1; min-width: 220px; }
 .vault-scan code { overflow-wrap: anywhere; user-select: all; }
-.vault-open-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 14px; }
-.vault-open-form .f { width: 220px; }
-.vault-admins input { width: 18px; height: 18px; }

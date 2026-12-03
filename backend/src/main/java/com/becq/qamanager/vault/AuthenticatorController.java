@@ -29,6 +29,9 @@ public class AuthenticatorController {
 	public record ResetBody(long adminId, String password) {
 	}
 
+	public record EnabledBody(long adminId, boolean enabled, String password) {
+	}
+
 	private final AuthenticatorService service;
 
 	public AuthenticatorController(AuthenticatorService service) {
@@ -53,6 +56,13 @@ public class AuthenticatorController {
 	public void activate(@RequestBody CodeBody body, @AuthenticationPrincipal SessionUser user,
 			HttpServletRequest request) {
 		service.activate(user, body.code(), ClientInfo.from(request));
+	}
+
+	@PostMapping("/enabled")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void setEnabled(@RequestBody EnabledBody body, @AuthenticationPrincipal SessionUser user,
+			HttpServletRequest request) {
+		service.setEnabled(user, body.adminId(), body.enabled(), body.password(), ClientInfo.from(request));
 	}
 
 	@PostMapping("/reset")
