@@ -9,7 +9,9 @@ import com.becq.qamanager.auth.ClientInfo;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.Paged;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/vault")
 public class CredentialController {
+
+	public record RevealBody(CredentialService.Use use) {
+	}
 
 	private final VaultSessionService vault;
 	private final CredentialService credentials;
@@ -47,6 +52,22 @@ public class CredentialController {
 			HttpSession session) {
 		vault.requireOpen(user, session);
 		return credentials.client(clientId);
+	}
+
+	@GetMapping("/credentials")
+	public Paged<CredentialService.LoginRow> logins(@RequestParam(defaultValue = "") String q,
+			@RequestParam(defaultValue = "1") int page, @AuthenticationPrincipal SessionUser user, HttpSession session) {
+		vault.requireOpen(user, session);
+		return credentials.logins(q, page);
+	}
+
+	@PostMapping("/credentials/{id}/reveal")
+	public ResponseEntity<Map<String, String>> reveal(@PathVariable long id, @RequestBody RevealBody body,
+			@AuthenticationPrincipal SessionUser user, HttpSession session, HttpServletRequest request) {
+		vault.requireOpen(user, session);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(Map.of("password", credentials.reveal(user, id, body.use(), ClientInfo.from(request))));
 	}
 
 	@PostMapping("/credentials")

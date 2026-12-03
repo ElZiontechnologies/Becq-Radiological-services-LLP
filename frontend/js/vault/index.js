@@ -1,7 +1,7 @@
 // Credential Manager (PRD section 10). No inline styles: the Content Security Policy only allows stylesheets.
 
 import { ApiError, api, busy, closeModal, empty, esc, field, formValues, get, input, pageHead, post, skeleton, warning } from '../core.js';
-import { showClients } from './logins.js';
+import { showList } from './logins.js';
 
 export const NOT_CONFIGURED = 'Credential Manager is not configured on the server (VAULT_KEY).';
 
@@ -96,5 +96,5 @@ function drawOpen(host, state, me) {
       throw error;
     }
   };
-  showClients(host.querySelector('[data-content]'), { guard, canEdit: me.role === 'ADMIN' });
+  showList(host.querySelector('[data-content]'), { guard, canEdit: me.role === 'ADMIN' });
 }

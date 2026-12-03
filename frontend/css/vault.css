@@ -22,12 +22,11 @@
 .vault-scan code { overflow-wrap: anywhere; user-select: all; }
 
 .vault-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
-.vault-clients { list-style: none; margin: 14px 0; padding: 0; }
-.vault-clients button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
-.vault-clients button:hover { border-color: var(--brand-blue); }
-.vault-clients small, .vault-login small { display: block; color: var(--mut); }
+.vault-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.vault-link { border: 0; padding: 0; background: none; font: inherit; font-weight: 500; color: var(--brand-blue); text-align: left; cursor: pointer; }
+#view .tbl td small { display: block; color: var(--mut); }
+.vault-secret { display: inline-flex; align-items: center; gap: 8px; }
+.vault-secret code { min-width: 76px; overflow-wrap: anywhere; user-select: all; }
 .vault-block { max-width: none; margin-top: 16px; }
 .vault-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
 #view .vault-head h3 { margin: 0 0 4px; }
-.vault-login { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; gap: 12px; align-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-@media (max-width: 760px) { .vault-login { grid-template-columns: 1fr; } }

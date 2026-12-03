@@ -86,6 +86,22 @@ class CredentialServiceTest extends VaultTestSupport {
 	}
 
 	@Test
+	void listsAndRevealsASavedLogin() {
+		SessionUser admin = user("ADMIN");
+		long clientId = client();
+		String password = UUID.randomUUID().toString();
+		long id = credentials.create(admin, form(clientId, machine(clientId), password), HERE);
+
+		assertThat(credentials.logins("sn-" + tag, 1).items()).singleElement()
+			.satisfies(row -> assertThat(row.aerbEquipmentId()).isEqualTo("AERB-" + tag));
+		assertThat(credentials.reveal(user("VIEWER"), id, CredentialService.Use.COPY, HERE)).isEqualTo(password);
+		assertThat(jdbc.sql("SELECT count(*) FROM vault_audit WHERE credential_id = :id AND action = 'PASSWORD_COPIED'")
+			.param("id", id)
+			.query(Long.class)
+			.single()).isEqualTo(1);
+	}
+
+	@Test
 	void findsAClientByNameSerialAndRegistrationId() {
 		long clientId = client();
 		machine(clientId);

@@ -25,6 +25,10 @@ public class CredentialService {
 
 	private static final Set<String> PORTALS = Set.of("AERB_ELORA", "EMAIL", "PACS_RIS", "HIS", "VENDOR", "OTHER");
 
+	public enum Use {
+		SHOW, COPY
+	}
+
 	public record ClientRow(long id, String code, String name, String city, long logins) {
 	}
 
@@ -37,6 +41,12 @@ public class CredentialService {
 
 	public record Credential(long id, Long equipmentId, String portal, String loginUrl, String username, String notes,
 			OffsetDateTime passwordChangedAt) {
+	}
+
+	/** A saved login with the client and machine it belongs to, as one table row. */
+	public record LoginRow(long id, long clientId, String clientName, String eloraInstituteId, Long equipmentId,
+			String modality, String make, String model, String serialNo, String aerbEquipmentId, String licenceRegNo,
+			String portal, String loginUrl, String username, String notes) {
 	}
 
 	public record ClientVault(Client client, List<Machine> machines, List<Credential> credentials) {
@@ -60,7 +70,7 @@ public class CredentialService {
 	/** Finds clients by name or code, eLORA institute ID, or a machine's serial number or registration ID. */
 	public Paged<ClientRow> search(String query, int page) {
 		String text = query == null ? "" : query.strip();
-		String like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+		String like = containing(text);
 		String where = """
 				FROM client c
 				WHERE (:all OR c.name ILIKE :like OR c.client_code ILIKE :like OR c.elora_institute_id ILIKE :like
@@ -85,6 +95,54 @@ public class CredentialService {
 					rs.getString("city"), rs.getLong("logins")))
 			.list();
 		return new Paged<>(rows, total, shown, Paged.SIZE);
+	}
+
+	/** Every saved login, searchable like the client list and by username. */
+	public Paged<LoginRow> logins(String query, int page) {
+		String text = query == null ? "" : query.strip();
+		String from = """
+				FROM vault_credential v
+				JOIN client c ON c.id = v.client_id
+				LEFT JOIN equipment e ON e.id = v.equipment_id
+				WHERE (:all OR c.name ILIKE :like OR c.client_code ILIKE :like OR c.elora_institute_id ILIKE :like
+				   OR v.username ILIKE :like OR e.serial_no ILIKE :like OR e.aerb_equipment_id ILIKE :like
+				   OR e.licence_reg_no ILIKE :like)
+				""";
+		long total = jdbc.sql("SELECT count(*) " + from)
+			.param("all", text.isEmpty())
+			.param("like", containing(text))
+			.query(Long.class)
+			.single();
+		int shown = Paged.clamp(page, total);
+		List<LoginRow> rows = jdbc.sql("""
+				SELECT v.id, v.client_id, c.name, c.elora_institute_id, v.equipment_id, e.modality, e.make, e.model,
+				       e.serial_no, e.aerb_equipment_id, e.licence_reg_no, v.portal, v.login_url, v.username, v.notes
+				""" + from + "ORDER BY c.name, e.serial_no NULLS FIRST, v.portal, v.id LIMIT :size OFFSET :offset")
+			.param("all", text.isEmpty())
+			.param("like", containing(text))
+			.param("size", Paged.SIZE)
+			.param("offset", (shown - 1) * Paged.SIZE)
+			.query((rs, n) -> new LoginRow(rs.getLong("id"), rs.getLong("client_id"), rs.getString("name"),
+					rs.getString("elora_institute_id"), rs.getObject("equipment_id", Long.class),
+					rs.getString("modality"), rs.getString("make"), rs.getString("model"), rs.getString("serial_no"),
+					rs.getString("aerb_equipment_id"), rs.getString("licence_reg_no"), rs.getString("portal"),
+					rs.getString("login_url"), rs.getString("username"), rs.getString("notes")))
+			.list();
+		return new Paged<>(rows, total, shown, Paged.SIZE);
+	}
+
+	/** The password itself, for Show or Copy. Each time is recorded before it is handed out. */
+	@Transactional
+	public String reveal(SessionUser user, long id, Use use, ClientInfo from) {
+		Owner owner = owner(id);
+		byte[] sealed = jdbc.sql("SELECT password_enc FROM vault_credential WHERE id = :id")
+			.param("id", id)
+			.query(byte[].class)
+			.single();
+		String password = new String(crypto.decrypt(sealed, purpose(id)), StandardCharsets.UTF_8);
+		audit.record(user, use == Use.COPY ? "PASSWORD_COPIED" : "PASSWORD_SHOWN", from, id, owner.clientId(),
+				owner.equipmentId(), null);
+		return password;
 	}
 
 	public ClientVault client(long clientId) {
@@ -193,7 +251,16 @@ public class CredentialService {
 
 	/** The encrypted password is tied to its row, so it cannot be moved under another login. */
 	private byte[] seal(String password, long id) {
-		return crypto.encrypt(password.getBytes(StandardCharsets.UTF_8), "password:" + id);
+		return crypto.encrypt(password.getBytes(StandardCharsets.UTF_8), purpose(id));
+	}
+
+	private static String purpose(long id) {
+		return "password:" + id;
+	}
+
+	/** An ILIKE pattern that finds the text itself, wildcards in it included. */
+	private static String containing(String text) {
+		return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 	}
 
 	private Owner owner(long id) {

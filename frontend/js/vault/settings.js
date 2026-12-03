@@ -33,12 +33,12 @@ async function drawAuthenticator(host) {
     `<section class="vault-card"><h3>Google Authenticator</h3>
     <ul class="vault-list">${status.admins.map((a) => `<li><span><b>${esc(a.name)}</b><small>${label(a)}</small></span>
       ${a.setUp ? `<span class="vault-actions"><button class="btn sm" data-toggle="${a.id}">${a.disabled ? 'Enable' : 'Disable'}</button><button class="btn sm" data-reset="${a.id}">Reset</button></span>` : ''}</li>`).join('')}</ul>
-    ${!status.setUp && status.available ? '<button class="btn pri" data-setup>Set up on my phone</button>' : ''}
+    ${!status.setUp && status.available ? '<button class="btn pri" data-setup>Add authenticator</button>' : ''}
     <div data-scan></div></section>`;
 
   const setup = host.querySelector('[data-setup]');
   if (setup) setup.addEventListener('click', () => modal({
-    title: 'Set up Google Authenticator', body: PASSWORD_FIELD, submit: 'Continue',
+    title: 'Add authenticator', body: PASSWORD_FIELD, submit: 'Continue',
     onSubmit: async (v) => { showScan(host, await post(`${API}/setup`, { password: v.password }), reload); setup.hidden = true; }
   }));
 
