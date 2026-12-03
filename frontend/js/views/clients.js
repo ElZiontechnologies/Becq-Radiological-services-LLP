@@ -31,7 +31,7 @@ function listPage(box, q) {
   const edit = can.editClients();
   box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
     `<div class="filters">
-      ${searchBox('Search name, city, GSTIN or eLORA ID  ( / )', state.q)}
+      ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
       ${edit ? '<a class="btn" href="#client-dashboard/import" data-import>Import</a>' : ''}
       ${listTools(can.exportClients())}
