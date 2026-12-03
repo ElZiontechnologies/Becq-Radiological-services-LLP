@@ -96,7 +96,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		assertThat(equipment.get(second)).containsEntry("dueStatus", "NO_QA");
 		// The untested machine can be requested again
 		assertThat(requestStatus(request(client, second))).isEqualTo("NEW");
-		assertThat(events(client)).extracting(row -> row.get("type"))
+		assertThat(clients.timeline(client)).extracting(row -> row.get("type"))
 			.contains("REQUEST_COMPLETED", "REPORT_ISSUED");
 	}
 

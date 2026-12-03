@@ -6,11 +6,10 @@ For developers of the other BECQ QA Manager modules. It says what exists, how to
 
 | Where | What |
 |---|---|
-| `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
+| `backend/.../db/migration/V3…V6` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting |
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
-| `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
-| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
+| `frontend/js/core.js`, `domain.js`, `palette.js`, `hover.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, hover cards, QR codes |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
@@ -39,7 +38,6 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
@@ -93,51 +91,8 @@ schedule or authorise** before calling.
   development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
 ## Behaviour worth knowing
 
-- **Hospital timeline.** The client page shows a strip under the details: a red TODAY line, an icon on each day, and a blue
-  bar while a request is open (dark blue while still open). Hovering or focusing an icon shows its details; clicking pins them.
-  - Zoom: scroll on the strip (or pinch, or + / −) zooms around the pointer from 3 years down to 14 days; drag moves through
-    time; double-click or Home goes back to six months; 3 / 6 / 12 months jump to those windows. Labels follow the zoom:
-    months, then Mondays, then every day.
-  - Icons less than about one icon apart share a stack; zooming in spreads them. Every position comes from the event's own
-    date, so zooming never moves an icon to another day. A stack that still covers several days says so in its tooltip,
-    and every line in it carries its own date.
-  - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
-    request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
-    calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
-  - A machine whose QA date has passed is listed under **Not done** with the latest reason written for it since it fell
-    due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
-  - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
-    redrawn after every log, reason or "Mark done", so they never disagree.
-  - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
-    date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
-    date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
-    one whose day has passed moves to **Not done**.
-
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
-  district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
-  institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
-- **List tables** (Client Dashboard, Equipment Register, Service):
-  - Lists keep their fixed order (soonest due first, open requests first); there is no Sort menu.
-  - Column lines: the tables draw separate borders, so a hovered or ticked row's background never covers the lines.
-  - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
-    CSV comes from the server (`/clients/export.csv`).
-  - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
-    to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
-  - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
-    The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
-    full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
-    Clients: name, city, GSTIN, contact person, mobile, mail (the primary contact keeps its id). Register: hospital name,
-    address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
-    number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
-  - There is no hover card on hospitals any more; their page has everything.
-- The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
-  on `GET /clients`).
-- Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
-- The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
-  (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).
-  The request number (BRS/…) stays the request's own number; a ULR is a report's. The search box also finds a ULR.
 - Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
 - A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
   but can be ticked by hand.

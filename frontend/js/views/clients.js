@@ -1,13 +1,12 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
-  searchBox, select, statusBadge, table, textarea, toast, today, undoToast, warning
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, comingSoon, countUp, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, fmtTimeDate, formValues, get, healthDot, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
+  searchBox, select, statusBadge, table, textarea, timeline, toast, today, undoToast, warning
 } from '../core.js';
-import { hospitalTimeline } from './client-timeline.js';
-import { download, fetchAll, inlineEdit, listTools, resizableColumns, saveClient, wireListTools } from './datatable.js';
-import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
-import { clientScan, qrBox } from '../qr.js';
+import { DUE_TONE, HEALTH_TONE, addressOf, countsOf, dueList, healthOf, initials, joined, nabhOf, needsQa, primaryContact, rsoOf } from '../domain.js';
+import { remember } from '../hover.js';
+import { clientScan, qrBox, qrSvg } from '../qr.js';
 import { clientScanPage } from './scan.js';
 import { allowed, bundleCards, filterList, load, machineTable, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
@@ -26,14 +25,14 @@ export function clientsPage(box, { params, query: q }) {
 function listPage(box, q) {
   const state = { q: q.get('q') || '', type: q.get('type') || '', health: q.get('health') || '', active: q.has('active') ? q.get('active') : 'true', page: Number(q.get('page')) || 1 };
   if (state.active === 'all') state.active = '';
-  box.innerHTML = pageHead('Client Dashboard', can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
+  box.innerHTML = pageHead('Client Dashboard',
+    `${can.exportClients() ? '<a class="btn" data-export download>Export</a>' : ''}${can.editClients() ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : ''}`) +
     `<div class="strip" data-strip>${'<div class="stat"></div>'.repeat(6)}</div>
     <div class="filters">
       ${searchBox('Search name, city, GSTIN or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
       <select data-f="health" aria-label="QA health">${options(HEALTH, state.health, 'Any QA health')}</select>
       <select data-f="active" aria-label="Active">${options({ true: 'Active', false: 'Inactive' }, state.active, 'Active and inactive')}</select>
-      ${listTools(can.exportClients())}
     </div><div data-list></div>`;
 
   const drawList = (list, r) => {
@@ -43,60 +42,25 @@ function listPage(box, q) {
         !filtered && can.editClients() ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list">${table(['Client', 'Type', 'City', 'Contact person', 'Con. per. mobile no.', 'Con. per. mail ID',
-      'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c, i) => `<tr data-client-id="${c.id}">
-      <td data-edit="name" data-row="${i}"><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
-      <td>${esc(CLIENT_TYPES[c.type])}</td><td data-edit="city" data-row="${i}">${esc(c.city)}</td>
-      <td data-edit="contactName" data-row="${i}">${esc(c.contactName || '–')}</td><td class="nw" data-edit="contactPhone" data-row="${i}">${telLink(c.contactPhone)}</td>
-      <td data-edit="contactEmail" data-row="${i}">${mailLink(c.contactEmail)}</td>
-      <td class="num">${c.machines}</td>
-      <td>${earliest(c)}</td><td data-edit="gstin" data-row="${i}">${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`))}</div>` +
+    list.innerHTML = table(['Client', 'Type', 'City', 'Machines', 'Earliest due', 'GSTIN', 'NABH'], r.items.map((c) => `<tr data-client-id="${c.id}">
+      <td><a href="#client-dashboard/${c.id}">${healthDot(c.health)}<b>${esc(c.name)}</b></a><small>${esc(c.clientCode)}${c.active ? '' : ' · inactive'}</small></td>
+      <td>${esc(CLIENT_TYPES[c.type])}</td><td>${esc(c.city)}</td><td class="num">${c.machines}</td>
+      <td>${earliest(c)}</td><td>${esc(c.gstin || '–')}</td><td>${c.nabhStatus === 'ACCREDITED' ? badge('NABH', 'green') : esc(c.nabhStatus === 'APPLIED' ? 'Applied' : '–')}</td></tr>`)) +
       pager(r, 'client');
-    resizableColumns(list, 'clients');
-    if (can.editClients()) inlineEdit(list, r.items, CLIENT_EDITS, refresh);
   };
-  const refresh = filterList(box, {
+  filterList(box, {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
     address: () => ({ ...state, active: state.active === 'true' ? '' : state.active || 'all', page: state.page > 1 ? state.page : '' }),
+    changed: () => {
+      const exportLink = $('[data-export]', box);
+      if (exportLink) exportLink.href = '/api/clients/export.csv' + query({ ...state, page: '' });
+    },
     draw: drawList
-  });
-  wireListTools($('.filters', box), {
-    exportAs: async (kind) => {
-      const filters = { ...state, page: '' };
-      if (kind === 'csv') {
-        // The server writes the client CSV, with its own guard against formulas.
-        const link = document.createElement('a');
-        link.href = '/api/clients/export.csv' + query(filters);
-        link.download = '';
-        link.click();
-      } else {
-        download('becq-clients', 'json', [], await fetchAll('/api/clients', filters));
-      }
-    }
   });
   drawStrip($('[data-strip]', box));
 }
-
-/** The primary contact, or the first; a new client without contacts gets one from its name. */
-function setContact(body, key, value) {
-  const primary = body.contacts.find((k) => k.isPrimary) || body.contacts[0];
-  if (primary) primary[key] = value || null;
-  else if (key === 'name' && value) body.contacts.push({ id: null, name: value, designation: null, phone: null, email: null, isPrimary: true });
-  else refuse(null, 'Add the contact person first');
-}
-
-const one = (name, label, value, type = 'text') => [{ name, label, type, value }];
-/** Client fields that can be edited right in the list. Each save reads the latest client and changes only this. */
-const CLIENT_EDITS = {
-  name: { label: 'Client name', inputs: one('v', 'Client name', (c) => c.name), save: (c, v) => saveClient(c.id, (b) => { b.name = v.v; }) },
-  city: { label: 'City', inputs: one('v', 'City', (c) => c.city), save: (c, v) => saveClient(c.id, (b) => { b.city = v.v; }) },
-  gstin: { label: 'GSTIN', inputs: one('v', 'GSTIN', (c) => c.gstin), save: (c, v) => saveClient(c.id, (b) => { b.gstin = v.v || null; }) },
-  contactName: { label: 'Contact person', inputs: one('v', 'Contact person', (c) => c.contactName), save: (c, v) => saveClient(c.id, (b) => setContact(b, 'name', v.v)) },
-  contactPhone: { label: 'Contact mobile', inputs: one('v', 'Mobile no.', (c) => c.contactPhone, 'tel'), save: (c, v) => saveClient(c.id, (b) => setContact(b, 'phone', v.v)) },
-  contactEmail: { label: 'Contact mail', inputs: one('v', 'Mail ID', (c) => c.contactEmail, 'email'), save: (c, v) => saveClient(c.id, (b) => setContact(b, 'email', v.v)) }
-};
 
 const earliest = (c) => {
   if (!c.machines) return '–';
@@ -260,6 +224,25 @@ function formPage(box, client) {
   form.elements.name.focus();
 }
 
+/* ---------- Hover card ---------- */
+
+const details = remember(async (id) => {
+  const [c, machines] = await Promise.all([get(`/api/clients/${id}`), get('/api/equipment' + query({ clientId: id }))]);
+  return { c, machines: machines.items.filter(needsQa) };
+});
+
+/** What matters about a client, without opening it. */
+export async function clientHover(trigger) {
+  const { c, machines } = await details(trigger.dataset.clientId);
+  const k = c.cards;
+  const primary = primaryContact(c);
+  const fact = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
+  return `<div class="hv-client"><span class="pv-mark">${esc(initials(c.name))}</span><div><b>${esc(c.name)}</b><span>${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}</span></div><a class="hv-qr" href="#client-dashboard/${c.id}/scan" aria-label="Scan view">${qrSvg(clientScan(c.id))}</a></div>
+    <div class="hv-stats"><div><b>${k.equipment}</b><span>Machines</span></div><div class="${k.overdue ? 'red' : ''}"><b>${k.overdue}</b><span>Overdue</span></div><div class="${k.dueSoon ? 'amber' : ''}"><b>${k.dueSoon}</b><span>Due soon</span></div><div><b>${k.openRequests}</b><span>Requests</span></div></div>
+    ${dueList(machines, 3, 'more to look at')}
+    <dl class="hv-facts">${fact('Contact', primary && joined([primary.name, primary.phone]))}${fact('Phone', c.phone)}${fact('GSTIN', c.gstin)}${fact('eLORA ID', c.eloraInstituteId)}${fact('NABH', c.nabhStatus === 'ACCREDITED' ? `until ${fmtDate(c.nabhValidUntil)}` : '')}${fact('Next NABH visit', c.nabhNextAssessment && fmtDate(c.nabhNextAssessment))}</dl>`;
+}
+
 /* ---------- Client 360 ---------- */
 
 async function clientPage(box, id) {
@@ -289,12 +272,11 @@ async function clientPage(box, id) {
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
     '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Phone', c.phone], ['Email', c.email],
-      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
-      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
+      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) + `</div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>` +
     '<div class="tabs" role="tablist"></div><div data-tab-body></div>';
 
   wireBundles(box, bundles);
-  wireTabs(box, c, hospitalTimeline($('[data-line]', box), c));
+  wireTabs(box, c);
 
   const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
   onClick(box, '[data-off]', () => modal({
@@ -323,8 +305,15 @@ function nabhNote(c) {
   return `<div class="note ${due ? 'amber' : 'green'}">${icon('shield')}NABH assessment ${days === 0 ? 'today' : 'in ' + plural(days, 'day')} (${fmtDate(c.nabhNextAssessment)}) · ${due ? `${plural(due, 'machine')} ${due === 1 ? 'needs' : 'need'} QA before that` : 'all machines stay valid until then'}</div>`;
 }
 
-/** The tabs under a client. Timeline draws the same events as the strip above it. */
-function wireTabs(box, c, line) {
+const TIMELINE = {
+  CLIENT_ADDED: (e) => `Client added as <b>${esc(e.title)}</b>`,
+  MACHINE_ADDED: (e) => `Machine added: <a href="#equipment-register/${e.equipmentId}">${esc(MODALITIES[e.detail])} ${esc(e.title)}</a>`,
+  REQUEST_RAISED: (e) => `Request <a href="#service/${e.requestId}">${esc(e.title)}</a> raised${e.detail === 'URGENT' ? ' · urgent' : ''}`,
+  REQUEST_COMPLETED: (e) => `Request <a href="#service/${e.requestId}">${esc(e.title)}</a> completed`,
+  REPORT_ISSUED: (e) => `Report ${esc(e.title)} issued for <a href="#equipment-register/${e.equipmentId}">${esc(MODALITIES[e.detail])}</a>`
+};
+
+function wireTabs(box, c) {
   const tabs = {
     Equipment: async (body) => {
       const { items } = await get('/api/equipment' + query({ clientId: c.id }));
@@ -335,7 +324,10 @@ function wireTabs(box, c, line) {
       const { items } = await get('/api/requests' + query({ clientId: c.id }));
       body.innerHTML = items.length ? table(['Request', 'Date', 'Machines', 'Visit', 'Status'], items.map((r) => `<tr><td><a href="#service/${r.id}"><b>${esc(r.requestNo)}</b></a></td><td>${fmtDate(r.requestDate)}</td><td>${r.machinesDone}/${r.machines}</td><td>${fmtDate(r.visitDate)}</td><td>${statusBadge(r.status)}</td></tr>`)) : empty('No requests yet');
     },
-    Timeline: (body) => line.list(body),
+    Timeline: async (body) => {
+      const { items } = await get(`/api/clients/${c.id}/timeline`);
+      body.innerHTML = timeline(items, (e) => fmtTimeDate(e.at), (e) => TIMELINE[e.type](e));
+    },
     Contacts: async (body) => {
       body.innerHTML = c.contacts.length ? table(['Name', 'Designation', 'Phone', 'Email'], c.contacts.map((k) => `<tr><td><b>${esc(k.name)}</b> ${k.isPrimary ? badge('Primary', 'blue') : ''}</td><td>${esc(k.designation || '–')}</td><td>${esc(k.phone || '–')}</td><td>${esc(k.email || '–')}</td></tr>`)) : empty('No contacts yet');
     },
