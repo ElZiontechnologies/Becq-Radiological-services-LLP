@@ -1,0 +1,87 @@
+# Accounts module
+
+For developers of the other BECQ QA Manager modules: what Accounts does and how to read its data.
+
+## Layout
+
+One **Accounts** page: the title, "Quotations, GST invoices, receipts and outstanding.", and the tabs **Invoices** (count),
+**Quotations** (count), **Receipts**, **Outstanding** (count of invoices with money owed), **Credit / debit notes**, **Expenses**,
+**GST summary**. Each list has a search box with "x of y"; an empty list shows a ₹ mark, what belongs there and its add button.
+BECQ's own details (name, address, GSTIN, PAN, bank, SAC code, GST rate, invoice prefix, payment days, terms) are not edited
+in Accounts: they belong to Settings, which reads and writes `PUT /api/accounts/profile` until it has its own store.
+
+## What is built
+
+| PRD | Built |
+|---|---|
+| AC-03, AC-04 | GST invoices on a Swipe-style form: client, a completed request to bill (one item per machine with a report; the office enters the prices) or a manual invoice, dates, reference, items with quantity and discount, notes and terms, live totals. **Save as Draft** (no number), **Save**, **Save & Print**. **GST %** is typed on each invoice or quotation (0–28, default the company's 18%); same state as BECQ: half CGST + half SGST; other state: IGST. Notes use their invoice's rate |
+| AC-05 | Printed in BECQ's Swipe invoice layout: logo and TAX INVOICE, company name and GSTIN; **From** (BECQ: name, GSTIN, address, phone, email) and **Bill To** (client: name, GSTIN, phone, email, address) beside Invoice #, Invoice Date, Due Date, Place of Supply (33-TAMIL NADU), SAC and GST Rate; items under a blue header (#, Item, HSN/SAC, Amount); Taxable Amount, CGST, SGST and IGST with their rates, Total; items and quantity; amount in words ("INR … Rupees Only."); Amount Payable; bank account details; notes, terms; For BECQ / Authorized Signatory. Quotations and credit and debit notes use the same layout. The logo is `frontend/public/images/logo.png` |
+| AC-06 | Receipts: amount, TDS, mode (UPI, bank transfer, cheque, cash), UTR or cheque number. Can be recorded while saving the invoice |
+| AC-07 | Outstanding per client with ageing 0-30, 31-60, 61-90, over 90 days (from the invoice date) and overdue (past the due date) |
+| AC-10 | Monthly GST summary per financial year: taxable, CGST, SGST, IGST, round-off, total; credit notes lower their month, debit notes raise it |
+| AC-02 | Quotations on the same form (validity date instead of due date), numbered QT/26-27/0001: Draft → Sent → Accepted or Rejected; an accepted one becomes a draft invoice with **Convert to invoice**. Printed as a QUOTATION; past its validity it shows "Expired" |
+| AC-08 | Credit and debit notes against an issued invoice, from the invoice page: date, reason, taxable value; taxed like the invoice; numbered CN/26-27/0001 and DN/26-27/0001; printable; cancelled with a reason |
+| AC-09 | Expenses: travel, calibration, consumables, other; paid to, mode, bill or UTR number, optional service request; month view with totals per category; editable and deletable (audited) |
+| AC-11 | **Export to Excel** (Invoices list and GST Summary): one .xlsx per financial year with Invoices, Receipts, Credit & Debit Notes and Expenses sheets |
+
+No rate card (AC-01): decided on 3 Dec 2026; prices are entered on each invoice.
+
+## Rules
+
+- A draft has no number. Issuing takes the next number of the invoice date's financial year (`INV/26-27/0001`), in the same
+  transaction, so numbers have no gaps or repeats. Numbers restart every 1 April.
+- An issued invoice is never edited or deleted, only cancelled with a reason; its number stays used. A draft can be deleted.
+- A request is billed on one invoice at a time; cancelling that invoice frees the request. Only a COMPLETED request can be billed.
+- The buyer's name, address, GSTIN and state are kept on the invoice as they were on the day it was saved.
+- Balance = invoice total + issued debit notes − issued credit notes − receipts and TDS.
+- A credit note can't be more than the balance. A debit note whose money is already received can't be cancelled. An invoice with
+  issued notes can't be cancelled until the notes are.
+- A quotation can be changed while Draft or Sent; once Accepted or Rejected it can't. One accepted quotation makes one invoice
+  (again only if that invoice is cancelled).
+- Amount + TDS of a receipt can't be more than the balance. Totals are rounded to the nearest rupee; taxes are kept to the paisa.
+- The server works out every figure; the form's live totals (`frontend/js/money.js`) are only a preview of the same sums.
+
+## Tables (migration `V10__accounts.sql`)
+
+`accounts_profile` (BECQ's details, one row; moves to Settings later), `accounts_number`, `quotation`, `quotation_line`,
+`invoice_note`, `expense` (V11), (numbers per financial
+year), `invoice`, `invoice_line`, `receipt`. Accounts reads `app_setting.company_state_code` (owned by Settings) and clients,
+machines and requests (owned by the CRM); it never writes them.
+
+## API
+
+All under `/api/accounts`, all need a session. Errors are `{"error", "field"?}`. Read: ADMIN, ACCOUNTS (and TECHNICAL_MANAGER
+once that role exists). Change: ADMIN, ACCOUNTS. Engineers and viewers get 403.
+
+| Endpoint | What |
+|---|---|
+| `GET /profile`, `PUT /profile` | BECQ's invoice details, with `companyStateCode` and `canManage`; edited from Settings |
+| `GET /counts` | `{invoices, quotations, outstanding}` for the tabs |
+| `GET /receipts` | Every receipt with its invoice, newest first (Receipts tab) |
+| `GET /invoices?status&clientId&q` | Invoices with `total`, `settled`, `credits`, `debits`, `balance`, `paymentStatus` (DRAFT, UNPAID, PART_PAID, PAID, OVERDUE, CANCELLED) |
+| `GET /invoices/{id}` | One invoice with lines, receipts, `adjustments` (its notes) and the company details for printing |
+| `GET /billable?clientId` | Completed requests of a client not billed yet |
+| `GET /from-request/{requestId}` | Invoice items for a request, one per machine with a report, without prices (not saved) |
+| `POST /invoices`, `PUT /invoices/{id}` | Save: `{clientId, requestId, invoiceDate, dueDate, reference, notes, terms, lines, issue, version, payment}` |
+| `DELETE /invoices/{id}?version` | Delete a draft |
+| `POST /invoices/{id}/cancel` | `{version, reason}` |
+| `POST /invoices/{id}/receipts` | `{receiptDate, amount, tds, mode, reference, notes}` |
+| `GET /quotations?status&q`, `GET /quotations/{id}` | Quotations (`expired`, `next` statuses, `canConvert`) |
+| `POST /quotations`, `PUT /quotations/{id}` | `{clientId, quoteDate, validUntil, reference, notes, terms, lines, version}` |
+| `POST /quotations/{id}/status` | `{status: SENT/ACCEPTED/REJECTED, version}` |
+| `POST /quotations/{id}/convert` | `{version}` → `{invoiceId}` of the new draft invoice |
+| `GET /notes?kind`, `GET /notes/{id}` | Credit and debit notes |
+| `POST /invoices/{id}/notes` | `{kind: CREDIT/DEBIT, noteDate, reason, taxable}` |
+| `POST /notes/{id}/cancel` | `{reason}` |
+| `GET /expenses?month&category` | A month's expenses with `byCategory` and `total` |
+| `POST /expenses`, `PUT /expenses/{id}`, `DELETE /expenses/{id}` | `{expenseDate, category, description, amount, paidTo, mode, reference, requestId}` |
+| `GET /export.xlsx?fy=26-27` | The auditor's workbook (ADMIN, ACCOUNTS) |
+| `GET /outstanding` | Per client balance and ageing, with totals |
+| `GET /gst-summary?fy=26-27` | Months and totals of a financial year |
+
+## For other modules
+
+- **Client Dashboard:** Accounts implements `crm.client.OutstandingProvider`, so the client page's Outstanding card shows the
+  client's balance (issued invoices less receipts and TDS).
+- **Dashboard:** the "outstanding amount" card can read `GET /api/accounts/outstanding` → `totals.balance`.
+- **Client Feedback, Compliance:** read invoices with `GET /api/accounts/invoices?clientId=`.
