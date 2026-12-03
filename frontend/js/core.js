@@ -178,7 +178,8 @@ const ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.500M12 16h.01"/>',
-  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>'
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
 };
 export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 export const badge = (text, tone = 'grey', iconName = '') => `<span class="badge ${tone}">${iconName ? icon(iconName) : ''}${esc(text)}</span>`;

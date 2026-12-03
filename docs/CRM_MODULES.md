@@ -163,6 +163,10 @@ schedule or authorise** before calling.
     nothing. Fields: hospital name, address (address, district, state, PIN), licensee, registered mobile and mail, eLORA
     number (client role), serial number (machine role). Service rows have no fields that can be changed directly.
   - There is no hover card on hospitals any more; their page has everything.
+- Under the Client Dashboard title one line counts up active clients, units in service, overdue and due soon
+  (`GET /crm/summary`). Each client has a blue monogram (grey when inactive); a row opens the client wherever it is
+  clicked (not on its links or actions) and shows a blue bar on hover; Units is a pill; the eLORA ID has a copy
+  button on hover; Valid upto says how long is left, or how long overdue in red. All nine columns fit a 1366 px screen.
 - The Client Dashboard has no top tiles; its filters are search and type, then **Import** and Export. The list, without
   colours, shows active and inactive clients ("inactive" under the name): client name (type under it), address (city,
   state), licensee (`rsoName`), contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, **Units**

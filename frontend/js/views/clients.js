@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, countUp, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
@@ -29,7 +29,7 @@ function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
   const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
+  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '', '<span class="cd-sum" data-sum></span>') +
     `<div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
@@ -44,15 +44,16 @@ function listPage(box, q) {
         !filtered && edit ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
-      'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}">
-      <td><a href="#client-dashboard/${c.id}"><b>${esc(c.name)}</b></a><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></td>
+    list.innerHTML = `<div class="wide-list cd-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
+      'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
+      <td><a class="cd-client" href="#client-dashboard/${c.id}"><span class="cd-mark" aria-hidden="true">${esc(initials(c.name))}</span>
+        <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
       <td>${esc(c.rsoName || '–')}</td>
       <td class="nw">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
-      <td>${mailLink(c.contactEmail)}</td>
-      <td class="nw">${esc(c.eloraInstituteId || '–')}</td>
-      <td class="num">${c.machines}</td>
+      <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
+      <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
+      <td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#password-management?client=${c.id}` },
@@ -60,6 +61,11 @@ function listPage(box, q) {
       pager(r, 'client');
     resizableColumns(list, 'clients');
     if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
+    onClick(list, '[data-copy]', (b) => copyText(b.dataset.copy, 'eLORA ID copied'));
+    // A click anywhere on a row opens the client, unless it was on a link, a button or a field in it.
+    $$('tbody tr[data-client-id]', list).forEach((tr) => tr.addEventListener('click', (e) => {
+      if (!e.target.closest('a, button, input, select, .row-act') && !getSelection().toString()) location.hash = `#client-dashboard/${tr.dataset.clientId}`;
+    }));
   };
   const refresh = filterList(box, {
     state,
@@ -68,6 +74,7 @@ function listPage(box, q) {
     address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
     draw: drawList
   });
+  drawSummary(box);
   wireListTools($('.filters', box), {
     exportAs: async (kind) => {
       const filters = { ...state, page: '' };
@@ -84,11 +91,37 @@ function listPage(box, q) {
   });
 }
 
-/** The earliest date a machine's QA runs out: the hospital is covered until then. */
+/** The earliest date a machine's QA runs out: the hospital is covered until then, with how long that is from today. */
 const validUpto = (c) => {
   if (!c.machines) return '–';
-  return c.earliestDue ? fmtDate(c.earliestDue) : 'No QA on record';
+  if (!c.earliestDue) return 'No QA on record';
+  const days = daysBetween(today(), c.earliestDue);
+  const left = days < 0 ? `<small class="cd-over">Overdue ${plural(-days, 'day')}</small>`
+    : `<small>${days === 0 ? 'Runs out today' : days < 60 ? `in ${plural(days, 'day')}` : `in ${plural(Math.round(days / 30.4), 'month')}`}</small>`;
+  return fmtDate(c.earliestDue) + left;
 };
+
+/** One line under the title: active clients, units in service, and how many machines are overdue or due soon. */
+async function drawSummary(box) {
+  const host = $('[data-sum]', box);
+  const s = await get('/api/crm/summary').catch(() => null);
+  if (!s || !host.isConnected) return;
+  const part = (n, words, tone = '') => `<span class="${tone}"><b data-count="${n}">${n}</b> ${words}</span>`;
+  host.innerHTML = [part(s.activeClients, s.activeClients === 1 ? 'active client' : 'active clients'),
+    part(s.unitsInService, s.unitsInService === 1 ? 'unit in service' : 'units in service'),
+    s.overdue ? part(s.overdue, 'overdue', 'cd-over') : '', s.dueSoon ? part(s.dueSoon, 'due soon') : ''].filter(Boolean).join('<i>·</i>');
+  countUp(host);
+}
+
+/** Copies a value and says so. */
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast('Could not copy here; select the text instead');
+  }
+}
 
 /** Delete with the client's name typed. A client with machines or requests is refused (mark it inactive instead). */
 const deleteClient = (c, refresh) => confirmDelete({
