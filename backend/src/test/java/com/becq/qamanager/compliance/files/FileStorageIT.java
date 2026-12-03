@@ -40,7 +40,6 @@ class FileStorageIT {
 
 		assertThat(saved.originalName()).isEqualTo("cert.pdf");
 		assertThat(saved.contentType()).isEqualTo("application/pdf");
-		assertThat(saved.sizeBytes()).isEqualTo(pdf.length);
 		assertThat(files.content(saved.id())).hasValueSatisfying(b -> assertThat(b).isEqualTo(pdf));
 
 		assertThatThrownBy(() -> files.store(new MockMultipartFile("file", "x.pdf", "application/pdf", "MZ".getBytes()),

@@ -14,7 +14,7 @@ export function pagerBar({ total, page, pageSize }) {
 }
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
-export function openPopup(host, html, className = '') {
+function openPopup(host, html, className = '') {
   host.innerHTML = `<dialog class="co-dialog ${className}">${html}</dialog>`;
   const dialog = host.querySelector('dialog');
   dialog.addEventListener('close', () => dialog.remove());
@@ -30,7 +30,7 @@ export const TOO_LARGE = 'The file is larger than 2 MB.';
 const CLOUD = '<svg class="co-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17H6.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.5 9.5a3.8 3.8 0 0 1 .5 7.5h-1"/><path d="M12 11v9M8.5 16.8 12 20.3l3.5-3.5"/></svg>';
 
 /** The cloud button that downloads an uploaded file. */
-export const downloadButton = (x, esc) => `<a class="btn sm co-download" href="/api/files/${x.fileId}" download title="Download" aria-label="Download ${esc(x.fileName)}">${CLOUD}</a>`;
+const downloadButton = (x, esc) => `<a class="btn sm co-download" href="/api/files/${x.fileId}" download title="Download" aria-label="Download ${esc(x.fileName)}">${CLOUD}</a>`;
 
 const svg = (path) => `<svg class="co-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const TRASH = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>');
