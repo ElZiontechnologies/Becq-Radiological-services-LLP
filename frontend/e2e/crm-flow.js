@@ -748,10 +748,41 @@ globalThis.crmFlow = async (page) => {
     check('Card opens the hospital in the register with all its machines (icons, serials)', JSON.stringify(listed.sort()) === JSON.stringify([...mine].sort())
       && await page.locator('.tbl tbody .modality svg').count() === mine.length && (await text('#view h2')).includes(kgApi.name), listed.join(', '));
     check('Nothing on the hospital view leads to the Client Dashboard', await page.locator('#view a[href^="#client-dashboard"]').count() === 0);
-    await page.locator('.tbl tbody a', { hasText: mine[0] }).click();
+    const machineHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    check('Machines list ends in an Actions column (no empty column), one "⋯" per machine', machineHeads.at(-1) === 'Actions' && machineHeads.every(Boolean)
+      && await page.locator('.tbl tbody .act-cell .ra-more').count() === mine.length, machineHeads.join(' | '));
+    // A machine that has been in a request is refused; one added by mistake (imported, never used) is deleted.
+    const used = await page.evaluate(async (id) => {
+      const reqs = (await (await fetch('/api/requests?clientId=' + id)).json()).items;
+      for (const r of reqs) { const d = await (await fetch('/api/requests/' + r.id)).json(); if (d.items.length) return d.items[0].serialNo; }
+      return null;
+    }, hid);
+    const machineDelete = async (serial) => {
+      const row = page.locator('.tbl tbody tr', { hasText: serial }).first();
+      await row.locator('.ra-more').click();
+      await page.waitForTimeout(500);
+      await row.locator('[data-delete]').click();
+      await page.locator('#modal [name=confirm]').waitFor();
+      await page.fill('#modal [name=confirm]', serial);
+      await page.locator('#modal .btn.pri').click();
+      await page.waitForTimeout(1200);
+    };
+    if (used) {
+      await machineDelete(used);
+      check(`Delete refuses ${used} (it has been in a request) and says to decommission`, (await text('#modal')).includes('Decommission')
+        && (await page.evaluate(async (s) => (await (await fetch('/api/equipment?q=' + s)).json()).total, used)) === 1);
+      await page.keyboard.press('Escape');
+    }
+    const editHref = await page.locator('.tbl tbody tr', { hasText: 'SAMPLE-001' }).first().locator('.ra-btn').first().getAttribute('href');
+    await machineDelete('SAMPLE-001');
+    check('Edit opens the machine form; Delete with the serial typed removes a machine added by mistake', /^#equipment-register\/\d+\/edit$/.test(editHref || '')
+      && await page.locator('.tbl tbody tr', { hasText: 'SAMPLE-001' }).count() === 0
+      && (await page.evaluate(async () => (await (await fetch('/api/equipment?q=SAMPLE-001')).json()).total)) === 0);
+    const kept = mine.find((s) => s !== 'SAMPLE-001');
+    await page.locator('.tbl tbody a', { hasText: kept }).click();
     await page.waitForURL(/#equipment-register\/\d+$/);
     await page.waitForTimeout(700);
-    check('A machine opens its details; its hospital link goes back to the hospital view', (await text('#view h2')).includes(mine[0])
+    check('A machine opens its details; its hospital link goes back to the hospital view', (await text('#view h2')).includes(kept)
       && await page.locator(`#view a[href="#equipment-register/hospital/${hid}"]`).count() === 1);
     await open('equipment-register');
     await page.click('[data-view=table]');
@@ -780,7 +811,8 @@ globalThis.crmFlow = async (page) => {
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
     const cells = await row.innerText();
     check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road, Coimbatore, Tamil Nadu, 641018', '0422 2345678', 'office@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
-    check('Hospital, serial, phone and mail are links', await row.locator('a[href^="#client-dashboard/"]').count() === 1 && await row.locator('a[href^="#equipment-register/"]').count() === 1
+    check('Hospital (opens it in the register), serial, phone and mail are links', await row.locator('a[href^="#equipment-register/hospital/"]').count() === 1
+      && await row.locator('a[href^="#client-dashboard/"]').count() === 0 && await row.locator('a[href^="#equipment-register/"]').count() === 2
       && await row.locator('a[href^="tel:"]').count() === 1 && await row.locator('a[href^="mailto:"]').count() === 1);
     await open('client-dashboard');
     const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));

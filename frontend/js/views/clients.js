@@ -6,7 +6,7 @@ import {
 } from '../core.js';
 import { parseCells } from '../cells.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
+import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
@@ -24,15 +24,6 @@ export function clientsPage(box, { params, query: q }) {
 }
 
 /* ---------- List ---------- */
-
-/** The three row actions: edit, the hospital's portal logins (Password Management), delete. */
-const ACTION_ICONS = {
-  edit: '<path d="M11 2.5 13.5 5 6 12.5 3 13l.5-3z"/><path d="m9.5 4 2.5 2.5"/>',
-  login: '<circle cx="5.5" cy="10.5" r="3"/><path d="m7.6 8.4 6-6M11 5l2 2M12.5 3.5l1.5 1.5"/>',
-  delete: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4"/>',
-  more: '<circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/>'
-};
-const actionIcon = (name) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACTION_ICONS[name]}</svg>`;
 
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
@@ -62,10 +53,13 @@ function listPage(box, q) {
       <td>${mailLink(c.contactEmail)}</td>
       <td class="nw">${esc(c.eloraInstituteId || '–')}</td>
       <td class="num">${c.machines}</td>
-      <td class="nw">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c, i)}</td>` : ''}</tr>`))}</div>` +
+      <td class="nw">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+        { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
+        { icon: 'login', label: 'Username and password', href: `#password-management?client=${c.id}` },
+        { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
     resizableColumns(list, 'clients');
-    if (edit) wireRowActions(list, r.items, refresh);
+    if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
   };
   const refresh = filterList(box, {
     state,
@@ -96,67 +90,12 @@ const validUpto = (c) => {
   return c.earliestDue ? fmtDate(c.earliestDue) : 'No QA on record';
 };
 
-/** "⋯" opens three round icons that spring out one after another: edit, logins, delete. */
-const rowActions = (c, i) => `<div class="row-act">
-  <button type="button" class="ra-more" data-more="${i}" aria-expanded="false" aria-label="Actions for ${esc(c.name)}" title="Actions">${actionIcon('more')}</button>
-  <div class="ra-icons" role="group" aria-label="Actions for ${esc(c.name)}">
-    <a class="ra-btn" href="#client-dashboard/${c.id}/edit" title="Edit" aria-label="Edit ${esc(c.name)}">${actionIcon('edit')}</a>
-    <a class="ra-btn" href="#password-management?client=${c.id}" title="Username and password" aria-label="Username and password of ${esc(c.name)}">${actionIcon('login')}</a>
-    <button type="button" class="ra-btn bad" data-delete="${i}" title="Delete" aria-label="Delete ${esc(c.name)}">${actionIcon('delete')}</button>
-  </div></div>`;
-
-function wireRowActions(list, rows, refresh) {
-  const closeAll = (except) => $$('.row-act.open', list).forEach((a) => {
-    if (a === except) return;
-    a.classList.remove('open');
-    $('.ra-more', a).setAttribute('aria-expanded', 'false');
-  });
-  onClick(list, '[data-more]', (b) => {
-    const box = b.closest('.row-act');
-    const opening = !box.classList.contains('open');
-    closeAll(box);
-    box.classList.toggle('open', opening);
-    b.setAttribute('aria-expanded', String(opening));
-    if (opening) $('.ra-btn', box).focus();
-  });
-  onClick(list, '[data-delete]', (b) => { closeAll(); deleteClient(rows[Number(b.dataset.delete)], refresh); });
-  // Esc or a click elsewhere folds the icons back. The list box stays across redraws, so this is wired once.
-  if (list.dataset.actions) return;
-  list.dataset.actions = '1';
-  list.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
-  const outside = (e) => {
-    if (!list.isConnected) { document.removeEventListener('click', outside); return; }
-    if (!e.target.closest('.row-act')) closeAll();
-  };
-  document.addEventListener('click', outside);
-}
-
-/**
- * Delete, as GitHub deletes a repository: the person types the client's name. The server refuses a client that has
- * machines or requests (it should be made inactive), so no history is ever lost.
- */
-function deleteClient(c, refresh) {
-  const blocked = c.machines > 0;
-  modal({
-    title: `Delete ${c.name}`, submit: 'Delete this client', danger: true,
-    body: `${warning(blocked ? `${c.name} has ${plural(c.machines, 'machine')}. A client with machines or requests can't be deleted; mark it inactive instead.`
-      : 'This deletes the client, its contacts and its timeline notes. It can\'t be undone. A client with requests can\'t be deleted.')}
-      ${field('confirm', `To confirm, type "${esc(c.name)}"`, input('confirm', '', 'autocomplete="off" spellcheck="false"'), { required: true })}`,
-    onSubmit: async ({ confirm }) => {
-      if ((confirm || '') !== c.name) refuse('confirm', 'Type the client\'s name exactly as shown');
-      await post(`/api/clients/${c.id}/delete`, { confirm });
-      toast(`${c.name} deleted`);
-      await refresh();
-    }
-  });
-  const dialog = $('#modal form');
-  const go = $('.btn.pri', dialog);
-  const typed = dialog.elements.confirm;
-  // Like GitHub: the button wakes up only when the name is typed exactly.
-  const sync = () => { go.disabled = typed.value !== c.name; };
-  typed.addEventListener('input', sync);
-  sync();
-}
+/** Delete with the client's name typed. A client with machines or requests is refused (mark it inactive instead). */
+const deleteClient = (c, refresh) => confirmDelete({
+  title: `Delete ${c.name}`, what: 'client', word: c.name, url: `/api/clients/${c.id}/delete`, done: refresh,
+  note: c.machines > 0 ? `${c.name} has ${plural(c.machines, 'machine')}. A client with machines or requests can't be deleted; mark it inactive instead.`
+    : 'This deletes the client, its contacts and its timeline notes. It can\'t be undone. A client with requests can\'t be deleted.'
+});
 
 /* ---------- Import from Excel ---------- */
 

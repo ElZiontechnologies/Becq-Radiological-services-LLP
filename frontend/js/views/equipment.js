@@ -5,11 +5,13 @@ import {
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { addressOf, clientLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
+import { addressOf, hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
-import { download, fetchAll, inlineEdit, listTools, resizableColumns, saveClient, saveMachine, wireListTools } from './datatable.js';
+import {
+  confirmDelete, download, fetchAll, inlineEdit, listTools, resizableColumns, rowActions, saveClient, saveMachine, wireListTools, wireRowActions
+} from './datatable.js';
 import {
   allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
 } from './shared.js';
@@ -200,11 +202,14 @@ const MACHINE_EDITS = {
  * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
  */
 function registerTable(items) {
+  // The last column holds Start QA; it is left out while no row has one.
+  const qa = items.map(startQa);
+  const qaColumn = qa.some(Boolean);
   return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact',
-    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ''], items.map((m, i) => `<tr>
+    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(qaColumn ? [''] : [])], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
     <td class="nw">${esc(m.clientCode)}</td>
-    <td data-edit="hospital" data-row="${i}">${clientLink(m)}</td>
+    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
     <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
     <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
@@ -212,7 +217,7 @@ function registerTable(items) {
     <td>${modality(m.modality)}</td>
     <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
     <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
-    <td class="right">${startQa(m)}</td></tr>`));
+    ${qaColumn ? `<td class="right">${qa[i]}</td>` : ''}</tr>`));
 }
 
 /* ---------- Due tracking ---------- */
@@ -411,16 +416,29 @@ async function hospitalPage(box, id) {
   const [c, machines] = await Promise.all([get(`/api/clients/${encodeURIComponent(id)}`), get(`/api/equipment?clientId=${encodeURIComponent(id)}`)]);
   const primary = primaryContact(c);
   const live = machines.items.filter((m) => m.status !== 'DECOMMISSIONED').length;
+  const edit = can.editEquipment();
   box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`, [
     '<a class="btn" href="#equipment-register">Back to Equipment Register</a>',
-    can.editEquipment() && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
+    edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
   ].join(''), `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
     `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
       ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
       ['Phone', c.phone], ['Email', (primary && primary.email) || c.email], ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
     <h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
-    ${machines.items.length ? `<div class="wide-list">${machineTable(machines.items, { client: false })}</div>` : empty('No machines yet',
-      can.editEquipment() && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+    ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
+      ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
+      { icon: 'delete', label: 'Delete' }]) : null })}</div>` : empty('No machines yet',
+      edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+  if (edit && machines.items.length) {
+    wireRowActions($('[data-machines]', box), (i) => {
+      const m = machines.items[i];
+      confirmDelete({
+        title: `Delete ${m.serialNo}`, what: 'machine', word: m.serialNo, url: `/api/equipment/${m.id}/delete`,
+        done: () => load(box, () => hospitalPage(box, id)),
+        note: 'This deletes a machine added by mistake. It can\'t be undone. A machine that has been in a request or has history can\'t be deleted; decommission it instead.'
+      });
+    });
+  }
 }
 
 async function machinePage(box, id) {

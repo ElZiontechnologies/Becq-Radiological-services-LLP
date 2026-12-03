@@ -109,6 +109,15 @@ public class EquipmentController {
 		return Map.of("id", id);
 	}
 
+	/** {"confirm": the exact serial number}. Refused for a machine with requests or history. */
+	@PostMapping("/{id}/delete")
+	public Map<String, Object> delete(@PathVariable long id, @RequestBody Confirm body, @AuthenticationPrincipal SessionUser user) {
+		return equipment.delete(id, body.confirm(), user);
+	}
+
+	record Confirm(String confirm) {
+	}
+
 	/** Checks only, unless the caller says dryRun: false. */
 	@PostMapping("/import")
 	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {

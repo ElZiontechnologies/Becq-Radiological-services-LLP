@@ -47,6 +47,7 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /equipment` (`clientId modality status q page`), `/equipment/cards` (`modality status q page`: hospitals with their matching `machines`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
+| `POST /equipment/{id}/delete` (`confirm`: the exact serial number; 409 when it has requests or history) | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
 | `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
@@ -129,8 +130,12 @@ schedule or authorise** before calling.
   fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
   window changes size. Filters and search work as in the table. A card (or its "+N") opens the hospital **inside the
   register** (`#equipment-register/hospital/{id}`): its details (address, licensee, contact, phone, email, eLORA ID,
-  GSTIN) and its machines with their icons; a machine opens its page, whose hospital link leads back here. Nothing on
-  these pages leads to the Client Dashboard. **Cards | Table** switches view (`?view=table`); the
+  GSTIN) and its machines with their icons, ending in an **Actions** column (ADMIN, ENGINEER): "⋯" springs out Edit and
+  Delete, as on the Client Dashboard. Delete needs the exact serial number typed; a machine that has been in a request,
+  has a tube change or is named on the timeline is refused ("decommission it instead"), so no history is lost. A machine
+  opens its page, whose hospital link leads back here. Hospital names in the register table and the due list open this
+  view too; nothing in the register leads to the Client Dashboard. A table never ends in an empty column: the Start QA
+  column shows only once the QA &amp; Reports module exists. **Cards | Table** switches view (`?view=table`); the
   table keeps the eLORA columns, editing in place and picking machines for QR stickers.
 - The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
   hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and

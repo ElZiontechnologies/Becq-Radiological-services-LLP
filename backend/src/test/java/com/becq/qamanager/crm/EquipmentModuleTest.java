@@ -315,6 +315,23 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		return ((List<Map<String, Object>>) card.get("machines")).stream().map(m -> m.get("serialNo")).toList();
 	}
 
+	/** Delete asks for the exact serial and never removes a machine with requests or history. */
+	@Test
+	void deleteNeedsTheSerialAndNoHistory() {
+		long client = client("KG Hospital");
+		long typo = machine(client, "A1", null);
+		long used = machine(client, "B2", null);
+		request(client, used);
+		assertThat(refused(() -> equipment.delete(typo, "a1", admin)).field()).isEqualTo("confirm");
+		assertThat(refused(() -> equipment.delete(typo, "A1", accounts)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> equipment.delete(used, "B2", admin))).hasMessageContaining("1 request").hasMessageContaining("Decommission");
+		equipment.delete(typo, " A1 ", engineer);
+		assertThat(refused(() -> equipment.get(typo)).status()).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(jdbc.sql("SELECT details ->> 'serialNo' FROM crm_audit WHERE action = 'DELETE' AND entity = 'EQUIPMENT'").query(String.class).single())
+			.isEqualTo("A1");
+		assertThat(equipment.get(used)).containsEntry("serialNo", "B2");
+	}
+
 	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");

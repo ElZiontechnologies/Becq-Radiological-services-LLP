@@ -456,6 +456,40 @@ public class EquipmentService {
 	}
 
 	/**
+	 * Deletes a machine added by mistake. The person types its exact serial number. A machine that has been in a
+	 * request, has a tube change or is named on the hospital's timeline is never deleted, so no history is lost: it is
+	 * decommissioned instead. The audit log keeps what was deleted.
+	 */
+	@Transactional
+	public Map<String, Object> delete(long id, String typedSerial, SessionUser user) {
+		Access.require(user, Access.EQUIPMENT_EDIT);
+		Map<String, Object> machine = jdbc.sql("SELECT serial_no, modality, client_id FROM equipment WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElseThrow(EquipmentService::notFound);
+		String serial = (String) machine.get("serial_no");
+		if (typedSerial == null || !typedSerial.strip().equals(serial)) {
+			throw ApiException.invalid("confirm", "Type the serial number exactly as shown to delete it");
+		}
+		long requests = count("SELECT count(*) FROM service_request_item WHERE equipment_id = :id", id);
+		long history = count("SELECT count(*) FROM equipment_tube_history WHERE equipment_id = :id", id)
+				+ count("SELECT count(*) FROM client_activity WHERE equipment_id = :id", id);
+		if (requests > 0 || history > 0) {
+			throw ApiException.conflict("confirm", serial + (requests > 0 ? " has been in " + requests + (requests == 1 ? " request" : " requests")
+					: " has history on record") + ", so it can't be deleted. Decommission it instead");
+		}
+		jdbc.sql("DELETE FROM equipment WHERE id = :id").param("id", id).update();
+		audit.record(user, "DELETE", CrmAudit.EQUIPMENT, id,
+				Map.of("serialNo", serial, "modality", machine.get("modality"), "clientId", machine.get("client_id")));
+		return Map.of("id", id, "deleted", true);
+	}
+
+	private long count(String sql, long id) {
+		return jdbc.sql(sql).param("id", id).query(Long.class).single();
+	}
+
+	/**
 	 * Called by QA & Reports when a report is authorised, inside its own transaction. The caller checks who may
 	 * authorise. PASS moves the due date; FAIL is only recorded.
 	 */
