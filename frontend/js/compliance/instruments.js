@@ -7,8 +7,7 @@ const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 export function renderInstruments(body, h) {
   const { esc, api } = h.ctx;
   let all = false;
-  body.innerHTML = `<section class="co-card"><div class="co-card-head"><div><h3>Test instruments</h3>
-    <p class="co-sub">A report is valid only if the meter used was calibrated. Alerts start 45 days before a calibration ends.</p></div>
+  body.innerHTML = `<section class="co-card"><div class="co-card-head"><h3>Instruments</h3>
     <div class="co-actions"><label class="co-check"><input type="checkbox" data-all> Show inactive</label>
     ${h.canEdit ? '<button class="btn pri sm" data-add>Add instrument</button>' : ''}</div></div>
     <div data-form></div><div data-list class="co-loading">Loading…</div></section><div data-detail></div>`;
@@ -101,9 +100,9 @@ export function renderInstruments(body, h) {
         <td>${esc(c.lab || '–')}</td><td class="co-mono">${esc(c.certificateNo || '–')}</td><td>${h.fmtDate(c.calibratedOn)}</td><td>${h.fmtDate(c.validUntil)}</td><td>${file(c)}</td>
         <td class="co-row-actions">${!c.active ? '<span class="co-sub">Removed</span>' : edit ? `<button class="btn ghost sm" data-remove="${c.id}">Remove</button>` : ''}</td></tr>`), 'No calibration recorded.')) +
       card('Intermediate checks', 'check', 'Add check', table(['Date', 'By', 'Result', 'Remarks', 'File'], checks.map((c) => `<tr><td>${h.fmtDate(c.checkedOn)}</td><td>${esc(c.checkedBy)}</td>
-        <td><span class="co-badge ${c.result === 'PASS' ? 'valid' : 'expired'}">${c.result === 'PASS' ? 'Pass' : 'Fail'}</span></td><td>${esc(c.remarks || '')}</td><td>${file(c)}</td></tr>`), 'No intermediate checks yet.')) +
+        <td><span class="co-badge ${c.result === 'PASS' ? 'valid' : 'expired'}">${c.result === 'PASS' ? 'Pass' : 'Fail'}</span></td><td>${esc(c.remarks || '')}</td><td>${file(c)}</td></tr>`), 'No checks yet.')) +
       card('Usage history', 'use', '', table(['Test date', 'Request', 'Client', 'ULR'], usage.map((u) => `<tr><td>${h.fmtDate(u.testDate)}</td><td>${esc(u.requestNo)}</td><td>${esc(u.clientName)}</td><td class="co-mono">${esc(u.ulrNo || '–')}</td></tr>`),
-        'No tests yet. QA &amp; Reports will fill this when that module is built.')) + '<div data-preview></div>';
+        'No tests yet.')) + '<div data-preview></div>';
 
     const after = (d) => { show(d); load(); };
     const add = (key, fn) => { const b = detailBox.querySelector(`[data-new="${key}"]`); if (b) b.addEventListener('click', () => fn(detailBox.querySelector(`[data-slot="${key}"]`))); };
