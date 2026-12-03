@@ -33,9 +33,7 @@ public class InvoiceService {
 	static final String INVOICE = "INVOICE";
 	static final String RECEIPT = "RECEIPT";
 	private static final Set<String> MODES = Set.of("UPI", "BANK_TRANSFER", "CHEQUE", "CASH");
-	private static final int MAX_LINES = 50;
 	private static final int MAX_ROWS = 500;
-	private static final BigDecimal MAX_QUANTITY = BigDecimal.valueOf(9999);
 	private static final Map<String, String> SERVICE_LABELS = Map.of("QA_TEST", "QA test", "RADIATION_SURVEY",
 			"Radiation survey", "OTHER", "Service");
 	private static final Map<String, String> MODALITY_LABELS = Map.of("FIXED_RADIOGRAPHY", "Fixed radiography",
@@ -43,19 +41,20 @@ public class InvoiceService {
 			"MAMMOGRAPHY", "Mammography", "IOPA", "IOPA (intra-oral)", "OPG", "OPG", "CBCT", "CBCT", "BMD", "BMD (DEXA)");
 
 	/** Paid so far, the balance and how the invoice stands, for lists and the invoice page. */
-	static final String MONEY_SQL = """
-			coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0) AS "settled",
-			i.total - coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0) AS "balance"
-			""";
+	static final String MONEY_SQL = "  " + Books.SETTLED + " AS \"settled\", " + Books.CREDITS + " AS \"credits\", "
+			+ Books.DEBITS + " AS \"debits\", " + Books.BALANCE + " AS \"balance\"\n";
+
 
 	private final JdbcClient jdbc;
 	private final SetupService setup;
+	private final Books books;
 	private final CrmAudit audit;
 	private final Today today;
 
-	public InvoiceService(JdbcClient jdbc, SetupService setup, CrmAudit audit, Today today) {
+	public InvoiceService(JdbcClient jdbc, SetupService setup, Books books, CrmAudit audit, Today today) {
 		this.jdbc = jdbc;
 		this.setup = setup;
+		this.books = books;
 		this.audit = audit;
 		this.today = today;
 	}
@@ -122,6 +121,13 @@ public class InvoiceService {
 				       u.full_name AS "by"
 				FROM receipt rc LEFT JOIN app_user u ON u.id = rc.created_by
 				WHERE rc.invoice_id = :id ORDER BY rc.receipt_date, rc.id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		invoice.put("adjustments", jdbc.sql("""
+				SELECT n.id, n.note_no AS "noteNo", n.kind, n.status, n.note_date AS "noteDate", n.reason, n.taxable,
+				       n.total, n.cancel_reason AS "cancelReason"
+				FROM invoice_note n WHERE n.invoice_id = :id ORDER BY n.note_date, n.id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
@@ -263,6 +269,13 @@ public class InvoiceService {
 			throw ApiException.conflict(null, "DRAFT".equals(row.get("status"))
 					? "A draft has no number; delete it instead" : "This invoice is already cancelled");
 		}
+		boolean notes = jdbc.sql("SELECT EXISTS (SELECT 1 FROM invoice_note WHERE invoice_id = :id AND status = 'ISSUED')")
+			.param("id", id)
+			.query(Boolean.class)
+			.single();
+		if (notes) {
+			throw ApiException.conflict(null, "This invoice has credit or debit notes. Cancel them first");
+		}
 		String reason = Checks.reason(rawReason, 10, 500);
 		jdbc.sql("""
 				UPDATE invoice SET status = 'CANCELLED', cancel_reason = :reason, cancelled_at = now(),
@@ -341,53 +354,8 @@ public class InvoiceService {
 						+ (request.get("billedOn") == null ? " on a draft" : " on " + request.get("billedOn")));
 			}
 		}
-		List<InvoiceForm.Line> lines = form.lines() == null ? List.of() : form.lines();
-		if (lines.isEmpty()) {
-			throw ApiException.invalid("lines", "Add at least one item");
-		}
-		if (lines.size() > MAX_LINES) {
-			throw ApiException.invalid("lines", "An invoice can have at most " + MAX_LINES + " items");
-		}
-		String defaultSac = (String) setup.profile().get("sacCode");
-		List<InvoiceForm.Line> clean = new ArrayList<>();
-		for (int n = 0; n < lines.size(); n++) {
-			InvoiceForm.Line line = lines.get(n);
-			String at = "Item " + (n + 1) + ": ";
-			if (line == null) {
-				throw ApiException.invalid("lines", at + "is empty");
-			}
-			String description = Checks.text(line.description(), 300, "lines", at + "description");
-			if (description == null) {
-				throw ApiException.invalid("lines", at + "description is required");
-			}
-			String sac = Checks.text(line.sacCode(), 8, "lines", at + "SAC code");
-			if (sac != null && !sac.matches("[0-9]{4,8}")) {
-				throw ApiException.invalid("lines", at + "SAC code has 4 to 8 digits");
-			}
-			BigDecimal qty = line.quantity() == null ? BigDecimal.ONE : line.quantity();
-			if (qty.signum() <= 0 || qty.compareTo(MAX_QUANTITY) > 0 || qty.scale() > 2) {
-				throw ApiException.invalid("lines", at + "quantity must be between 0.01 and 9999");
-			}
-			if (line.unitPrice() == null || line.unitPrice().signum() < 0 || line.unitPrice().scale() > 2) {
-				throw ApiException.invalid("lines", at + "enter a price in rupees, at most 2 decimals");
-			}
-			BigDecimal discount = line.discountPct() == null ? BigDecimal.ZERO : line.discountPct();
-			if (discount.signum() < 0 || discount.compareTo(BigDecimal.valueOf(100)) > 0 || discount.scale() > 2) {
-				throw ApiException.invalid("lines", at + "discount must be between 0 and 100%");
-			}
-			if (line.equipmentId() != null) {
-				boolean ours = jdbc.sql("SELECT EXISTS (SELECT 1 FROM equipment WHERE id = :id AND client_id = :clientId)")
-					.param("id", line.equipmentId())
-					.param("clientId", form.clientId())
-					.query(Boolean.class)
-					.single();
-				if (!ours) {
-					throw ApiException.invalid("lines", at + "the machine belongs to another client");
-				}
-			}
-			clean.add(new InvoiceForm.Line(description, sac == null ? defaultSac : sac, line.equipmentId(), qty,
-					line.unitPrice(), discount));
-		}
+		List<InvoiceForm.Line> clean = books.cleanLines(form.lines(), form.clientId(),
+				(String) setup.profile().get("sacCode"), "invoice");
 		return new Checked(form.clientId(), form.requestId(), date, due,
 				Checks.text(form.reference(), 120, "reference", "Reference"), Checks.text(form.notes(), 2000, "notes", "Notes"),
 				Checks.text(form.terms(), 2000, "terms", "Terms"), clean, Boolean.TRUE.equals(form.issue()));
@@ -454,7 +422,7 @@ public class InvoiceService {
 			if (totals.total().signum() <= 0) {
 				throw ApiException.invalid("lines", "An invoice must be for more than ₹0");
 			}
-			number = nextNumber((String) profile.get("invoicePrefix"), checked.date());
+			number = books.nextNumber(INVOICE, (String) profile.get("invoicePrefix"), checked.date());
 			jdbc.sql("UPDATE invoice SET status = 'ISSUED', invoice_no = :no, issued_at = now() WHERE id = :id")
 				.param("no", number)
 				.param("id", id)
@@ -486,22 +454,6 @@ public class InvoiceService {
 		return result;
 	}
 
-	/**
-	 * The next number of the invoice date's financial year. The row stays locked until the transaction ends, so two
-	 * invoices issued at once get different numbers and a failed save leaves no gap.
-	 */
-	private String nextNumber(String prefix, LocalDate date) {
-		int number = jdbc.sql("""
-				INSERT INTO accounts_number (series, financial_year, next_number) VALUES (:series, :fy, 2)
-				ON CONFLICT (series, financial_year) DO UPDATE SET next_number = accounts_number.next_number + 1
-				RETURNING next_number - 1""")
-			.param("series", INVOICE)
-			.param("fy", InvoiceMath.financialYear(date))
-			.query(Integer.class)
-			.single();
-		return InvoiceMath.invoiceNumber(prefix, date, number);
-	}
-
 	private long addReceipt(long invoiceId, LocalDate invoiceDate, ReceiptForm form, SessionUser user) {
 		LocalDate date = form.receiptDate() == null ? today.date()
 				: Checks.date(form.receiptDate(), "receiptDate", "Receipt date");
@@ -527,7 +479,7 @@ public class InvoiceService {
 		if (reference == null && !"CASH".equals(mode)) {
 			throw ApiException.invalid("reference", "Enter the UTR, transaction or cheque number");
 		}
-		BigDecimal balance = jdbc.sql("SELECT i.total - coalesce((SELECT sum(amount + tds) FROM receipt WHERE invoice_id = i.id), 0) FROM invoice i WHERE i.id = :id")
+		BigDecimal balance = jdbc.sql("SELECT " + Books.BALANCE + " FROM invoice i WHERE i.id = :id")
 			.param("id", invoiceId)
 			.query(BigDecimal.class)
 			.single();

@@ -2,7 +2,7 @@
 
 For developers of the other BECQ QA Manager modules: what Accounts does and how to read its data.
 
-## What is built (phase 1, PRD "Must")
+## What is built
 
 | PRD | Built |
 |---|---|
@@ -10,11 +10,13 @@ For developers of the other BECQ QA Manager modules: what Accounts does and how 
 | AC-05 | A4 tax invoice: BECQ letterhead, GSTIN, PAN, bill-to and place of supply, items with SAC, taxes, round-off, amount in words, bank details, signatory. "DRAFT" / "CANCELLED" across the page when it applies |
 | AC-06 | Receipts: amount, TDS, mode (UPI, bank transfer, cheque, cash), UTR or cheque number. Can be recorded while saving the invoice |
 | AC-07 | Outstanding per client with ageing 0-30, 31-60, 61-90, over 90 days (from the invoice date) and overdue (past the due date) |
-| AC-10 | Monthly GST summary per financial year: taxable, CGST, SGST, IGST, round-off, total |
+| AC-10 | Monthly GST summary per financial year: taxable, CGST, SGST, IGST, round-off, total; credit notes lower their month, debit notes raise it |
+| AC-02 | Quotations on the same form (validity date instead of due date), numbered QT/26-27/0001: Draft → Sent → Accepted or Rejected; an accepted one becomes a draft invoice with **Convert to invoice**. Printed as a QUOTATION; past its validity it shows "Expired" |
+| AC-08 | Credit and debit notes against an issued invoice, from the invoice page: date, reason, taxable value; taxed like the invoice; numbered CN/26-27/0001 and DN/26-27/0001; printable; cancelled with a reason |
+| AC-09 | Expenses: travel, calibration, consumables, other; paid to, mode, bill or UTR number, optional service request; month view with totals per category; editable and deletable (audited) |
+| AC-11 | **Export to Excel** (Invoices list and GST Summary): one .xlsx per financial year with Invoices, Receipts, Credit & Debit Notes and Expenses sheets |
 
 No rate card (AC-01): decided on 3 Dec 2026; prices are entered on each invoice.
-
-Not yet (phase 2): quotations (AC-02), credit and debit notes (AC-08), expenses (AC-09), Excel export (AC-11).
 
 ## Rules
 
@@ -23,12 +25,18 @@ Not yet (phase 2): quotations (AC-02), credit and debit notes (AC-08), expenses 
 - An issued invoice is never edited or deleted, only cancelled with a reason; its number stays used. A draft can be deleted.
 - A request is billed on one invoice at a time; cancelling that invoice frees the request. Only a COMPLETED request can be billed.
 - The buyer's name, address, GSTIN and state are kept on the invoice as they were on the day it was saved.
+- Balance = invoice total + issued debit notes − issued credit notes − receipts and TDS.
+- A credit note can't be more than the balance. A debit note whose money is already received can't be cancelled. An invoice with
+  issued notes can't be cancelled until the notes are.
+- A quotation can be changed while Draft or Sent; once Accepted or Rejected it can't. One accepted quotation makes one invoice
+  (again only if that invoice is cancelled).
 - Amount + TDS of a receipt can't be more than the balance. Totals are rounded to the nearest rupee; taxes are kept to the paisa.
 - The server works out every figure; the form's live totals (`frontend/js/money.js`) are only a preview of the same sums.
 
 ## Tables (migration `V10__accounts.sql`)
 
-`accounts_profile` (BECQ's details, one row; moves to Settings later), `accounts_number` (numbers per financial
+`accounts_profile` (BECQ's details, one row; moves to Settings later), `accounts_number`, `quotation`, `quotation_line`,
+`invoice_note`, `expense` (V11), (numbers per financial
 year), `invoice`, `invoice_line`, `receipt`. Accounts reads `app_setting.company_state_code` (owned by Settings) and clients,
 machines and requests (owned by the CRM); it never writes them.
 
@@ -40,14 +48,24 @@ once that role exists). Change: ADMIN, ACCOUNTS. Engineers and viewers get 403.
 | Endpoint | What |
 |---|---|
 | `GET /profile`, `PUT /profile` | BECQ's invoice details, with `companyStateCode` and `canManage` |
-| `GET /invoices?status&clientId&q` | Invoices with `total`, `settled`, `balance`, `paymentStatus` (DRAFT, UNPAID, PART_PAID, PAID, OVERDUE, CANCELLED) |
-| `GET /invoices/{id}` | One invoice with lines, receipts and the company details for printing |
+| `GET /invoices?status&clientId&q` | Invoices with `total`, `settled`, `credits`, `debits`, `balance`, `paymentStatus` (DRAFT, UNPAID, PART_PAID, PAID, OVERDUE, CANCELLED) |
+| `GET /invoices/{id}` | One invoice with lines, receipts, `adjustments` (its notes) and the company details for printing |
 | `GET /billable?clientId` | Completed requests of a client not billed yet |
 | `GET /from-request/{requestId}` | Invoice items for a request, one per machine with a report, without prices (not saved) |
 | `POST /invoices`, `PUT /invoices/{id}` | Save: `{clientId, requestId, invoiceDate, dueDate, reference, notes, terms, lines, issue, version, payment}` |
 | `DELETE /invoices/{id}?version` | Delete a draft |
 | `POST /invoices/{id}/cancel` | `{version, reason}` |
 | `POST /invoices/{id}/receipts` | `{receiptDate, amount, tds, mode, reference, notes}` |
+| `GET /quotations?status&q`, `GET /quotations/{id}` | Quotations (`expired`, `next` statuses, `canConvert`) |
+| `POST /quotations`, `PUT /quotations/{id}` | `{clientId, quoteDate, validUntil, reference, notes, terms, lines, version}` |
+| `POST /quotations/{id}/status` | `{status: SENT/ACCEPTED/REJECTED, version}` |
+| `POST /quotations/{id}/convert` | `{version}` → `{invoiceId}` of the new draft invoice |
+| `GET /notes?kind`, `GET /notes/{id}` | Credit and debit notes |
+| `POST /invoices/{id}/notes` | `{kind: CREDIT/DEBIT, noteDate, reason, taxable}` |
+| `POST /notes/{id}/cancel` | `{reason}` |
+| `GET /expenses?month&category` | A month's expenses with `byCategory` and `total` |
+| `POST /expenses`, `PUT /expenses/{id}`, `DELETE /expenses/{id}` | `{expenseDate, category, description, amount, paidTo, mode, reference, requestId}` |
+| `GET /export.xlsx?fy=26-27` | The auditor's workbook (ADMIN, ACCOUNTS) |
 | `GET /outstanding` | Per client balance and ageing, with totals |
 | `GET /gst-summary?fy=26-27` | Months and totals of a financial year |
 

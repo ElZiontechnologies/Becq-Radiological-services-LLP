@@ -5,6 +5,10 @@ import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,18 +24,31 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/accounts")
 public class AccountsController {
 
-	/** Cancelling an invoice: its version and why. */
+	/** Cancelling an invoice or a note: its version (invoices) and why. */
 	public record CancelBody(Integer version, String reason) {
+	}
+
+	/** A quotation's new status, or a conversion, with its version. */
+	public record StatusBody(String status, Integer version) {
 	}
 
 	private final SetupService setup;
 	private final InvoiceService invoices;
 	private final ReportService reports;
+	private final QuotationService quotations;
+	private final NoteService notes;
+	private final ExpenseService expenses;
+	private final ExportService export;
 
-	public AccountsController(SetupService setup, InvoiceService invoices, ReportService reports) {
+	public AccountsController(SetupService setup, InvoiceService invoices, ReportService reports,
+			QuotationService quotations, NoteService notes, ExpenseService expenses, ExportService export) {
 		this.setup = setup;
 		this.invoices = invoices;
 		this.reports = reports;
+		this.quotations = quotations;
+		this.notes = notes;
+		this.expenses = expenses;
+		this.export = export;
 	}
 
 	/* ---------- BECQ's details ---------- */
@@ -100,6 +117,107 @@ public class AccountsController {
 	public Map<String, Object> receive(@PathVariable long id, @RequestBody ReceiptForm form,
 			@AuthenticationPrincipal SessionUser user) {
 		return invoices.receive(id, form, user);
+	}
+
+	/* ---------- Quotations ---------- */
+
+	@GetMapping("/quotations")
+	public Map<String, Object> quotations(@RequestParam(required = false) String status,
+			@RequestParam(required = false) String q, @AuthenticationPrincipal SessionUser user) {
+		return quotations.list(status, q, user);
+	}
+
+	@GetMapping("/quotations/{id}")
+	public Map<String, Object> quotation(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return quotations.get(id, user);
+	}
+
+	@PostMapping("/quotations")
+	public Map<String, Object> createQuotation(@RequestBody QuotationService.QuotationForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return quotations.create(form, user);
+	}
+
+	@PutMapping("/quotations/{id}")
+	public Map<String, Object> updateQuotation(@PathVariable long id, @RequestBody QuotationService.QuotationForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return quotations.update(id, form, user);
+	}
+
+	@PostMapping("/quotations/{id}/status")
+	public Map<String, Object> quotationStatus(@PathVariable long id, @RequestBody StatusBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return quotations.setStatus(id, body.status(), body.version(), user);
+	}
+
+	/** An accepted quotation becomes a draft invoice. */
+	@PostMapping("/quotations/{id}/convert")
+	public Map<String, Object> convert(@PathVariable long id, @RequestBody StatusBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return quotations.convert(id, body.version(), user);
+	}
+
+	/* ---------- Credit and debit notes ---------- */
+
+	@GetMapping("/notes")
+	public List<Map<String, Object>> notes(@RequestParam(required = false) String kind,
+			@AuthenticationPrincipal SessionUser user) {
+		return notes.list(kind, user);
+	}
+
+	@GetMapping("/notes/{id}")
+	public Map<String, Object> note(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return notes.get(id, user);
+	}
+
+	@PostMapping("/invoices/{id}/notes")
+	public Map<String, Object> addNote(@PathVariable long id, @RequestBody NoteService.NoteForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return notes.create(id, form, user);
+	}
+
+	@PostMapping("/notes/{id}/cancel")
+	public Map<String, Object> cancelNote(@PathVariable long id, @RequestBody CancelBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return notes.cancel(id, body.reason(), user);
+	}
+
+	/* ---------- Expenses ---------- */
+
+	@GetMapping("/expenses")
+	public Map<String, Object> expenses(@RequestParam(required = false) String month,
+			@RequestParam(required = false) String category, @AuthenticationPrincipal SessionUser user) {
+		return expenses.list(month, category, user);
+	}
+
+	@PostMapping("/expenses")
+	public Map<String, Object> addExpense(@RequestBody ExpenseService.ExpenseForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return expenses.save(null, form, user);
+	}
+
+	@PutMapping("/expenses/{id}")
+	public Map<String, Object> changeExpense(@PathVariable long id, @RequestBody ExpenseService.ExpenseForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return expenses.save(id, form, user);
+	}
+
+	@DeleteMapping("/expenses/{id}")
+	public Map<String, Object> deleteExpense(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		expenses.delete(id, user);
+		return Map.of("id", id);
+	}
+
+	/* ---------- Excel for the auditor ---------- */
+
+	@GetMapping("/export.xlsx")
+	public ResponseEntity<byte[]> exportWorkbook(@RequestParam(required = false) String fy,
+			@AuthenticationPrincipal SessionUser user) {
+		ExportService.Workbook book = export.workbook(fy, user);
+		return ResponseEntity.ok()
+			.contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(book.fileName()).build().toString())
+			.body(book.bytes());
 	}
 
 	/* ---------- Reports ---------- */

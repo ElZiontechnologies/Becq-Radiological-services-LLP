@@ -1,0 +1,121 @@
+package com.becq.qamanager.accounts;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Checks;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * What invoices, quotations and notes share: document numbers per financial year, the checks on items, and how an
+ * invoice's balance is worked out.
+ */
+@Component
+public class Books {
+
+	/** Receipts and TDS against invoice alias i. */
+	static final String SETTLED = "coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0)";
+	/** Issued credit notes against invoice alias i. */
+	static final String CREDITS = "coalesce((SELECT sum(n.total) FROM invoice_note n WHERE n.invoice_id = i.id"
+			+ " AND n.kind = 'CREDIT' AND n.status = 'ISSUED'), 0)";
+	/** Issued debit notes against invoice alias i. */
+	static final String DEBITS = "coalesce((SELECT sum(n.total) FROM invoice_note n WHERE n.invoice_id = i.id"
+			+ " AND n.kind = 'DEBIT' AND n.status = 'ISSUED'), 0)";
+	/** What the client still owes on invoice alias i: total, plus debit notes, less credit notes, receipts and TDS. */
+	static final String BALANCE = "(i.total + " + DEBITS + " - " + CREDITS + " - " + SETTLED + ")";
+
+	private static final int MAX_LINES = 50;
+	private static final BigDecimal MAX_QUANTITY = BigDecimal.valueOf(9999);
+
+	private final JdbcClient jdbc;
+
+	public Books(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/**
+	 * The next number of the date's financial year for a series, as PREFIX/26-27/0001. The row stays locked until the
+	 * transaction ends, so two documents saved at once get different numbers and a failed save leaves no gap.
+	 */
+	String nextNumber(String series, String prefix, LocalDate date) {
+		int number = jdbc.sql("""
+				INSERT INTO accounts_number (series, financial_year, next_number) VALUES (:series, :fy, 2)
+				ON CONFLICT (series, financial_year) DO UPDATE SET next_number = accounts_number.next_number + 1
+				RETURNING next_number - 1""")
+			.param("series", series)
+			.param("fy", InvoiceMath.financialYear(date))
+			.query(Integer.class)
+			.single();
+		return InvoiceMath.invoiceNumber(prefix, date, number);
+	}
+
+	/** Checked and cleaned items of an invoice or quotation; an empty SAC code takes the company's. */
+	List<InvoiceForm.Line> cleanLines(List<InvoiceForm.Line> given, long clientId, String defaultSac, String document) {
+		List<InvoiceForm.Line> lines = given == null ? List.of() : given;
+		if (lines.isEmpty()) {
+			throw ApiException.invalid("lines", "Add at least one item");
+		}
+		if (lines.size() > MAX_LINES) {
+			throw ApiException.invalid("lines", "A" + (document.startsWith("i") ? "n " : " ") + document
+					+ " can have at most " + MAX_LINES + " items");
+		}
+		List<InvoiceForm.Line> clean = new ArrayList<>();
+		for (int n = 0; n < lines.size(); n++) {
+			InvoiceForm.Line line = lines.get(n);
+			String at = "Item " + (n + 1) + ": ";
+			if (line == null) {
+				throw ApiException.invalid("lines", at + "is empty");
+			}
+			String description = Checks.text(line.description(), 300, "lines", at + "description");
+			if (description == null) {
+				throw ApiException.invalid("lines", at + "description is required");
+			}
+			String sac = Checks.text(line.sacCode(), 8, "lines", at + "SAC code");
+			if (sac != null && !sac.matches("[0-9]{4,8}")) {
+				throw ApiException.invalid("lines", at + "SAC code has 4 to 8 digits");
+			}
+			BigDecimal qty = line.quantity() == null ? BigDecimal.ONE : line.quantity();
+			if (qty.signum() <= 0 || qty.compareTo(MAX_QUANTITY) > 0 || qty.scale() > 2) {
+				throw ApiException.invalid("lines", at + "quantity must be between 0.01 and 9999");
+			}
+			if (line.unitPrice() == null || line.unitPrice().signum() < 0 || line.unitPrice().scale() > 2) {
+				throw ApiException.invalid("lines", at + "enter a price in rupees, at most 2 decimals");
+			}
+			BigDecimal discount = line.discountPct() == null ? BigDecimal.ZERO : line.discountPct();
+			if (discount.signum() < 0 || discount.compareTo(BigDecimal.valueOf(100)) > 0 || discount.scale() > 2) {
+				throw ApiException.invalid("lines", at + "discount must be between 0 and 100%");
+			}
+			if (line.equipmentId() != null) {
+				boolean ours = jdbc.sql("SELECT EXISTS (SELECT 1 FROM equipment WHERE id = :id AND client_id = :clientId)")
+					.param("id", line.equipmentId())
+					.param("clientId", clientId)
+					.query(Boolean.class)
+					.single();
+				if (!ours) {
+					throw ApiException.invalid("lines", at + "the machine belongs to another client");
+				}
+			}
+			clean.add(new InvoiceForm.Line(description, sac == null ? defaultSac : sac, line.equipmentId(), qty,
+					line.unitPrice(), discount));
+		}
+		return clean;
+	}
+
+	/** The client's state decides CGST + SGST or IGST; it must be known. */
+	String clientStateCode(long clientId) {
+		String code = jdbc.sql("SELECT state_code FROM client WHERE id = :id")
+			.param("id", clientId)
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> ApiException.invalid("clientId", "Client not found"));
+		if (code == null || code.isBlank()) {
+			throw ApiException.invalid("clientId", "Set the client's state in Client Dashboard first; GST depends on it");
+		}
+		return code;
+	}
+}

@@ -34,10 +34,8 @@ public class ReportService implements OutstandingProvider {
 	/** For the Client Dashboard; the CRM shows it only to ADMIN and ACCOUNTS. */
 	@Override
 	public Optional<BigDecimal> outstanding(long clientId) {
-		return Optional.of(jdbc.sql("""
-				SELECT coalesce(sum(i.total - coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc
-				                                        WHERE rc.invoice_id = i.id), 0)), 0)
-				FROM invoice i WHERE i.client_id = :clientId AND i.status = 'ISSUED'""")
+		return Optional.of(jdbc.sql("SELECT coalesce(sum(" + Books.BALANCE + "), 0) FROM invoice i"
+				+ " WHERE i.client_id = :clientId AND i.status = 'ISSUED'")
 			.param("clientId", clientId)
 			.query(BigDecimal.class)
 			.single());
@@ -52,8 +50,7 @@ public class ReportService implements OutstandingProvider {
 		List<Map<String, Object>> clients = jdbc.sql("""
 				WITH open AS (
 				    SELECT i.client_id, i.due_date, CAST(:today AS date) - i.invoice_date AS age,
-				           i.total - coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0)
-				               AS balance
+				""" + "           " + Books.BALANCE + " AS balance\n" + """
 				    FROM invoice i WHERE i.status = 'ISSUED')
 				SELECT c.id AS "clientId", c.name AS "clientName", c.city AS "clientCity", count(*) AS "invoices",
 				       sum(balance) AS "balance",
@@ -83,8 +80,8 @@ public class ReportService implements OutstandingProvider {
 	}
 
 	/**
-	 * Taxable value and CGST, SGST, IGST per month of a financial year ("26-27"), from issued invoices by invoice
-	 * date, for the chartered accountant's GST filing.
+	 * Taxable value and CGST, SGST, IGST per month of a financial year ("26-27"), from issued invoices less credit
+	 * notes plus debit notes, by their own dates, for the chartered accountant's GST filing.
 	 */
 	public Map<String, Object> gstSummary(String financialYear, SessionUser user) {
 		AccountsAccess.requireView(user);
@@ -97,12 +94,22 @@ public class ReportService implements OutstandingProvider {
 		int start = 2000 + Integer.parseInt(fy.substring(0, 2));
 		LocalDate from = LocalDate.of(start, 4, 1);
 		LocalDate to = LocalDate.of(start + 1, 3, 31);
+		// Credit notes lower the month they are issued in; debit notes raise it.
 		List<Map<String, Object>> months = jdbc.sql("""
-				SELECT to_char(date_trunc('month', invoice_date), 'YYYY-MM') AS "month", count(*) AS "invoices",
-				       sum(taxable) AS "taxable", sum(cgst) AS "cgst", sum(sgst) AS "sgst", sum(igst) AS "igst",
-				       sum(round_off) AS "roundOff", sum(total) AS "total"
-				FROM invoice
-				WHERE status = 'ISSUED' AND invoice_date BETWEEN :from AND :to
+				WITH docs AS (
+				    SELECT invoice_date AS day, 'I' AS kind, 1 AS sign, taxable, cgst, sgst, igst, round_off, total
+				    FROM invoice WHERE status = 'ISSUED' AND invoice_date BETWEEN :from AND :to
+				    UNION ALL
+				    SELECT note_date, left(kind, 1), CASE kind WHEN 'CREDIT' THEN -1 ELSE 1 END, taxable, cgst, sgst, igst,
+				           round_off, total
+				    FROM invoice_note WHERE status = 'ISSUED' AND note_date BETWEEN :from AND :to)
+				SELECT to_char(date_trunc('month', day), 'YYYY-MM') AS "month",
+				       count(*) FILTER (WHERE kind = 'I') AS "invoices",
+				       count(*) FILTER (WHERE kind = 'C') AS "creditNotes",
+				       count(*) FILTER (WHERE kind = 'D') AS "debitNotes",
+				       sum(sign * taxable) AS "taxable", sum(sign * cgst) AS "cgst", sum(sign * sgst) AS "sgst",
+				       sum(sign * igst) AS "igst", sum(sign * round_off) AS "roundOff", sum(sign * total) AS "total"
+				FROM docs
 				GROUP BY 1 ORDER BY 1""")
 			.param("from", from)
 			.param("to", to)
@@ -112,7 +119,9 @@ public class ReportService implements OutstandingProvider {
 		for (String key : List.of("taxable", "cgst", "sgst", "igst", "roundOff", "total")) {
 			totals.put(key, months.stream().map(row -> (BigDecimal) row.get(key)).reduce(BigDecimal.ZERO, BigDecimal::add));
 		}
-		totals.put("invoices", months.stream().mapToLong(row -> ((Number) row.get("invoices")).longValue()).sum());
+		for (String key : List.of("invoices", "creditNotes", "debitNotes")) {
+			totals.put(key, months.stream().mapToLong(row -> ((Number) row.get(key)).longValue()).sum());
+		}
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("financialYear", fy);
 		result.put("current", InvoiceMath.financialYear(today.date()));
