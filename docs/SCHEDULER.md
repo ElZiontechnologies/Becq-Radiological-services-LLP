@@ -14,7 +14,7 @@ For developers of the other BECQ QA Manager modules: how the Scheduler works and
    (date + engineer). The engineer's visit task is created at the same time.
 3. If the hospital asks for another date, the office moves the visit in the Scheduler. An assigned engineer keeps the visit
    and their task moves with it.
-4. If the hospital calls the visit off, the office cancels it (History → **Cancel**, or **Cancel visit** on the visit) with a
+4. If the hospital calls the visit off, the office cancels it (Scheduling History → **Cancel**, or **Cancel visit** on the visit) with a
    reason of at least 10 characters. The visit stays in the history and the request waits to be booked again. If an engineer
    was assigned, Service is told through `markUnscheduled` and Staff Management cancels the task. The service request itself
    is cancelled only in Service.
