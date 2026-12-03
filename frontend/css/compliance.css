@@ -64,3 +64,10 @@
 .co-menu-list { position: fixed; z-index: 40; min-width: 140px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .18); }
 .co-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
 .co-menu-list button:hover { background: #f4f4f5; }
+
+/* Columns size themselves: dates, status and actions stay as narrow as their text; text columns share the rest and wrap when long */
+.co-table td { overflow-wrap: anywhere; }
+.co-table td.co-fit, .co-table td.co-row-actions { width: 1%; white-space: nowrap; overflow-wrap: normal; padding-right: 28px; }
+.co-table td.co-row-actions { padding-right: 10px; }
+.co-table th { padding-right: 20px; }
+.co-table .co-badge { overflow-wrap: normal; }

@@ -103,9 +103,9 @@ async function loadList(body) {
     rows.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
       <td>${esc(a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="co-mono">${esc(a.certificateNo)}</td>
-      <td>${fmtDate(a.validFrom)}</td>
-      <td>${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
-      <td>${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
+      <td class="co-fit">${fmtDate(a.validFrom)}</td>
+      <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
+      <td class="co-fit">${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
       <td>${a.fileId ? `<a class="co-link" href="/api/files/${a.fileId}">${esc(a.fileName || 'Download')}</a><div><button class="btn sm" data-view="${a.id}">View</button></div>` : '<span class="co-sub">No file</span>'}</td>
       ${canEdit() ? `<td class="co-row-actions">${rowMenu(a.active
         ? `<button data-edit="${a.id}">Edit</button><button data-off="${a.id}">Deactivate</button>`

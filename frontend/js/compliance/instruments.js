@@ -34,7 +34,7 @@ export function renderInstruments(body, h) {
       ? `calibration ${i.status === 'EXPIRED' ? 'expired' : 'ends'} on ${h.fmtDate(i.validUntil)} (${h.daysText(i)})` : 'no calibration recorded'}</div>`).join('')}</div>` : '') +
       table(['Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', ''], r.data.map((i) => `<tr class="${i.active ? '' : 'co-inactive'}">
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="co-mono">${esc(i.serialNo)}</td>
-        <td>${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td>
+        <td class="co-fit">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td class="co-fit">${badge(i)}</td>
         <td class="co-row-actions"><button class="btn sm" data-open="${i.id}">Open</button>${h.canEdit ? rowMenu(i.active
           ? `<button data-edit="${i.id}">Edit</button><button data-off="${i.id}">Deactivate</button>`
           : `<button data-on="${i.id}">Reactivate</button>`) : ''}</td></tr>`), 'No instruments yet.');
@@ -99,7 +99,7 @@ export function renderInstruments(body, h) {
     const card = (title, key, button, content) => `<section class="co-card co-gap"><div class="co-card-head"><h3>${title}</h3>${edit && button ? `<button class="btn pri sm" data-new="${key}">${button}</button>` : ''}</div><div data-slot="${key}"></div>${content}</section>`;
     detailBox.innerHTML = `<h3 class="co-gap">${esc(i.name)} · ${esc(i.serialNo)}</h3>` +
       card('Calibrations', 'cal', 'Add calibration', table(['Lab', 'Certificate no.', 'Calibrated on', 'Valid until', 'Certificate', ''], calibrations.map((c) => `<tr class="${c.active ? '' : 'co-inactive'}">
-        <td>${esc(c.lab || '–')}</td><td class="co-mono">${esc(c.certificateNo || '–')}</td><td>${h.fmtDate(c.calibratedOn)}</td><td>${h.fmtDate(c.validUntil)}</td><td>${file(c)}</td>
+        <td>${esc(c.lab || '–')}</td><td class="co-mono">${esc(c.certificateNo || '–')}</td><td class="co-fit">${h.fmtDate(c.calibratedOn)}</td><td class="co-fit">${h.fmtDate(c.validUntil)}</td><td>${file(c)}</td>
         <td class="co-row-actions">${!c.active ? '<span class="co-sub">Removed</span>' : edit ? `<button class="btn ghost sm" data-remove="${c.id}">Remove</button>` : ''}</td></tr>`), 'No calibration recorded.')) +
       card('Intermediate checks', 'check', 'Add check', table(['Date', 'By', 'Result', 'Remarks', 'File'], checks.map((c) => `<tr><td>${h.fmtDate(c.checkedOn)}</td><td>${esc(c.checkedBy)}</td>
         <td><span class="co-badge ${c.result === 'PASS' ? 'valid' : 'expired'}">${c.result === 'PASS' ? 'Pass' : 'Fail'}</span></td><td>${esc(c.remarks || '')}</td><td>${file(c)}</td></tr>`), 'No checks yet.')) +
