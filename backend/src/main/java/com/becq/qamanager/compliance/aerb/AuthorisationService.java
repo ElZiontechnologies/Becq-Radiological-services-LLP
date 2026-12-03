@@ -39,28 +39,26 @@ public class AuthorisationService {
 		this.today = today;
 	}
 
-	public List<Authorisation> list(boolean includeInactive) {
+	public List<Authorisation> list() {
 		LocalDate now = today.date();
 		return jdbc.sql("""
 				SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
-				       f.original_name, a.remarks, a.active
+				       f.original_name, a.remarks
 				FROM becq_authorisation a LEFT JOIN stored_file f ON f.id = a.file_id
-				WHERE a.active OR :all
-				ORDER BY a.active DESC, a.valid_until""")
-			.param("all", includeInactive)
+				ORDER BY a.valid_until""")
 			.query((rs, n) -> {
 				LocalDate until = rs.getObject("valid_until", LocalDate.class);
 				return new Authorisation(rs.getLong("id"), rs.getString("authorisation_type"),
 						rs.getString("certificate_no"), rs.getObject("valid_from", LocalDate.class), until,
 						rs.getObject("file_id", Long.class), rs.getString("original_name"), rs.getString("remarks"),
-						rs.getBoolean("active"), ValidityStatus.of(until, now, ALERT_DAYS),
+						ValidityStatus.of(until, now, ALERT_DAYS),
 						ChronoUnit.DAYS.between(now, until));
 			})
 			.list();
 	}
 
 	public Authorisation get(long id) {
-		return list(true).stream().filter(a -> a.id() == id).findFirst()
+		return list().stream().filter(a -> a.id() == id).findFirst()
 			.orElseThrow(() -> ComplianceException.notFound("Authorisation"));
 	}
 
@@ -83,9 +81,6 @@ public class AuthorisationService {
 	@Transactional
 	public Authorisation update(long id, AuthorisationForm form, MultipartFile file, SessionUser user) {
 		Authorisation existing = get(id);
-		if (!existing.active()) {
-			throw ComplianceException.invalid(null, "Reactivate this authorisation before editing it");
-		}
 		Clean c = validate(form);
 		Long fileId = file != null && !file.isEmpty() ? upload(file, user) : existing.fileId();
 		jdbc.sql("""
@@ -100,18 +95,16 @@ public class AuthorisationService {
 		return get(id);
 	}
 
+	/** Removes the certificate and its file. The audit log keeps what was deleted. */
 	@Transactional
-	public Authorisation setActive(long id, boolean active, SessionUser user) {
-		get(id);
-		jdbc.sql("UPDATE becq_authorisation SET active = :a, updated_by = :user, updated_at = now() WHERE id = :id")
-			.param("a", active).param("user", user.id()).param("id", id).update();
-		audit.record(user.id(), active ? "REACTIVATED" : "DEACTIVATED", "becq_authorisation", id, null);
-		return get(id);
-	}
-
-	/** Active authorisations that are expiring or expired, for alerts and the Compliance Home. */
-	public List<Authorisation> alerts() {
-		return list(false).stream().filter(a -> a.status() != ValidityStatus.VALID).toList();
+	public void delete(long id, SessionUser user) {
+		Authorisation a = get(id);
+		jdbc.sql("DELETE FROM becq_authorisation WHERE id = :id").param("id", id).update();
+		if (a.fileId() != null) {
+			files.delete(a.fileId());
+		}
+		audit.record(user.id(), "DELETED", "becq_authorisation", id,
+				Map.of("certificateNo", a.certificateNo(), "validUntil", a.validUntil().toString()));
 	}
 
 	private Long upload(MultipartFile file, SessionUser user) {

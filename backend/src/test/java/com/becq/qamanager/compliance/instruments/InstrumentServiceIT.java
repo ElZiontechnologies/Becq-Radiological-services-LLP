@@ -43,5 +43,10 @@ class InstrumentServiceIT {
 
 		Instrument edited = service.update(saved.id(), form, null, user);
 		assertThat(edited.fileId()).isEqualTo(saved.fileId());
+
+		service.delete(saved.id(), user);
+		assertThat(service.list()).noneMatch(i -> i.id() == saved.id());
+		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", saved.fileId())
+			.query(Integer.class).single()).isZero();
 	}
 }

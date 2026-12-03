@@ -15,7 +15,6 @@ const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, csrfToken, me }
-let showInactive = false;
 let page = 1;
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
@@ -76,11 +75,9 @@ async function renderAerb(body) {
     '<section class="co-card">' +
     '<div class="co-card-head"><h3>AERB certificates</h3>' +
     '<div class="co-actions">' +
-    `<label class="co-check"><input type="checkbox" id="coInactive"${showInactive ? ' checked' : ''}> Show inactive</label>` +
     (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
     '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
 
-  body.querySelector('#coInactive').addEventListener('change', (e) => { showInactive = e.target.checked; page = 1; loadList(body); });
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
 }
@@ -88,7 +85,7 @@ async function renderAerb(body) {
 async function loadList(body) {
   const { esc, api } = ctx;
   const box = body.querySelector('#coList');
-  const r = await api('/api/compliance/aerb/authorisations' + (showInactive ? '?all=true' : ''));
+  const r = await api('/api/compliance/aerb/authorisations');
   if (!r.ok) {
     box.className = 'co-error';
     box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
@@ -102,7 +99,7 @@ async function loadList(body) {
   }
   const view = paginate(rows, page);
   page = view.page;
-  const alerts = rows.filter((a) => a.active && a.status !== 'VALID');
+  const alerts = rows.filter((a) => a.status !== 'VALID');
   box.innerHTML =
     (alerts.length
       ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.certificateNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}).</div>`).join('')}</div>`
@@ -110,16 +107,14 @@ async function loadList(body) {
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    view.shown.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
+    view.shown.map((a) => `<tr>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="co-mono">${esc(a.certificateNo)}</td>
       <td class="co-fit">${fmtDate(a.validFrom)}</td>
       <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
-      <td class="co-fit">${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
+      <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, a.id, esc)}</td>
-      ${canEdit() ? `<td class="co-row-actions">${rowMenu(a.active
-        ? `<button data-edit="${a.id}">Edit</button><button data-off="${a.id}">Deactivate</button>`
-        : `<button data-on="${a.id}">Reactivate</button>`)}</td>` : ''}
+      ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
     </tr>`).join('') +
     '</tbody></table></div>' + view.bar + '<div data-preview></div>';
 
@@ -129,8 +124,8 @@ async function loadList(body) {
     showFile(box.querySelector('[data-preview]'), rows.find((a) => a.id === Number(b.dataset.view)))));
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
     openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
-  box.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => setActive(body, b.dataset.off, false)));
-  box.querySelectorAll('[data-on]').forEach((b) => b.addEventListener('click', () => setActive(body, b.dataset.on, true)));
+  box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () =>
+    remove(body, rows.find((a) => a.id === Number(b.dataset.delete)))));
 }
 
 /** Shows the uploaded certificate in a popup. The file is read into the page, so it never leaves the app. */
@@ -152,17 +147,18 @@ async function showFile(slot, a) {
     box.innerHTML = blob.type === 'application/pdf'
       ? `<iframe class="co-frame" src="${url}" title="Certificate"></iframe>`
       : `<img class="co-image" src="${url}" alt="Certificate">`;
-    dialog.querySelector('[data-actions]').insertAdjacentHTML('afterbegin', `<a class="btn sm" href="${url}" target="_blank" rel="noopener">Open in new tab</a>`);
+    dialog.querySelector('[data-actions]').insertAdjacentHTML('afterbegin', `<button class="btn sm" data-window>Open in new window</button>`);
+    dialog.querySelector('[data-window]').addEventListener('click', () => window.open(url, '_blank', 'noopener,width=1000,height=800'));
   } catch (_) {
     box.className = 'co-error';
     box.textContent = 'Could not open the file. Please upload it again.';
   }
 }
 
-async function setActive(body, id, active) {
-  if (!active && !confirm('Deactivate this certificate? It stays in the history and can be reactivated.')) return;
-  const r = await ctx.api(`/api/compliance/aerb/authorisations/${id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST' });
-  if (!r.ok) alert((r.data && r.data.error) || 'Could not save.');
+async function remove(body, a) {
+  if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
+  const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
+  if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
   loadList(body);
 }
 

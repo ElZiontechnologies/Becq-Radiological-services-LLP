@@ -6,6 +6,6 @@ import com.becq.qamanager.compliance.common.ValidityStatus;
 
 /** One BECQ AERB authorisation as the API returns it. */
 public record Authorisation(long id, String authorisationType, String certificateNo, LocalDate validFrom,
-		LocalDate validUntil, Long fileId, String fileName, String remarks, boolean active, ValidityStatus status,
+		LocalDate validUntil, Long fileId, String fileName, String remarks, ValidityStatus status,
 		long daysLeft) {
 }

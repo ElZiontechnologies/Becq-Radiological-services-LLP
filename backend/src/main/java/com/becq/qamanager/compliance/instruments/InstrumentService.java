@@ -25,7 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class InstrumentService {
 
 	private static final String SELECT = """
-			SELECT i.id, i.name, i.instrument_type, i.make, i.model, i.serial_no, i.range_text, i.remarks, i.active,
+			SELECT i.id, i.name, i.instrument_type, i.make, i.model, i.serial_no, i.range_text, i.remarks,
 			       i.valid_until, i.file_id, f.original_name AS file_name
 			FROM instrument i LEFT JOIN stored_file f ON f.id = i.file_id
 			""";
@@ -42,9 +42,8 @@ public class InstrumentService {
 		this.today = today;
 	}
 
-	public List<Instrument> list(boolean includeInactive) {
-		return jdbc.sql(SELECT + " WHERE i.active OR :all ORDER BY i.active DESC, i.valid_until NULLS FIRST, i.name")
-			.param("all", includeInactive)
+	public List<Instrument> list() {
+		return jdbc.sql(SELECT + " ORDER BY i.valid_until NULLS FIRST, i.name")
 			.query((rs, n) -> map(rs))
 			.list();
 	}
@@ -70,9 +69,6 @@ public class InstrumentService {
 	@Transactional
 	public Instrument update(long id, InstrumentForm form, MultipartFile file, SessionUser user) {
 		Instrument existing = get(id);
-		if (!existing.active()) {
-			throw ComplianceException.invalid(null, "Reactivate this equipment before changing it");
-		}
 		InstrumentForm c = validate(form);
 		Long fileId = file == null || file.isEmpty() ? existing.fileId() : upload(file, user);
 		bind(jdbc.sql("""
@@ -85,13 +81,15 @@ public class InstrumentService {
 		return get(id);
 	}
 
+	/** Removes the equipment and its certificate. The audit log keeps what was deleted. */
 	@Transactional
-	public Instrument setActive(long id, boolean active, SessionUser user) {
-		get(id);
-		jdbc.sql("UPDATE instrument SET active = :a, updated_by = :user, updated_at = now() WHERE id = :id")
-			.param("a", active).param("user", user.id()).param("id", id).update();
-		audit.record(user.id(), active ? "REACTIVATED" : "DEACTIVATED", "instrument", id, null);
-		return get(id);
+	public void delete(long id, SessionUser user) {
+		Instrument i = get(id);
+		jdbc.sql("DELETE FROM instrument WHERE id = :id").param("id", id).update();
+		if (i.fileId() != null) {
+			files.delete(i.fileId());
+		}
+		audit.record(user.id(), "DELETED", "instrument", id, Map.of("name", i.name(), "serialNo", i.serialNo()));
 	}
 
 	private Instrument map(ResultSet rs) throws SQLException {
@@ -99,7 +97,7 @@ public class InstrumentService {
 		LocalDate until = rs.getObject("valid_until", LocalDate.class);
 		return new Instrument(rs.getLong("id"), rs.getString("name"), rs.getString("instrument_type"),
 				rs.getString("make"), rs.getString("model"), rs.getString("serial_no"), rs.getString("range_text"),
-				rs.getString("remarks"), rs.getBoolean("active"), until, rs.getObject("file_id", Long.class),
+				rs.getString("remarks"), until, rs.getObject("file_id", Long.class),
 				rs.getString("file_name"), Calibrations.status(until, now),
 				until == null ? null : ChronoUnit.DAYS.between(now, until));
 	}

@@ -20,7 +20,7 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 
 ## 3. Built
 - **Foundation (V20, V24):** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}`.
-- **AERB CO-01 (V21, V23):** BECQ's AERB certificate. Fixed type "QA Service Agency", certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, deactivate, reactivate; every change audited.
+- **AERB CO-01 (V21, V23):** BECQ's AERB certificate. Fixed type "QA Service Agency", certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
 
 ## 4. AERB: still to build (needs the CRM tables on `main`)
 | ID | Feature | Source | Key rule |

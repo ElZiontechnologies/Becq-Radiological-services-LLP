@@ -76,6 +76,11 @@ public class FileStorageService {
 			.optional();
 	}
 
+	/** Removes a file whose record has been deleted. */
+	public void delete(long id) {
+		jdbc.sql("DELETE FROM stored_file WHERE id = :id").param("id", id).update();
+	}
+
 	/** The file's bytes, or empty when the row has no content (uploaded before files moved into the database). */
 	public Optional<byte[]> content(long id) {
 		return jdbc.sql("SELECT content FROM stored_file WHERE id = :id")

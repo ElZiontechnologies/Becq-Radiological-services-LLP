@@ -13,7 +13,7 @@ public final class InstrumentRecords {
 	}
 
 	public record Instrument(long id, String name, String instrumentType, String make, String model, String serialNo,
-			String rangeText, String remarks, boolean active, LocalDate validUntil, Long fileId, String fileName,
+			String rangeText, String remarks, LocalDate validUntil, Long fileId, String fileName,
 			ValidityStatus status, Long daysLeft) {
 	}
 
