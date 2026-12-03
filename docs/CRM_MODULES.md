@@ -127,7 +127,10 @@ schedule or authorise** before calling.
   matching machine (short name; its
   title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
   fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
-  window changes size. Filters and search work as in the table. **Cards | Table** switches view (`?view=table`); the
+  window changes size. Filters and search work as in the table. A card (or its "+N") opens the hospital **inside the
+  register** (`#equipment-register/hospital/{id}`): its details (address, licensee, contact, phone, email, eLORA ID,
+  GSTIN) and its machines with their icons; a machine opens its page, whose hospital link leads back here. Nothing on
+  these pages leads to the Client Dashboard. **Cards | Table** switches view (`?view=table`); the
   table keeps the eLORA columns, editing in place and picking machines for QR stickers.
 - The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
   hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and

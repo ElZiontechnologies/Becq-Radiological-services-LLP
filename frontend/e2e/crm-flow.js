@@ -738,6 +738,22 @@ globalThis.crmFlow = async (page) => {
     const firstChip = kg.locator('.hchip').first();
     check('A hospital card shows its city and state, and a chip names its machine and serial', (await kg.locator('.hcard-place').first().innerText()).startsWith(`${kgApi.city}, ${kgApi.state}`)
       && (await firstChip.getAttribute('title')).includes(kgApi.machines[0].serialNo) && (await firstChip.getAttribute('href')) === `#equipment-register/${kgApi.machines[0].id}`);
+    // A card opens the hospital inside the register: details and machines, never the Client Dashboard.
+    await kg.locator('.hcard-foot').click();
+    await page.waitForURL(/#equipment-register\/hospital\/\d+$/);
+    await page.waitForTimeout(900);
+    const hid = page.url().match(/hospital\/(\d+)$/)[1];
+    const mine = await page.evaluate(async (id) => (await (await fetch('/api/equipment?clientId=' + id)).json()).items.map((m) => m.serialNo), hid);
+    const listed = await page.$$eval('.tbl tbody tr', (trs) => trs.map((tr) => tr.cells[1].innerText.trim()));
+    check('Card opens the hospital in the register with all its machines (icons, serials)', JSON.stringify(listed.sort()) === JSON.stringify([...mine].sort())
+      && await page.locator('.tbl tbody .modality svg').count() === mine.length && (await text('#view h2')).includes(kgApi.name), listed.join(', '));
+    check('Nothing on the hospital view leads to the Client Dashboard', await page.locator('#view a[href^="#client-dashboard"]').count() === 0);
+    await page.locator('.tbl tbody a', { hasText: mine[0] }).click();
+    await page.waitForURL(/#equipment-register\/\d+$/);
+    await page.waitForTimeout(700);
+    check('A machine opens its details; its hospital link goes back to the hospital view', (await text('#view h2')).includes(mine[0])
+      && await page.locator(`#view a[href="#equipment-register/hospital/${hid}"]`).count() === 1);
+    await open('equipment-register');
     await page.click('[data-view=table]');
     await page.waitForTimeout(900);
     check('Table switch keeps the table view', page.url().includes('view=table') && await page.locator('.tbl tbody tr').count() > 0);

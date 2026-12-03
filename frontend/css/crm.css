@@ -207,7 +207,7 @@
  * Every card has the same size and one plain look: a monogram in the button blue, the name, place and client ID, grey machine chips
  * and the machine count. Hovering lifts the card and darkens its edge.
  */
-.hcard { display: flex; flex-direction: column; height: 236px; min-width: 0; border: 1px solid #e4e4e7; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(9, 9, 11, .05), 0 8px 24px -14px rgba(9, 9, 11, .22); transition: box-shadow .3s, transform .3s var(--ease), border-color .3s; animation: row-in .45s var(--ease) both; }
+.hcard { display: flex; flex-direction: column; cursor: pointer; height: 236px; min-width: 0; border: 1px solid #e4e4e7; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(9, 9, 11, .05), 0 8px 24px -14px rgba(9, 9, 11, .22); transition: box-shadow .3s, transform .3s var(--ease), border-color .3s; animation: row-in .45s var(--ease) both; }
 .hcard:hover { transform: translateY(-3px); border-color: #a1a1aa; box-shadow: 0 2px 4px rgba(9, 9, 11, .05), 0 18px 36px -16px rgba(9, 9, 11, .3); }
 .hcard-head { display: flex; align-items: flex-start; gap: 12px; min-height: 104px; padding: 18px 16px 10px; }
 .hcard-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; font-weight: 600; font-size: 14px; letter-spacing: .03em; color: #fff; background: var(--pri); transition: transform .3s var(--ease), background .3s; }
@@ -216,6 +216,8 @@
 .hcard-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .hcard-code { align-self: flex-start; margin-top: 5px; font: 500 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--fg2); background: var(--bg); border: 1px solid #e4e4e7; border-radius: 6px; padding: 0 6px; }
 .hcard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 16px 12px; }
+/* The hospital as the register shows it: its details above its machines. */
+.hosp-facts { margin: 8px 0 6px; }
 #view a.hcard-name { font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 #view a.hcard-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hcard-place { margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

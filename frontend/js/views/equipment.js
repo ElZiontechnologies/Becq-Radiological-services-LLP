@@ -1,11 +1,11 @@
-/* Equipment Register: list, due tracking, Excel import, form and the machine page. */
+/* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { parseCells } from '../cells.js';
-import { clientLink, initials, joined, mailLink, makeModel, telLink } from '../domain.js';
+import { addressOf, clientLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -19,6 +19,7 @@ export function equipmentPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'due') return duePage(box, q);
   if (id === 'import') return importPage(box);
+  if (id === 'hospital' && action) return load(box, () => hospitalPage(box, action));
   if (id === 'new') return load(box, async () => {
     const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
     formPage(box, null, client, settings.qaFrequencyMonths);
@@ -73,6 +74,10 @@ function listPage(box, q) {
         if (!r.items.length) return nothing(list);
         list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital');
         fitChips(list);
+        // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
+        $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {
+          if (!e.target.closest('a')) go($('.hcard-name', card).getAttribute('href').slice(1));
+        }));
       }
     });
     const list = $('[data-list]', box);
@@ -146,13 +151,13 @@ function hospitalCard(h) {
     <div class="hcard-head">
       <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
       <div class="hcard-title">
-        <a class="hcard-name" href="#client-dashboard/${h.id}" title="${esc(h.name)}">${esc(h.name)}</a>
+        <a class="hcard-name" href="#equipment-register/hospital/${h.id}" title="${esc(h.name)}">${esc(h.name)}</a>
         <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
         <b class="hcard-code">${esc(h.clientCode)}</b>
       </div>
     </div>
     <div class="hcard-body">
-      <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register?view=table&q=${encodeURIComponent(h.name)}" hidden></a></div>
+      <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register/hospital/${h.id}" hidden></a></div>
       <div class="hcard-foot"><span>No. of machines</span><b data-count>${h.machines.length}</b></div>
     </div></article>`;
 }
@@ -398,6 +403,26 @@ function formPage(box, machine, client, months) {
 
 /* ---------- Machine page ---------- */
 
+/**
+ * A hospital as the Equipment Register shows it (from its card): its details and its machines, with their icons. A
+ * machine opens the machine page; nothing here leads away to the Client Dashboard.
+ */
+async function hospitalPage(box, id) {
+  const [c, machines] = await Promise.all([get(`/api/clients/${encodeURIComponent(id)}`), get(`/api/equipment?clientId=${encodeURIComponent(id)}`)]);
+  const primary = primaryContact(c);
+  const live = machines.items.filter((m) => m.status !== 'DECOMMISSIONED').length;
+  box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`, [
+    '<a class="btn" href="#equipment-register">Back to Equipment Register</a>',
+    can.editEquipment() && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
+  ].join(''), `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
+    `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
+      ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
+      ['Phone', c.phone], ['Email', (primary && primary.email) || c.email], ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
+    <h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
+    ${machines.items.length ? `<div class="wide-list">${machineTable(machines.items, { client: false })}</div>` : empty('No machines yet',
+      can.editEquipment() && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+}
+
 async function machinePage(box, id) {
   const m = await get(`/api/equipment/${encodeURIComponent(id)}`);
   const history = await get(`/api/equipment/${m.id}/history`);
@@ -408,7 +433,7 @@ async function machinePage(box, id) {
     requestable ? `<a class="btn" href="#service/new?client=${m.clientId}&equipment=${m.id}">+ New request</a>` : '',
     can.editEquipment() && !out ? `<a class="btn" href="#equipment-register/${m.id}/edit">Edit</a>` : '',
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
-  ].join(''), `<a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
+  ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
     (out ? `<div class="note">Decommissioned on ${fmtDate(m.decommissionedOn)}: ${esc(m.decommissionReason)}</div>` : '') +
     `<div class="split"><div>${facts([['Make / model', makeModel(m)], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Room', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
