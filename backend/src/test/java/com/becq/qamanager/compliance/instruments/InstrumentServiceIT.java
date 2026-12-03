@@ -44,9 +44,15 @@ class InstrumentServiceIT {
 		Instrument edited = service.update(saved.id(), form, null, user);
 		assertThat(edited.fileId()).isEqualTo(saved.fileId());
 
+		Instrument bare = service.removeFile(saved.id(), user);
+		assertThat(bare.fileId()).isNull();
+		assertThat(bare.serialNo()).isEqualTo(saved.serialNo());
+		Instrument again = service.attachFile(saved.id(), new MockMultipartFile("file", "new.pdf", "application/pdf", pdf), user);
+		assertThat(again.fileName()).isEqualTo("new.pdf");
+
 		service.delete(saved.id(), user);
 		assertThat(service.list()).noneMatch(i -> i.id() == saved.id());
-		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", saved.fileId())
+		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", again.fileId())
 			.query(Integer.class).single()).isZero();
 	}
 }

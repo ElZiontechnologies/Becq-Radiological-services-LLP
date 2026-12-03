@@ -1,7 +1,7 @@
 // Testing equipments. No inline styles (CSP).
 
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, paginate, wireFiles } from './ui.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -19,7 +19,7 @@ export function renderInstruments(body, h) {
   if (h.canEdit) body.querySelector('[data-add]').addEventListener('click', () => instrumentForm(null));
 
   const badge = (i) => `<span class="co-badge ${i.status.toLowerCase()}">${LABEL[i.status]}</span>`;
-  const file = (x) => fileCell(x, x.id, esc);
+  const file = (x) => fileCell(x, esc, h.canEdit);
   const table = (heads, rows, none) => (rows.length
     ? `<div class="co-table-wrap"><table class="co-table"><thead><tr>${heads.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
     : `<div class="co-empty">${none}</div>`);
@@ -36,6 +36,7 @@ export function renderInstruments(body, h) {
         <td class="co-fit">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td class="co-fit">${badge(i)}</td><td>${file(i)}</td>
         <td class="co-row-actions">${h.canEdit ? rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`) : ''}</td></tr>`), 'No equipment yet.') + view.bar;
     list.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); preview.innerHTML = ''; load(); }));
+    wireFiles(list, { rows: r.data, base: BASE, host: () => preview, api, sendForm: h.sendForm, reload: load });
     list.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
       const x = r.data.find((i) => i.id === Number(b.dataset.view));
       h.showFile(preview, { fileId: x.fileId, fileName: x.fileName, certificateNo: x.serialNo });

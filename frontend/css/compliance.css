@@ -94,3 +94,12 @@
 }
 .co-dialog.co-viewer { width: min(960px, calc(100vw - 32px)); }
 .co-menu-list button.co-danger { color: var(--bad); }
+
+/* Delete file, add file, and the drop area */
+.co-unfile { color: var(--bad); }
+.co-add-file { color: var(--pri); }
+.co-form .co-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0; padding: 28px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; cursor: pointer; background: var(--bg); }
+.co-drop:hover, .co-drop.over { border-color: var(--pri); background: #eff6ff; }
+.co-drop .co-ic { width: 28px; height: 28px; color: var(--pri); }
+.co-drop > * { pointer-events: none; }
+.co-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; }

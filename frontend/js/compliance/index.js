@@ -3,7 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, downloadButton, fileCell, openDialog, openPopup, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, downloadButton, fileCell, openDialog, openPopup, paginate, wireFiles } from './ui.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -109,13 +109,14 @@ async function loadList(body) {
       <td class="co-fit">${fmtDate(a.validFrom)}</td>
       <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
-      <td>${fileCell(a, a.id, esc)}</td>
+      <td>${fileCell(a, esc, canEdit())}</td>
       ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
     </tr>`).join('') +
     '</tbody></table></div>' + view.bar + '<div data-preview></div>';
 
   box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
 
+  wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
   box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
     showFile(box.querySelector('[data-preview]'), rows.find((a) => a.id === Number(b.dataset.view)))));
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>

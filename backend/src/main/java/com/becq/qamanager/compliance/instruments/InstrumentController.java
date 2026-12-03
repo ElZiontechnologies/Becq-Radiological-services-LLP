@@ -60,4 +60,17 @@ public class InstrumentController {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
 		service.delete(id, user);
 	}
+
+	@PutMapping(path = "/{id}/file", consumes = "multipart/form-data")
+	public Instrument attachFile(@PathVariable long id, @RequestPart("file") MultipartFile file,
+			@AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.attachFile(id, file, user);
+	}
+
+	@DeleteMapping("/{id}/file")
+	public Instrument removeFile(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.removeFile(id, user);
+	}
 }

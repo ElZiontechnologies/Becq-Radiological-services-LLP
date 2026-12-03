@@ -81,6 +81,40 @@ public class InstrumentService {
 		return get(id);
 	}
 
+	/** Puts a file on a record, replacing the one it had. */
+	@Transactional
+	public Instrument attachFile(long id, MultipartFile file, SessionUser user) {
+		Instrument before = get(id);
+		if (file == null || file.isEmpty()) {
+			throw ComplianceException.invalid("file", "Choose a file");
+		}
+		long fileId = files.store(file, "instrument", user).id();
+		setFile(id, fileId, user);
+		if (before.fileId() != null) {
+			files.delete(before.fileId());
+		}
+		audit.record(user.id(), "FILE_ATTACHED", "instrument", id, Map.of("fileId", fileId));
+		return get(id);
+	}
+
+	/** Deletes only the file; the record stays. */
+	@Transactional
+	public Instrument removeFile(long id, SessionUser user) {
+		Instrument before = get(id);
+		if (before.fileId() == null) {
+			throw ComplianceException.invalid(null, "There is no file to delete");
+		}
+		setFile(id, null, user);
+		files.delete(before.fileId());
+		audit.record(user.id(), "FILE_DELETED", "instrument", id, Map.of("fileName", before.fileName()));
+		return get(id);
+	}
+
+	private void setFile(long id, Long fileId, SessionUser user) {
+		jdbc.sql("UPDATE instrument SET file_id = :file, updated_by = :user, updated_at = now() WHERE id = :id")
+			.param("file", fileId, java.sql.Types.BIGINT).param("user", user.id()).param("id", id).update();
+	}
+
 	/** Removes the equipment and its certificate. The audit log keeps what was deleted. */
 	@Transactional
 	public void delete(long id, SessionUser user) {
