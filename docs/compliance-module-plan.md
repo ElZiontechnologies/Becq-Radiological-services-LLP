@@ -19,8 +19,9 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | Tests | JUnit; DB tests (`*IT`) run against `becq_test` only |
 
 ## 3. Built
-- **Foundation (V20, V24):** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}`.
-- **AERB CO-01 (V21, V23):** BECQ's AERB certificate. Fixed type "QA Service Agency", certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
+All Compliance tables are created by one migration, `V20__compliance_foundation.sql`.
+- **Foundation:** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}`.
+- **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
 
 ## 4. AERB: still to build (needs the CRM tables on `main`)
 | ID | Feature | Source | Key rule |
@@ -31,7 +32,7 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | CO-05 | RSO register | CRM `client.rso_*` | Missing RSO details highlighted |
 | CO-06 | Unusual findings | `unusual_finding` | Can't close without `action_taken` |
 
-## 5. Testing Equipments: built (V25, V26)
+## 5. Testing Equipments: built
 - `instrument`: name, type, make, model, serial number, range, remarks, valid until, certificate file.
 - Status Valid / Due soon (45 days) / Expired.
 - Calibration history, intermediate checks and usage history were removed on the client's instruction (2026-12-03). Blocking expired equipment in QA & Reports is not built.
