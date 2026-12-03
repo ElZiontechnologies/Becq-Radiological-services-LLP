@@ -24,7 +24,7 @@ public class ComplianceErrors {
 	}
 
 	@ExceptionHandler(DuplicateKeyException.class)
-	public ResponseEntity<Map<String, String>> duplicate(DuplicateKeyException ex) {
+	public ResponseEntity<Map<String, String>> duplicate() {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "This record already exists"));
 	}
 }

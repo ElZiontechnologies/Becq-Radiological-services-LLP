@@ -71,7 +71,7 @@ export function renderInstruments(body, h) {
       save.disabled = true;
       try {
         const r = await h.sendForm(path, method, fd);
-        if (r.ok) { box.innerHTML = ''; done(r.data); return; }
+        if (r.ok) { box.innerHTML = ''; done(); return; }
         (f.querySelector(`[data-err="${r.data && r.data.field}"]`) || f.querySelector('[data-err="_"]')).textContent = (r.data && r.data.error) || 'Could not save.';
       } catch (_) {
         f.querySelector('[data-err="_"]').textContent = "Can't reach the server. Try again.";

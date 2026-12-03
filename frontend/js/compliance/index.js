@@ -70,7 +70,6 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  const { esc } = ctx;
   body.innerHTML =
     '<section class="co-card">' +
     '<div class="co-card-head"><h3>AERB certificates</h3>' +
