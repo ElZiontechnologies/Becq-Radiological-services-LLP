@@ -2,6 +2,9 @@
 
 For developers of the other BECQ QA Manager modules. It says what exists, how to plug in, and what is still open.
 
+The Service module is labelled **ULR** in the app (sidebar, page heading, form). Its route (`#service`), API (`/api/requests`)
+and code keep the name Service. The sidebar lists Client Dashboard under Operations, above Equipment Register.
+
 ## Files
 
 | Where | What |

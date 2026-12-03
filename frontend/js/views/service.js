@@ -27,7 +27,7 @@ function listPage(box, q) {
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
-  box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
+  box.innerHTML = pageHead('ULR', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
@@ -141,7 +141,7 @@ async function newPage(box, q) {
   await pick(client);
 
   refresh = studio(box, {
-    eyebrow: 'Service',
+    eyebrow: 'ULR',
     title: 'New request',
     back,
     preview: () => {

@@ -637,7 +637,7 @@ globalThis.crmFlow = async (page) => {
   await attempt('service ULR and next QA', async () => {
     await open('service');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
-    check('Service list has ULR no. and Next QA columns', heads.slice(3, 6).join('|') === 'Machines|ULR no.|Next QA', heads.join(' | '));
+    check('ULR list has ULR no. and Next QA columns', heads.slice(3, 6).join('|') === 'Machines|ULR no.|Next QA', heads.join(' | '));
     const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1')).json()).items.find((r) => r.ulrNos));
     const row = page.locator('.tbl tbody tr', { hasText: api.requestNo }).first();
     check('A request shows the same ULR as the API', (await row.innerText()).includes(api.ulrNos), api.requestNo + ' · ' + api.ulrNos);
@@ -688,7 +688,7 @@ globalThis.crmFlow = async (page) => {
   await attempt('register columns', async () => {
     await open('equipment-register?view=table');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
-    check('Equipment rows show no request numbers (those are in Service)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
+    check('Equipment rows show no request numbers (those are in ULR)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register?view=table');
