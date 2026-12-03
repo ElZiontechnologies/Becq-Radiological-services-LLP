@@ -1,6 +1,8 @@
 // Compliance module (Module 10). Rendered into #view by app.js when the route is #compliance.
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
+import { renderInstruments } from './instruments.js';
+
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
@@ -48,15 +50,13 @@ async function sendForm(path, method, formData) {
   return { ok: res.ok, status: res.status, data };
 }
 
-const SECTION_NAMES = { aerb: 'AERB', instruments: 'Instruments & Calibration' };
-
 /** sub is the sidebar choice: aerb or instruments. */
 export function renderCompliance(view, context, sub) {
   ctx = context;
   view.innerHTML = '<div id="coBody" class="co-body"></div>';
   const body = view.querySelector('#coBody');
   if (sub === 'aerb') renderAerb(body);
-  else body.innerHTML = `<div class="co-empty">${ctx.esc(SECTION_NAMES[sub])} is coming next.</div>`;
+  else renderInstruments(body, { ctx, sendForm, canEdit: canEdit(), fmtDate, daysText, showFile });
 }
 
 /* ---------------- AERB ---------------- */

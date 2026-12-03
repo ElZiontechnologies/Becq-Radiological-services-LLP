@@ -53,3 +53,5 @@
 .co-preview a.btn { text-decoration: none; color: inherit; }
 .co-frame { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 8px; }
 .co-image { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.co-gap { margin-top: 16px; }
+.co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; }

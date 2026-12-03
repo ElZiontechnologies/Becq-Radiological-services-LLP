@@ -31,11 +31,11 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | CO-05 | RSO register | CRM `client.rso_*` | Missing RSO details highlighted |
 | CO-06 | Unusual findings | `unusual_finding` | Can't close without `action_taken` |
 
-## 5. Instruments & Calibration (CO-14 … CO-17): not started
-- `instrument`, `calibration` (lab, certificate_no, calibrated_on, valid_until, file), `intermediate_check`, `instrument_usage` (instrument_id, service_request_item_id, test_date).
-- Validity = calibrated on + 2 years − 1 day. Badge: Valid / Due ≤ 45 days / Expired.
-- Seed from BECQ's reports (RTI, Sweden, valid 21.06.2025–20.06.2027): Piranha 657 Multifunction Meter `CB2-13060093`, Solidose Probe `1310226`.
-- **An expired instrument can't be linked to a QA test** (service layer, with a test). Needs the QA & Reports module.
+## 5. Instruments & Calibration (CO-14 … CO-17): built (V25)
+- `instrument`, `instrument_calibration` (all calibrations kept), `intermediate_check`, `instrument_usage`.
+- Validity defaults to calibrated on + 2 years − 1 day. Valid / Due soon (45 days) / Expired.
+- Seeded from BECQ's reports (valid 21.06.2025–20.06.2027): Piranha 657 `CB2-13060093`, Solidose Probe `1310226`. Lab and certificate number are still to be entered.
+- **QA & Reports hooks** (`InstrumentService`): `isUsable(id, testDate)`, `requireUsable(id, testDate)`, `recordUsage(serviceRequestItemId, instrumentIds, testDate, user)`. Usage history stays empty until QA & Reports calls `recordUsage`.
 
 ## 6. Git workflow
 Small commits `feat(compliance): ...`; push `feature/sasiT1`; PR into `main` per part. Merging to `main` deploys to production, so confirm before merging. Never commit `.env`.
@@ -46,4 +46,4 @@ Small commits `feat(compliance): ...`; push `feature/sasiT1`; PR into `main` per
 
 ## 8. Open questions for the team lead
 1. Roles: Quality Manager and Technical Manager (PRD) don't exist in `app_user`. Add them?
-2. How will QA & Reports check an instrument before a test (`isUsable(instrumentId, testDate)`)?
+2. Who builds QA & Reports? They must call `InstrumentService.recordUsage` so expired instruments are blocked.
