@@ -69,7 +69,7 @@ public class FileStorageService {
 
 	public Optional<StoredFile> find(long id) {
 		return jdbc.sql("""
-				SELECT id, original_name, content_type, size_bytes, sha256, owner_entity, uploaded_by, uploaded_at
+				SELECT id, original_name, content_type
 				FROM stored_file WHERE id = :id""")
 			.param("id", id)
 			.query(StoredFile.class)

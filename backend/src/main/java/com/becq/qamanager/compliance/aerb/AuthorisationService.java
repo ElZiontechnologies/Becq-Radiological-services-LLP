@@ -26,6 +26,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class AuthorisationService {
 
 	public static final int ALERT_DAYS = 60;
+	static final int MAX_NUMBER_LENGTH = 20;
 	/** The equipment types a certificate can be for. Same codes as the Equipment Register. */
 	static final List<String> TYPES = List.of("FIXED_RADIOGRAPHY", "MOBILE_PORTABLE_RADIOGRAPHY", "C_ARM", "CATH_LAB",
 			"MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
@@ -186,8 +187,8 @@ public class AuthorisationService {
 		if (no == null) {
 			throw ComplianceException.invalid("certificateNo", "Enter the certificate number");
 		}
-		if (no.length() > 60) {
-			throw ComplianceException.invalid("certificateNo", "Use at most 60 characters");
+		if (no.length() > MAX_NUMBER_LENGTH) {
+			throw ComplianceException.invalid("certificateNo", "Use at most " + MAX_NUMBER_LENGTH + " characters");
 		}
 		if (f.validFrom() == null) {
 			throw ComplianceException.invalid("validFrom", "Enter the valid-from date");
