@@ -1,6 +1,7 @@
 // Credential Manager (PRD section 10). No inline styles: the Content Security Policy only allows stylesheets.
 
-import { api, busy, empty, esc, field, formValues, get, input, pageHead, post, skeleton, warning } from '../core.js';
+import { ApiError, api, busy, closeModal, empty, esc, field, formValues, get, input, pageHead, post, skeleton, warning } from '../core.js';
+import { showClients } from './logins.js';
 
 export const NOT_CONFIGURED = 'Credential Manager is not configured on the server (VAULT_KEY).';
 
@@ -9,7 +10,12 @@ export async function mayUseVault() {
   try { return (await get('/api/vault/state')).allowed; } catch { return false; }
 }
 
-export async function passwordsPage(box) {
+export async function del(path) {
+  const r = await api(path, { method: 'DELETE' });
+  if (!r.ok) throw new ApiError(r.status, r.data);
+}
+
+export async function passwordsPage(box, me) {
   const title = pageHead('Credential Manager');
   box.innerHTML = title + skeleton(3);
   let state;
@@ -27,12 +33,13 @@ export async function passwordsPage(box) {
     box.innerHTML = title + warning(NOT_CONFIGURED);
     return;
   }
-  box.innerHTML = title + '<div class="vault-center"></div>';
-  drawLocked(box.querySelector('.vault-center'), state);
+  box.innerHTML = title + '<div></div>';
+  drawLocked(box.lastElementChild, state, me);
 }
 
 /** A code is asked for every time the page is opened. */
-function drawLocked(host, state, message = '') {
+function drawLocked(host, state, me, message = '') {
+  host.className = 'vault-center';
   host.innerHTML = `<section class="vault-card vault-lock"><h3>Vault is locked</h3>
     ${message ? `<p class="vault-sub">${esc(message)}</p>` : ''}
     <form class="form vault-open-form" novalidate>${field('code', '6-digit code', input('code', '', 'inputmode="numeric" autocomplete="off" maxlength="6"'), { required: true })}
@@ -42,15 +49,15 @@ function drawLocked(host, state, message = '') {
     e.preventDefault();
     await busy(form.querySelector('button'), async () => {
       await post('/api/vault/open', { code: formValues(form).code });
-      drawOpen(host, state);
+      drawOpen(host, state, me);
     }, form);
   });
 }
 
 /** Locks after the idle time, on the Lock button, and when the page is left. */
-function drawOpen(host, state) {
-  host.innerHTML = `<section class="vault-card vault-lock"><h3>Vault is open</h3>
-    <button class="btn block" data-lock>Lock now</button></section>`;
+function drawOpen(host, state, me) {
+  host.className = '';
+  host.innerHTML = '<div class="vault-bar"><button class="btn sm" data-lock>Lock now</button></div><div data-content></div>';
   const events = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
   const wasIdle = 'Locked because it was idle.';
   let activeAt = Date.now();
@@ -62,8 +69,9 @@ function drawOpen(host, state) {
     window.removeEventListener('hashchange', leave);
     // Signing out empties the page; there is nothing left to lock or draw then.
     if (!host.isConnected) return;
+    closeModal();
     api('/api/vault/lock', { method: 'POST' }).catch(() => {});
-    drawLocked(host, state, message);
+    drawLocked(host, state, me, message);
   };
   // The time is checked before the activity counts, so waking a sleeping computer does not keep the vault open.
   const active = () => { if (idle()) close(wasIdle); else activeAt = Date.now(); };
@@ -79,4 +87,14 @@ function drawOpen(host, state) {
   events.forEach((name) => document.addEventListener(name, active));
   window.addEventListener('hashchange', leave);
   host.querySelector('[data-lock]').addEventListener('click', () => close());
+  // Every request in the open vault goes through this, so a vault the server has locked is cleared from the screen.
+  const guard = async (request) => {
+    try {
+      return await request;
+    } catch (error) {
+      if (error.status === 423) close(error.message);
+      throw error;
+    }
+  };
+  showClients(host.querySelector('[data-content]'), { guard, canEdit: me.role === 'ADMIN' });
 }

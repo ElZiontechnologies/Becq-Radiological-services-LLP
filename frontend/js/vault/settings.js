@@ -1,8 +1,8 @@
 // The Credential Manager part of the Settings page, for Administrators.
 
-import { ApiError, api, busy, comingSoon, empty, esc, field, fmtTime, formValues, get, input, modal, pageHead, post, put, toast, warning } from '../core.js';
+import { busy, comingSoon, empty, esc, field, fmtTime, formValues, get, input, modal, pageHead, post, put, toast, warning } from '../core.js';
 import { qrSvg } from '../qr.js';
-import { NOT_CONFIGURED } from './index.js';
+import { NOT_CONFIGURED, del } from './index.js';
 
 const API = '/api/vault/authenticator';
 const PASSWORD_FIELD = field('password', 'Your login password', input('password', '', 'type="password" autocomplete="current-password" maxlength="128"'), { required: true, wide: true });
@@ -84,11 +84,6 @@ function showScan(box, setup, done) {
 
 /* ---------- Vault access ---------- */
 
-async function revoke(path) {
-  const r = await api(path, { method: 'DELETE' });
-  if (!r.ok) throw new ApiError(r.status, r.data);
-}
-
 async function drawAccess(host) {
   let members;
   try {
@@ -102,7 +97,7 @@ async function drawAccess(host) {
       <input type="checkbox" aria-label="Vault access for ${esc(m.name)}" data-user="${m.id}"${m.allowed ? ' checked' : ''}${m.role === 'ADMIN' ? ' disabled' : ''}></li>`).join('')}</ul></section>`;
   host.querySelectorAll('[data-user]').forEach((tick) => tick.addEventListener('change', async () => {
     const path = `/api/vault/access/${tick.dataset.user}`;
-    await busy(tick, () => (tick.checked ? put(path) : revoke(path)));
+    await busy(tick, () => (tick.checked ? put(path) : del(path)));
     drawAccess(host);
   }));
 }
