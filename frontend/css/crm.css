@@ -204,35 +204,26 @@
 @media (max-width: 860px) { .hcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .hcards { grid-template-columns: minmax(0, 1fr); } }
 /*
- * Every card has the same size. Each hospital gets one of six accents (tone0…tone5): a tinted head with its monogram,
- * name, place and client ID, then machine chips in the accent and the machine count in a round badge at the foot.
+ * Every card has the same size and one plain look: a dark monogram, the name, place and client ID, grey machine chips
+ * and the machine count. Hovering lifts the card and darkens its edge.
  */
-.hcard { --a: #235c9f; --a-bg: #eaf2fc; --a-soft: #a9c6e8; position: relative; display: flex; flex-direction: column; height: 246px; min-width: 0; border: 1px solid #e2e7ef; border-radius: 18px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 10px 28px -14px rgba(16, 24, 40, .28); transition: box-shadow .3s, transform .3s var(--ease), border-color .3s; animation: row-in .45s var(--ease) both; }
-.hcard.tone1 { --a: #1f7a5a; --a-bg: #e7f6ef; --a-soft: #9fd6bd; }
-.hcard.tone2 { --a: #6a4bc4; --a-bg: #f0ecfb; --a-soft: #c4b5ef; }
-.hcard.tone3 { --a: #b5651d; --a-bg: #fbf0e6; --a-soft: #ebc49f; }
-.hcard.tone4 { --a: #0e7f93; --a-bg: #e5f5f8; --a-soft: #9dd5df; }
-.hcard.tone5 { --a: #b03a6a; --a-bg: #fbeaf1; --a-soft: #eab0c7; }
-/* A soft glow in the accent that follows the card's top edge. */
-.hcard::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--a), var(--a-soft)); }
-.hcard::after { content: ""; position: absolute; width: 180px; height: 180px; right: -70px; top: -90px; border-radius: 50%; background: radial-gradient(circle, var(--a-bg), transparent 70%); pointer-events: none; transition: transform .45s var(--ease); }
-.hcard:hover { transform: translateY(-4px); border-color: var(--a-soft); box-shadow: 0 2px 4px rgba(16, 24, 40, .06), 0 22px 44px -18px rgba(16, 24, 40, .38); }
-.hcard:hover::after { transform: scale(1.35); }
-.hcard-head { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 11px; min-height: 108px; padding: 18px 16px 12px; background: linear-gradient(180deg, var(--a-bg), rgba(255, 255, 255, 0)); }
-.hcard-mark { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; font-weight: 700; font-size: 15px; letter-spacing: .02em; color: #fff; background: linear-gradient(135deg, var(--a), var(--a-soft)); box-shadow: 0 6px 14px -6px var(--a); transition: transform .3s var(--ease); }
-.hcard:hover .hcard-mark { transform: rotate(-6deg) scale(1.06); }
+.hcard { display: flex; flex-direction: column; height: 236px; min-width: 0; border: 1px solid #e4e4e7; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(9, 9, 11, .05), 0 8px 24px -14px rgba(9, 9, 11, .22); transition: box-shadow .3s, transform .3s var(--ease), border-color .3s; animation: row-in .45s var(--ease) both; }
+.hcard:hover { transform: translateY(-3px); border-color: #a1a1aa; box-shadow: 0 2px 4px rgba(9, 9, 11, .05), 0 18px 36px -16px rgba(9, 9, 11, .3); }
+.hcard-head { display: flex; align-items: flex-start; gap: 12px; min-height: 104px; padding: 18px 16px 10px; }
+.hcard-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; font-weight: 600; font-size: 14px; letter-spacing: .03em; color: #fff; background: var(--fg); transition: transform .3s var(--ease); }
+.hcard:hover .hcard-mark { transform: scale(1.06); }
 .hcard-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.hcard-code { align-self: flex-start; margin-top: 5px; font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--a); background: #fff; border: 1px solid var(--a-soft); border-radius: 999px; padding: 1px 8px; }
-.hcard-body { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 16px 12px; }
-#view a.hcard-name { font-weight: 650; font-size: 15px; line-height: 1.3; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-#view a.hcard-name:hover { color: var(--a); }
+.hcard-code { align-self: flex-start; margin-top: 5px; font: 500 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--fg2); background: var(--bg); border: 1px solid #e4e4e7; border-radius: 6px; padding: 0 6px; }
+.hcard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 16px 12px; }
+#view a.hcard-name { font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+#view a.hcard-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hcard-place { margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hchips { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; margin-top: 4px; max-height: 56px; overflow: hidden; }
-#view a.hchip { font-size: 11.5px; font-weight: 500; line-height: 1; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--a-soft); background: var(--a-bg); color: var(--a); white-space: nowrap; transition: background .15s, color .15s, transform .15s; }
-#view a.hchip:hover { background: var(--a); color: #fff; transform: translateY(-1px); }
-#view a.hchip.more { background: #fff; color: var(--mut); border-color: var(--hair); }
-.hcard-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 10px; border-top: 1px dashed #e2e7ef; font-size: 12.5px; color: var(--mut); }
-.hcard-foot b { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 999px; font-size: 15px; color: var(--a); background: var(--a-bg); border: 1px solid var(--a-soft); }
+#view a.hchip { font-size: 11.5px; font-weight: 500; line-height: 1; padding: 5px 10px; border-radius: 999px; border: 1px solid #e4e4e7; background: #fff; color: var(--fg2); white-space: nowrap; transition: border-color .15s, color .15s; }
+#view a.hchip:hover { border-color: var(--fg); color: var(--fg); }
+#view a.hchip.more { color: var(--mut); background: var(--bg); }
+.hcard-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 10px; border-top: 1px solid #f0f0f2; font-size: 12.5px; color: var(--mut); }
+.hcard-foot b { font-size: 20px; font-weight: 600; color: var(--fg); }
 
 /* Wide lists (register, clients, service): cells stay on one line and the table scrolls sideways; only an address wraps. */
 @media (min-width: 641px) {

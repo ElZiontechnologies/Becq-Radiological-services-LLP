@@ -142,8 +142,7 @@ function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
   const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
     m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
-  // Each hospital keeps one of six accent colours, so neighbouring cards look different and a hospital is easy to spot again.
-  return `<article class="hcard tone${h.id % 6}">
+  return `<article class="hcard">
     <div class="hcard-head">
       <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
       <div class="hcard-title">
