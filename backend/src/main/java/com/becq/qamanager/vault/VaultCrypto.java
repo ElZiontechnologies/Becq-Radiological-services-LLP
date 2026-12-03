@@ -13,6 +13,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,6 +39,14 @@ public class VaultCrypto {
 
 	public boolean isConfigured() {
 		return key != null;
+	}
+
+	/** Refuses a vault action while the server has no usable key. */
+	public void requireConfigured() {
+		if (key == null) {
+			throw new VaultException(HttpStatus.SERVICE_UNAVAILABLE,
+					"Password Management is not configured on the server (VAULT_KEY).", null);
+		}
 	}
 
 	public byte[] encrypt(byte[] plain, String purpose) {

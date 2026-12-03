@@ -39,20 +39,22 @@ public class AuthenticatorService {
 	private final VaultCrypto crypto;
 	private final VaultAttempts attempts;
 	private final VaultAudit audit;
+	private final VaultAccessService access;
 	private final PasswordEncoder passwords;
 	private final SecureRandom random = new SecureRandom();
 
 	public AuthenticatorService(JdbcClient jdbc, VaultCrypto crypto, VaultAttempts attempts, VaultAudit audit,
-			PasswordEncoder passwords) {
+			VaultAccessService access, PasswordEncoder passwords) {
 		this.jdbc = jdbc;
 		this.crypto = crypto;
 		this.attempts = attempts;
 		this.audit = audit;
+		this.access = access;
 		this.passwords = passwords;
 	}
 
 	public Status status(SessionUser user) {
-		requireAdmin(user);
+		access.requireAdmin(user);
 		List<AdminState> admins = jdbc.sql("""
 				SELECT u.id, u.full_name, v.activated_at IS NOT NULL AS set_up
 				FROM app_user u LEFT JOIN vault_authenticator v ON v.user_id = u.id
@@ -64,8 +66,8 @@ public class AuthenticatorService {
 	}
 
 	public Setup setup(SessionUser user, String password, ClientInfo from) {
-		requireAdmin(user);
-		requireKey();
+		access.requireAdmin(user);
+		crypto.requireConfigured();
 		requirePassword(user, password, from);
 		byte[] secret = Totp.newSecret(random);
 		int saved = jdbc.sql("""
@@ -84,8 +86,8 @@ public class AuthenticatorService {
 	}
 
 	public void activate(SessionUser user, String code, ClientInfo from) {
-		requireAdmin(user);
-		requireKey();
+		access.requireAdmin(user);
+		crypto.requireConfigured();
 		byte[] pending = jdbc.sql("SELECT pending_enc FROM vault_authenticator WHERE user_id = :id AND pending_enc IS NOT NULL")
 			.param("id", user.id())
 			.query(byte[].class)
@@ -113,30 +115,12 @@ public class AuthenticatorService {
 
 	/** Removes an Admin's authenticator, their own or another's, for example when a phone is lost. */
 	public void reset(SessionUser user, long adminId, String password, ClientInfo from) {
-		requireAdmin(user);
+		access.requireAdmin(user);
 		requirePassword(user, password, from);
 		if (jdbc.sql("DELETE FROM vault_authenticator WHERE user_id = :id").param("id", adminId).update() == 0) {
 			throw new VaultException(HttpStatus.NOT_FOUND, "Google Authenticator is not set up for this user.", null);
 		}
 		audit.record(user, "AUTHENTICATOR_RESET", from, Map.of("adminId", adminId));
-	}
-
-	/** The session may be older than a change to the account, so the role is read again. */
-	private void requireAdmin(SessionUser user) {
-		boolean admin = user != null && jdbc.sql("SELECT count(*) FROM app_user WHERE id = :id AND active AND role = 'ADMIN'")
-			.param("id", user.id())
-			.query(Long.class)
-			.single() == 1;
-		if (!admin) {
-			throw new VaultException(HttpStatus.FORBIDDEN, "Only an Administrator can do this", null);
-		}
-	}
-
-	private void requireKey() {
-		if (!crypto.isConfigured()) {
-			throw new VaultException(HttpStatus.SERVICE_UNAVAILABLE,
-					"Password Management is not configured on the server (VAULT_KEY).", null);
-		}
 	}
 
 	private void requirePassword(SessionUser user, String password, ClientInfo from) {
@@ -152,7 +136,7 @@ public class AuthenticatorService {
 		}
 	}
 
-	private static String purpose(long userId) {
+	static String purpose(long userId) {
 		return "authenticator:" + userId;
 	}
 }

@@ -7,7 +7,7 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { renderCompliance } from './compliance/index.js';
-import { passwordsPage } from './vault/index.js';
+import { mayUseVault, passwordsPage } from './vault/index.js';
 
 (function () {
   'use strict';
@@ -49,6 +49,7 @@ import { passwordsPage } from './vault/index.js';
   const PENDING = new Map([['qa-reports', 'QA & Reports']]);
 
   let ME = null;
+  let vaultAllowed = false;
 
   /* ---------- Navigation ---------- */
   /** "#key/params?query" */
@@ -66,6 +67,7 @@ import { passwordsPage } from './vault/index.js';
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
       ROUTES.map(([k, l]) => {
         if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
+        if (k === 'password-management' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
         if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
         // Open only while a Compliance page is showing; choosing another module closes it
@@ -126,6 +128,10 @@ import { passwordsPage } from './vault/index.js';
     setMe(null);
     showLogin('Your session has ended. Sign in again.');
   });
+  /** What the pages need to know once someone is signed in. */
+  async function loadForUser() {
+    [vaultAllowed] = await Promise.all([mayUseVault(), loadScanBase()]);
+  }
   const setError = (msg) => { $('#lerr').textContent = msg || ''; };
 
   function showApp() {
@@ -148,7 +154,7 @@ import { passwordsPage } from './vault/index.js';
   async function checkSession() {
     try {
       const r = await api('/api/auth/me');
-      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadScanBase(); return true; }
+      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadForUser(); return true; }
     } catch (_) { /* offline */ }
     setMe(null);
     return false;
@@ -166,7 +172,7 @@ import { passwordsPage } from './vault/index.js';
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
         setMe(r.data.user);
-        await loadScanBase();
+        await loadForUser();
         $('#lp').value = '';
         setError('');
         showApp();

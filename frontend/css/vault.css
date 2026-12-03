@@ -1,7 +1,7 @@
 /* ---------- Password Management ---------- */
 
-.vault-card { max-width: 640px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: #fff; box-shadow: var(--sh); }
-.vault-card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.vault-card { max-width: 640px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: #fff; box-shadow: var(--sh); }
+#view .vault-card h3 { margin: 0 0 4px; font-size: 15px; }
 .vault-sub { color: var(--mut); font-size: 12.5px; margin: 0; }
 .vault-admins { list-style: none; margin: 14px 0; padding: 0; }
 .vault-admins li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -11,3 +11,6 @@
 .vault-qr svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
 .vault-scan form { flex: 1; min-width: 220px; }
 .vault-scan code { overflow-wrap: anywhere; user-select: all; }
+.vault-open-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 14px; }
+.vault-open-form .f { width: 220px; }
+.vault-admins input { width: 18px; height: 18px; }
