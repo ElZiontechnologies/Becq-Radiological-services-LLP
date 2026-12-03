@@ -118,7 +118,7 @@ schedule or authorise** before calling.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
 - The Equipment Register opens as **cards**: one per hospital in client ID order, four in a row (three, two or one on
   narrower screens), wrapping onto new rows; no photos and no colours. Every card is a plain white rectangle of the same
-  size (236 px high): a dark monogram, the hospital's name, city and state and client ID, a small rounded chip for each
+  size (236 px high): a monogram in the button blue, the hospital's name, city and state and client ID, a small rounded chip for each
   matching machine (short name; its
   title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
   fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
