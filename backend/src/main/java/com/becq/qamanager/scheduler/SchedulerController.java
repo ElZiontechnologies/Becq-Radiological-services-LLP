@@ -67,13 +67,6 @@ public class SchedulerController {
 		return scheduler.change(id, form, user);
 	}
 
-	/** The hospital called the visit off: {version, reason}. The request waits for a new visit. */
-	@PostMapping("/visits/{id}/cancel")
-	public Map<String, Object> cancel(@PathVariable long id, @RequestBody CancelForm form,
-			@AuthenticationPrincipal SessionUser user) {
-		return scheduler.cancel(id, form, user);
-	}
-
 	/** For other modules: {"visit": {...}} or {"visit": null} when no visit is booked for the request. */
 	@GetMapping("/requests/{requestId}/visit")
 	public Map<String, Object> visitOfRequest(@PathVariable long requestId, @AuthenticationPrincipal SessionUser user) {

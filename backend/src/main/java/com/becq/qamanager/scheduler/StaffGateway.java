@@ -23,9 +23,6 @@ public interface StaffGateway {
 	 */
 	String upsertVisitTask(VisitTask task);
 
-	/** The office cancelled the visit: cancel its task, if it has one. Must do nothing when there is none. */
-	void cancelVisitTask(long visitId);
-
 	/** Plain sentences such as "RSO certificate expired on 1 Dec 2026"; empty when all is valid on that date. */
 	List<String> certificateWarnings(long engineerUserId, LocalDate visitDate);
 }
