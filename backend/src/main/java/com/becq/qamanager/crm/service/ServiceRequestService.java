@@ -75,28 +75,18 @@ public class ServiceRequestService {
 		Checks.date(to, "to", "To");
 		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
-				       i.machines AS "machines", i.done AS "machinesDone", i.ulrs AS "ulrNos", i.next_due AS "nextDueDate",
-				       CASE WHEN i.next_due IS NULL THEN 'NO_QA'
-				            WHEN i.next_due < :today THEN 'OVERDUE'
-				            WHEN i.next_due <= :soon THEN 'DUE_SOON'
-				            ELSE 'VALID' END AS "dueStatus",
-				       (i.next_due - CAST(:today AS date)) AS "daysLeft", count(*) OVER () AS total
+				       i.machines AS "machines", i.done AS "machinesDone", count(*) OVER () AS total
 				FROM service_request r
 				JOIN client c ON c.id = r.client_id
-				-- ULR numbers issued on this request, and the soonest next QA among its machines still in use.
 				JOIN LATERAL (SELECT count(*) AS machines,
-				                     count(*) FILTER (WHERE si.item_status IN ('REPORT_ISSUED', 'NOT_TESTED')) AS done,
-				                     string_agg(si.ulr_no, ', ' ORDER BY si.ulr_no) FILTER (WHERE si.ulr_no IS NOT NULL) AS ulrs,
-				                     min(e.next_due_date) FILTER (WHERE e.status <> 'DECOMMISSIONED') AS next_due
-				              FROM service_request_item si
-				              JOIN equipment e ON e.id = si.equipment_id
-				              WHERE si.request_id = r.id) i ON TRUE
+				                     count(*) FILTER (WHERE item_status IN ('REPORT_ISSUED', 'NOT_TESTED')) AS done
+				              FROM service_request_item
+				              WHERE request_id = r.id) i ON TRUE
 				WHERE (CAST(:status AS text) IS NULL OR r.status = :status)
 				  AND (CAST(:clientId AS bigint) IS NULL OR r.client_id = :clientId)
 				  AND (CAST(:fromDate AS date) IS NULL OR r.request_date >= :fromDate)
 				  AND (CAST(:toDate AS date) IS NULL OR r.request_date <= :toDate)
-				  AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q
-				       OR EXISTS (SELECT 1 FROM service_request_item u WHERE u.request_id = r.id AND lower(u.ulr_no) LIKE :q))
+				  AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q)
 				  AND (NOT :board OR r.status IN
 				""" + SharedSql.OPEN_STATUSES + """
 				       OR (r.status = 'COMPLETED' AND r.completed_at >= :boardSince))

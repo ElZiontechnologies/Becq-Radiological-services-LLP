@@ -365,33 +365,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(requests.get(two)).containsEntry("status", "NEW");
 	}
 
-	/** The list shows each request's ULR numbers and the soonest next QA of its machines, and finds a request by ULR. */
-	@Test
-	void listShowsUlrNumbersAndTheNextQa() {
-		long client = client("KG Hospital");
-		long first = machine(client, "A1", "2024-11-22");
-		long second = machine(client, "A2", null);
-		long third = machine(client, "A3", null);
-		long id = request(client, first, second, third);
-		requests.markItemReportIssued(id, third, "TC-0003", TODAY, engineer);
-		requests.markItemReportIssued(id, second, "TC-0002", TODAY, engineer);
-		long murugan = client("Sri Murugan Scans");
-		long other = request(murugan, machine(murugan, "B1", null));
-		Map<String, Object> row = items(requests.list(null, null, null, null, null, null, false)).stream()
-			.filter(r -> Long.valueOf(id).equals(r.get("id")))
-			.findFirst()
-			.orElseThrow();
-		assertThat(row).containsEntry("ulrNos", "TC-0002, TC-0003")
-			.containsEntry("nextDueDate", "2026-11-21")
-			.containsEntry("dueStatus", "OVERDUE")
-			.containsEntry("daysLeft", -8);
-		assertThat(items(requests.list(null, null, null, null, null, null, false))).filteredOn(r -> Long.valueOf(other).equals(r.get("id")))
-			.singleElement()
-			.satisfies(r -> assertThat(r).containsEntry("ulrNos", null).containsEntry("dueStatus", "NO_QA"));
-		assertThat(items(requests.list(null, null, null, null, "tc-0003", null, false))).extracting(r -> r.get("id"))
-			.containsExactly(id);
-	}
-
 	@Test
 	void cancelNeedsAReasonAndIsFinal() {
 		long client = client("KG Hospital");

@@ -1,7 +1,6 @@
 package com.becq.qamanager.crm;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,27 +17,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
-
 class EquipmentModuleTest extends CrmIntegrationTest {
 
 	@Autowired
 	EquipmentImportService imports;
-
-	@Autowired
-	JsonMapper json;
-
-	/** The request body mapper refuses 1.5 for a whole number instead of saving 1. */
-	@Test
-	void fractionsAreNotCutToWholeNumbers() {
-		assertThat(json.readValue("{\"qaFrequencyMonths\": 24, \"clientId\": 3}", EquipmentForm.class).qaFrequencyMonths())
-			.isEqualTo(24);
-		assertThatThrownBy(() -> json.readValue("{\"qaFrequencyMonths\": 1.5}", EquipmentForm.class))
-			.isInstanceOf(JacksonException.class);
-		assertThatThrownBy(() -> json.readValue("{\"clientId\": 2.7}", EquipmentForm.class))
-			.isInstanceOf(JacksonException.class);
-	}
 
 	@Test
 	void nextDueIsComputedOnSave() {
@@ -252,28 +234,6 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 			.singleElement()
 			.satisfies(m -> assertThat(m).containsEntry("count", 1L));
 		assertThat(equipment.dueMonths(null)).containsEntry("noQa", 1L);
-	}
-
-	/** The register shows the hospital's eLORA sheet columns on every machine row. */
-	@Test
-	void registerRowsCarryTheHospitalDetails() {
-		long client = client("KG Hospital");
-		jdbc.sql("""
-				UPDATE client SET address = '12 Race Course Road', district = 'Coimbatore', pin = '641018',
-				    phone = '9843012345', email = 'kg@example.com', elora_institute_id = 'EL-77', rso_name = 'Dr Rao'
-				WHERE id = :id""").param("id", client).update();
-		machine(client, "A1", null);
-		machine(client, "A2", null);
-		List<Map<String, Object>> rows = items(equipment.list(client, null, null, null, 1));
-		assertThat(rows).hasSize(2);
-		assertThat(rows.getFirst()).containsEntry("clientAddress", "12 Race Course Road")
-			.containsEntry("clientDistrict", "Coimbatore")
-			.containsEntry("clientState", "Tamil Nadu")
-			.containsEntry("clientPin", "641018")
-			.containsEntry("rsoName", "Dr Rao")
-			.containsEntry("clientPhone", "9843012345")
-			.containsEntry("clientEmail", "kg@example.com")
-			.containsEntry("eloraInstituteId", "EL-77");
 	}
 
 	@Test

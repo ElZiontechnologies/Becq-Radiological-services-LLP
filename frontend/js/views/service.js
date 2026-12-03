@@ -7,7 +7,6 @@ import {
 import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
 import { allowed, clientPicker, filterList, load, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
-import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
@@ -29,10 +28,9 @@ function listPage(box, q) {
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('Service', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
-    `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
+    `<div class="filters">${searchBox('Search request no. or client  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
-      <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
-      ${listTools(can.exportClients())}`}</div><div data-list></div>`;
+      <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>`}</div><div data-list></div>`;
   filterList(box, {
     state,
     path: 'service',
@@ -40,34 +38,16 @@ function listPage(box, q) {
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     draw: board ? drawBoard : drawList
   });
-  if (!board) {
-    wireListTools($('.filters', box), {
-      exportAs: async (kind) => download('becq-service-requests', kind, REQUEST_CSV, await fetchAll('/api/requests', { ...state, page: '' }))
-    });
-  }
 }
-
-/** The list's columns in a CSV, as the table shows them. */
-const REQUEST_CSV = [
-  ['Request', (x) => x.requestNo], ['Date', (x) => x.requestDate], ['Client', (x) => x.clientName], ['City', (x) => x.clientCity],
-  ['Machines done', (x) => `${x.machinesDone}/${x.machines}`], ['ULR no.', (x) => x.ulrNos], ['Next QA', (x) => x.nextDueDate],
-  ['QA status', (x) => x.dueStatus], ['Visit', (x) => x.visitDate], ['Engineer', (x) => x.engineer], ['Priority', (x) => x.priority],
-  ['Status', (x) => REQUEST_STATUS[x.status] || x.status]
-];
 
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
-  // ULR no.: the NABL report numbers issued on this request. Next QA: the soonest due date among its machines.
-  list.innerHTML = '<div class="wide-list">' + table(['Request', 'Date', 'Client', 'Machines', 'ULR no.', 'Next QA', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
+  list.innerHTML = table(['Request', 'Date', 'Client', 'Machines', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
     <td class="nw"><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
     <td>${clientLink(x)}<small>${esc(x.clientCity)}</small></td>
-    <td class="num">${x.machinesDone}/${x.machines}</td>
-    <td>${esc(x.ulrNos || '–')}</td>
-    <td class="nw">${x.nextDueDate ? fmtDate(x.nextDueDate) + ' ' : ''}${dueBadge(x)}</td>
-    <td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
+    <td class="num">${x.machinesDone}/${x.machines}</td><td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
     <td>${urgentBadge(x) || 'Normal'}</td><td>${age(x) || '–'}</td>
-    <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + '</div>' + pager(r, 'request');
-  resizableColumns(list, 'service');
+    <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + pager(r, 'request');
 }
 
 /** Cards move only when their status changes, so there is no drag and drop. */
