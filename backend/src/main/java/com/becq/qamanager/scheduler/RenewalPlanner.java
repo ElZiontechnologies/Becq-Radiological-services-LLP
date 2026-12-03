@@ -57,7 +57,7 @@ public class RenewalPlanner {
 				      AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
 				    ORDER BY r.id
 				    LIMIT 1) o ON TRUE
-				LEFT JOIN visit ov ON ov.request_id = o.id
+				LEFT JOIN visit ov ON ov.request_id = o.id AND ov.cancelled_at IS NULL
 				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date <= :until
 				ORDER BY lower(btrim(c.city)), e.next_due_date, e.id
 				LIMIT :limit""")

@@ -1,11 +1,12 @@
 /*
- * Scheduler: month, week and day calendar, booking, moving a visit, renewal planner and history.
+ * Scheduler: month, week and day calendar, booking, moving a visit, renewal reminder and history.
  * BECQ's order of work: the office confirms the date with the hospital and books it here; Admin or Technical Manager
  * then assign the engineer from Staff Management.
  */
 import {
   $, $$, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
-  options, pageHead, plural, post, put, query, select, statusBadge, table, textarea, toast, today, debounce
+  modal, onClick, options, pageHead, plural, post, put, query, reasonField, requireReason, select, statusBadge, table, textarea,
+  toast, today, debounce
 } from '../core.js';
 import { makeModel, needsQa } from '../domain.js';
 import { clientPicker, go, load } from './shared.js';
@@ -20,7 +21,7 @@ export function schedulerPage(box, { params, query: q }) {
 }
 
 function tabs(current, canBook) {
-  const all = [['', 'Calendar', true], ['renewals', 'Renewal planner', canBook], ['history', 'History', true]];
+  const all = [['', 'Calendar', true], ['renewals', 'Renewal Reminder', canBook], ['history', 'Scheduling History', true]];
   const links = all.filter((t) => t[2]).map(([key, label]) => `<a class="${key === current ? 'on' : ''}" href="#scheduler${key ? '/' + key : ''}">${label}</a>`);
   // The workload board is Staff Management's own screen, never a copy of it.
   if (canBook) links.push('<a href="#staff-management?tasks=VISIT">Engineer workload ↗</a>');
@@ -84,10 +85,8 @@ async function calendarPage(box, q) {
   const byDay = Map.groupBy ? Map.groupBy(items, (v) => v.visitDate) : group(items);
   const link = (o) => '#scheduler' + query({ view: view === 'month' ? '' : view, date, engineer, ...o });
   const shown = p.month ? items.filter((v) => v.visitDate.startsWith(p.month)).length : items.length;
-  const who = engineers.find((e) => String(e.id) === engineer);
   const choices = { ' 0': 'To be assigned', ...Object.fromEntries(engineers.map((e) => [' ' + e.id, e.name + (e.active ? '' : ' (disabled)')])) };
   const filter = everyone ? `<select data-engineer aria-label="Engineer">${options(choices, engineer ? ' ' + engineer : '', 'All engineers')}</select>` : '';
-  const sub = !everyone ? 'Your visits' : engineer === '0' ? 'Visits waiting for an engineer' : who ? `Visits of ${esc(who.name)}` : '';
 
   const body = view === 'day' ? dayList(p.days[0], items, canBook)
     : view === 'week' ? `<div class="sch-cal sch-wk"><div class="sch-days">${p.days.map((d) => weekColumn(d, byDay.get(d) || [], now, link)).join('')}</div></div>`
@@ -98,7 +97,7 @@ async function calendarPage(box, q) {
         return `<div class="sch-day ${cls}"><time datetime="${d}"><a href="${link({ view: 'day', date: d })}" aria-label="${fmtDate(d)}, day view"><b>${Number(d.slice(8))}</b><span>${fmtDate(d)}</span></a></time>${visits.map((v) => chip(v)).join('')}</div>`;
       }).join('')}</div></div>`;
 
-  box.innerHTML = pageHead('Scheduler', bookButton(canBook), sub) + tabs('', canBook) +
+  box.innerHTML = pageHead('Scheduler', bookButton(canBook)) + tabs('', canBook) +
     `<div class="sch-bar"><a class="btn sm" href="${link({ date: p.prev })}" aria-label="Previous ${p.unit}">‹</a><h3>${esc(p.title)}</h3><a class="btn sm" href="${link({ date: p.next })}" aria-label="Next ${p.unit}">›</a>
       <a class="btn sm" href="${link({ date: '' })}">Today</a><span class="sub">${plural(shown, 'visit')}</span>
       <span class="sch-tools">${filter}<span class="toggle">${Object.entries(VIEWS).map(([k, label]) => `<a class="${k === view ? 'on' : ''}" href="${link({ view: k === 'month' ? '' : k })}">${label}</a>`).join('')}</span></span></div>
@@ -117,8 +116,8 @@ function weekColumn(d, visits, now, link) {
 /** The day view: what each engineer is doing that day, with the next step for each visit. */
 function dayList(d, items, canBook) {
   if (!items.length) return empty(`No visits on ${fmtDate(d)}`, canBook && d >= today() ? '<a class="btn" href="#scheduler/new">+ Schedule visit</a>' : '');
-  return table(['Client', 'Request', 'Machines', 'Engineer', 'Status', ''], items.map((v) => `<tr>
-    <td><a href="#client-dashboard/${v.clientId}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
+  return table(['Client Name', 'Request ID', 'Machines', 'Engineer', 'Status', ''], items.map((v) => `<tr>
+    <td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
     <td><a href="#scheduler/visit/${v.id}">${esc(v.requestNo)}</a>${v.priority === 'URGENT' ? ' ' + badge('Urgent', 'red') : ''}</td>
     <td>${esc(v.machines)}</td><td>${esc(v.engineer || 'To be assigned')}</td><td>${visitBadge(v)}</td>
     <td class="right"><a class="btn sm" href="#scheduler/visit/${v.id}">Visit</a></td></tr>`));
@@ -134,7 +133,21 @@ function group(items) {
 const chip = (v, more) => `<div class="sch-chip ${v.status === 'IN_PROGRESS' ? 'started' : v.engineer ? '' : 'pending'}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
 
 /** A booked visit's request is still NEW in Service until an engineer is assigned. */
-const visitBadge = (v) => v.status === 'NEW' ? badge('Engineer to assign', 'amber') : statusBadge(v.status);
+const visitBadge = (v) => v.cancelledAt ? badge('Visit cancelled', 'grey')
+  : v.status === 'NEW' ? badge('Engineer to assign', 'amber') : statusBadge(v.status);
+
+/** Asks why, cancels the visit, then runs done. The request itself stays open for a new visit. */
+const cancelVisit = (v, done) => modal({
+  title: `Cancel the visit of ${v.requestNo}`, submit: 'Cancel visit', danger: true,
+  body: `<p class="sub">${esc(v.clientName)}, ${fmtDate(v.visitDate)}. The request stays open, so it can be booked again.</p>` +
+    reasonField(500, 'Reason (at least 10 characters)'),
+  onSubmit: async ({ reason }) => {
+    requireReason(reason, 10);
+    await post(`/api/scheduler/visits/${v.id}/cancel`, { version: v.version, reason });
+    toast(`Visit of ${v.requestNo} cancelled`);
+    done();
+  }
+});
 
 /* ---------- Booking ---------- */
 
@@ -178,21 +191,21 @@ async function bookPage(box, q) {
   }
   const machineWanted = Number(id('equipment')) || null;
 
-  box.innerHTML = pageHead('Schedule visit', '', 'Book the date the hospital confirmed. The engineer is assigned in Staff Management') + tabs('new', true) +
+  box.innerHTML = pageHead('Schedule visit') + tabs('new', true) +
     (wanted && !waiting[' ' + wanted] ? '<div class="note amber">This request is not waiting for a visit. Choose another or book a new visit.</div>' : '') +
     `<div class="toggle sch-mode">
       <a href="#" data-mode="new">New visit</a>
       <a href="#" data-mode="request">Waiting requests (${o.requests.length})</a></div>
     <form class="form crm-form" novalidate>
       <div class="wide" data-part="new">
-        ${field('clientId', 'Client', '<div data-client></div>', { wide: true, required: true })}
+        ${field('clientId', 'Client Name', '<div data-client></div>', { wide: true, required: true })}
         <div class="f wide" data-field="items"><label>Machines <i>*</i></label><div data-machines></div><div class="err" role="alert"></div></div>
         ${field('serviceType', 'Service', select('serviceType', options(SERVICE_TYPES, 'QA_TEST')))}
         ${field('priority', 'Priority', select('priority', options({ NORMAL: 'Normal', URGENT: 'Urgent' }, 'NORMAL')))}
         ${field('notes', 'Notes for the visit', textarea('notes', '', 'rows="2" maxlength="2000" placeholder="Contact person, timing the hospital asked for…"'), { wide: true })}
       </div>
       <div class="wide" data-part="request">
-        ${o.requests.length ? field('requestId', 'Service request', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true })
+        ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true })
           : empty('No request is waiting for a visit. Book a new visit instead')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
@@ -260,14 +273,15 @@ async function bookPage(box, q) {
 
 /* ---------- One visit ---------- */
 
-const ACTIONS = { SCHEDULED: 'Booked', RESCHEDULED: 'Rescheduled' };
+const ACTIONS = { SCHEDULED: 'Booked', RESCHEDULED: 'Rescheduled', CANCELLED: 'Visit cancelled' };
 const action = (h) => h.action === 'REASSIGNED' ? (h.oldEngineer ? 'Engineer changed' : 'Engineer assigned') : ACTIONS[h.action] || h.action;
 const changed = (from, to) => from && from !== to ? `<s>${esc(from)}</s> → <b>${esc(to)}</b>` : esc(to || 'To be assigned');
 
 async function visitPage(box, id) {
   const v = await get(`/api/scheduler/visits/${encodeURIComponent(id)}`);
-  box.innerHTML = pageHead(`${esc(v.clientName)} ${visitBadge(v)}`, '', `${esc(v.requestNo)} · visit on ${fmtDate(v.visitDate)}`) +
-    `<div class="split even"><div><h3>Visit</h3>${facts([['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Machines', v.machines], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}</div>
+  box.innerHTML = pageHead(`${esc(v.clientName)} ${visitBadge(v)}`, v.canCancel ? '<button class="btn" data-cancel>Cancel visit</button>' : '', `${esc(v.requestNo)} · visit on ${fmtDate(v.visitDate)}`) +
+    (v.cancelledAt ? `<div class="note">Visit cancelled: ${esc(v.cancelReason)}</div>` : '') +
+    `<div class="split even"><div><h3>Visit</h3>${facts([['Client Name', v.clientName], ['Request ID', v.requestNo], ['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Machines', v.machines], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}</div>
     <div><h3>Reschedule</h3>${v.canChange ? `<form class="form" novalidate>
       ${field('visitDate', 'Visit date', input('visitDate', v.visitDate, `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital asked for' })}
       ${field('reason', 'Reason', textarea('reason', '', 'rows="2" maxlength="500"'), { wide: true })}
@@ -275,6 +289,7 @@ async function visitPage(box, id) {
     <h3>History</h3>${table(['When', 'Change', 'Date', 'Engineer', 'Reason', 'By'], v.history.map((h) => `<tr><td>${fmtTime(h.at)}</td><td>${esc(action(h))}</td>
       <td>${changed(h.oldDate && fmtDate(h.oldDate), fmtDate(h.newDate))}</td><td>${changed(h.oldEngineer, h.newEngineer)}</td>
       <td>${esc(h.reason || '–')}${h.warnings ? `<small>Accepted: ${esc(h.warnings)}</small>` : ''}</td><td>${esc(h.by)}</td></tr>`))}`;
+  onClick(box, '[data-cancel]', () => cancelVisit(v, () => load(box, () => visitPage(box, id))));
   const form = $('form', box);
   if (!form) return;
   resetAck(form);
@@ -298,7 +313,7 @@ function engineerNote(v) {
   return v.canAssign ? `<p class="sub"><a href="#staff-management?visit=${v.id}">Change the engineer in Staff Management</a></p>` : '';
 }
 
-/* ---------- Renewal planner ---------- */
+/* ---------- Renewal reminder ---------- */
 
 const dueText = (days) => days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
 
@@ -312,10 +327,10 @@ async function renewalsPage(box, q) {
     if (m.openRequestId) return `${statusBadge(m.openStatus)}<small>${esc(m.openRequest)}</small>`;
     return r.canBook ? `<a class="btn pri sm" href="#scheduler/new?client=${m.clientId}&equipment=${m.id}">Book visit</a>` : '–';
   };
-  box.innerHTML = pageHead('Renewal planner', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`, 'Overdue machines are included') +
+  box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
-    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client', 'Modality', 'Serial no.', 'Last QA', 'Next due', 'Status', 'Request'], c.machines.map((m) => `<tr>
+    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client Name', 'Modality', 'Serial no.', 'Last QA', 'Next due', 'Status', 'Request ID'], c.machines.map((m) => `<tr>
       <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
       <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
       <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${next(m)}</td></tr>`))}`).join('') || empty(`No machine is due in the next ${days} days`));
@@ -323,23 +338,36 @@ async function renewalsPage(box, q) {
 
 /* ---------- History ---------- */
 
+/** Reminder to the hospital about its visit. The buttons are placeholders until sending is built. */
+const WA_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+const MAIL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
+const reminderButtons = (v) => `<span class="sch-remind">
+  <button type="button" class="btn sm icon-only wa" data-remind="WhatsApp" title="WhatsApp reminder" aria-label="WhatsApp reminder for ${esc(v.requestNo)}">${WA_ICON}</button>
+  <button type="button" class="btn sm icon-only mail" data-remind="Mail" title="Mail reminder" aria-label="Mail reminder for ${esc(v.requestNo)}">${MAIL_ICON}</button></span>`;
+
 async function historyPage(box) {
   const first = await get('/api/scheduler/history');
-  box.innerHTML = pageHead('Scheduling history', bookButton(first.canBook), 'Every visit, with completed and cancelled requests') + tabs('history', first.canBook) +
-    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div data-list></div>';
+  box.innerHTML = pageHead('Scheduling History', bookButton(first.canBook)) + tabs('history', first.canBook) +
+    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div class="sch-history" data-list></div>';
   const list = $('[data-list]', box);
   let asked = 0;
   const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['Visit date', 'Client', 'Request', 'Engineer', 'Status', ''], items.map((v) => `<tr><td>${fmtDate(v.visitDate)}</td><td>${esc(v.clientName)}<small>${esc(v.clientCity)}</small></td>
-      <td>${esc(v.requestNo)}</td><td>${esc(v.engineer || 'To be assigned')}</td><td>${visitBadge(v)}</td><td class="right"><a class="btn sm" href="#scheduler/visit/${v.id}">Open</a></td></tr>`)) : empty('No visits found');
+    list.innerHTML = items.length ? table(['Visit date', 'Client Name', 'Request ID', 'Engineer', 'Status', 'Reminder', ''], items.map((v) => `<tr><td>${fmtDate(v.visitDate)}</td><td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
+      <td>${esc(v.requestNo)}</td><td>${esc(v.engineer || 'To be assigned')}</td><td>${visitBadge(v)}${v.cancelledAt ? `<small>${esc(v.cancelReason)}</small>` : ''}</td>
+      <td>${v.canCancel ? reminderButtons(v) : ''}</td>
+      <td class="right">${v.canCancel ? `<button class="btn sm" data-cancel="${v.id}">Cancel</button>` : ''}</td></tr>`)) : empty('No visits found');
+    // Every redraw makes new buttons, so they are wired here.
+    onClick(list, '[data-remind]', (button) => toast(`${button.dataset.remind} reminder is coming soon`));
+    onClick(list, '[data-cancel]', (button) => cancelVisit(items.find((v) => v.id === Number(button.dataset.cancel)), refresh));
   };
   draw(first);
   const box2 = $('[data-search]', box);
-  box2.addEventListener('input', debounce(() => {
+  const refresh = () => {
     const mine = ++asked;
     load(list, async () => {
       const found = await get('/api/scheduler/history' + query({ q: box2.value.trim() }));
       if (mine === asked) draw(found);
     }, 3);
-  }));
+  };
+  box2.addEventListener('input', debounce(refresh));
 }

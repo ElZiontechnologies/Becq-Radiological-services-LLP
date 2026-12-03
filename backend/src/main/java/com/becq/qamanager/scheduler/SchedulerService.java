@@ -46,6 +46,7 @@ public class SchedulerService {
 	private static final String ROW_SQL = """
 			SELECT v.id, v.visit_date AS "visitDate", v.engineer_id AS "engineerId", u.full_name AS "engineer",
 			       v.version, v.staff_task_ref AS "staffTaskRef",
+			       v.cancelled_at AS "cancelledAt", v.cancel_reason AS "cancelReason",
 			       r.id AS "requestId", r.request_no AS "requestNo", r.status, r.priority,
 			       c.id AS "clientId", c.name AS "clientName", c.city AS "clientCity",
 			       (SELECT count(DISTINCT i.equipment_id) FROM service_request_item i WHERE i.request_id = r.id) AS "machines"
@@ -86,7 +87,8 @@ public class SchedulerService {
 		Long filter = own != null ? own : engineerId;
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("items", jdbc.sql(ROW_SQL + """
-				WHERE r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS') AND v.visit_date BETWEEN :from AND :to
+				WHERE v.cancelled_at IS NULL AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
+				  AND v.visit_date BETWEEN :from AND :to
 				  AND (CAST(:engineer AS bigint) IS NULL
 				       OR (CAST(:engineer AS bigint) = 0 AND v.engineer_id IS NULL) OR v.engineer_id = :engineer)
 				ORDER BY v.visit_date, c.name_norm, v.id""")
@@ -103,7 +105,8 @@ public class SchedulerService {
 					FROM app_user u
 					WHERE u.role = :role AND (u.active OR EXISTS (
 					    SELECT 1 FROM visit v JOIN service_request r ON r.id = v.request_id
-					    WHERE v.engineer_id = u.id AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
+					    WHERE v.engineer_id = u.id AND v.cancelled_at IS NULL
+					      AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
 					      AND v.visit_date BETWEEN :from AND :to))
 					ORDER BY u.full_name, u.id""")
 				.param("role", SchedulerAccess.ENGINEER)
@@ -129,7 +132,13 @@ public class SchedulerService {
 			.param("limit", MAX_ROWS)
 			.query(JsonRow.MAPPER)
 			.list());
-		result.put("canBook", SchedulerAccess.canBook(user));
+		boolean canBook = SchedulerAccess.canBook(user);
+		for (Object row : (List<?>) result.get("items")) {
+			@SuppressWarnings("unchecked")
+			Map<String, Object> visit = (Map<String, Object>) row;
+			visit.put("canCancel", canBook && visit.get("cancelledAt") == null && OPEN.contains(visit.get("status")));
+		}
+		result.put("canBook", canBook);
 		return result;
 	}
 
@@ -151,8 +160,9 @@ public class SchedulerService {
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
-		boolean open = OPEN.contains(visit.get("status"));
+		boolean open = visit.get("cancelledAt") == null && OPEN.contains(visit.get("status"));
 		visit.put("canChange", open && SchedulerAccess.canBook(user));
+		visit.put("canCancel", open && SchedulerAccess.canBook(user));
 		visit.put("canAssign", open && SchedulerAccess.canAssign(user));
 		return visit;
 	}
@@ -164,7 +174,8 @@ public class SchedulerService {
 	public Optional<Map<String, Object>> forRequest(long requestId, SessionUser user) {
 		SchedulerAccess.requireRead(user);
 		return jdbc.sql(ROW_SQL + """
-				WHERE v.request_id = :requestId AND (CAST(:own AS bigint) IS NULL OR v.engineer_id = :own)""")
+				WHERE v.request_id = :requestId AND v.cancelled_at IS NULL
+				  AND (CAST(:own AS bigint) IS NULL OR v.engineer_id = :own)""")
 			.param("requestId", requestId)
 			.param("own", SchedulerAccess.ownOnly(user), Types.BIGINT)
 			.query(JsonRow.MAPPER)
@@ -183,7 +194,8 @@ public class SchedulerService {
 				        WHERE i.request_id = r.id) AS "machines"
 				FROM service_request r
 				JOIN client c ON c.id = r.client_id
-				WHERE r.status = 'NEW' AND NOT EXISTS (SELECT 1 FROM visit v WHERE v.request_id = r.id)
+				WHERE r.status = 'NEW'
+				  AND NOT EXISTS (SELECT 1 FROM visit v WHERE v.request_id = r.id AND v.cancelled_at IS NULL)
 				ORDER BY (r.id = CAST(:requestId AS bigint)) DESC NULLS LAST, (r.priority = 'URGENT') DESC,
 				         r.request_date, r.id
 				LIMIT :limit""")
@@ -236,7 +248,7 @@ public class SchedulerService {
 		long id = jdbc.sql("""
 				INSERT INTO visit (request_id, visit_date, created_by)
 				VALUES (:requestId, :date, :userId)
-				ON CONFLICT (request_id) DO NOTHING
+				ON CONFLICT (request_id) WHERE cancelled_at IS NULL DO NOTHING
 				RETURNING id""")
 			.param("requestId", requestId)
 			.param("date", form.visitDate())
@@ -303,13 +315,46 @@ public class SchedulerService {
 		return Map.of("id", id, "requestNo", old.requestNo(), "taskCreated", task);
 	}
 
+	/**
+	 * The hospital called the visit off. The visit stays in the history with the reason and the request waits for a new
+	 * visit. If an engineer was assigned, the Service module is told through its hook and the engineer's task is
+	 * cancelled. The service request itself is not cancelled; that is done in Service.
+	 */
+	@Transactional
+	public Map<String, Object> cancel(long id, CancelForm form, SessionUser user) {
+		SchedulerAccess.requireBook(user);
+		Stored old = lockOpen(id, form.version());
+		String reason = Checks.required(form.reason(), 500, "reason", "Reason");
+		if (reason.length() < 10) {
+			throw ApiException.invalid("reason", "Write a reason of at least 10 characters");
+		}
+		if (old.engineerId() != null) {
+			requests.markUnscheduled(old.requestId(), user);
+			StaffGateway gateway = staff.getIfAvailable();
+			if (gateway != null) {
+				gateway.cancelVisitTask(id);
+			}
+		}
+		jdbc.sql("""
+				UPDATE visit SET cancelled_at = now(), cancel_reason = :reason, cancelled_by = :userId,
+				    version = version + 1, updated_at = now()
+				WHERE id = :id""")
+			.param("reason", reason)
+			.param("userId", user.id())
+			.param("id", id)
+			.update();
+		addHistory(id, "CANCELLED", old.date(), old.date(), old.engineer(), old.engineer(), reason, null, user);
+		audit.record(user, "CANCEL", VISIT, id, Map.of("requestNo", old.requestNo(), "reason", reason));
+		return Map.of("id", id, "requestNo", old.requestNo());
+	}
+
 	/* ---------- Rules ---------- */
 
 	private record Engineer(long id, String name) {
 	}
 
 	private record Stored(long requestId, String requestNo, String status, LocalDate date, Long engineerId,
-			String engineer, int version) {
+			String engineer, int version, boolean cancelled) {
 	}
 
 	/** A new request for the chosen machines, with the Service module's own checks (POST /api/requests). */
@@ -415,7 +460,8 @@ public class SchedulerService {
 	 */
 	private Stored lockOpen(long id, Integer version) {
 		Stored old = jdbc.sql("""
-				SELECT r.id AS request_id, r.request_no, r.status, v.visit_date, v.engineer_id, u.full_name, v.version
+				SELECT r.id AS request_id, r.request_no, r.status, v.visit_date, v.engineer_id, u.full_name, v.version,
+				       v.cancelled_at IS NOT NULL AS cancelled
 				FROM visit v
 				JOIN service_request r ON r.id = v.request_id
 				LEFT JOIN app_user u ON u.id = v.engineer_id
@@ -424,11 +470,14 @@ public class SchedulerService {
 			.param("id", id)
 			.query((rs, n) -> new Stored(rs.getLong("request_id"), rs.getString("request_no"), rs.getString("status"),
 					rs.getObject("visit_date", LocalDate.class), rs.getObject("engineer_id", Long.class),
-					rs.getString("full_name"), rs.getInt("version")))
+					rs.getString("full_name"), rs.getInt("version"), rs.getBoolean("cancelled")))
 			.optional()
 			.orElseThrow(() -> ApiException.notFound("Visit not found"));
 		if (version == null || version != old.version()) {
 			throw ApiException.conflict(null, "Someone else changed this visit. Open it again to see the change");
+		}
+		if (old.cancelled()) {
+			throw ApiException.conflict(null, "This visit was cancelled. Book a new visit instead");
 		}
 		if (!OPEN.contains(old.status())) {
 			throw ApiException.conflict(null, "IN_PROGRESS".equals(old.status())
