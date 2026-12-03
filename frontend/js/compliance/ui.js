@@ -1,5 +1,7 @@
 // Popup forms and paging shared by the Compliance tables.
 
+import { drawPdf } from './pdf.js';
+
 /** The bar under a table for a { total, page, pageSize } answer; empty when everything fits on one page. */
 export function pagerBar({ total, page, pageSize }) {
   const pages = Math.ceil(total / pageSize);
@@ -34,16 +36,26 @@ const svg = (path) => `<svg class="co-ic" viewBox="0 0 24 24" fill="none" stroke
 const TRASH = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>');
 const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
 
-/** Images open in a popup. PDFs open in their own window, because the page's security policy allows no frames. */
-export function viewFile(host, x, title, esc) {
-  if (/\.pdf$/i.test(x.fileName)) {
-    window.open(`/api/files/${x.fileId}?inline=true`, '_blank', 'noopener,width=1000,height=800');
-    return;
-  }
+/** Shows the uploaded image or PDF in a popup card. */
+export async function viewFile(host, x, title, esc) {
+  const isPdf = /\.pdf$/i.test(x.fileName);
   const dialog = openPopup(host, `<div class="co-preview"><div class="co-card-head"><h3>${esc(title)}</h3>
-    <div class="co-actions">${downloadButton(x, esc)}<button class="btn sm" data-close>Close</button></div></div>
-    <img class="co-image" src="/api/files/${x.fileId}" alt="Certificate"></div>`, 'co-viewer');
+    <div class="co-actions">${downloadButton(x, esc)}<button class="btn sm" data-close autofocus>Close</button></div></div>
+    <div data-file>${isPdf ? '' : `<img class="co-image" src="/api/files/${x.fileId}" alt="Certificate">`}</div></div>`, 'co-viewer');
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  if (!isPdf) return;
+  const box = dialog.querySelector('[data-file]');
+  box.className = 'co-loading';
+  box.textContent = 'Opening…';
+  try {
+    const free = await drawPdf(box, `/api/files/${x.fileId}`);
+    if (dialog.isConnected) dialog.addEventListener('close', free);
+    else free();
+  } catch (_) {
+    if (!dialog.isConnected) return;
+    box.className = 'co-error';
+    box.textContent = "This file can't be shown here. Use the download button.";
+  }
 }
 
 /** The uploaded file in a table cell: View, download and delete; or a plus button when there is no file. */
