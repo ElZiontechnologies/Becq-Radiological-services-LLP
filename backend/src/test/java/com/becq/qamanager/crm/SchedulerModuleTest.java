@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.scheduler.BookingForm;
+import com.becq.qamanager.scheduler.CancelForm;
 import com.becq.qamanager.scheduler.EngineerForm;
 import com.becq.qamanager.scheduler.RenewalPlanner;
 import com.becq.qamanager.scheduler.SchedulerService;
@@ -39,6 +40,8 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		final List<VisitTask> calls = new CopyOnWriteArrayList<>();
 		/** "engineerId@date" for every certificate check, so a test can see who was checked for which day. */
 		final List<String> checked = new CopyOnWriteArrayList<>();
+		/** Visits whose task was cancelled. */
+		final List<Long> cancelledTasks = new CopyOnWriteArrayList<>();
 		List<String> warnings = List.of();
 		boolean refuse;
 
@@ -49,6 +52,11 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 			}
 			calls.add(task);
 			return "T-" + task.visitId();
+		}
+
+		@Override
+		public void cancelVisitTask(long visitId) {
+			cancelledTasks.add(visitId);
 		}
 
 		@Override
@@ -87,6 +95,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	void data() {
 		staff.calls.clear();
 		staff.checked.clear();
+		staff.cancelledTasks.clear();
 		staff.warnings = List.of();
 		staff.refuse = false;
 		client = client("KG Hospital");
@@ -389,6 +398,82 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assertThat(items(scheduler.all(null, admin))).hasSize(2);
 		assertThat(refused(() -> scheduler.change(cancelled, move(DAY.plusDays(1), 1), accounts)).getMessage())
 			.contains("closed");
+	}
+
+	/* ---------- Cancelling ---------- */
+
+	private static CancelForm cancelling(int version) {
+		return new CancelForm(version, "Hospital postponed the QA");
+	}
+
+	private Map<String, Object> historyRow(long visitId) {
+		return items(scheduler.all(null, accounts)).stream()
+			.filter(v -> ((Number) v.get("id")).longValue() == visitId)
+			.findFirst()
+			.orElseThrow();
+	}
+
+	@Test
+	void cancellingABookingKeepsItInHistoryAndTheRequestCanBeBookedAgain() {
+		long id = book();
+		assertThat(historyRow(id)).containsEntry("canCancel", true);
+		scheduler.cancel(id, cancelling(1), accounts);
+
+		assertThat(calendar()).isEmpty();
+		assertThat(requestStatus(request)).isEqualTo("NEW");
+		assertThat(staff.cancelledTasks).isEmpty();
+		assertThat(historyRow(id)).containsEntry("cancelReason", "Hospital postponed the QA")
+			.containsEntry("canCancel", false);
+		assertThat(history(id).getFirst()).containsEntry("action", "CANCELLED").containsEntry("by", "accounts");
+		assertThat(scheduler.get(id, admin)).containsEntry("canChange", false).containsEntry("canCancel", false)
+			.containsEntry("canAssign", false);
+		assertThat(scheduler.forRequest(request, admin)).isEmpty();
+
+		// The request waits again and gets a new visit.
+		assertThat((List<?>) scheduler.options(null, accounts).get("requests")).hasSize(1);
+		long again = book();
+		assertThat(again).isNotEqualTo(id);
+		assertThat(calendar()).singleElement().satisfies(v -> assertThat(v).containsEntry("id", again));
+		assertThat(scheduler.forRequest(request, admin)).get().satisfies(v -> assertThat(v).containsEntry("id", again));
+	}
+
+	@Test
+	void cancellingAfterAssignmentTellsServiceAndStaffManagement() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		assertThat(requestStatus(request)).isEqualTo("SCHEDULED");
+
+		scheduler.cancel(id, cancelling(2), accounts);
+		assertThat(requests.get(request)).containsEntry("status", "NEW").containsEntry("visitDate", null)
+			.containsEntry("engineer", null);
+		assertThat(staff.cancelledTasks).containsExactly(id);
+		assertThat(items(scheduler.calendar(TODAY, DAY, null, engineer))).isEmpty();
+	}
+
+	@Test
+	void aCancelledVisitCannotBeChangedAndNeedsAReason() {
+		long id = book();
+		assertThat(refused(() -> scheduler.cancel(id, new CancelForm(1, "short"), accounts)).field()).isEqualTo("reason");
+		assertThat(refused(() -> scheduler.cancel(id, new CancelForm(1, null), accounts)).field()).isEqualTo("reason");
+		assertThat(refused(() -> scheduler.cancel(id, cancelling(9), accounts)).status().value()).isEqualTo(409);
+		scheduler.cancel(id, cancelling(1), accounts);
+
+		for (Runnable change : List.<Runnable>of(() -> scheduler.cancel(id, cancelling(2), accounts),
+				() -> scheduler.change(id, move(DAY.plusDays(1), 2), accounts), () -> assign(id, engineer.id(), 2))) {
+			assertThat(refused(change::run).getMessage()).contains("cancelled");
+		}
+		for (SessionUser user : List.of(engineer, viewer)) {
+			assertThat(refused(() -> scheduler.cancel(id, cancelling(2), user)).status().value()).isEqualTo(403);
+		}
+	}
+
+	@Test
+	void startedWorkCannotBeCancelledHere() {
+		long id = book();
+		assign(id, engineer.id(), 1);
+		requests.markItemInProgress(request, machine, engineer);
+		assertThat(historyRow(id)).containsEntry("canCancel", false);
+		assertThat(refused(() -> scheduler.cancel(id, cancelling(2), accounts)).getMessage()).contains("started");
 	}
 
 	/* ---------- Who sees and does what ---------- */

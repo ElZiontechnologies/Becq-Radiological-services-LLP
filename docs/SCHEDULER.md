@@ -14,8 +14,12 @@ For developers of the other BECQ QA Manager modules: how the Scheduler works and
    (date + engineer). The engineer's visit task is created at the same time.
 3. If the hospital asks for another date, the office moves the visit in the Scheduler. An assigned engineer keeps the visit
    and their task moves with it.
+4. If the hospital calls the visit off, the office cancels it (History → **Cancel**, or **Cancel visit** on the visit) with a
+   reason of at least 10 characters. The visit stays in the history and the request waits to be booked again. If an engineer
+   was assigned, Service is told through `markUnscheduled` and Staff Management cancels the task. The service request itself
+   is cancelled only in Service.
 
-The Scheduler owns `visit` and `visit_history` (migration `V8__create_visits.sql`). It never updates another module's tables.
+The Scheduler owns `visit` and `visit_history` (migrations `V8__create_visits.sql`, `V9__cancel_visits.sql`). It never updates another module's tables.
 It reads clients, machines and requests to show them.
 
 ## API
@@ -31,6 +35,7 @@ All under `/api/scheduler`, all need a session. Errors are `{"error", "field"?}`
 | `GET /options?requestId` | ADMIN, TM, ACCOUNTS | Requests waiting for a visit |
 | `POST /visits` | ADMIN, TM, ACCOUNTS | Book: `{requestId, visitDate}` or `{clientId, equipmentIds, serviceType, priority, notes, visitDate}` |
 | `PUT /visits/{id}` | ADMIN, TM, ACCOUNTS | Move: `{visitDate, version, reason, acknowledge}` |
+| `POST /visits/{id}/cancel` | ADMIN, TM, ACCOUNTS | Cancel: `{version, reason}`. History rows carry `canCancel`, `cancelledAt`, `cancelReason` |
 | `GET /engineers` | ADMIN, TM | Active engineers, for Staff Management's assign form |
 | `PUT /visits/{id}/engineer` | ADMIN, TM | Assign or change: `{engineerId, version, reason, acknowledge}` |
 | `GET /renewals?days=30\|60\|90` | ADMIN, TM, ACCOUNTS | Machines due, by city, with any open request and its visit |
@@ -43,7 +48,7 @@ certificate warning (409 with `field: "acknowledge"` until then).
 - Your assign screen calls `PUT /api/scheduler/visits/{id}/engineer` (or `SchedulerService.assignEngineer`). Visits waiting for
   an engineer: `GET /api/scheduler/visits?from&to&engineerId=0`. The Scheduler links to `#staff-management?visit={id}`.
 - Implement `scheduler.StaffGateway` as a bean: `upsertVisitTask` (create or move the visit task; never a second task for one
-  visit, never touch its status) and `certificateWarnings` (plain sentences, empty when all is valid). Until it exists, no task
+  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task) and `certificateWarnings` (plain sentences, empty when all is valid). Until it exists, no task
   is made and no certificate is checked.
 
 ## For Service
