@@ -723,7 +723,7 @@ export const qrcode = function(typeNumber, errorCorrectionLevel) {
         context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
       }
     }
-  }
+  };
 
   return _this;
 };

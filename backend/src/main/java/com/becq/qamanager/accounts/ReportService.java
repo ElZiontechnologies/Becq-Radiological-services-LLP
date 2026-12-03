@@ -9,7 +9,6 @@ import java.util.Optional;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.OutstandingProvider;
-import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Today;
 
@@ -96,13 +95,8 @@ public class ReportService implements OutstandingProvider {
 	 */
 	public Map<String, Object> gstSummary(String financialYear, SessionUser user) {
 		AccountsAccess.requireView(user);
-		String fy = financialYear == null || financialYear.isBlank() ? InvoiceMath.financialYear(today.date())
-				: financialYear.strip();
-		if (!fy.matches("[0-9]{2}-[0-9]{2}")
-				|| (Integer.parseInt(fy.substring(0, 2)) + 1) % 100 != Integer.parseInt(fy.substring(3))) {
-			throw ApiException.invalid("fy", "Choose a financial year like 26-27");
-		}
-		int start = 2000 + Integer.parseInt(fy.substring(0, 2));
+		int start = Books.financialYearStart(financialYear, today.date());
+		String fy = InvoiceMath.financialYear(LocalDate.of(start, 4, 1));
 		LocalDate from = LocalDate.of(start, 4, 1);
 		LocalDate to = LocalDate.of(start + 1, 3, 31);
 		// Credit notes lower the month they are issued in; debit notes raise it.

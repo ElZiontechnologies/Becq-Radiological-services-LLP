@@ -117,6 +117,22 @@ public class Books {
 		return given;
 	}
 
+	/**
+	 * The calendar year a financial year like "26-27" starts in (2026); empty means the one today falls in. The two
+	 * halves must be consecutive years.
+	 */
+	static int financialYearStart(String given, LocalDate today) {
+		String fy = given == null || given.isBlank() ? InvoiceMath.financialYear(today) : given.strip();
+		if (fy.matches("[0-9]{2}-[0-9]{2}")) {
+			int from = (fy.charAt(0) - '0') * 10 + (fy.charAt(1) - '0');
+			int to = (fy.charAt(3) - '0') * 10 + (fy.charAt(4) - '0');
+			if ((from + 1) % 100 == to) {
+				return 2000 + from;
+			}
+		}
+		throw ApiException.invalid("fy", "Choose a financial year like 26-27");
+	}
+
 	/** The client's state decides CGST + SGST or IGST; it must be known. */
 	String clientStateCode(long clientId) {
 		String code = jdbc.sql("SELECT state_code FROM client WHERE id = :id")
