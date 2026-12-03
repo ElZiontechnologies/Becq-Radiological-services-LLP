@@ -3,7 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, openPopup, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, downloadButton, fileCell, openDialog, openPopup, paginate } from './ui.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -132,7 +132,7 @@ async function loadList(body) {
 async function showFile(slot, a) {
   const { esc } = ctx;
   const dialog = openPopup(slot, `<div class="co-preview"><div class="co-card-head"><h3>${esc(a.certificateNo)} · ${esc(a.fileName)}</h3>
-    <div class="co-actions" data-actions><button class="btn sm" data-close>Close</button></div></div><div data-file class="co-loading">Opening…</div></div>`, 'co-viewer');
+    <div class="co-actions">${downloadButton(a, esc)}<button class="btn sm" data-close>Close</button></div></div><div data-file class="co-loading">Opening…</div></div>`, 'co-viewer');
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   const box = dialog.querySelector('[data-file]');
   let url;
@@ -147,8 +147,6 @@ async function showFile(slot, a) {
     box.innerHTML = blob.type === 'application/pdf'
       ? `<iframe class="co-frame" src="${url}" title="Certificate"></iframe>`
       : `<img class="co-image" src="${url}" alt="Certificate">`;
-    dialog.querySelector('[data-actions]').insertAdjacentHTML('afterbegin', `<button class="btn sm" data-window>Open in new window</button>`);
-    dialog.querySelector('[data-window]').addEventListener('click', () => window.open(url, '_blank', 'noopener,width=1000,height=800'));
   } catch (_) {
     box.className = 'co-error';
     box.textContent = 'Could not open the file. Please upload it again.';
