@@ -1,5 +1,7 @@
 // Instruments and calibration (CO-14 to CO-17). No inline styles (CSP).
 
+import { rowMenu } from './menu.js';
+
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 
@@ -33,9 +35,9 @@ export function renderInstruments(body, h) {
       table(['Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', ''], r.data.map((i) => `<tr class="${i.active ? '' : 'co-inactive'}">
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="co-mono">${esc(i.serialNo)}</td>
         <td>${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td>
-        <td class="co-row-actions"><button class="btn sm" data-open="${i.id}">Open</button>${h.canEdit ? (i.active
-          ? `<button class="btn ghost sm" data-edit="${i.id}">Edit</button><button class="btn ghost sm" data-off="${i.id}">Deactivate</button>`
-          : `<button class="btn ghost sm" data-on="${i.id}">Reactivate</button>`) : ''}</td></tr>`), 'No instruments yet.');
+        <td class="co-row-actions"><button class="btn sm" data-open="${i.id}">Open</button>${h.canEdit ? rowMenu(i.active
+          ? `<button data-edit="${i.id}">Edit</button><button data-off="${i.id}">Deactivate</button>`
+          : `<button data-on="${i.id}">Reactivate</button>`) : ''}</td></tr>`), 'No instruments yet.');
     list.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => open(b.dataset.open)));
     list.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(r.data.find((i) => i.id === Number(b.dataset.edit)))));
     list.querySelectorAll('[data-off],[data-on]').forEach((b) => b.addEventListener('click', async () => {

@@ -55,3 +55,12 @@
 .co-image { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 .co-gap { margin-top: 16px; }
 .co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; }
+
+/* Three-dot row menu */
+.co-menu { display: inline-block; vertical-align: middle; margin-left: 4px; text-align: left; }
+.co-menu summary { list-style: none; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; font-size: 18px; line-height: 1; color: var(--fg2); }
+.co-menu summary::-webkit-details-marker { display: none; }
+.co-menu summary:hover, .co-menu[open] summary { background: #f4f4f5; }
+.co-menu-list { position: fixed; z-index: 40; min-width: 140px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .18); }
+.co-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
+.co-menu-list button:hover { background: #f4f4f5; }

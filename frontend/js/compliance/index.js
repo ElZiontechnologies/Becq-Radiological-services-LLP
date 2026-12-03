@@ -2,6 +2,7 @@
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
 import { renderInstruments } from './instruments.js';
+import { rowMenu } from './menu.js';
 
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
@@ -106,9 +107,9 @@ async function loadList(body) {
       <td>${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td>${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
       <td>${a.fileId ? `<a class="co-link" href="/api/files/${a.fileId}">${esc(a.fileName || 'Download')}</a><div><button class="btn sm" data-view="${a.id}">View</button></div>` : '<span class="co-sub">No file</span>'}</td>
-      ${canEdit() ? `<td class="co-row-actions">${a.active
-        ? `<button class="btn ghost sm" data-edit="${a.id}">Edit</button><button class="btn ghost sm" data-off="${a.id}">Deactivate</button>`
-        : `<button class="btn ghost sm" data-on="${a.id}">Reactivate</button>`}</td>` : ''}
+      ${canEdit() ? `<td class="co-row-actions">${rowMenu(a.active
+        ? `<button data-edit="${a.id}">Edit</button><button data-off="${a.id}">Deactivate</button>`
+        : `<button data-on="${a.id}">Reactivate</button>`)}</td>` : ''}
     </tr>`).join('') +
     '</tbody></table></div><div data-preview></div>';
 
