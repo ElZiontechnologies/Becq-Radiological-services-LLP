@@ -13,14 +13,14 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | Backend | Java 21, Spring Boot 4.2, package `com.becq.qamanager.compliance.<part>` |
 | DB access | `JdbcClient` (no JPA); Flyway SQL |
 | Migrations | Compliance uses V20 and up; CRM uses the numbers below V20 |
-| Files | Saved in PostgreSQL (`stored_file.content`), PDF/JPG/PNG up to 10 MB, type checked from the bytes |
+| Files | Saved in PostgreSQL (`stored_file.content`), PDF/JPG/PNG up to 2 MB, type checked from the bytes |
 | Roles | `ComplianceAccess`: ADMIN edits; ADMIN and VIEWER read (Quality / Technical Manager roles don't exist yet) |
 | Frontend | Plain JS; Compliance is a dropdown in the sidebar (`#compliance/aerb`, `#compliance/instruments` (Testing Equipments)) |
 | Tests | JUnit; DB tests (`*IT`) run against `becq_test` only |
 
 ## 3. Built
 All Compliance tables are created by one migration, `V20__compliance_foundation.sql`.
-- **Foundation:** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}`.
+- **Foundation:** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}` (Compliance readers only).
 - **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
 
 ## 4. AERB: still to build (needs the CRM tables on `main`)

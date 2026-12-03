@@ -1,9 +1,8 @@
 package com.becq.qamanager.compliance.aerb;
 
-import java.util.List;
-
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAccess;
+import com.becq.qamanager.compliance.common.Paged;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,9 +30,10 @@ public class AuthorisationController {
 	}
 
 	@GetMapping
-	public List<Authorisation> list(@AuthenticationPrincipal SessionUser user) {
+	public Paged<Authorisation> list(@RequestParam(defaultValue = "1") int page,
+			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.READ);
-		return service.list();
+		return service.list(page);
 	}
 
 	@PostMapping(consumes = "multipart/form-data")

@@ -11,6 +11,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAudit;
 import com.becq.qamanager.compliance.common.ComplianceException;
 import com.becq.qamanager.compliance.common.IndiaToday;
+import com.becq.qamanager.compliance.common.Paged;
 import com.becq.qamanager.compliance.files.FileStorageService;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.Instrument;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.InstrumentForm;
@@ -42,15 +43,20 @@ public class InstrumentService {
 		this.today = today;
 	}
 
-	public List<Instrument> list() {
-		return jdbc.sql(SELECT + " ORDER BY i.valid_until NULLS FIRST, i.name")
+	public Paged<Instrument> list(int wanted) {
+		long total = jdbc.sql("SELECT count(*) FROM instrument").query(Long.class).single();
+		int page = Paged.clamp(wanted, total);
+		List<Instrument> items = jdbc.sql(SELECT + " ORDER BY i.valid_until NULLS FIRST, i.name, i.id LIMIT :size OFFSET :skip")
+			.param("size", Paged.SIZE)
+			.param("skip", (long) (page - 1) * Paged.SIZE)
 			.query((rs, n) -> map(rs))
 			.list();
+		return new Paged<>(items, total, page, Paged.SIZE);
 	}
 
 	public Instrument get(long id) {
 		return jdbc.sql(SELECT + " WHERE i.id = :id").param("id", id).query((rs, n) -> map(rs)).optional()
-			.orElseThrow(() -> ComplianceException.notFound("Instrument"));
+			.orElseThrow(() -> ComplianceException.notFound("Equipment"));
 	}
 
 	@Transactional
@@ -68,6 +74,7 @@ public class InstrumentService {
 
 	@Transactional
 	public Instrument update(long id, InstrumentForm form, MultipartFile file, SessionUser user) {
+		lock(id);
 		Instrument existing = get(id);
 		InstrumentForm c = validate(form);
 		Long fileId = file == null || file.isEmpty() ? existing.fileId() : upload(file, user);
@@ -77,6 +84,9 @@ public class InstrumentService {
 				       file_id = :file, updated_by = :user, updated_at = now()
 				WHERE id = :id"""), c, fileId, user)
 			.param("id", id).update();
+		if (existing.fileId() != null && !existing.fileId().equals(fileId)) {
+			files.delete(existing.fileId());
+		}
 		audit.record(user.id(), "UPDATED", "instrument", id, details(c));
 		return get(id);
 	}
@@ -84,6 +94,7 @@ public class InstrumentService {
 	/** Puts a file on a record, replacing the one it had. */
 	@Transactional
 	public Instrument attachFile(long id, MultipartFile file, SessionUser user) {
+		lock(id);
 		Instrument before = get(id);
 		if (file == null || file.isEmpty()) {
 			throw ComplianceException.invalid("file", "Choose a file");
@@ -100,6 +111,7 @@ public class InstrumentService {
 	/** Deletes only the file; the record stays. */
 	@Transactional
 	public Instrument removeFile(long id, SessionUser user) {
+		lock(id);
 		Instrument before = get(id);
 		if (before.fileId() == null) {
 			throw ComplianceException.invalid(null, "There is no file to delete");
@@ -110,6 +122,12 @@ public class InstrumentService {
 		return get(id);
 	}
 
+	/** Makes a second change to the same record wait for this one, so it sees the result (or "not found"). */
+	private void lock(long id) {
+		jdbc.sql("SELECT id FROM instrument WHERE id = :id FOR UPDATE").param("id", id).query(Long.class).optional()
+			.orElseThrow(() -> ComplianceException.notFound("Equipment"));
+	}
+
 	private void setFile(long id, Long fileId, SessionUser user) {
 		jdbc.sql("UPDATE instrument SET file_id = :file, updated_by = :user, updated_at = now() WHERE id = :id")
 			.param("file", fileId, java.sql.Types.BIGINT).param("user", user.id()).param("id", id).update();
@@ -118,6 +136,7 @@ public class InstrumentService {
 	/** Removes the equipment and its certificate. The audit log keeps what was deleted. */
 	@Transactional
 	public void delete(long id, SessionUser user) {
+		lock(id);
 		Instrument i = get(id);
 		jdbc.sql("DELETE FROM instrument WHERE id = :id").param("id", id).update();
 		if (i.fileId() != null) {

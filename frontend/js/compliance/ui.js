@@ -1,20 +1,14 @@
 // Popup forms and paging shared by the Compliance tables.
 
-export const PAGE_SIZE = 20;
-
-/** The rows of one page, and the bar under the table (empty when everything fits on one page). */
-export function paginate(rows, wanted) {
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const page = Math.min(Math.max(1, wanted), pages);
-  const from = (page - 1) * PAGE_SIZE;
-  const shown = rows.slice(from, from + PAGE_SIZE);
-  const bar = pages > 1
-    ? `<div class="co-pager"><span class="co-sub">${from + 1}–${from + shown.length} of ${rows.length}</span>
-       <button class="btn sm" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>Previous</button>
-       <span class="co-sub">Page ${page} of ${pages}</span>
-       <button class="btn sm" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Next</button></div>`
-    : '';
-  return { page, shown, bar };
+/** The bar under a table for a { total, page, pageSize } answer; empty when everything fits on one page. */
+export function pagerBar({ total, page, pageSize }) {
+  const pages = Math.ceil(total / pageSize);
+  if (pages <= 1) return '';
+  const from = (page - 1) * pageSize;
+  return `<div class="co-pager"><span class="co-sub">${from + 1}–${Math.min(from + pageSize, total)} of ${total}</span>
+    <button class="btn sm" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>Previous</button>
+    <span class="co-sub">Page ${page} of ${pages}</span>
+    <button class="btn sm" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Next</button></div>`;
 }
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
@@ -39,6 +33,18 @@ export const downloadButton = (x, esc) => `<a class="btn sm co-download" href="/
 const svg = (path) => `<svg class="co-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const TRASH = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>');
 const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+
+/** Images open in a popup. PDFs open in their own window, because the page's security policy allows no frames. */
+export function viewFile(host, x, title, esc) {
+  if (/\.pdf$/i.test(x.fileName)) {
+    window.open(`/api/files/${x.fileId}?inline=true`, '_blank', 'noopener,width=1000,height=800');
+    return;
+  }
+  const dialog = openPopup(host, `<div class="co-preview"><div class="co-card-head"><h3>${esc(title)}</h3>
+    <div class="co-actions">${downloadButton(x, esc)}<button class="btn sm" data-close>Close</button></div></div>
+    <img class="co-image" src="/api/files/${x.fileId}" alt="Certificate"></div>`, 'co-viewer');
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+}
 
 /** The uploaded file in a table cell: View, download and delete; or a plus button when there is no file. */
 export const fileCell = (x, esc, canEdit) => {

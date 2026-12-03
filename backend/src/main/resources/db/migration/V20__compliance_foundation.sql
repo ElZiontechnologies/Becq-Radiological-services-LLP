@@ -85,6 +85,7 @@ CREATE TABLE instrument (
 
 CREATE UNIQUE INDEX instrument_serial_uq ON instrument (upper(serial_no), upper(make));
 CREATE INDEX instrument_file_id_idx ON instrument (file_id);
+CREATE INDEX instrument_list_idx ON instrument (valid_until NULLS FIRST, name, id);
 
 -- The two instruments on BECQ's reports
 INSERT INTO instrument (name, instrument_type, make, model, serial_no, valid_until)

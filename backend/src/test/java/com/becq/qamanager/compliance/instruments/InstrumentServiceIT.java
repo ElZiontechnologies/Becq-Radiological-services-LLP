@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Runs against becq_test, never the dev database. Run: ./mvnw test -Dtest=InstrumentServiceIT */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:postgresql://localhost:5432/becq_test")
@@ -43,6 +44,10 @@ class InstrumentServiceIT {
 
 		Instrument edited = service.update(saved.id(), form, null, user);
 		assertThat(edited.fileId()).isEqualTo(saved.fileId());
+		Long first = saved.fileId();
+		service.update(saved.id(), form, new MockMultipartFile("file", "v2.pdf", "application/pdf", pdf), user);
+		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", first)
+			.query(Integer.class).single()).isZero();
 
 		Instrument bare = service.removeFile(saved.id(), user);
 		assertThat(bare.fileId()).isNull();
@@ -50,8 +55,11 @@ class InstrumentServiceIT {
 		Instrument again = service.attachFile(saved.id(), new MockMultipartFile("file", "new.pdf", "application/pdf", pdf), user);
 		assertThat(again.fileName()).isEqualTo("new.pdf");
 
-		service.delete(saved.id(), user);
-		assertThat(service.list()).noneMatch(i -> i.id() == saved.id());
+		long removedId = saved.id();
+		service.delete(removedId, user);
+		assertThatThrownBy(() -> service.delete(removedId, user)).hasMessageContaining("not found");
+		assertThatThrownBy(() -> service.get(removedId)).hasMessageContaining("not found");
+		assertThat(service.list(9999).items()).isNotNull();
 		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", again.fileId())
 			.query(Integer.class).single()).isZero();
 	}

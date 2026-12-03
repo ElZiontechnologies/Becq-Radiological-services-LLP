@@ -44,10 +44,7 @@
 .nav .subnav { margin: 2px 0 6px 18px; padding-left: 10px; border-left: 1px solid var(--line); }
 .nav .subnav a { padding: 6px 10px; font-size: 13px; }
 
-/* Certificate preview */
 .co-preview { padding: 18px; }
-.co-preview a.btn { text-decoration: none; color: inherit; }
-.co-frame { width: 100%; height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
 .co-image { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
 
 /* Three-dot row menu */

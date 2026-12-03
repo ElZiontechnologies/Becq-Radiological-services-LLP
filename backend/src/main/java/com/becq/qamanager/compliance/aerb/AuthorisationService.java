@@ -1,5 +1,7 @@
 package com.becq.qamanager.compliance.aerb;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -10,6 +12,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAudit;
 import com.becq.qamanager.compliance.common.ComplianceException;
 import com.becq.qamanager.compliance.common.IndiaToday;
+import com.becq.qamanager.compliance.common.Paged;
 import com.becq.qamanager.compliance.common.ValidityStatus;
 import com.becq.qamanager.compliance.files.FileStorageService;
 
@@ -27,6 +30,12 @@ public class AuthorisationService {
 	static final List<String> TYPES = List.of("FIXED_RADIOGRAPHY", "MOBILE_PORTABLE_RADIOGRAPHY", "C_ARM", "CATH_LAB",
 			"MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
 
+	private static final String SELECT = """
+			SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
+			       f.original_name, a.remarks
+			FROM becq_authorisation a LEFT JOIN stored_file f ON f.id = a.file_id
+			""";
+
 	private final JdbcClient jdbc;
 	private final FileStorageService files;
 	private final ComplianceAudit audit;
@@ -39,27 +48,29 @@ public class AuthorisationService {
 		this.today = today;
 	}
 
-	public List<Authorisation> list() {
-		LocalDate now = today.date();
-		return jdbc.sql("""
-				SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
-				       f.original_name, a.remarks
-				FROM becq_authorisation a LEFT JOIN stored_file f ON f.id = a.file_id
-				ORDER BY a.valid_until""")
-			.query((rs, n) -> {
-				LocalDate until = rs.getObject("valid_until", LocalDate.class);
-				return new Authorisation(rs.getLong("id"), rs.getString("authorisation_type"),
-						rs.getString("certificate_no"), rs.getObject("valid_from", LocalDate.class), until,
-						rs.getObject("file_id", Long.class), rs.getString("original_name"), rs.getString("remarks"),
-						ValidityStatus.of(until, now, ALERT_DAYS),
-						ChronoUnit.DAYS.between(now, until));
-			})
+	public Paged<Authorisation> list(int wanted) {
+		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation").query(Long.class).single();
+		int page = Paged.clamp(wanted, total);
+		List<Authorisation> items = jdbc.sql(SELECT + " ORDER BY a.valid_until, a.id LIMIT :size OFFSET :skip")
+			.param("size", Paged.SIZE)
+			.param("skip", (long) (page - 1) * Paged.SIZE)
+			.query((rs, n) -> map(rs))
 			.list();
+		return new Paged<>(items, total, page, Paged.SIZE);
 	}
 
 	public Authorisation get(long id) {
-		return list().stream().filter(a -> a.id() == id).findFirst()
-			.orElseThrow(() -> ComplianceException.notFound("Authorisation"));
+		return jdbc.sql(SELECT + " WHERE a.id = :id").param("id", id).query((rs, n) -> map(rs)).optional()
+			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
+	}
+
+	private Authorisation map(ResultSet rs) throws SQLException {
+		LocalDate now = today.date();
+		LocalDate until = rs.getObject("valid_until", LocalDate.class);
+		return new Authorisation(rs.getLong("id"), rs.getString("authorisation_type"), rs.getString("certificate_no"),
+				rs.getObject("valid_from", LocalDate.class), until, rs.getObject("file_id", Long.class),
+				rs.getString("original_name"), rs.getString("remarks"), ValidityStatus.of(until, now, ALERT_DAYS),
+				ChronoUnit.DAYS.between(now, until));
 	}
 
 	@Transactional
@@ -80,6 +91,7 @@ public class AuthorisationService {
 
 	@Transactional
 	public Authorisation update(long id, AuthorisationForm form, MultipartFile file, SessionUser user) {
+		lock(id);
 		Authorisation existing = get(id);
 		Clean c = validate(form);
 		Long fileId = file != null && !file.isEmpty() ? upload(file, user) : existing.fileId();
@@ -91,6 +103,9 @@ public class AuthorisationService {
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id()).param("id", id)
 			.update();
+		if (existing.fileId() != null && !existing.fileId().equals(fileId)) {
+			files.delete(existing.fileId());
+		}
 		audit.record(user.id(), "UPDATED", "becq_authorisation", id, details(c, form, fileId));
 		return get(id);
 	}
@@ -98,6 +113,7 @@ public class AuthorisationService {
 	/** Puts a file on a record, replacing the one it had. */
 	@Transactional
 	public Authorisation attachFile(long id, MultipartFile file, SessionUser user) {
+		lock(id);
 		Authorisation before = get(id);
 		if (file == null || file.isEmpty()) {
 			throw ComplianceException.invalid("file", "Choose a file");
@@ -114,6 +130,7 @@ public class AuthorisationService {
 	/** Deletes only the file; the record stays. */
 	@Transactional
 	public Authorisation removeFile(long id, SessionUser user) {
+		lock(id);
 		Authorisation before = get(id);
 		if (before.fileId() == null) {
 			throw ComplianceException.invalid(null, "There is no file to delete");
@@ -124,6 +141,12 @@ public class AuthorisationService {
 		return get(id);
 	}
 
+	/** Makes a second change to the same record wait for this one, so it sees the result (or "not found"). */
+	private void lock(long id) {
+		jdbc.sql("SELECT id FROM becq_authorisation WHERE id = :id FOR UPDATE").param("id", id).query(Long.class).optional()
+			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
+	}
+
 	private void setFile(long id, Long fileId, SessionUser user) {
 		jdbc.sql("UPDATE becq_authorisation SET file_id = :file, updated_by = :user, updated_at = now() WHERE id = :id")
 			.param("file", fileId, java.sql.Types.BIGINT).param("user", user.id()).param("id", id).update();
@@ -132,6 +155,7 @@ public class AuthorisationService {
 	/** Removes the certificate and its file. The audit log keeps what was deleted. */
 	@Transactional
 	public void delete(long id, SessionUser user) {
+		lock(id);
 		Authorisation a = get(id);
 		jdbc.sql("DELETE FROM becq_authorisation WHERE id = :id").param("id", id).update();
 		if (a.fileId() != null) {

@@ -26,24 +26,18 @@ The Compliance module reads your `client` and `equipment` tables through your AP
 **Change:**
 - Add `file_id BIGINT REFERENCES stored_file(id)` to `client_document` and make `link_or_file` nullable. Add `CHECK (file_id IS NOT NULL OR link_or_file IS NOT NULL)`.
 - Upload: call `FileStorageService.store(multipartFile, "client_document", user)`, which returns the `StoredFile` (use its `id()`). Download: `GET /api/files/{id}`.
-- Rules (enforced by the service): PDF/JPG/PNG only, max 10 MB, content type checked from the bytes.
+- Rules (enforced by the service): PDF/JPG/PNG only, max 2 MB, content type checked from the bytes.
 
-**Done when:** you can upload a PDF on the client page, download it again, and a 20 MB file or an `.exe` is rejected.
+**Done when:** you can upload a PDF on the client page, download it again, and a 3 MB file or an `.exe` is rejected.
 
 ## 3. Migration numbers
 
 **Why:** two branches adding `V3__…` will make Flyway fail on `main`.
 
 **Agreement:**
-- CRM uses V3–V5 plus the next free numbers before **V20**.
+- Other modules use the numbers below **V20**.
 - Compliance uses **V20 and above**.
 - Whoever merges second checks there are no duplicate V numbers.
-
-## 4. Your integration tests and Compliance tables
-
-**Why:** `CrmIntegrationTest.emptyTables` runs `TRUNCATE ... app_user`. Compliance tables (`compliance_audit`, `stored_file`, `becq_authorisation`) reference `app_user`, so PostgreSQL refuses ("cannot truncate a table referenced in a foreign key constraint") and 97 CRM tests error.
-
-**Change (already made on `feature/sasiT1`, please keep it when you merge):** the statement ends with `RESTART IDENTITY CASCADE`.
 
 ---
 

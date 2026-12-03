@@ -3,7 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, downloadButton, fileCell, openDialog, openPopup, paginate, wireFiles } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -14,7 +14,7 @@ const TYPE_LABELS = {
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
-let ctx = null;       // { api, esc, csrfToken, me }
+let ctx = null;       // { api, esc, me }
 let page = 1;
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
@@ -64,7 +64,7 @@ export function renderCompliance(view, context, sub) {
   view.innerHTML = '<div id="coBody" class="co-body"></div>';
   const body = view.querySelector('#coBody');
   if (sub === 'aerb') renderAerb(body);
-  else renderInstruments(body, { ctx, sendForm, canEdit: canEdit(), fmtDate, daysText, showFile });
+  else renderInstruments(body, { ctx, sendForm, canEdit: canEdit(), fmtDate, daysText });
 }
 
 /* ---------------- AERB ---------------- */
@@ -84,25 +84,24 @@ async function renderAerb(body) {
 async function loadList(body) {
   const { esc, api } = ctx;
   const box = body.querySelector('#coList');
-  const r = await api('/api/compliance/aerb/authorisations');
+  const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
   if (!r.ok) {
     box.className = 'co-error';
     box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
     return;
   }
-  const rows = r.data;
+  const rows = r.data.items;
+  page = r.data.page;
   box.className = '';
   if (!rows.length) {
     box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
     return;
   }
-  const view = paginate(rows, page);
-  page = view.page;
   box.innerHTML =
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    view.shown.map((a) => `<tr>
+    rows.map((a) => `<tr>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="co-mono">${esc(a.certificateNo)}</td>
       <td class="co-fit">${fmtDate(a.validFrom)}</td>
@@ -111,42 +110,17 @@ async function loadList(body) {
       <td>${fileCell(a, esc, canEdit())}</td>
       ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
     </tr>`).join('') +
-    '</tbody></table></div>' + view.bar + '<div data-preview></div>';
+    '</tbody></table></div>' + pagerBar(r.data) + '<div data-preview></div>';
 
   box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
 
   wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
   box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
-    showFile(box.querySelector('[data-preview]'), rows.find((a) => a.id === Number(b.dataset.view)))));
+    { const row = rows.find((a) => a.id === Number(b.dataset.view)); viewFile(box.querySelector('[data-preview]'), row, row.certificateNo, esc); }));
   box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
     openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
   box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () =>
     remove(body, rows.find((a) => a.id === Number(b.dataset.delete)))));
-}
-
-/** Shows the uploaded certificate in a popup. The file is read into the page, so it never leaves the app. */
-async function showFile(slot, a) {
-  const { esc } = ctx;
-  const dialog = openPopup(slot, `<div class="co-preview"><div class="co-card-head"><h3>${esc(a.certificateNo)} · ${esc(a.fileName)}</h3>
-    <div class="co-actions">${downloadButton(a, esc)}<button class="btn sm" data-close>Close</button></div></div><div data-file class="co-loading">Opening…</div></div>`, 'co-viewer');
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-  const box = dialog.querySelector('[data-file]');
-  let url;
-  try {
-    const res = await fetch(`/api/files/${a.fileId}`, { credentials: 'same-origin' });
-    if (!res.ok) throw new Error(String(res.status));
-    const blob = await res.blob();
-    if (!dialog.open) return;   // closed while loading
-    url = URL.createObjectURL(blob);
-    dialog.addEventListener('close', () => URL.revokeObjectURL(url));
-    box.className = '';
-    box.innerHTML = blob.type === 'application/pdf'
-      ? `<iframe class="co-frame" src="${url}" title="Certificate"></iframe>`
-      : `<img class="co-image" src="${url}" alt="Certificate">`;
-  } catch (_) {
-    box.className = 'co-error';
-    box.textContent = 'Could not open the file. Please upload it again.';
-  }
 }
 
 async function remove(body, a) {

@@ -1,9 +1,8 @@
 package com.becq.qamanager.compliance.instruments;
 
-import java.util.List;
-
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAccess;
+import com.becq.qamanager.compliance.common.Paged;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.Instrument;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.InstrumentForm;
 
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,9 +32,10 @@ public class InstrumentController {
 	}
 
 	@GetMapping
-	public List<Instrument> list(@AuthenticationPrincipal SessionUser user) {
+	public Paged<Instrument> list(@RequestParam(defaultValue = "1") int page,
+			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.READ);
-		return service.list();
+		return service.list(page);
 	}
 
 	@PostMapping(consumes = "multipart/form-data")
