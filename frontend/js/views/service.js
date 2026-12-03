@@ -29,45 +29,57 @@ function listPage(box, q) {
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
   box.innerHTML = pageHead('ULR', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
-    `<div class="filters">${searchBox('Search request no., ULR no. or client  ( / )', state.q)}
+    `<div class="filters">${searchBox(board ? 'Search request no., ULR no. or client  ( / )' : 'Search SRF no., ULR no., client or serial no.  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
       ${listTools(can.exportClients())}`}</div><div data-list></div>`;
   filterList(box, {
     state,
     path: 'service',
-    url: '/api/requests',
+    url: board ? '/api/requests' : '/api/requests/items',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     draw: board ? drawBoard : drawList
   });
   if (!board) {
     wireListTools($('.filters', box), {
-      exportAs: async (kind) => download('becq-service-requests', kind, REQUEST_CSV, await fetchAll('/api/requests', { ...state, page: '' }))
+      exportAs: async (kind) => download('becq-ulr-register', kind, ULR_CSV, await fetchAll('/api/requests/items', { ...state, page: '' }))
     });
   }
 }
 
-/** The list's columns in a CSV, as the table shows them. */
-const REQUEST_CSV = [
-  ['Request', (x) => x.requestNo], ['Date', (x) => x.requestDate], ['Client', (x) => x.clientName], ['City', (x) => x.clientCity],
-  ['Machines done', (x) => `${x.machinesDone}/${x.machines}`], ['ULR no.', (x) => x.ulrNos], ['Next QA', (x) => x.nextDueDate],
-  ['QA status', (x) => x.dueStatus], ['Visit', (x) => x.visitDate], ['Engineer', (x) => x.engineer], ['Priority', (x) => x.priority],
-  ['Status', (x) => REQUEST_STATUS[x.status] || x.status]
+/** Reminder of a register row (worked out by the server): its words and badge colour. */
+const REMINDER = {
+  OVERDUE: ['Overdue', 'red'], DUE_SOON: ['Due soon', 'amber'], VALID: ['Valid', 'green'], FAILED: ['QA failed', 'red'],
+  PENDING: ['Report pending', 'grey'], NOT_TESTED: ['Not tested', 'grey'], CANCELLED: ['Cancelled', 'grey'], ISSUED: ['Report issued', 'grey'],
+  RETESTED: ['Re-tested since', 'grey'], DECOMMISSIONED: ['Decommissioned', 'grey'], NO_DATE: ['No due date', 'grey']
+};
+const reminderBadge = (x) => badge(...REMINDER[x.reminder]);
+const qaReportText = (x) => x.itemStatus === 'REPORT_ISSUED' ? 'Done' : ITEM_STATUS[x.itemStatus];
+
+/** The register's columns in a CSV, as the table shows them. */
+const ULR_CSV = [
+  ['SRF no.', (x) => x.requestNo], ['Request date', (x) => x.requestDate], ['Institute name', (x) => x.clientName], ['City', (x) => x.clientCity],
+  ['State', (x) => x.clientState], ['ULR no.', (x) => x.ulrNo], ['QA report', qaReportText], ['QA report date', (x) => x.reportDate],
+  ['Equipment', (x) => MODALITIES[x.modality]], ['Make / model', (x) => makeModel(x)], ['Serial no.', (x) => x.serialNo],
+  ['QA test done date', (x) => x.testDate], ['QA result', (x) => x.qaResult], ['Recalibration date', (x) => x.recalibrationDate],
+  ['Days left', (x) => x.daysLeft], ['Reminder', (x) => REMINDER[x.reminder][0]]
 ];
 
+/** The ULR register: one row per machine on a request, as BECQ's sheet. Recalibration date = the next QA due. */
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
-  // ULR no.: the NABL report numbers issued on this request. Next QA: the soonest due date among its machines.
-  list.innerHTML = '<div class="wide-list">' + table(['Request', 'Date', 'Client', 'Machines', 'ULR no.', 'Next QA', 'Visit', 'Priority', 'Age', 'Status'], r.items.map((x) => `<tr>
-    <td class="nw"><a href="#service/${x.id}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
-    <td>${clientLink(x)}<small>${esc(x.clientCity)}</small></td>
-    <td class="num">${x.machinesDone}/${x.machines}</td>
-    <td>${esc(x.ulrNos || '–')}</td>
-    <td class="nw">${x.nextDueDate ? fmtDate(x.nextDueDate) + ' ' : ''}${dueBadge(x)}</td>
-    <td class="nw">${fmtDate(x.visitDate)}${x.engineer ? `<small>${esc(x.engineer)}</small>` : ''}</td>
-    <td>${urgentBadge(x) || 'Normal'}</td><td>${age(x) || '–'}</td>
-    <td>${statusBadge(x.status)} ${stuck(x)}</td></tr>`)) + '</div>' + pager(r, 'request');
-  resizableColumns(list, 'service');
+  list.innerHTML = '<div class="wide-list">' + table(['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'], r.items.map((x) => `<tr>
+    <td class="nw"><a href="#service/${x.requestId}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
+    <td>${clientLink(x)}</td>
+    <td>${esc(joined([x.clientCity, x.clientState]) || '–')}</td>
+    <td class="nw">${esc(x.ulrNo || '–')}</td>
+    <td class="nw">${esc(qaReportText(x))}${x.reportDate ? `<small>${fmtDate(x.reportDate)}</small>` : ''}</td>
+    <td><a href="#equipment-register/${x.equipmentId}">${esc(MODALITIES[x.modality])}</a><small>${esc(joined([makeModel(x), x.serialNo]))}</small></td>
+    <td class="nw">${fmtDate(x.testDate)}${x.qaResult === 'FAIL' ? '<small>Failed</small>' : ''}</td>
+    <td class="nw">${fmtDate(x.recalibrationDate)}</td>
+    <td class="num">${x.daysLeft ?? '–'}</td>
+    <td>${reminderBadge(x)}</td></tr>`)) + '</div>' + pager(r, 'machine');
+  resizableColumns(list, 'ulr-register');
 }
 
 /** Cards move only when their status changes, so there is no drag and drop. */

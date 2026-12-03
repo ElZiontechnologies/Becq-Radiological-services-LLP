@@ -65,7 +65,7 @@ schedule or authorise** before calling.
 
 | Team | Contract |
 |---|---|
-| QA & Reports | Prefer `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` by adding `qa-reports` to `PAGES` in `app.js` and removing it from `PENDING`. The Start QA buttons appear by themselves once that page exists; until then `#qa-reports` is a Coming soon page |
+| QA & Reports | **Use** `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. It also keeps the test date, result and recalibration date on the request item (`test_date`, `qa_result`, `next_due_date`, V21), which the ULR register shows; a report issued through `markItemReportIssued` alone has no QA test date there. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` by adding `qa-reports` to `PAGES` in `app.js` and removing it from `PENDING`. The Start QA buttons appear by themselves once that page exists; until then `#qa-reports` is a Coming soon page |
 | Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW`. A visit booked without an engineer is not on the request yet: the ULR request page reads it from `GET /api/scheduler/requests/{id}/visit` ("To be assigned") and the hospital timeline reads the Scheduler's `visit` table (never writes it) |
 | Staff Management | None. We show the engineer name the Scheduler sets |
 | Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Only ADMIN receives `outstanding` in `GET /clients/{id}` (`Access.MONEY_READ`); every other role, ACCOUNTS too, gets no such key and no card. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
@@ -177,9 +177,15 @@ schedule or authorise** before calling.
   *Overdue* (any machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All
   valid*, *No machines*.
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
-- The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
-  (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).
-  The request number (BRS/…) stays the request's own number; a ULR is a report's. The search box also finds a ULR.
+- The **ULR list is BECQ's ULR register**: one row per machine on a request (`GET /requests/items`, same filters as
+  `GET /requests`, which is unchanged for other modules and the Board). Columns: SRF no. (the request number), request
+  date, institute name, address (city, state), ULR no., QA report (Done with the report date under it, or Pending / In
+  progress / Not tested), equipment (modality, make / model, serial), QA test done date, **recalibration date**, days left
+  and reminder. Recalibration date is the next QA date: for a machine's newest issued QA report it is the machine's own
+  `next_due_date`, so it always matches the Equipment Register; a report the machine has been re-tested since keeps the
+  date it set ("Re-tested since"). Reminder: Overdue, Due soon (within the `due_soon_days` setting), Valid, QA failed,
+  Report pending, Not tested, Cancelled, Decommissioned. Search also finds a ULR or serial number. Export gives the same
+  columns. Report dates come from the QA & Reports module through `QaReportHook`.
 - Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
 - A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
   but can be ticked by hand.

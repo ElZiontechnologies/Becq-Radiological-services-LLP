@@ -707,16 +707,26 @@ globalThis.crmFlow = async (page) => {
     await page.mouse.move(2, 2);
   });
 
-  await attempt('service ULR and next QA', async () => {
+  await attempt('ULR register', async () => {
     await open('service');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
-    check('ULR list has ULR no. and Next QA columns', heads.slice(3, 6).join('|') === 'Machines|ULR no.|Next QA', heads.join(' | '));
-    const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1')).json()).items.find((r) => r.ulrNos));
-    const row = page.locator('.tbl tbody tr', { hasText: api.requestNo }).first();
-    check('A request shows the same ULR as the API', (await row.innerText()).includes(api.ulrNos), api.requestNo + ' · ' + api.ulrNos);
-    await page.fill('[data-search]', api.ulrNos.split(', ')[0].toLowerCase());
+    const want = ['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'];
+    check('ULR list follows BECQ\'s sheet, one row per machine', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
+    const { rows, machines } = await page.evaluate(async () => ({
+      rows: await (await fetch('/api/requests/items')).json(),
+      machines: (await (await fetch('/api/requests')).json()).items.reduce((n, r) => n + r.machines, 0)
+    }));
+    check('Every machine on every request is one row, none missing or doubled', rows.total === machines, `${rows.total} rows, ${machines} machines`);
+    const issued = rows.items.find((x) => x.ulrNo && x.reminder !== 'RETESTED');
+    const machine = await page.evaluate(async (id) => (await fetch('/api/equipment/' + id)).json(), issued.equipmentId);
+    check('Recalibration date is the machine\'s next QA date', issued.recalibrationDate === machine.nextDueDate, `${issued.recalibrationDate} / ${machine.nextDueDate}`);
+    const row = page.locator('.tbl tbody tr', { hasText: issued.ulrNo });
+    const fmt = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+    check('The row shows the ULR, Done with the report date under it, and the recalibration date', await row.count() === 1
+      && (await row.locator('td').nth(5).innerText()).startsWith('Done') && (await row.innerText()).includes(fmt(issued.recalibrationDate)), await row.innerText());
+    await page.fill('[data-search]', issued.ulrNo.toLowerCase());
     await page.waitForTimeout(1200);
-    check('Searching a ULR finds its request', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(api.requestNo));
+    check('Searching a ULR finds its row', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(issued.requestNo));
   });
 
   await attempt('register cards', async () => {
