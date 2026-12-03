@@ -1,0 +1,203 @@
+# CRM modules: Client Dashboard, Equipment Register, Service
+
+For developers of the other BECQ QA Manager modules. It says what exists, how to plug in, and what is still open.
+
+## Files
+
+| Where | What |
+|---|---|
+| `backend/.../db/migration/V3…V7` | Tables, constraints, indexes; V6: unique ULR number, `public_base_url` setting; V7: `client_activity` (calls, meetings, notes, follow-ups) |
+| `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
+| `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
+| `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
+| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
+| `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
+| `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
+| `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
+| `frontend/css/crm.css` | Styles, phone cards, print layouts |
+| `frontend/e2e/crm-flow.js` | Browser test of the main flow |
+| `docs/crm-dev-seed.sql` | Development sample data, never for production |
+
+The shell files `frontend/js/app.js` and `frontend/index.html` were changed for routing, the search button and `crm.css`.
+
+## Features
+
+The PRD itself is not in this repository, so features are mapped to the PRD series, not to single IDs.
+
+| PRD | Built | Not built |
+|---|---|---|
+| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports, Invoices, Feedback, Outstanding show "Coming soon" |
+| EQ-01…09 | Register, due tracking, bundles, import, QR stickers, tube history, decommission/recommission | Choosing a site on the form (the API accepts `siteId`) |
+| SV-01…04 | List, board, new/bulk request, request page, notes, activity, job card, cancel, not tested | – |
+
+## API
+
+All under `/api`, all need a session. Errors are `{"error", "field"?}`.
+
+| Endpoint | Change role |
+|---|---|
+| `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
+| `GET /clients/export.csv` | ADMIN, ACCOUNTS |
+| `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
+| `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
+| `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
+| `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
+| `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
+| `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
+| `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
+
+Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms, `publicBaseUrl` for QR codes, null when not set), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
+50 rows with `total`, `page` and `pageSize`; clients are always paged, and the other lists without `page` return at most 500 rows.
+`board=true` returns open requests and those completed in the last 30 days. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
+offices.
+
+## Hooks for other modules
+
+Call the Java methods in your own transaction. Never update our tables directly. The hooks do not check roles: **your module must check who may
+schedule or authorise** before calling.
+
+| Team | Contract |
+|---|---|
+| QA & Reports | Prefer `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` by adding `qa-reports` to `PAGES` in `app.js` and removing it from `PENDING`. The Start QA buttons appear by themselves once that page exists; until then `#qa-reports` is a Coming soon page |
+| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW` |
+| Staff Management | None. We show the engineer name the Scheduler sets |
+| Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
+| Client Feedback | Read `GET /requests?status=COMPLETED` |
+| Compliance | Read `GET /equipment` (`aerbStatus`, `licenceRegNo`, `dueStatus`) and `GET /clients/{id}` (RSO, NABH) |
+| Password Management | Read `aerbEquipmentId`, `licenceRegNo`, `eloraInstituteId`. We store no passwords |
+| Dashboard | `GET /crm/summary`, `GET /equipment/due` |
+| Settings | Owns `app_setting` and `number_series`; we only read them. A change takes effect on the next request. A number setting that is not a positive whole number is logged and its default used. `public_base_url` (e.g. `https://qa.example.com`) is the address QR codes link to; empty means the address the page was opened from |
+
+## Run and test
+
+1. Follow "Run it locally" in the README, including the seed step.
+2. Backend tests need a PostgreSQL database whose name ends in `_test`. **It is wiped on every run.** Create it once with
+   `docker compose exec db createdb -U becq becq_test`, set `TEST_DB_PASSWORD` (or `DB_PASSWORD`), then run `./mvnw test`.
+3. Frontend unit tests: `node --test "frontend/test/*.test.js"` and `node --test frontend/e2e/skyline.test.js` (Node 22 or later).
+4. Browser test: see the comment at the top of `frontend/e2e/crm-flow.js`. It needs a freshly seeded database.
+
+`V5` creates `pg_trgm`. The database user must own the database or have CREATE on it.
+
+## Due Skyline
+
+`#equipment-register/due` opens with a year of QA due dates as a heat map that folds up into a 3D skyline.
+
+- **Data:** `GET /api/equipment/due-days?modality=` answers `{ "today", "days": [{ "date", "count", "clients": "A|B" }], "overdue", "noQa" }` for today
+  and the next 364 days. Days with nothing due are left out. Like every due list it uses the Indian date and leaves out inactive clients, so a
+  building always counts the same machines that a click on it lists (`GET /api/equipment/due?day=YYYY-MM-DD`).
+- **Widget:** `frontend/js/widgets/skyline.js`, plain JavaScript on one canvas, no dependencies. `mountSkyline(host, options)` returns
+  `{ root, update(options), destroy() }`; `update` keeps the view and angle. `buildGrid` and `dayMs` are pure and tested without a browser:
+  `node --test frontend/e2e/skyline.test.js`. A widget removes itself once its page has been replaced.
+- **CSP rule:** production sends `style-src 'self'` without `unsafe-inline`, development does not. Never write `style="…"` into HTML: it works in
+  development and is ignored in production. Set styles through `el.style`, or use a class or an SVG attribute.
+## Behaviour worth knowing
+
+- **Hospital timeline.** The client page shows a strip under the details: a red TODAY line, an icon on each day, and a blue
+  bar while a request is open (dark blue while still open). Hovering or focusing an icon shows its details; clicking pins them.
+  - Zoom: scroll on the strip (or pinch, or + / −) zooms around the pointer from 3 years down to 14 days; drag moves through
+    time; double-click or Home goes back to six months; 3 / 6 / 12 months jump to those windows. Labels follow the zoom:
+    months, then Mondays, then every day.
+  - Icons less than about one icon apart share a stack; zooming in spreads them. Every position comes from the event's own
+    date, so zooming never moves an icon to another day. A stack that still covers several days says so in its tooltip,
+    and every line in it carries its own date.
+  - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
+    request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
+    calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
+  - A machine whose QA date has passed is listed under **Not done** with the latest reason written for it since it fell
+    due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
+  - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
+    redrawn after every log, reason or "Mark done", so they never disagree.
+  - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
+    date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
+    date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
+    one whose day has passed moves to **Not done**.
+
+- A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
+  `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
+- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
+  district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
+  institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
+- **List tables** (Client Dashboard, Equipment Register, Service):
+  - Lists keep their fixed order (soonest due first, open requests first); there is no Sort menu.
+  - Column lines: the tables draw separate borders, so a hovered or ticked row's background never covers the lines.
+  - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
+    CSV comes from the server (`/clients/export.csv`).
+  - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
+    to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
+  - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
+    The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
+    full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
+    Clients: name, city, GSTIN, contact person, mobile, mail (the primary contact keeps its id). Register: hospital name,
+    address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
+    number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
+  - There is no hover card on hospitals any more; their page has everything.
+- The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
+  on `GET /clients`).
+- Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
+- The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
+  (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).
+  The request number (BRS/…) stays the request's own number; a ULR is a report's. The search box also finds a ULR.
+- Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
+- A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
+  but can be ticked by hand.
+- Only ADMIN and ACCOUNTS can export the client CSV. Phone numbers such as `+91 98430 12345` export without the apostrophe that guards
+  against formulas.
+- A full-page form that has been typed in asks before it is left, and the browser asks before the tab is closed. A dialog keeps Tab inside
+  itself, and a click beside it does not close it once something is typed.
+- Decommissioning a machine marks its unfinished items "Not tested" with the reason "Machine decommissioned: …"
+  (`ServiceRequestService.closeItemsOfDecommissionedMachine`, called inside the decommission). A client with open requests
+  can't be made inactive; the refusal names them (BECQ to confirm, D2).
+- A request with an issued report can't be cancelled; mark its other machines "Not tested" instead (BECQ to confirm, D3).
+
+- A QR code holds a link (`#equipment-register/{id}/scan` or `#client-dashboard/{id}/scan`), not the details. A sticker printed once always
+  opens the latest saved details. The person scanning must be signed in. The link starts with `public_base_url`; while that is empty it uses the
+  address the page was opened from, and the QR panel warns when that is an IP address, localhost or plain http (BECQ to confirm, D5). Older
+  `#equipment-register/{id}` links still work.
+- "Today" is the date in India, whatever the server's time zone.
+- A request is stuck after 7 days in NEW, when its visit date has passed while SCHEDULED, or after 14 days IN_PROGRESS with no change.
+- Machines of inactive clients leave the due lists and the summary.
+- A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
+- When every machine of a request is done, it is COMPLETED if at least one report was issued. If every machine is "Not tested"
+  it closes as CANCELLED with the reason "All machines not tested: " and the reasons (BECQ to confirm, D1).
+- A machine is held by an open request only while its item is still to be done. Once it is "Not tested" or its report is
+  issued, it can go into a new request.
+
+## Open decisions for BECQ
+
+| Question | Until answered |
+|---|---|
+| Does a failed QA move the next due date? | No (one line in `applyQaResult`) |
+| Does the request counter restart each year? | No; the number carries the year (D4) |
+| Where do QR stickers point? | `public_base_url`, else the address the page was opened from (D5) |
+| Should a request whose machines are all "Not tested" close as cancelled? | Yes (D1) |
+| Decommissioning closes the machine's open items; a client with open requests can't be made inactive? | Yes (D2) |
+| May a request with an issued report be cancelled? | No (D3) |
+| May ACCOUNTS create requests? | Yes |
+| May ENGINEER mark "Not tested" and add notes? | Yes |
+| Should machines of inactive clients stay in the due lists? | No |
+| May a machine move between clients? | No |
+
+## Verified and not verified
+
+Verified on 1 Dec 2026, after the bug-fix batches, PostgreSQL 18.1, Java 21, Node 24, Windows 11:
+
+- `mvnw test`: 189 tests, 0 failures. `node --test "frontend/test/*.test.js"`: 8 of 8; `skyline.test.js`: 6 of 6.
+- `crm-flow.js` on a freshly seeded database: 118 of 118 checks passed, console clean. The 12 new checks (hover after an edit, no
+  Start QA, dialogs, ticks, unsaved forms, export button per role, due tabs per modality) were first run against the code before the
+  fixes: the 10 for frontend-only fixes failed there, as they should.
+
+Verified on 30 Nov 2026, before the bug-fix batches:
+
+- `mvnw test`: 117 tests, 0 failures, including concurrent saves, sign-in over HTTP, hostile input, and `ModuleContractTest`, which uses the hooks
+  the way each other module will.
+- Bad rows inserted by hand were refused by the constraints.
+- `crm-flow.js`: 106 checks on a fresh database: 105 passed; the skyline reset check waited too short in a browser drawing one frame a second. Its wait was lengthened and the reset passed 3 of 3 on its own. Covers the flow, buttons per role, hover cards, exact dates on the due skyline,
+  scan views, full-page forms, and 22 routes at 390 px without sideways scrolling.
+- Text contrast on 13 pages was scanned against WCAG AA; the four spots found below 4.5:1 were darkened, not rescanned.
+- Production build served with the production CSP: pages load without CSP errors.
+- With 5,000 extra clients and 20,000 machines and reports, the slowest list took 0.6 s.
+- Stickers measure 50 × 30 mm, 3 per row, in print layout. A generated QR code was decoded by a separate library.
+
+Not verified: scanning a printed sticker with a phone, printing on paper, Firefox and Safari, `docker compose`, Nginx, and deployment.
+The India Post PIN list is not loaded. Before a user signs in, the browser logs the 401 of `/api/auth/me`; that is existing behaviour.

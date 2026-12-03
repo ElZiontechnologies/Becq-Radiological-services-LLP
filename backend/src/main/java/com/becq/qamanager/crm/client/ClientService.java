@@ -1,0 +1,487 @@
+package com.becq.qamanager.crm.client;
+
+import java.sql.Types;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.Access;
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Checks;
+import com.becq.qamanager.crm.common.CrmAudit;
+import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.NumberSeriesService;
+import com.becq.qamanager.crm.common.Paging;
+import com.becq.qamanager.crm.common.QaDates;
+import com.becq.qamanager.crm.common.SharedSql;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Clients and their contacts. Clients are never deleted, only marked inactive, so their history stays readable. */
+@Service
+public class ClientService {
+
+	private static final Set<String> TYPES = Set.of("HOSPITAL", "DIAGNOSTIC_CENTRE", "DENTAL_CLINIC", "LAB", "OTHER");
+	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
+
+	/** One row per client with its machine counts; health: RED any overdue, AMBER any due soon or untested. */
+	private static final String LIST_SQL = """
+			WITH listed AS (
+			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.city, c.district, c.state, c.pin,
+			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId",
+			           c.nabh_status AS "nabhStatus", c.active, k.name AS "contactName", k.phone AS "contactPhone",
+			           k.email AS "contactEmail", COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
+			           CASE WHEN m.earliest_due < :today THEN 'OVERDUE'
+			                WHEN m.earliest_due <= :soon THEN 'DUE_SOON'
+			                WHEN m.earliest_due IS NOT NULL THEN 'VALID' END AS "earliestStatus",
+			           CASE WHEN COALESCE(m.machines, 0) = 0 THEN 'NONE'
+			                WHEN m.overdue > 0 THEN 'RED'
+			                WHEN m.attention > 0 THEN 'AMBER'
+			                ELSE 'GREEN' END AS "health"
+			    FROM client c
+			    LEFT JOIN (SELECT client_id, count(*) AS machines, min(next_due_date) AS earliest_due,
+			                      count(*) FILTER (WHERE next_due_date < :today) AS overdue,
+			                      count(*) FILTER (WHERE next_due_date IS NULL OR next_due_date <= :soon) AS attention
+			               FROM equipment
+			               WHERE status <> 'DECOMMISSIONED'
+			               GROUP BY client_id) m ON m.client_id = c.id
+			    LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
+			    WHERE (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(c.city) LIKE :q
+			           OR lower(c.gstin) LIKE :q OR lower(c.elora_institute_id) LIKE :q)
+			      AND (CAST(:type AS text) IS NULL OR c.type = :type)
+			      AND (CAST(:city AS text) IS NULL OR lower(c.city) = lower(:city))
+			      AND (CAST(:active AS boolean) IS NULL OR c.active = :active)
+			)
+			SELECT *, count(*) OVER () AS total
+			FROM listed
+			WHERE (CAST(:health AS text) IS NULL OR "health" = :health)
+			ORDER BY name_norm, id
+			LIMIT :limit OFFSET :offset""";
+
+	private final JdbcClient jdbc;
+	private final NumberSeriesService numbers;
+	private final CrmAudit audit;
+	private final QaDates dates;
+	private final ObjectProvider<OutstandingProvider> outstanding;
+
+	public ClientService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, QaDates dates,
+			ObjectProvider<OutstandingProvider> outstanding) {
+		this.jdbc = jdbc;
+		this.numbers = numbers;
+		this.audit = audit;
+		this.dates = dates;
+		this.outstanding = outstanding;
+	}
+
+	/* ---------- Reading ---------- */
+
+	public Map<String, Object> list(String q, String type, String city, Boolean active, String health, int page) {
+		return Paging.of(page, Paging.SIZE).run(p -> {
+			List<Map<String, Object>> items = rows(q, type, city, active, health, p.limit(), p.offset());
+			// Only there to sort by.
+			items.forEach(row -> row.remove("name_norm"));
+			return items;
+		});
+	}
+
+	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {
+		Access.require(user, Access.EXPORT);
+		return ClientCsv.write(rows(q, type, city, active, health, 20_000, 0));
+	}
+
+	private List<Map<String, Object>> rows(String q, String type, String city, Boolean active, String health, int limit,
+			int offset) {
+		return dates.bind(jdbc.sql(LIST_SQL))
+			.param("q", Checks.like(q), Types.VARCHAR)
+			.param("type", Checks.blankToNull(type), Types.VARCHAR)
+			.param("city", Checks.blankToNull(city), Types.VARCHAR)
+			.param("active", active, Types.BOOLEAN)
+			.param("health", Checks.blankToNull(health), Types.VARCHAR)
+			.param("limit", limit)
+			.param("offset", offset)
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	public Map<String, Object> get(long id, SessionUser user) {
+		Map<String, Object> client = jdbc.sql("""
+				SELECT id, client_code AS "clientCode", name, type, phone, email, address, city, district, state,
+				       state_code AS "stateCode", pin, gstin, elora_institute_id AS "eloraInstituteId",
+				       rso_name AS "rsoName", rso_approval_no AS "rsoApprovalNo", nabh_status AS "nabhStatus",
+				       nabh_no AS "nabhNo", nabh_valid_until AS "nabhValidUntil",
+				       nabh_next_assessment AS "nabhNextAssessment", active, inactive_reason AS "inactiveReason",
+				       created_at AS "createdAt"
+				FROM client
+				WHERE id = :id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElseThrow(ClientService::notFound);
+
+		client.put("contacts", jdbc.sql("""
+				SELECT id, name, designation, phone, email, is_primary AS "isPrimary"
+				FROM client_contact
+				WHERE client_id = :id
+				ORDER BY is_primary DESC, id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+
+		client.put("cards", dates.bind(jdbc.sql("""
+				SELECT count(*) AS "equipment",
+				       (SELECT count(*) FROM service_request
+				        WHERE client_id = :id AND status IN
+				""" + SharedSql.OPEN_STATUSES + """
+				       ) AS "openRequests",
+				""" + SharedSql.DUE_COUNTS + """
+				FROM equipment e
+				WHERE e.client_id = :id AND e.status <> 'DECOMMISSIONED'"""))
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.single());
+
+		client.put("lastEdited", jdbc.sql("""
+				SELECT u.full_name AS "by", a.created_at AS "at", a.action
+				FROM crm_audit a
+				LEFT JOIN app_user u ON u.id = a.user_id
+				WHERE a.entity = 'CLIENT' AND a.entity_id = :id
+				ORDER BY a.created_at DESC, a.id DESC
+				LIMIT 1""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElse(null));
+
+		if (client.get("nabhNextAssessment") != null) {
+			client.put("nabhMachinesDue", jdbc.sql("""
+					SELECT count(*)
+					FROM equipment e
+					JOIN client c ON c.id = e.client_id
+					WHERE c.id = :id AND e.status <> 'DECOMMISSIONED'
+					  AND (e.next_due_date IS NULL OR e.next_due_date < c.nabh_next_assessment)""")
+				.param("id", id)
+				.query(Long.class)
+				.single());
+		}
+
+		// Money is left out of the response for other roles, not just hidden on the page.
+		if (Access.has(user, Access.MONEY_READ)) {
+			OutstandingProvider accounts = outstanding.getIfAvailable();
+			client.put("outstanding", accounts == null ? null : accounts.outstanding(id).orElse(null));
+		}
+		return client;
+	}
+
+	public List<Map<String, Object>> similar(String name) {
+		if (name.strip().length() < 3) {
+			return List.of();
+		}
+		return jdbc.sql("""
+				SELECT id, client_code AS "clientCode", name, city
+				FROM client
+				WHERE similarity(name_norm, :name) > 0.3
+				ORDER BY similarity(name_norm, :name) DESC, id
+				LIMIT 5""")
+			.param("name", Checks.normName(name))
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	/** For saving something under a client. It can't be made inactive until the caller's transaction ends. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireActive(long id) {
+		boolean active = jdbc.sql("SELECT active FROM client WHERE id = :id FOR SHARE")
+			.param("id", id)
+			.query(Boolean.class)
+			.optional()
+			.orElseThrow(() -> ApiException.invalid("clientId", "Client not found"));
+		if (!active) {
+			throw ApiException.invalid("clientId", "This client is inactive. Reactivate it first");
+		}
+	}
+
+	/* ---------- Writing ---------- */
+
+	@Transactional
+	public Map<String, Object> create(ClientForm raw, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		Valid form = validate(raw);
+		refuseDuplicate(form, 0);
+		String code = numbers.next("CLIENT", dates.today());
+		long id = bind(jdbc.sql("""
+				INSERT INTO client (client_code, name, name_norm, type, phone, email, address, city, district, state,
+				                    state_code, pin, gstin, elora_institute_id, rso_name, rso_approval_no, nabh_status,
+				                    nabh_no, nabh_valid_until, nabh_next_assessment, created_by, updated_by)
+				VALUES (:code, :name, :nameNorm, :type, :phone, :email, :address, :city, :district, :state,
+				        :stateCode, :pin, :gstin, :elora, :rsoName, :rsoNo, :nabhStatus,
+				        :nabhNo, :nabhUntil, :nabhNext, :userId, :userId)
+				RETURNING id"""), form, user)
+			.param("code", code)
+			.query(Long.class)
+			.single();
+		saveContacts(id, form.contacts());
+		audit.record(user, "CREATE", CrmAudit.CLIENT, id, Map.of("code", code, "name", form.name()));
+		return Map.of("id", id, "clientCode", code);
+	}
+
+	@Transactional
+	public Map<String, Object> update(long id, ClientForm raw, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		lock(id);
+		Valid form = validate(raw);
+		refuseDuplicate(form, id);
+		bind(jdbc.sql("""
+				UPDATE client SET name = :name, name_norm = :nameNorm, type = :type, phone = :phone, email = :email,
+				    address = :address, city = :city, district = :district, state = :state, state_code = :stateCode,
+				    pin = :pin, gstin = :gstin, elora_institute_id = :elora, rso_name = :rsoName,
+				    rso_approval_no = :rsoNo, nabh_status = :nabhStatus, nabh_no = :nabhNo,
+				    nabh_valid_until = :nabhUntil, nabh_next_assessment = :nabhNext,
+				    updated_by = :userId, updated_at = now()
+				WHERE id = :id"""), form, user)
+			.param("id", id)
+			.update();
+		updateContacts(id, form.contacts());
+		audit.record(user, "UPDATE", CrmAudit.CLIENT, id, Map.of("name", form.name()));
+		return Map.of("id", id);
+	}
+
+	@Transactional
+	public Map<String, Object> deactivate(long id, String rawReason, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		String reason = Checks.reason(rawReason, 5, 300);
+		if (!lock(id)) {
+			throw ApiException.conflict(null, "This client is already inactive");
+		}
+		// BECQ to confirm (D2): open requests must be finished or cancelled before a client is made inactive.
+		List<String> open = jdbc.sql("SELECT request_no FROM service_request WHERE client_id = :id AND status IN "
+				+ SharedSql.OPEN_STATUSES + "ORDER BY id")
+			.param("id", id)
+			.query(String.class)
+			.list();
+		if (!open.isEmpty()) {
+			throw ApiException.conflict(null, "Finish or cancel the open requests first: " + String.join(", ", open));
+		}
+		jdbc.sql("""
+				UPDATE client SET active = FALSE, inactive_reason = :reason, updated_by = :userId, updated_at = now()
+				WHERE id = :id""")
+			.param("reason", reason)
+			.param("userId", user.id())
+			.param("id", id)
+			.update();
+		audit.record(user, "DEACTIVATE", CrmAudit.CLIENT, id, Map.of("reason", reason));
+		return Map.of("id", id);
+	}
+
+	@Transactional
+	public Map<String, Object> reactivate(long id, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		if (lock(id)) {
+			throw ApiException.conflict(null, "This client is already active");
+		}
+		jdbc.sql("""
+				UPDATE client SET active = TRUE, inactive_reason = NULL, updated_by = :userId, updated_at = now()
+				WHERE id = :id""")
+			.param("userId", user.id())
+			.param("id", id)
+			.update();
+		audit.record(user, "REACTIVATE", CrmAudit.CLIENT, id, Map.of());
+		return Map.of("id", id);
+	}
+
+	/* ---------- Rules ---------- */
+
+	private record Valid(String name, String nameNorm, String type, String phone, String email, String address,
+			String city, String district, IndianStates.State state, String pin, String gstin, String elora,
+			String rsoName, String rsoNo, String nabhStatus, String nabhNo, LocalDate nabhUntil, LocalDate nabhNext,
+			List<ClientForm.Contact> contacts) {
+	}
+
+	private static Valid validate(ClientForm form) {
+		String name = Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name"));
+		if (name.length() < 3) {
+			throw ApiException.invalid("name", "Name must have at least 3 characters");
+		}
+		String type = Checks.oneOf(TYPES, form.type(), "type", "Type");
+		String city = Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City"));
+		String stateName = Checks.required(form.state(), 60, "state", "State");
+		IndianStates.State state = IndianStates.byName(stateName)
+			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
+		String pin = Checks.text(form.pin(), 6, "pin", "PIN");
+		if (pin != null && !pin.matches("[1-9][0-9]{5}")) {
+			throw ApiException.invalid("pin", "PIN must be 6 digits and can't start with 0");
+		}
+		GstinValidator.validate(form.gstin(), state).ifPresent(reason -> {
+			throw ApiException.invalid("gstin", reason);
+		});
+		String nabhStatus = form.nabhStatus() == null ? "NOT_ACCREDITED"
+				: Checks.oneOf(NABH, form.nabhStatus(), "nabhStatus", "NABH status");
+		String nabhNo = Checks.text(form.nabhNo(), 60, "nabhNo", "NABH number");
+		if (nabhStatus.equals("ACCREDITED")) {
+			if (nabhNo == null) {
+				throw ApiException.invalid("nabhNo", "Accredited clients need an NABH number");
+			}
+			if (form.nabhValidUntil() == null) {
+				throw ApiException.invalid("nabhValidUntil", "Accredited clients need a valid-until date");
+			}
+		}
+		LocalDate nabhValidUntil = Checks.date(form.nabhValidUntil(), "nabhValidUntil", "NABH valid until");
+		LocalDate nabhNext = Checks.date(form.nabhNextAssessment(), "nabhNextAssessment", "Next NABH assessment");
+		// A client that is not accredited has no NABH number or dates; old ones would show a wrong countdown.
+		boolean none = nabhStatus.equals("NOT_ACCREDITED");
+		return new Valid(name, Checks.normName(name), type, Checks.phone(form.phone(), "phone", "Phone"),
+				email(form.email(), "email"), Checks.text(form.address(), 500, "address", "Address"), city,
+				Checks.text(form.district(), 80, "district", "District"), state, pin,
+				GstinValidator.normalise(form.gstin()),
+				Checks.text(form.eloraInstituteId(), 40, "eloraInstituteId", "eLORA ID"),
+				Checks.text(form.rsoName(), 120, "rsoName", "RSO name"),
+				Checks.text(form.rsoApprovalNo(), 60, "rsoApprovalNo", "RSO approval number"), nabhStatus,
+				none ? null : nabhNo, none ? null : nabhValidUntil, none ? null : nabhNext,
+				contacts(form.contacts()));
+	}
+
+	private static List<ClientForm.Contact> contacts(List<ClientForm.Contact> raw) {
+		if (raw == null || raw.isEmpty()) {
+			return List.of();
+		}
+		if (raw.stream().anyMatch(Objects::isNull)) {
+			throw ApiException.invalid("contacts", "A contact is empty");
+		}
+		if (raw.size() > 30) {
+			throw ApiException.invalid("contacts", "A client can have at most 30 contacts");
+		}
+		long primaries = raw.stream().filter(ClientForm.Contact::primary).count();
+		if (primaries > 1) {
+			throw ApiException.invalid("contacts", "Only one contact can be the primary contact");
+		}
+		List<ClientForm.Contact> result = new ArrayList<>();
+		for (int i = 0; i < raw.size(); i++) {
+			ClientForm.Contact contact = raw.get(i);
+			result.add(new ClientForm.Contact(Checks.required(contact.name(), 120, "contacts", "Contact name"),
+					Checks.text(contact.designation(), 80, "contacts", "Designation"),
+					Checks.phone(contact.phone(), "contacts", "Contact phone"), email(contact.email(), "contacts"),
+					primaries == 0 ? i == 0 : contact.primary(), contact.id()));
+		}
+		return result;
+	}
+
+	private static String email(String value, String field) {
+		String email = Checks.text(value, 150, field, "Email");
+		if (email != null && !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+			throw ApiException.invalid(field, "Email address is not valid");
+		}
+		return email;
+	}
+
+	private void refuseDuplicate(Valid form, long ownId) {
+		List<String> found = jdbc.sql("""
+				SELECT client_code
+				FROM client
+				WHERE name_norm = :nameNorm AND id <> :ownId
+				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND gstin = :gstin))
+				LIMIT 1""")
+			.param("nameNorm", form.nameNorm())
+			.param("ownId", ownId)
+			.param("gstin", form.gstin(), Types.VARCHAR)
+			.param("city", form.city())
+			.query(String.class)
+			.list();
+		if (!found.isEmpty()) {
+			throw ApiException.conflict("name", "This client is already registered as " + found.getFirst());
+		}
+	}
+
+	/* ---------- Helpers ---------- */
+
+	private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec sql, Valid form, SessionUser user) {
+		return sql.param("name", form.name())
+			.param("nameNorm", form.nameNorm())
+			.param("type", form.type())
+			.param("phone", form.phone(), Types.VARCHAR)
+			.param("email", form.email(), Types.VARCHAR)
+			.param("address", form.address(), Types.VARCHAR)
+			.param("city", form.city())
+			.param("district", form.district(), Types.VARCHAR)
+			.param("state", form.state().name())
+			.param("stateCode", form.state().code())
+			.param("pin", form.pin(), Types.VARCHAR)
+			.param("gstin", form.gstin(), Types.VARCHAR)
+			.param("elora", form.elora(), Types.VARCHAR)
+			.param("rsoName", form.rsoName(), Types.VARCHAR)
+			.param("rsoNo", form.rsoNo(), Types.VARCHAR)
+			.param("nabhStatus", form.nabhStatus())
+			.param("nabhNo", form.nabhNo(), Types.VARCHAR)
+			.param("nabhUntil", form.nabhUntil(), Types.DATE)
+			.param("nabhNext", form.nabhNext(), Types.DATE)
+			.param("userId", user.id());
+	}
+
+	private void saveContacts(long clientId, List<ClientForm.Contact> contacts) {
+		for (ClientForm.Contact contact : contacts) {
+			jdbc.sql("""
+					INSERT INTO client_contact (client_id, name, designation, phone, email, is_primary)
+					VALUES (:clientId, :name, :designation, :phone, :email, :isPrimary)""")
+				.param("clientId", clientId)
+				.param("name", contact.name())
+				.param("designation", contact.designation(), Types.VARCHAR)
+				.param("phone", contact.phone(), Types.VARCHAR)
+				.param("email", contact.email(), Types.VARCHAR)
+				.param("isPrimary", contact.primary())
+				.update();
+		}
+	}
+
+	/** Keeps the ids of contacts that stay, so whatever refers to a contact still finds it. */
+	private void updateContacts(long clientId, List<ClientForm.Contact> contacts) {
+		Set<Long> saved = Set.copyOf(jdbc.sql("SELECT id FROM client_contact WHERE client_id = :id")
+			.param("id", clientId)
+			.query(Long.class)
+			.list());
+		// Nobody is primary for a moment, so the one-primary index never sees two.
+		jdbc.sql("UPDATE client_contact SET is_primary = FALSE WHERE client_id = :id").param("id", clientId).update();
+		Set<Long> kept = contacts.stream().map(ClientForm.Contact::id).filter(Objects::nonNull).filter(saved::contains).collect(Collectors.toSet());
+		for (long gone : saved.stream().filter(old -> !kept.contains(old)).toList()) {
+			jdbc.sql("DELETE FROM client_contact WHERE id = :id").param("id", gone).update();
+		}
+		List<ClientForm.Contact> added = new ArrayList<>();
+		for (ClientForm.Contact contact : contacts) {
+			if (!kept.contains(contact.id())) {
+				added.add(contact);
+				continue;
+			}
+			jdbc.sql("""
+					UPDATE client_contact SET name = :name, designation = :designation, phone = :phone, email = :email,
+					    is_primary = :isPrimary
+					WHERE id = :id""")
+				.param("name", contact.name())
+				.param("designation", contact.designation(), Types.VARCHAR)
+				.param("phone", contact.phone(), Types.VARCHAR)
+				.param("email", contact.email(), Types.VARCHAR)
+				.param("isPrimary", contact.primary())
+				.param("id", contact.id())
+				.update();
+		}
+		saveContacts(clientId, added);
+	}
+
+	/** Locks the client until the transaction ends and returns whether it is active. */
+	private boolean lock(long id) {
+		return jdbc.sql("SELECT active FROM client WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(Boolean.class)
+			.optional()
+			.orElseThrow(ClientService::notFound);
+	}
+
+	private static ApiException notFound() {
+		return ApiException.notFound("Client not found");
+	}
+}
