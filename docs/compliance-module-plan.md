@@ -2,7 +2,7 @@
 
 Owner: sasidharan-G-R · Branch: `feature/sasiT1`
 
-**Scope (client decision, 2026-12-02):** only **AERB** and **Instruments & Calibration**. NABL and NABH are not built and no code for them is kept.
+**Scope (client decision, 2026-12-02):** only **AERB** and **Testing Equipments**. NABL and NABH are not built and no code for them is kept.
 
 ## 1. Context
 BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Compliance tracks BECQ's AERB standing and the test instruments used for QA. Our scope is **Module 10 only**; no features beyond the PRD and BECQ's current reports.
@@ -15,7 +15,7 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | Migrations | Compliance uses V20 and up; CRM uses the numbers below V20 |
 | Files | Saved in PostgreSQL (`stored_file.content`), PDF/JPG/PNG up to 10 MB, type checked from the bytes |
 | Roles | `ComplianceAccess`: ADMIN edits; ADMIN and VIEWER read (Quality / Technical Manager roles don't exist yet) |
-| Frontend | Plain JS; Compliance is a dropdown in the sidebar (`#compliance/aerb`, `#compliance/instruments`) |
+| Frontend | Plain JS; Compliance is a dropdown in the sidebar (`#compliance/aerb`, `#compliance/instruments` (Testing Equipments)) |
 | Tests | JUnit; DB tests (`*IT`) run against `becq_test` only |
 
 ## 3. Built
@@ -31,11 +31,10 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | CO-05 | RSO register | CRM `client.rso_*` | Missing RSO details highlighted |
 | CO-06 | Unusual findings | `unusual_finding` | Can't close without `action_taken` |
 
-## 5. Instruments & Calibration (CO-14 … CO-17): built (V25)
-- `instrument`, `instrument_calibration` (all calibrations kept), `intermediate_check`, `instrument_usage`.
-- Validity defaults to calibrated on + 2 years − 1 day. Valid / Due soon (45 days) / Expired.
-- Seeded from BECQ's reports (valid 21.06.2025–20.06.2027): Piranha 657 `CB2-13060093`, Solidose Probe `1310226`. Lab and certificate number are still to be entered.
-- **QA & Reports hooks** (`InstrumentService`): `isUsable(id, testDate)`, `requireUsable(id, testDate)`, `recordUsage(serviceRequestItemId, instrumentIds, testDate, user)`. Usage history stays empty until QA & Reports calls `recordUsage`.
+## 5. Testing Equipments: built (V25, V26)
+- `instrument`: name, type, make, model, serial number, range, remarks, valid until, certificate file.
+- Status Valid / Due soon (45 days) / Expired.
+- Calibration history, intermediate checks and usage history were removed on the client's instruction (2026-12-03). Blocking expired equipment in QA & Reports is not built.
 
 ## 6. Git workflow
 Small commits `feat(compliance): ...`; push `feature/sasiT1`; PR into `main` per part. Merging to `main` deploys to production, so confirm before merging. Never commit `.env`.
@@ -46,4 +45,3 @@ Small commits `feat(compliance): ...`; push `feature/sasiT1`; PR into `main` per
 
 ## 8. Open questions for the team lead
 1. Roles: Quality Manager and Technical Manager (PRD) don't exist in `app_user`. Add them?
-2. Who builds QA & Reports? They must call `InstrumentService.recordUsage` so expired instruments are blocked.

@@ -4,9 +4,6 @@ import java.util.List;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAccess;
-import com.becq.qamanager.compliance.instruments.InstrumentRecords.CalibrationForm;
-import com.becq.qamanager.compliance.instruments.InstrumentRecords.CheckForm;
-import com.becq.qamanager.compliance.instruments.InstrumentRecords.Detail;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.Instrument;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.InstrumentForm;
 
@@ -41,24 +38,21 @@ public class InstrumentController {
 		return service.list(all);
 	}
 
-	@GetMapping("/{id}")
-	public Detail detail(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
-		ComplianceAccess.require(user, ComplianceAccess.READ);
-		return service.detail(id);
-	}
-
 	@PostMapping(consumes = "multipart/form-data")
 	@ResponseStatus(HttpStatus.CREATED)
-	public Instrument create(@ModelAttribute InstrumentForm form, @AuthenticationPrincipal SessionUser user) {
+	public Instrument create(@ModelAttribute InstrumentForm form,
+			@RequestPart(name = "file", required = false) MultipartFile file,
+			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.create(form, user);
+		return service.create(form, file, user);
 	}
 
 	@PutMapping(path = "/{id}", consumes = "multipart/form-data")
 	public Instrument update(@PathVariable long id, @ModelAttribute InstrumentForm form,
+			@RequestPart(name = "file", required = false) MultipartFile file,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.update(id, form, user);
+		return service.update(id, form, file, user);
 	}
 
 	@PostMapping("/{id}/deactivate")
@@ -71,30 +65,5 @@ public class InstrumentController {
 	public Instrument reactivate(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
 		return service.setActive(id, true, user);
-	}
-
-	@PostMapping(path = "/{id}/calibrations", consumes = "multipart/form-data")
-	@ResponseStatus(HttpStatus.CREATED)
-	public Detail addCalibration(@PathVariable long id, @ModelAttribute CalibrationForm form,
-			@RequestPart(name = "file", required = false) MultipartFile file,
-			@AuthenticationPrincipal SessionUser user) {
-		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.addCalibration(id, form, file, user);
-	}
-
-	@PostMapping("/{id}/calibrations/{calibrationId}/deactivate")
-	public Detail removeCalibration(@PathVariable long id, @PathVariable long calibrationId,
-			@AuthenticationPrincipal SessionUser user) {
-		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.removeCalibration(id, calibrationId, user);
-	}
-
-	@PostMapping(path = "/{id}/checks", consumes = "multipart/form-data")
-	@ResponseStatus(HttpStatus.CREATED)
-	public Detail addCheck(@PathVariable long id, @ModelAttribute CheckForm form,
-			@RequestPart(name = "file", required = false) MultipartFile file,
-			@AuthenticationPrincipal SessionUser user) {
-		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.addCheck(id, form, file, user);
 	}
 }

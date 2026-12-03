@@ -15,11 +15,6 @@ class CalibrationsTest {
 	private static final LocalDate TODAY = LocalDate.of(2026, 12, 3);
 
 	@Test
-	void validityMatchesBecqReport() {
-		assertThat(Calibrations.defaultValidUntil(LocalDate.of(2025, 6, 21))).isEqualTo(LocalDate.of(2027, 6, 20));
-	}
-
-	@Test
 	void alertsFrom45Days() {
 		assertThat(Calibrations.status(TODAY.plusDays(46), TODAY)).isEqualTo(ValidityStatus.VALID);
 		assertThat(Calibrations.status(TODAY.plusDays(45), TODAY)).isEqualTo(ValidityStatus.EXPIRING);
@@ -29,7 +24,7 @@ class CalibrationsTest {
 
 	@Test
 	void serialNumberIsRequired() {
-		assertThatThrownBy(() -> InstrumentService.validate(new InstrumentForm("a", "b", "c", null, " ", null, null)))
+		assertThatThrownBy(() -> InstrumentService.validate(new InstrumentForm("a", "b", "c", null, " ", null, null, TODAY)))
 			.isInstanceOfSatisfying(ComplianceException.class, ex -> assertThat(ex.field()).isEqualTo("serialNo"));
 	}
 }
