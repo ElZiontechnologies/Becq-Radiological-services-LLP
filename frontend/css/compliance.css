@@ -86,3 +86,13 @@
 .co-file-actions { display: flex; gap: 6px; }
 .co-download { text-decoration: none; color: var(--pri); }
 .co-ic { width: 18px; height: 18px; }
+
+/* Wide screens: each column is as wide as its content and the spare width is shared equally between columns */
+@media (min-width: 901px) {
+  .co-table { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; column-gap: 24px; }
+  .co-table:has(th:nth-child(7)) { grid-template-columns: repeat(7, auto); }
+  .co-table thead, .co-table tbody, .co-table tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  .co-table tr { border-bottom: 1px solid var(--line); }
+  .co-table tbody tr:last-child { border-bottom: 0; }
+  .co-table th, .co-table td, .co-table td.co-fit, .co-table td.co-row-actions { width: auto; max-width: 320px; padding-left: 10px; padding-right: 10px; border-bottom: 0; }
+}
