@@ -99,11 +99,7 @@ async function loadList(body) {
   }
   const view = paginate(rows, page);
   page = view.page;
-  const alerts = rows.filter((a) => a.status !== 'VALID');
   box.innerHTML =
-    (alerts.length
-      ? `<div class="co-alert">${alerts.map((a) => `<div><b>${esc(a.certificateNo)}</b> ${a.status === 'EXPIRED' ? 'expired' : 'expires'} on ${fmtDate(a.validUntil)} (${esc(daysText(a))}).</div>`).join('')}</div>`
-      : '') +
     '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +

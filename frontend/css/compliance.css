@@ -13,7 +13,6 @@
 
 .co-empty, .co-loading { color: var(--mut); padding: 28px 8px; text-align: center; }
 .co-error { color: var(--bad); padding: 16px 8px; }
-.co-alert { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; display: grid; gap: 4px; }
 
 .co-table-wrap { overflow-x: auto; }
 .co-table { width: 100%; border-collapse: collapse; font-size: 13px; }
