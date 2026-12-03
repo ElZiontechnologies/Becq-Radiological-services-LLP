@@ -3,7 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, openPopup, paginate } from './ui.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -133,36 +133,30 @@ async function loadList(body) {
   box.querySelectorAll('[data-on]').forEach((b) => b.addEventListener('click', () => setActive(body, b.dataset.on, true)));
 }
 
-let previewUrl = null;   // the open file, released when another one is opened or the preview is closed
-
-function closePreview(slot) {
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = null;
-  slot.innerHTML = '';
-}
-
-/** Shows the uploaded certificate under the table. The file is read into the page, so it never leaves the app. */
+/** Shows the uploaded certificate in a popup. The file is read into the page, so it never leaves the app. */
 async function showFile(slot, a) {
   const { esc } = ctx;
-  closePreview(slot);
-  slot.innerHTML = '<div class="co-loading">Opening…</div>';
-  let blob;
+  const dialog = openPopup(slot, `<div class="co-preview"><div class="co-card-head"><h3>${esc(a.certificateNo)} · ${esc(a.fileName)}</h3>
+    <div class="co-actions" data-actions><button class="btn sm" data-close>Close</button></div></div><div data-file class="co-loading">Opening…</div></div>`, 'co-viewer');
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  const box = dialog.querySelector('[data-file]');
+  let url;
   try {
     const res = await fetch(`/api/files/${a.fileId}`, { credentials: 'same-origin' });
     if (!res.ok) throw new Error(String(res.status));
-    blob = await res.blob();
+    const blob = await res.blob();
+    if (!dialog.open) return;   // closed while loading
+    url = URL.createObjectURL(blob);
+    dialog.addEventListener('close', () => URL.revokeObjectURL(url));
+    box.className = '';
+    box.innerHTML = blob.type === 'application/pdf'
+      ? `<iframe class="co-frame" src="${url}" title="Certificate"></iframe>`
+      : `<img class="co-image" src="${url}" alt="Certificate">`;
+    dialog.querySelector('[data-actions]').insertAdjacentHTML('afterbegin', `<a class="btn sm" href="${url}" target="_blank" rel="noopener">Open in new tab</a>`);
   } catch (_) {
-    slot.innerHTML = '<div class="co-error">Could not open the file. Please upload it again.</div>';
-    return;
+    box.className = 'co-error';
+    box.textContent = 'Could not open the file. Please upload it again.';
   }
-  previewUrl = URL.createObjectURL(blob);
-  slot.innerHTML = `<div class="co-preview"><div class="co-card-head"><h3>${esc(a.certificateNo)} · ${esc(a.fileName)}</h3>
-    <div class="co-actions"><a class="btn sm" href="${previewUrl}" target="_blank" rel="noopener">Open in new tab</a><button class="btn sm" data-close>Close</button></div></div>
-    ${blob.type === 'application/pdf'
-      ? `<iframe class="co-frame" src="${previewUrl}" title="Certificate"></iframe>`
-      : `<img class="co-image" src="${previewUrl}" alt="Certificate">`}</div>`;
-  slot.querySelector('[data-close]').addEventListener('click', () => closePreview(slot));
-  slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function setActive(body, id, active) {

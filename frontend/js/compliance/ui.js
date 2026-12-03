@@ -17,14 +17,16 @@ export function paginate(rows, wanted) {
   return { page, shown, bar };
 }
 
-/** Shows the form in a popup. host is emptied to close it; Esc closes it too. */
-export function openDialog(host, formHtml) {
-  host.innerHTML = `<dialog class="co-dialog">${formHtml}</dialog>`;
+/** Shows content in a popup. host is emptied to close it; Esc closes it too. */
+export function openPopup(host, html, className = '') {
+  host.innerHTML = `<dialog class="co-dialog ${className}">${html}</dialog>`;
   const dialog = host.querySelector('dialog');
   dialog.addEventListener('close', () => dialog.remove());
   dialog.showModal();
-  return dialog.querySelector('form');
+  return dialog;
 }
+
+export const openDialog = (host, formHtml) => openPopup(host, formHtml).querySelector('form');
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const TOO_LARGE = 'The file is larger than 2 MB.';

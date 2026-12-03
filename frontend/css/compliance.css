@@ -49,10 +49,10 @@
 .nav .subnav a { padding: 6px 10px; font-size: 13px; }
 
 /* Certificate preview */
-.co-preview { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+.co-preview { padding: 18px; }
 .co-preview a.btn { text-decoration: none; color: inherit; }
-.co-frame { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 8px; }
-.co-image { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.co-frame { width: 100%; height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
+.co-image { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
 
 /* Three-dot row menu */
 .co-menu { display: inline-block; vertical-align: middle; margin-left: 4px; text-align: left; }
@@ -96,3 +96,4 @@
   .co-table tbody tr:last-child { border-bottom: 0; }
   .co-table th, .co-table td, .co-table td.co-fit, .co-table td.co-row-actions { width: auto; max-width: 320px; padding-left: 10px; padding-right: 10px; border-bottom: 0; }
 }
+.co-dialog.co-viewer { width: min(960px, calc(100vw - 32px)); }
