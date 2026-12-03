@@ -7,6 +7,7 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { renderCompliance } from './compliance/index.js';
+import { passwordsPage } from './vault/index.js';
 
 (function () {
   'use strict';
@@ -36,6 +37,7 @@ import { renderCompliance } from './compliance/index.js';
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
+    ['password-management', (box) => passwordsPage(box, ME)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
   addPages([...PAGES.keys()]);
 
