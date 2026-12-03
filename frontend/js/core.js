@@ -48,12 +48,10 @@ let sessionEnded = () => {};
 export const onSessionEnded = (fn) => { sessionEnded = fn; };
 
 /**
- * Pages that are built, filled in by app.js. A button that opens another module's page, such as Start QA, shows only
- * once that page is built, so it never leads to a Coming soon page.
+ * True once the QA & Reports module owns #qa-reports/new. Until then no Start QA button is shown, and app.js keeps
+ * qa-reports as a Coming soon page.
  */
-const pages = new Set();
-export const addPages = (keys) => keys.forEach((key) => pages.add(key));
-export const hasPage = (key) => pages.has(key);
+export const QA_READY = false;
 
 let saved = () => {};
 /** Called after every change the server accepted, so kept hover details are asked for again. */
