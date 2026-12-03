@@ -36,6 +36,12 @@ class AuthorisationValidationTest {
 	}
 
 	@Test
+	void certificateNumberIsAtMost20Characters() {
+		AuthorisationService.validate(new AuthorisationForm("C_ARM", "1".repeat(20), FROM, UNTIL, null));
+		assertField(new AuthorisationForm("C_ARM", "1".repeat(21), FROM, UNTIL, null), "certificateNo");
+	}
+
+	@Test
 	void rejectsUntilBeforeFrom() {
 		assertField(new AuthorisationForm("C_ARM", "X", UNTIL, FROM, null), "validUntil");
 	}
