@@ -20,6 +20,6 @@ public class FileErrors {
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	public ResponseEntity<Map<String, String>> tooLarge(MaxUploadSizeExceededException ex) {
 		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-			.body(Map.of("error", "The file is larger than 10 MB.", "field", "file"));
+			.body(Map.of("error", "The file is larger than 2 MB.", "field", "file"));
 	}
 }

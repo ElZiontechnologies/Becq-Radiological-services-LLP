@@ -23,8 +23,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class AuthorisationService {
 
 	public static final int ALERT_DAYS = 60;
-	/** BECQ has one kind of AERB authorisation, so the type is not typed in. */
-	public static final String TYPE = "QA Service Agency";
+	/** The equipment types a certificate can be for. Same codes as the Equipment Register. */
+	static final List<String> TYPES = List.of("FIXED_RADIOGRAPHY", "MOBILE_PORTABLE_RADIOGRAPHY", "C_ARM", "CATH_LAB",
+			"MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
 
 	private final JdbcClient jdbc;
 	private final FileStorageService files;
@@ -71,7 +72,7 @@ public class AuthorisationService {
 				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until, file_id,
 				                                remarks, created_by, updated_by)
 				VALUES (:type, :no, :from, :until, :file, :remarks, :user, :user) RETURNING id""")
-			.param("type", TYPE).param("no", c.no()).param("from", form.validFrom())
+			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id())
 			.query(Long.class).single();
@@ -91,7 +92,7 @@ public class AuthorisationService {
 				UPDATE becq_authorisation SET authorisation_type = :type, certificate_no = :no, valid_from = :from,
 				       valid_until = :until, file_id = :file, remarks = :remarks, updated_by = :user, updated_at = now()
 				WHERE id = :id""")
-			.param("type", TYPE).param("no", c.no()).param("from", form.validFrom())
+			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id()).param("id", id)
 			.update();
@@ -125,8 +126,12 @@ public class AuthorisationService {
 
 	/** Package-private for tests. */
 	static Clean validate(AuthorisationForm f) {
+		String type = trim(f.authorisationType());
 		String no = trim(f.certificateNo());
 		String remarks = trim(f.remarks());
+		if (type == null || !TYPES.contains(type)) {
+			throw ComplianceException.invalid("authorisationType", "Choose the type");
+		}
 		if (no == null) {
 			throw ComplianceException.invalid("certificateNo", "Enter the certificate number");
 		}
@@ -145,7 +150,7 @@ public class AuthorisationService {
 		if (remarks != null && remarks.length() > 500) {
 			throw ComplianceException.invalid("remarks", "Use at most 500 characters");
 		}
-		return new Clean(TYPE, no, remarks);
+		return new Clean(type, no, remarks);
 	}
 
 	private static String trim(String s) {

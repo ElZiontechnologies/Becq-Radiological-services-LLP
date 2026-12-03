@@ -1,7 +1,7 @@
 // Testing equipments. No inline styles (CSP).
 
 import { rowMenu } from './menu.js';
-import { openDialog, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, paginate } from './ui.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -22,7 +22,7 @@ export function renderInstruments(body, h) {
   if (h.canEdit) body.querySelector('[data-add]').addEventListener('click', () => instrumentForm(null));
 
   const badge = (i) => (!i.active ? '<span class="co-badge off">Inactive</span>' : `<span class="co-badge ${i.status.toLowerCase()}">${LABEL[i.status]}</span>`);
-  const file = (x) => (x.fileId ? `<a class="co-link" href="/api/files/${x.fileId}">${esc(x.fileName)}</a><div><button class="btn sm" data-view="${x.id}">View</button></div>` : '<span class="co-sub">No file</span>');
+  const file = (x) => fileCell(x, x.id, esc);
   const table = (heads, rows, none) => (rows.length
     ? `<div class="co-table-wrap"><table class="co-table"><thead><tr>${heads.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
     : `<div class="co-empty">${none}</div>`);
@@ -67,6 +67,10 @@ export function renderInstruments(body, h) {
       const fd = new FormData(f);
       const input = f.querySelector('[type=file]');
       if (input && !input.files[0]) fd.delete('file');
+      if (input && input.files[0] && input.files[0].size > MAX_FILE_BYTES) {
+        f.querySelector(`[data-err="${input.name}"]`).textContent = TOO_LARGE;
+        return;
+      }
       const save = f.querySelector('[data-save]');
       save.disabled = true;
       try {
@@ -87,7 +91,7 @@ export function renderInstruments(body, h) {
     form(formBox, i ? 'Edit equipment' : 'Add equipment', [
       ['name', 'Name', 'text', true, v.name], ['instrumentType', 'Type', 'text', true, v.instrumentType], ['make', 'Make', 'text', true, v.make],
       ['model', 'Model', 'text', false, v.model], ['serialNo', 'Serial number', 'text', true, v.serialNo], ['rangeText', 'Range', 'text', false, v.rangeText],
-      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Certificate (PDF, JPG, PNG)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
+      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Certificate (PDF, JPG, PNG, up to 2 MB)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
       ['remarks', 'Remarks', 'text', false, v.remarks]
     ], BASE + (i ? `/${i.id}` : ''), i ? 'PUT' : 'POST', () => { preview.innerHTML = ''; load(); });
   }

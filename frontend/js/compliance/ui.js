@@ -25,3 +25,14 @@ export function openDialog(host, formHtml) {
   dialog.showModal();
   return dialog.querySelector('form');
 }
+
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const TOO_LARGE = 'The file is larger than 2 MB.';
+
+const CLOUD = '<svg class="co-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17H6.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.5 9.5a3.8 3.8 0 0 1 .5 7.5h-1"/><path d="M12 11v9M8.5 16.8 12 20.3l3.5-3.5"/></svg>';
+
+/** The uploaded file in a table cell: its name, View, and a cloud button that downloads it. esc escapes HTML. */
+export const fileCell = (x, viewId, esc) => (x.fileId
+  ? `<div class="co-file-name">${esc(x.fileName)}</div><div class="co-file-actions"><button class="btn sm" data-view="${viewId}">View</button>
+     <a class="btn sm co-download" href="/api/files/${x.fileId}" download title="Download" aria-label="Download ${esc(x.fileName)}">${CLOUD}</a></div>`
+  : '<span class="co-sub">No file</span>');

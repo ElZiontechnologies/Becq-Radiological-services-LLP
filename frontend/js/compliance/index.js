@@ -3,7 +3,13 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { openDialog, paginate } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, paginate } from './ui.js';
+
+/** The equipment types of a certificate; the codes match the Equipment Register. */
+const TYPE_LABELS = {
+  FIXED_RADIOGRAPHY: 'Fixed Radiography', MOBILE_PORTABLE_RADIOGRAPHY: 'Mobile & Portable Radiography', C_ARM: 'C-Arm',
+  CATH_LAB: 'Cath Lab', MAMMOGRAPHY: 'Mammography', IOPA: 'IOPA (Intra-oral)', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
+};
 
 const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
@@ -105,12 +111,12 @@ async function loadList(body) {
     '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
     (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
     view.shown.map((a) => `<tr class="${a.active ? '' : 'co-inactive'}">
-      <td>${esc(a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
+      <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="co-mono">${esc(a.certificateNo)}</td>
       <td class="co-fit">${fmtDate(a.validFrom)}</td>
       <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td class="co-fit">${a.active ? `<span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span>` : '<span class="co-badge off">Inactive</span>'}</td>
-      <td>${a.fileId ? `<a class="co-link" href="/api/files/${a.fileId}">${esc(a.fileName || 'Download')}</a><div><button class="btn sm" data-view="${a.id}">View</button></div>` : '<span class="co-sub">No file</span>'}</td>
+      <td>${fileCell(a, a.id, esc)}</td>
       ${canEdit() ? `<td class="co-row-actions">${rowMenu(a.active
         ? `<button data-edit="${a.id}">Edit</button><button data-off="${a.id}">Deactivate</button>`
         : `<button data-on="${a.id}">Reactivate</button>`)}</td>` : ''}
@@ -173,25 +179,26 @@ function openForm(body, a) {
   const form = openDialog(box, `<form class="form co-form" novalidate>
     <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
     <div class="co-grid">
-      <div><label for="cfType">Authorisation type</label><input id="cfType" value="QA Service Agency" readonly tabindex="-1"></div>
+      <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
+        .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
       <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="60" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
-      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 10 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
     <div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div>
   </form>`);
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
-  form.querySelector('#cfNo').focus();
+  form.querySelector('#cfType').focus();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     form.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });
     const file = form.querySelector('#cfFile').files[0];
-    if (file && file.size > 10 * 1024 * 1024) {
-      form.querySelector('[data-err="file"]').textContent = 'The file is larger than 10 MB.';
+    if (file && file.size > MAX_FILE_BYTES) {
+      form.querySelector('[data-err="file"]').textContent = TOO_LARGE;
       return;
     }
     const fd = new FormData(form);

@@ -23,7 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class FileStorageService {
 
-	public static final long MAX_BYTES = 10L * 1024 * 1024;
+	public static final long MAX_BYTES = 2L * 1024 * 1024;
 
 	private static final Pattern OWNER_FORMAT = Pattern.compile("^[a-z][a-z0-9_]{1,39}$");
 	private static final Pattern UNSAFE_NAME_CHARS = Pattern.compile("[\\p{Cntrl}\"\\\\/:*?<>|]");

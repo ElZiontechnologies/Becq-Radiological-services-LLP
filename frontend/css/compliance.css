@@ -78,3 +78,11 @@
 /* Pages */
 .co-pager { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .co-pager > span:first-child { margin-right: auto; }
+
+.co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; box-shadow: var(--sh); }
+
+/* Uploaded file in a table */
+.co-file-name { margin-bottom: 6px; }
+.co-file-actions { display: flex; gap: 6px; }
+.co-download { text-decoration: none; color: var(--pri); }
+.co-ic { width: 18px; height: 18px; }
