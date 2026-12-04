@@ -66,7 +66,10 @@ public class InvoiceService {
 		List<Map<String, Object>> rows = jdbc.sql("""
 				SELECT i.id, i.invoice_no AS "invoiceNo", i.status, i.invoice_date AS "invoiceDate", i.due_date AS "dueDate",
 				       i.client_id AS "clientId", i.bill_name AS "clientName", c.city AS "clientCity",
-				       r.request_no AS "requestNo", i.total,
+				       r.request_no AS "requestNo", i.total, coalesce(i.bill_phone, c.phone) AS "clientPhone",
+				       i.created_at AS "createdAt",
+				       (SELECT rc.mode FROM receipt rc WHERE rc.invoice_id = i.id ORDER BY rc.receipt_date DESC, rc.id DESC
+				        LIMIT 1) AS "mode",
 				""" + MONEY_SQL + """
 				FROM invoice i
 				JOIN client c ON c.id = i.client_id
@@ -390,7 +393,7 @@ public class InvoiceService {
 		if (stateCode == null || stateCode.isBlank()) {
 			throw ApiException.invalid("clientId", "Set the client's state in Client Dashboard first; GST depends on it");
 		}
-		boolean intra = stateCode.equals(profile.get("companyStateCode"));
+		boolean intra = form.igst() != null ? !form.igst() : stateCode.equals(profile.get("companyStateCode"));
 		BigDecimal rate = Books.gstRate(form.gstRate(), (BigDecimal) profile.get("gstRate"));
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {

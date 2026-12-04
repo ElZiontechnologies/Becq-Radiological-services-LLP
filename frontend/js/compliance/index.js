@@ -3,7 +3,9 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
+import { growingList } from './list.js';
+import { pageHead, skeleton } from '../core.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -15,7 +17,7 @@ const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, me }
-let page = 1;
+let pages = 1;       // how many pages of certificates are open
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -70,57 +72,45 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  body.innerHTML =
-    '<section class="co-card">' +
-    '<div class="co-card-head"><h3>AERB certificates</h3>' +
-    '<div class="co-actions">' +
-    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
-    '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
+  body.innerHTML = pageHead('AERB Certificates', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
+    `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
 }
 
-async function loadList(body) {
+function loadList(body) {
   const { esc, api } = ctx;
-  const box = body.querySelector('#coList');
-  const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
-  if (!r.ok) {
-    box.className = 'co-error';
-    box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
-    return;
-  }
-  const rows = r.data.items;
-  page = r.data.page;
-  box.className = '';
-  if (!rows.length) {
-    box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
-    return;
-  }
-  box.innerHTML =
-    '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
-    '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
-    (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    rows.map((a) => `<tr>
+  const preview = body.querySelector('[data-preview]');
+  growingList(body.querySelector('#coList'), {
+    word: 'certificate', none: 'No certificates yet.', pages, keep: (n) => { pages = n; },
+    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'Certificate', ...(canEdit() ? [''] : [])],
+    fetch: async (page) => {
+      const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
+      if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
+      return r.data;
+    },
+    row: (a, no) => `<tr>
+      <td class="num">${no}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
-      <td class="co-mono">${esc(a.certificateNo)}</td>
-      <td class="co-fit">${fmtDate(a.validFrom)}</td>
-      <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
-      <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
+      <td class="nw">${esc(a.certificateNo)}</td>
+      <td class="nw">${fmtDate(a.validFrom)}</td>
+      <td class="nw">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
+      <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
-      ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
-    </tr>`).join('') +
-    '</tbody></table></div>' + pagerBar(r.data) + '<div data-preview></div>';
-
-  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
-
-  wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
-  box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
-    { const row = rows.find((a) => a.id === Number(b.dataset.view)); viewFile(box.querySelector('[data-preview]'), row, row.certificateNo, esc); }));
-  box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
-    openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
-  box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () =>
-    remove(body, rows.find((a) => a.id === Number(b.dataset.delete)))));
+      ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
+    </tr>`,
+    wire: (box, rows, reload) => {
+      const find = (id) => rows.find((a) => a.id === Number(id));
+      wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => preview, api, sendForm, reload });
+      box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+        const row = find(b.dataset.view);
+        viewFile(preview, row, row.certificateNo, esc);
+      }));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(body, find(b.dataset.edit))));
+      box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(body, find(b.dataset.delete))));
+    }
+  });
 }
 
 async function remove(body, a) {

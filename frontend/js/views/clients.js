@@ -57,7 +57,7 @@ function listPage(box, q) {
       <td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
-        { icon: 'login', label: 'Username and password', href: `#password-management?client=${c.id}` },
+        { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
     resizableColumns(list, 'clients');

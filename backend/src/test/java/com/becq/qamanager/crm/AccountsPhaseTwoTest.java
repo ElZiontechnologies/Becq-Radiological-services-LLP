@@ -191,6 +191,25 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		assertThat(notes.list("CREDIT", accounts)).isEmpty();
 	}
 
+	/* ---------- IGST toggle on the form ---------- */
+
+	@Test
+	void theIgstToggleOverridesTheClientsState() {
+		// A Tamil Nadu client, taxed as IGST because the toggle is on.
+		long id = (long) invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null, items("1000"), true, null,
+				null, null, true), accounts).get("id");
+		Map<String, Object> invoice = invoices.get(id, accounts);
+		assertThat(invoice.get("intraState")).isEqualTo(false);
+		assertThat((BigDecimal) invoice.get("igst")).isEqualByComparingTo("180");
+		assertThat((BigDecimal) invoice.get("cgst")).isEqualByComparingTo("0");
+
+		long kerala = (long) clients.create(clientForm("Thrissur Scan Centre", "Thrissur", "Kerala", null), admin).get("id");
+		long q = (long) quotations.create(new QuotationService.QuotationForm(kerala, TODAY, null, null, null, null,
+				items("1000"), null, null, false), accounts).get("id");
+		assertThat((BigDecimal) quotations.get(q, accounts).get("cgst")).isEqualByComparingTo("90");
+		assertThat((BigDecimal) quotations.get(q, accounts).get("igst")).isEqualByComparingTo("0");
+	}
+
 	/* ---------- GST rate typed on the form ---------- */
 
 	@Test
