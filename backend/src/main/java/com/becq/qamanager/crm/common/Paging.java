@@ -38,7 +38,13 @@ public record Paging(int limit, int offset, Integer number) {
 		if (raw == null || !raw.matches("\\d{1,3}")) {
 			return SIZE;
 		}
-		return Math.max(MIN_SIZE, Math.min(Integer.parseInt(raw), MAX_SIZE));
+		try {
+			int parsed = Integer.parseInt(raw);
+			return Math.max(MIN_SIZE, Math.min(parsed, MAX_SIZE));
+		}
+		catch (NumberFormatException ex) {
+			return SIZE;
+		}
 	}
 
 	/**
