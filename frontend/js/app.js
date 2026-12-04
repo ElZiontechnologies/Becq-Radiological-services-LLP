@@ -8,6 +8,9 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { dashboardPage } from './views/dashboard.js';
+import { listFx, markListPage } from './list-fx.js';
+import '../css/nav.css';
+import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
 import { mayUseVault, passwordsPage } from './vault/index.js';
 import { settingsPage } from './vault/settings.js';
@@ -67,16 +70,19 @@ import { settingsPage } from './vault/settings.js';
 
   function renderNav() {
     const cur = route().key;
+    // Labels sit in .lbl so the collapsed rail (css/nav.css) can fade them while the icons stay put.
     $('#nav').innerHTML =
-      '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
+      '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div class="lbl">BECQ QA Manager<small>Becq Radiological Service</small></div>' +
+      `<button type="button" class="nav-pin" aria-pressed="${navPinned}" title="${navPinned ? 'Let the sidebar fold away' : 'Keep the sidebar open'}" aria-label="Keep the sidebar open">` +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>' +
       ROUTES.map(([k, l]) => {
-        if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
+        if (k === 'grp') return `<div class="grp"><span class="lbl">${esc(l)}</span></div>`;
         if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
+        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}<span class="lbl">${esc(l)}</span></a>`;
         // Open only while a Compliance page is showing; choosing another module closes it
         const sub = complianceSub(route());
-        return `<a href="#compliance/${sub}" class="${k === cur ? 'on' : ''}" aria-expanded="${k === cur}">${svg}${esc(l)}</a>` +
+        return `<a href="#compliance/${sub}" class="${k === cur ? 'on' : ''}" aria-expanded="${k === cur}">${svg}<span class="lbl">${esc(l)}</span></a>` +
           (k === cur ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
             `<a href="#compliance/${sk}" class="${sk === sub ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
       }).join('') +
@@ -97,11 +103,33 @@ import { settingsPage } from './vault/settings.js';
     // Each page draws into its own box, so a slow page can't draw over the one opened after it.
     const box = document.createElement('div');
     box.className = 'enter';
+    markListPage(v, to.key);
     v.replaceChildren(box);
     const page = PAGES.get(to.key);
     if (typeof page === 'function') page(box, to);
     else box.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>` + (PENDING.has(to.key) ? comingSoon(l) : '');
   }
+
+  /* On a laptop the sidebar rests as an icon rail and opens while the pointer is over it; pinned, it stays open.
+     Phones keep the slide-in drawer below. */
+  const NAV_PIN = 'crm-nav-pinned';
+  let navPinned = localStorage.getItem(NAV_PIN) === '1';
+  const navEl = $('#nav');
+  const setPinned = (on) => {
+    navPinned = on;
+    localStorage.setItem(NAV_PIN, on ? '1' : '0');
+    navEl.parentElement.classList.toggle('nav-pinned', on);
+    const pin = $('.nav-pin', navEl);
+    if (pin) {
+      pin.setAttribute('aria-pressed', String(on));
+      pin.title = on ? 'Let the sidebar fold away' : 'Keep the sidebar open';
+    }
+  };
+  setPinned(navPinned);
+  let peekTimer;
+  navEl.addEventListener('mouseenter', () => { clearTimeout(peekTimer); peekTimer = setTimeout(() => navEl.classList.add('peek'), 90); });
+  navEl.addEventListener('mouseleave', () => { clearTimeout(peekTimer); navEl.classList.remove('peek'); });
+  navEl.addEventListener('click', (e) => { if (e.target.closest('.nav-pin')) setPinned(!navPinned); });
 
   function closeMenu() { $('#nav').classList.remove('open'); $('#scrim').classList.remove('on'); }
   $('#menuBtn').addEventListener('click', () => { $('#nav').classList.add('open'); $('#scrim').classList.add('on'); });
@@ -124,6 +152,8 @@ import { settingsPage } from './vault/settings.js';
     else target.click();
   });
   labelTables($('#view'));
+  listFx($('#view'));
+  spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */
   const setMe = (u) => { ME = u; setUser(u); };

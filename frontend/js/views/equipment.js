@@ -151,25 +151,32 @@ function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
   const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
     m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
-  return `<article class="hcard">
-    <div class="hcard-head">
-      <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
-      <div class="hcard-title">
-        <a class="hcard-name" href="#equipment-register/hospital/${h.id}" title="${esc(h.name)}">${esc(h.name)}</a>
-        <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
-        <b class="hcard-code">${esc(h.clientCode)}</b>
+  // A notched card: everything sits on the cover; the open arrow nests in a notch cut from its bottom-right corner.
+  const open = `#equipment-register/hospital/${h.id}`;
+  return `<article class="hcard${h.active ? '' : ' off'}">
+    <div class="hcard-cover" data-wm="${esc(initials(h.name))}">
+      <div class="hcard-head">
+        <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
+        <div class="hcard-title">
+          <a class="hcard-name" href="${open}" title="${esc(h.name)}">${esc(h.name)}</a>
+          <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
+        </div>
+      </div>
+      <div class="hcard-body">
+        <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="${open}" hidden></a></div>
+        <div class="hcard-foot"><b data-count>${h.machines.length}</b><span>${h.machines.length === 1 ? 'machine' : 'machines'}</span></div>
       </div>
     </div>
-    <div class="hcard-body">
-      <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register/hospital/${h.id}" hidden></a></div>
-      <div class="hcard-foot"><span>No. of machines</span><b data-count>${h.machines.length}</b></div>
-    </div></article>`;
+    <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
+    <a class="hcard-go" href="${open}" aria-label="Open ${esc(h.name)}" title="Open ${esc(h.name)}">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+  </article>`;
 }
 
 const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');
 /** The register's columns in a CSV, as the table shows them. */
 const REGISTER_CSV = [
-  ['Client ID', (m) => m.clientCode], ['Hospital name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
+  ['Hospital name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
   ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
   ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
@@ -207,11 +214,9 @@ function registerTable(items) {
   // The last column holds Start QA; it is left out while no row has one.
   const qa = items.map(startQa);
   const qaColumn = qa.some(Boolean);
-  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact',
+  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Hospital name', 'Address', 'Licensee', 'Contact',
     'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(qaColumn ? [''] : [])], items.map((m, i) => `<tr>
-    <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
-    <td class="nw">${esc(m.clientCode)}</td>
-    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
+    <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
     <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
     <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
@@ -422,7 +427,7 @@ async function hospitalPage(box, id) {
   box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`, [
     '<a class="btn" href="#equipment-register">Back to Equipment Register</a>',
     edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
-  ].join(''), `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
+  ].join(''), `${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
     `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
       ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
       ['Contact email', primary && primary.email], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],

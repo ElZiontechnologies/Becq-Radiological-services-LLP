@@ -844,10 +844,10 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register?view=table');
-    const want = ['Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
-    check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
-    const codes = await page.$$eval('.tbl tbody tr', (rows) => rows.map((r) => r.cells[1].innerText.trim()));
-    check('Register rows go in client ID order', codes.length > 3 && codes.every((c, i) => i === 0 || codes[i - 1] <= c), codes.join(' '));
+    const want = ['Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
+    check('Register shows the eLORA sheet columns, without the client ID', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
+    const shownCodes = await page.$$eval('.tbl tbody td', (cells) => cells.filter((c) => /^CL-\d+$/.test(c.innerText.trim())).length);
+    check('Register rows show no client ID', shownCodes === 0, String(shownCodes));
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
     const cells = await row.innerText();
     check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road, Coimbatore, Tamil Nadu, 641018', '0422 2345678', 'office@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
