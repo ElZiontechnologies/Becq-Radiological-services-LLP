@@ -54,7 +54,7 @@ test('month labels start at 0 and carry the year on January and the first month'
 test('events on nearby days share one stack; events outside the window are left out', () => {
   const items = [
     { type: 'ACTIVITY', day: '2026-11-10' }, { type: 'QA_DUE', day: '2026-11-11' }, { type: 'VISIT', day: '2026-12-20' },
-    { type: 'MACHINE_ADDED', day: '2025-01-01' }, { type: 'QA_DUE', day: null }
+    { type: 'CLIENT_ADDED', day: '2025-01-01' }, { type: 'QA_DUE', day: null }
   ];
   const s = stacks(items, '2026-10-01', '2027-01-01');
   assert.equal(s.length, 2);

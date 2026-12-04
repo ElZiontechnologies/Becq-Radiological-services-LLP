@@ -44,16 +44,6 @@ public class ServiceRequestController {
 		return requests.list(status, clientId, from, to, q, page, board);
 	}
 
-	/** The ULR register: one row per machine on a request. */
-	@GetMapping("/items")
-	public Map<String, Object> items(@RequestParam(required = false) String status,
-			@RequestParam(required = false) Long clientId,
-			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
-			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
-			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page) {
-		return requests.listItems(status, clientId, from, to, q, page);
-	}
-
 	@GetMapping("/{id}")
 	public Map<String, Object> get(@PathVariable long id) {
 		return requests.get(id);

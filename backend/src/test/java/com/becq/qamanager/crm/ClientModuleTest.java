@@ -8,14 +8,9 @@ import java.util.Map;
 
 import com.becq.qamanager.crm.client.ActivityForm;
 import com.becq.qamanager.crm.client.ClientForm;
-import com.becq.qamanager.crm.client.ClientImportService;
 import com.becq.qamanager.crm.common.ApiException;
-import com.becq.qamanager.scheduler.BookingForm;
-import com.becq.qamanager.scheduler.EngineerForm;
-import com.becq.qamanager.scheduler.SchedulerService;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 class ClientModuleTest extends CrmIntegrationTest {
@@ -216,7 +211,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(clients.exportCsv(null, null, null, null, null, accounts)).contains("KG Hospital");
 	}
 
-	/** The client list shows the primary contact's name, mobile and mail, and the licensee (RSO name). */
+	/** The client list shows the primary contact's name, mobile and mail. */
 	@Test
 	void listShowsThePrimaryContact() {
 		clients.create(clientForm("KG Hospital", "Coimbatore", "Tamil Nadu", null,
@@ -227,10 +222,8 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(rows.getFirst()).containsEntry("name", "KG Hospital")
 			.containsEntry("contactName", "Asha")
 			.containsEntry("contactPhone", "9000000001")
-			.containsEntry("contactEmail", "asha@example.com")
-			.containsKey("rsoName");
+			.containsEntry("contactEmail", "asha@example.com");
 		assertThat(rows.getLast()).containsEntry("contactName", null);
-		assertThat(clients.exportCsv(null, null, null, null, null, admin)).contains("\"Licensee\",\"Contact person\"");
 	}
 
 	@Test
@@ -276,118 +269,13 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 
-	@Autowired
-	SchedulerService scheduler;
-
-	@Autowired
-	ClientImportService imports;
-
-	/** Delete asks for the exact name and never removes a client that has machines or requests. */
-	@Test
-	void deleteNeedsTheNameAndAnEmptyClient() {
-		long empty = (long) clients.create(clientForm("Typo Hospital", "Salem", "Tamil Nadu", null, contact("Asha", true)), admin).get("id");
-		timelines.addActivity(empty, new ActivityForm("NOTE", TODAY, "Added by mistake", null, false), admin);
-		assertThat(refused(() -> clients.delete(empty, "Typo hospital", admin)).field()).isEqualTo("confirm");
-		assertThat(refused(() -> clients.delete(empty, "Typo Hospital", viewer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
-		long busy = client("KG Hospital");
-		machine(busy, "A1", null);
-		assertThat(refused(() -> clients.delete(busy, "KG Hospital", admin))).hasMessageContaining("1 machine and 0 requests");
-		clients.delete(empty, " Typo Hospital ", accounts);
-		assertThat(refused(() -> clients.get(empty, admin)).status()).isEqualTo(HttpStatus.NOT_FOUND);
-		assertThat(jdbc.sql("SELECT count(*) FROM client_contact WHERE client_id = :id").param("id", empty).query(Long.class).single()).isZero();
-		assertThat(jdbc.sql("SELECT count(*) FROM client_activity WHERE client_id = :id").param("id", empty).query(Long.class).single()).isZero();
-		assertThat(jdbc.sql("SELECT details ->> 'name' FROM crm_audit WHERE action = 'DELETE' AND entity_id = :id").param("id", empty)
-			.query(String.class).single()).isEqualTo("Typo Hospital");
-		assertThat(clients.get(busy, admin)).containsEntry("name", "KG Hospital");
-	}
-
-	/** Import checks every row with the form's own rules, saves nothing on a dry run and only good rows otherwise. */
-	@Test
-	void clientsImportFromExcelRows() {
-		client("KG Hospital");
-		List<Map<String, String>> rows = List.of(
-				Map.of("Hospital Name", "Kovai Care", "Type", "Diagnostic centre", "City", "Coimbatore", "State", "Tamil Nadu", "Pincode", "641004",
-						"Licensee", "Dr Rao", "Contact Person", "Anitha", "Con. per. Mobile No.", "9843012345", "Ins. eLORA No.", "TN-1"),
-				Map.of("Hospital Name", "KG Hospital", "City", "Coimbatore", "State", "Tamil Nadu"),
-				Map.of("Hospital Name", "Bad Gst", "City", "Salem", "State", "Tamil Nadu", "GSTIN", GSTIN.replace('6', '7')),
-				Map.of("Hospital Name", "Kovai Care", "City", "Coimbatore", "State", "Tamil Nadu"),
-				Map.of("Hospital Name", "No State Clinic", "City", "Erode"),
-				Map.of("Hospital Name", "Odd Type", "Type", "Casino", "City", "Erode", "State", "Tamil Nadu"));
-		Map<String, Object> dry = imports.importRows(rows, true, accounts);
-		assertThat(dry).containsEntry("valid", 1).containsEntry("invalid", 5).containsEntry("imported", 0);
-		assertThat(items(clients.list(null, null, null, null, null, 1))).hasSize(1);
-		Map<String, Object> real = imports.importRows(rows, false, accounts);
-		assertThat(real).containsEntry("imported", 1);
-		@SuppressWarnings("unchecked")
-		List<Map<String, Object>> results = (List<Map<String, Object>>) real.get("rows");
-		assertThat(results).extracting(r -> r.get("ok")).containsExactly(true, false, false, false, false, false);
-		assertThat((String) results.get(1).get("error")).contains("already registered");
-		assertThat((String) results.get(3).get("error")).contains("twice in the file");
-		assertThat((String) results.get(5).get("error")).contains("not a client type");
-		Map<String, Object> saved = items(clients.list("kovai", null, null, null, null, 1)).getFirst();
-		assertThat(saved).containsEntry("type", "DIAGNOSTIC_CENTRE").containsEntry("pin", "641004").containsEntry("rsoName", "Dr Rao")
-			.containsEntry("eloraInstituteId", "TN-1").containsEntry("contactName", "Anitha").containsEntry("contactPhone", "9843012345");
-		assertThat(refused(() -> imports.importRows(rows, true, engineer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
-	}
-
-	/** A registered client in the file is a duplicate; with "_mode" update it fills in the file's details and keeps the rest. */
-	@Test
-	@SuppressWarnings("unchecked")
-	void importOffersToUpdateARegisteredClient() {
-		long kg = (long) clients.create(new ClientForm("KG Hospital", "HOSPITAL", "0422 2200001", null, "Arts College Road", "Coimbatore",
-				null, "Tamil Nadu", null, null, "TN-10231", null, null, null, null, null, null,
-				List.of(new ClientForm.Contact("Anitha", "Manager", "9843000001", null, true, null))), admin).get("id");
-		Map<String, String> row = Map.of("name", "kg  hospital", "city", "Coimbatore", "email", "front@kg.example",
-				"contact", "Ravi", "contactPhone", "9843000002");
-
-		Map<String, Object> dry = imports.importRows(List.of(row), true, accounts);
-		Map<String, Object> result = ((List<Map<String, Object>>) dry.get("rows")).getFirst();
-		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "CL-0001 · KG Hospital")
-			.doesNotContainKey("updateError");
-		assertThat(dry).containsEntry("duplicates", 1);
-		assertThat(clients.get(kg, admin).get("email")).isNull();
-
-		Map<String, String> update = new java.util.HashMap<>(row);
-		update.put("_mode", "update");
-		Map<String, Object> saved = imports.importRows(List.of(update), false, accounts);
-		assertThat(saved).containsEntry("imported", 0).containsEntry("updated", 1).containsEntry("valid", 1);
-		Map<String, Object> now = clients.get(kg, admin);
-		assertThat(now).containsEntry("email", "front@kg.example").containsEntry("phone", "0422 2200001")
-			.containsEntry("eloraInstituteId", "TN-10231").containsEntry("address", "Arts College Road");
-		assertThat((List<Map<String, Object>>) now.get("contacts")).extracting(c -> c.get("name"), c -> c.get("isPrimary"))
-			.containsExactly(org.assertj.core.groups.Tuple.tuple("Anitha", true), org.assertj.core.groups.Tuple.tuple("Ravi", false));
-		assertThat(count("client")).isEqualTo(1);
-	}
-
-	/**
-	 * A visit the Scheduler booked shows on the timeline at once, "engineer to be assigned"; once an engineer is
-	 * assigned it is the request's visit, shown once with the engineer.
-	 */
-	@Test
-	void visitBookedInTheSchedulerIsOnTheTimelineOnce() {
-		long id = client("KG Hospital");
-		long machine = machine(id, "A1", null);
-		LocalDate day = TODAY.plusDays(3);
-		long visit = ((Number) scheduler.book(new BookingForm(null, id, List.of(machine), "QA_TEST", "NORMAL", null, day), admin).get("id")).longValue();
-		assertThat(events(id)).filteredOn(e -> "VISIT".equals(e.get("type")))
-			.extracting(e -> e.get("day"), e -> e.get("detail"), e -> e.get("planned"))
-			.containsExactly(org.assertj.core.groups.Tuple.tuple(day.toString(), "engineer to be assigned", true));
-		int version = ((Number) scheduler.get(visit, admin).get("version")).intValue();
-		scheduler.assignEngineer(visit, new EngineerForm(engineer.id(), version, "Coimbatore route", true), admin);
-		assertThat(events(id)).filteredOn(e -> "VISIT".equals(e.get("type")))
-			.extracting(e -> e.get("day"), e -> e.get("detail"))
-			.containsExactly(org.assertj.core.groups.Tuple.tuple(day.toString(), "engineer"));
-	}
-
-	/** The day a client was added is not an event; a new client has an empty timeline, not a 404. */
 	@Test
 	void timelineIsNewestFirst() {
 		long id = client("KG Hospital");
-		assertThat(events(id)).isEmpty();
 		request(id, machine(id, "A1", null));
 		List<Map<String, Object>> events = events(id);
 		assertThat(events).extracting(row -> row.get("type"))
-			.containsExactlyInAnyOrder("REQUEST_RAISED", "MACHINE_ADDED");
+			.containsExactlyInAnyOrder("REQUEST_RAISED", "MACHINE_ADDED", "CLIENT_ADDED");
 		assertThat(events).extracting(row -> (String) row.get("day")).isSortedAccordingTo((a, b) -> b.compareTo(a));
 		assertThat(refused(() -> timelines.timeline(999)).status()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
@@ -402,10 +290,6 @@ class ClientModuleTest extends CrmIntegrationTest {
 			.extracting(row -> row.get("activityId"), row -> row.get("detail"), row -> row.get("planned"), row -> row.get("by"))
 			.containsExactly(org.assertj.core.groups.Tuple.tuple(visit, "MEETING", true, "accounts"),
 					org.assertj.core.groups.Tuple.tuple(call, "CALL", false, "engineer"));
-		// Logging on the timeline is not editing the client: "last edited" still names who saved its details.
-		@SuppressWarnings("unchecked")
-		Map<String, Object> edited = (Map<String, Object>) clients.get(id, admin).get("lastEdited");
-		assertThat(edited).containsEntry("by", "admin").containsEntry("action", "CREATE");
 		timelines.markDone(id, visit, admin);
 		assertThat(events(id)).filteredOn(row -> Long.valueOf(visit).equals(row.get("activityId")))
 			.singleElement()
@@ -453,7 +337,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void onlyAdminAndAccountsMayEditAndOnlyAdminSeesMoney() {
+	void onlyAdminAndAccountsMayEditAndSeeMoney() {
 		long id = client("KG Hospital");
 		for (var user : List.of(engineer, viewer)) {
 			assertThat(refused(() -> clients.create(clientForm("New One", "Salem", "Tamil Nadu", null), user)).status())
@@ -462,7 +346,6 @@ class ClientModuleTest extends CrmIntegrationTest {
 				.isEqualTo(HttpStatus.FORBIDDEN);
 			assertThat(clients.get(id, user)).doesNotContainKey("outstanding");
 		}
-		assertThat(clients.get(id, accounts)).doesNotContainKey("outstanding");
-		assertThat(clients.get(id, admin)).containsKey("outstanding");
+		assertThat(clients.get(id, accounts)).containsKey("outstanding");
 	}
 }

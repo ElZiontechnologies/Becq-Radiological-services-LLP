@@ -1,7 +1,6 @@
 package com.becq.qamanager.crm.client;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -26,12 +25,10 @@ public class ClientController {
 
 	private final ClientService clients;
 	private final ClientTimelineService timelines;
-	private final ClientImportService imports;
 
-	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports) {
+	public ClientController(ClientService clients, ClientTimelineService timelines) {
 		this.clients = clients;
 		this.timelines = timelines;
-		this.imports = imports;
 	}
 
 	@GetMapping
@@ -61,24 +58,6 @@ public class ClientController {
 	public Map<String, Object> deactivate(@PathVariable long id, @RequestBody ReasonBody body,
 			@AuthenticationPrincipal SessionUser user) {
 		return clients.deactivate(id, body.reason(), user);
-	}
-
-	/** {"confirm": the client's exact name}. Refused for a client with machines or requests. */
-	@PostMapping("/{id}/delete")
-	public Map<String, Object> delete(@PathVariable long id, @RequestBody Confirm body, @AuthenticationPrincipal SessionUser user) {
-		return clients.delete(id, body.confirm(), user);
-	}
-
-	record Confirm(String confirm) {
-	}
-
-	/** Checks only, unless the caller says dryRun: false. */
-	@PostMapping("/import")
-	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {
-		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), user);
-	}
-
-	record Import(List<Map<String, String>> rows, Boolean dryRun) {
 	}
 
 	@PostMapping("/{id}/reactivate")

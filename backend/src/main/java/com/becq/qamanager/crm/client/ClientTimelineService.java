@@ -35,10 +35,14 @@ public class ClientTimelineService {
 	 */
 	private static final String EVENTS_SQL = """
 			SELECT * FROM (
-			    SELECT 'MACHINE_ADDED' AS "type", (e.created_at AT TIME ZONE 'Asia/Kolkata')::date AS "day", e.created_at AS "at",
-			           e.serial_no AS "title", NULL AS "detail", NULL AS "reason", NULL AS "by", NULL::bigint AS "requestId",
-			           e.id AS "equipmentId", NULL::bigint AS "activityId", FALSE AS "planned", NULL::date AS "until",
-			           e.modality AS "modality", e.serial_no AS "machine"
+			    SELECT 'CLIENT_ADDED' AS "type", (c.created_at AT TIME ZONE 'Asia/Kolkata')::date AS "day", c.created_at AS "at",
+			           c.client_code AS "title", NULL AS "detail", NULL AS "reason", NULL AS "by", NULL::bigint AS "requestId",
+			           NULL::bigint AS "equipmentId", NULL::bigint AS "activityId", FALSE AS "planned", NULL::date AS "until",
+			           NULL AS "modality", NULL AS "machine"
+			    FROM client c WHERE c.id = :id
+			    UNION ALL
+			    SELECT 'MACHINE_ADDED', (e.created_at AT TIME ZONE 'Asia/Kolkata')::date, e.created_at, e.serial_no, NULL, NULL, NULL,
+			           NULL, e.id, NULL, FALSE, NULL, e.modality, e.serial_no
 			    FROM equipment e WHERE e.client_id = :id
 			    UNION ALL
 			    SELECT 'REQUEST_RAISED', r.request_date, r.created_at, r.request_no, r.priority, NULL, u.full_name, r.id, NULL, NULL,
@@ -58,12 +62,6 @@ public class ClientTimelineService {
 			    SELECT 'VISIT', r.visit_date, NULL, r.request_no, r.visit_engineer, NULL, NULL, r.id, NULL, NULL,
 			           r.status = 'SCHEDULED', NULL, NULL, NULL
 			    FROM service_request r WHERE r.client_id = :id AND r.visit_date IS NOT NULL AND r.status <> 'CANCELLED'
-			    UNION ALL
-			    -- Booked in the Scheduler but no engineer yet, so not on the request: read from the Scheduler's visit.
-			    SELECT 'VISIT', v.visit_date, NULL, r.request_no, 'engineer to be assigned', NULL, NULL, r.id, NULL, NULL,
-			           TRUE, NULL, NULL, NULL
-			    FROM visit v JOIN service_request r ON r.id = v.request_id
-			    WHERE r.client_id = :id AND v.cancelled_at IS NULL AND r.visit_date IS NULL AND r.status = 'NEW'
 			    UNION ALL
 			    SELECT 'REPORT_ISSUED', i.report_date, NULL, i.ulr_no, NULL, NULL, NULL, r.id, e.id, NULL, FALSE, NULL, e.modality,
 			           e.serial_no
@@ -132,16 +130,17 @@ public class ClientTimelineService {
 		this.clients = clients;
 	}
 
-	/** {"today", "items"}: newest first; a new client has none yet. An unknown client is a 404. */
+	/** {"today", "items"}: newest first. An unknown client is a 404. */
 	public Map<String, Object> timeline(long clientId) {
-		if (jdbc.sql("SELECT count(*) FROM client WHERE id = :id").param("id", clientId).query(Long.class).single() == 0) {
-			throw ApiException.notFound("Client not found");
-		}
 		List<Map<String, Object>> items = jdbc.sql(EVENTS_SQL)
 			.param("id", clientId)
 			.param("today", dates.today())
 			.query(JsonRow.MAPPER)
 			.list();
+		// Every client has at least the event of being added.
+		if (items.isEmpty()) {
+			throw ApiException.notFound("Client not found");
+		}
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("today", dates.today().toString());
 		result.put("items", items);

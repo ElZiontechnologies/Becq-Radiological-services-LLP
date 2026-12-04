@@ -5,13 +5,6 @@
  * countries), then comma. Quoted cells may hold separators, line breaks and doubled quotes.
  */
 export function parseCells(text) {
-  const filled = parseGrid(text);
-  const heads = (filled.shift() || []).map((h) => h.trim());
-  return filled.map((r) => Object.fromEntries(heads.map((h, i) => [h, (r[i] || '').trim()]).filter(([h]) => h)));
-}
-
-/** The same cells as rows of strings, blank rows left out. */
-export function parseGrid(text) {
   const clean = text.replace(/^\uFEFF/, '');
   const head = clean.split('\n', 1)[0];
   const separator = head.includes('\t') ? '\t' : head.includes(';') ? ';' : ',';
@@ -32,5 +25,7 @@ export function parseGrid(text) {
   }
   row.push(cell);
   rows.push(row);
-  return rows.filter((r) => r.some((c) => c.trim() !== '')).map((r) => r.map((c) => c.trim()));
+  const filled = rows.filter((r) => r.some((c) => c.trim() !== ''));
+  const heads = (filled.shift() || []).map((h) => h.trim());
+  return filled.map((r) => Object.fromEntries(heads.map((h, i) => [h, (r[i] || '').trim()]).filter(([h]) => h)));
 }
