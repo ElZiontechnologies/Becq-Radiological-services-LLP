@@ -16,7 +16,10 @@ public final class Access {
 	public static final Set<String> REQUEST_WORK = Set.of("ADMIN", "ACCOUNTS", "ENGINEER");
 	/** Calls, meetings, notes and follow-ups with a hospital: the office and the engineers who visit. */
 	public static final Set<String> CLIENT_WORK = Set.of("ADMIN", "ACCOUNTS", "ENGINEER");
+	/** Finance figures, such as the Dashboard's finance section. */
 	public static final Set<String> MONEY_READ = Set.of("ADMIN", "ACCOUNTS");
+	/** What a client owes, on the client page: ADMIN only, whatever the Accounts module plugs in. */
+	public static final Set<String> OUTSTANDING_READ = Set.of("ADMIN");
 	/** The client list as CSV: contact details of every client leave the system. */
 	public static final Set<String> EXPORT = Set.of("ADMIN", "ACCOUNTS");
 

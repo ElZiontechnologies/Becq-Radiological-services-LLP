@@ -56,7 +56,7 @@ export const clientScanPage = (box, id) => scanPage(box, async () => {
   return {
     body: hero(HEALTH_TONE[health], health === 'GREEN' ? 'check' : 'alert', HEALTH[health], countsOf(c.cards, plural(c.cards.equipment, 'machine'))) +
       `<h2>${esc(c.name)}</h2><p class="sub">${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · ' + badge('Inactive')}</p>` +
-      facts([['Contact', primary && joined([primary.name, primary.designation])], ['Phone', (primary && primary.phone) || c.phone], ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId],
+      facts([['Contact', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone], ['Registered mobile no.', c.phone], ['Registered email ID', c.email], ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId],
         ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
       `<h3>Machines</h3>${machines.map((m) => row(`#equipment-register/${m.id}/scan`, MODALITIES[m.modality], joined([m.serialNo, m.nextDueDate && `due ${fmtDate(m.nextDueDate)}`]), dueBadge(m))).join('') || empty('No machines yet')}` +
       (open.length ? `<h3>Open requests</h3>${open.map((r) => row(`#service/${r.id}`, r.requestNo, r.visitDate ? `Visit ${fmtDate(r.visitDate)}` : 'No visit booked', statusBadge(r.status))).join('')}` : ''),

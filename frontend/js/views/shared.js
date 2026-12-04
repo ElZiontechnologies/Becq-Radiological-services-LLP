@@ -1,9 +1,9 @@
 /* Pieces used by more than one CRM page. */
 import {
-  $, $$, ApiError, MODALITIES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
+  $, $$, ApiError, MODALITIES, PAGE_SIZES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
   skeleton, table, toast
 } from '../core.js';
-import { clientLink, makeModel } from '../domain.js';
+import { hospitalLink, makeModel } from '../domain.js';
 
 /** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
 export async function load(box, work, rows = 6) {
@@ -32,14 +32,26 @@ export function allowed(box, may, what) {
  * `address()` says which filters to keep in the address, so Back and reload return to the same list.
  * Returns a function that loads it again.
  */
-export function filterList(box, { state, path, url, address = () => state, changed = () => {}, draw }) {
+/** The rows per page last chosen for this kind of list (tables or cards), kept in the browser. */
+function savedSize(sizes) {
+  let saved = null;
+  try { saved = Number(localStorage.getItem('becq.pageSize.' + sizes[0])); } catch { /* storage blocked: use the default */ }
+  return sizes.includes(saved) ? saved : sizes[0];
+}
+
+/**
+ * A filtered list that reloads as its filters change. A paged list (`page` in state) shows `sizes[0]` rows a page
+ * unless Rows per page was changed; pass `sizes` (PAGE_SIZES.cards) for cards.
+ */
+export function filterList(box, { state, path, url, address = () => state, changed = () => {}, draw, sizes = PAGE_SIZES.rows }) {
   const list = $('[data-list]', box);
+  if ('page' in state) state.size = savedSize(sizes);
   let asked = 0;
   const refresh = () => {
     // A late keystroke must not change the address of the page opened after this one.
     if (!box.isConnected) return;
     const mine = ++asked;
-    if (path) history.replaceState(null, '', '#' + path + query(address()));
+    if (path) history.replaceState(null, '', '#' + path + query({ ...address(), size: '' }));
     changed();
     load(list, async () => {
       const r = await get(url + query(state));
@@ -52,9 +64,20 @@ export function filterList(box, { state, path, url, address = () => state, chang
         return;
       }
       draw(list, r);
-      onClick(list, '[data-page]', (b) => { state.page += Number(b.dataset.page); refresh(); });
+      onClick(list, '[data-go]', (b) => { state.page = Number(b.dataset.go); refresh(); toTop(); });
+      const size = $('[data-size]', list);
+      if (size) {
+        size.addEventListener('change', () => {
+          state.size = Number(size.value);
+          try { localStorage.setItem('becq.pageSize.' + sizes[0], size.value); } catch { /* not kept: still used now */ }
+          state.page = 1;
+          refresh();
+        });
+      }
     });
   };
+  // A new page starts at its first row, not where the pager was.
+  const toTop = () => { if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: 'start' }); };
   const set = (key, value) => {
     state[key] = value;
     if ('page' in state) state.page = 1;
@@ -135,21 +158,27 @@ export function clientPicker(box, { onPick, preset = null, locked = false }) {
 }
 
 /** The machine table used by the register, the due page and the client page. */
-export function machineTable(rows, { client = true, pick = null } = {}) {
+/**
+ * Machines with their icons. `actions(m, i)` fills an "Actions" column; otherwise the last column holds Start QA and
+ * is left out while no row has one, so the table never ends in an empty column.
+ */
+export function machineTable(rows, { client = true, pick = null, actions = null } = {}) {
+  const last = rows.map((m, i) => actions ? actions(m, i) : startQa(m));
+  const lastColumn = actions || last.some(Boolean);
   const heads = [
     ...(pick ? ['<input type="checkbox" data-all aria-label="Select all">'] : []),
-    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Room', 'Next due', 'QA status', ''
+    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Room', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
   ];
-  return table(heads, rows.map((m) => `<tr>
+  return table(heads, rows.map((m, i) => `<tr>
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
-    ${client ? `<td>${clientLink(m)}<small>${esc(m.clientCity)}</small></td>` : ''}
+    ${client ? `<td>${hospitalLink(m)}<small>${esc(m.clientCity)}</small></td>` : ''}
     <td>${esc(makeModel(m) || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
-    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
-    <td class="right">${startQa(m)}</td></tr>`));
+    <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : m.status === 'DECOMMISSIONED' ? ' ' + badge('Decommissioned') : ''}</td>
+    ${lastColumn ? `<td class="${actions ? 'act-cell' : 'right'}">${last[i]}</td>` : ''}</tr>`));
 }
 
 /** The QA & Reports module owns this route. */

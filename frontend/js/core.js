@@ -178,7 +178,12 @@ const ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.500M12 16h.01"/>',
-  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>'
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  upload: '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>'
 };
 export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 export const badge = (text, tone = 'grey', iconName = '') => `<span class="badge ${tone}">${iconName ? icon(iconName) : ''}${esc(text)}</span>`;
@@ -199,7 +204,6 @@ export function dueBadge(row) {
 const STATUS_TONE = { NEW: 'blue', SCHEDULED: 'violet', IN_PROGRESS: 'amber', COMPLETED: 'green', CANCELLED: 'grey', PENDING: 'grey', REPORT_ISSUED: 'green', NOT_TESTED: 'grey' };
 export const statusBadge = (s) => badge(REQUEST_STATUS[s] || s, STATUS_TONE[s]);
 export const itemBadge = (s) => badge(ITEM_STATUS[s] || s, STATUS_TONE[s]);
-export const healthDot = (h) => `<span class="dot ${esc(h)}" title="${esc(HEALTH[h])}"></span>`;
 
 const svg = (paths) => `<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const MODALITY_ICON = {
@@ -235,9 +239,27 @@ export const timeline = (items, time, html) => `<ol class="timeline">${items.map
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
 /** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
-export function pager(r, word) {
-  const pages = Math.ceil(r.total / r.pageSize);
-  return `<div class="pager"><span>${pages > 1 ? `Page ${r.page} of ${pages} • ` : ''}${plural(r.total, word)}</span>${pages > 1 ? `<span class="pager-nav"><button class="btn sm" data-page="-1" ${r.page <= 1 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-page="1" ${r.page >= pages ? 'disabled' : ''}>Next</button></span>` : ''}</div>`;
+/** Rows per page a list may offer; cards come in rows of four. */
+export const PAGE_SIZES = { rows: [10, 25, 50], cards: [12, 24, 48] };
+
+/** The page numbers to show: the first, the last and two either side of this one, with "…" between gaps. */
+function pageNumbers(page, pages) {
+  const shown = [...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  return shown.flatMap((n, i) => i && n - shown[i - 1] > 1 ? ['…', n] : [n]);
+}
+
+/** "Showing 11–20 of 134 machines", page numbers with Previous / Next, and Rows per page. */
+export function pager(r, word, sizes = PAGE_SIZES.rows) {
+  const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
+  const first = r.total ? (r.page - 1) * r.pageSize + 1 : 0;
+  const last = Math.min(r.total, r.page * r.pageSize);
+  const nav = pages > 1 ? `<nav class="pager-nav" aria-label="Pages">
+      <button type="button" class="btn sm" data-go="${r.page - 1}" ${r.page <= 1 ? 'disabled' : ''}>Previous</button>
+      ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap">…</span>'
+        : `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+      <button type="button" class="btn sm" data-go="${r.page + 1}" ${r.page >= pages ? 'disabled' : ''}>Next</button></nav>` : '';
+  const size = r.total > sizes[0] ? `<label class="pager-size">Rows per page <select data-size aria-label="Rows per page">${sizes.map((n) => `<option${n === r.pageSize ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : '';
+  return `<div class="pager"><span>${r.total > r.pageSize ? `Showing ${first}–${last} of ` : ''}${plural(r.total, word)}</span>${nav}${size}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 

@@ -1,6 +1,6 @@
 /*
- * A hospital's timeline: the strip under its details and the Timeline tab. Both draw the same answer of
- * GET /api/clients/{id}/timeline, and both are drawn again after every change, so they always agree.
+ * A hospital's timeline: the strip under its details, drawn from GET /api/clients/{id}/timeline and drawn again after
+ * every change.
  */
 import { $, $$, MODALITIES, can, esc, field, fmtDate, get, input, modal, options, plural, post, select, textarea, toast } from '../core.js';
 import {
@@ -19,20 +19,18 @@ const ICON = {
   REFUSED: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   DUE: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   NABH: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>',
-  MACHINE: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
-  CLIENT: '<path d="M4 21V8l6-4 6 4v13M16 21V11h4v10M8 10h4M8 14h4M8 18h4"/>'
+  MACHINE: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'
 };
 const KINDS = { CALL: 'Call', MEETING: 'Meeting / visit', NOTE: 'Note' };
 const svg = (key) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[key]}</svg>`;
 const machineOf = (e) => e.machine ? `${esc(MODALITIES[e.modality] || e.modality)} <b>${esc(e.machine)}</b>` : '';
 
-/** What one event says, its icon and colour. Used by the strip, its tooltip and the Timeline tab alike. */
+/** What one event says, its icon and colour. Used by the strip, its tooltip and its lists alike. */
 function describe(e, today) {
   const past = e.day < today;
   const soon = !past && e.day <= addDays(today, 60);
   const by = e.by ? ` · ${esc(e.by)}` : '';
   switch (e.type) {
-    case 'CLIENT_ADDED': return { icon: 'CLIENT', tone: '', title: `Client added as <b>${esc(e.title)}</b>` };
     case 'MACHINE_ADDED': return { icon: 'MACHINE', tone: '', title: `Machine added: ${machineOf(e)}`, link: `#equipment-register/${e.equipmentId}` };
     case 'REQUEST_RAISED': return { icon: 'REQUEST', tone: 'blue', title: `Request <b>${esc(e.title)}</b> raised${e.detail === 'URGENT' ? ' · urgent' : ''}`, sub: by, link: `#service/${e.requestId}` };
     case 'REQUEST_COMPLETED': return { icon: 'CLOSED', tone: 'green', title: `Request <b>${esc(e.title)}</b> completed`, link: `#service/${e.requestId}` };
@@ -72,16 +70,15 @@ function eventLine(e, today) {
 }
 
 /**
- * Mounts the strip into `host` and returns { list(pane) } for the Timeline tab. Logging an activity, marking a
- * follow-up done or giving a reason fetches the timeline again and redraws both.
+ * Mounts the strip into `host`. Logging an activity, marking a follow-up done or giving a reason fetches the timeline
+ * again and redraws it.
  */
 export function hospitalTimeline(host, c) {
-  const state = { data: null, view: null, stacks: [], list: null, pinned: false };
+  const state = { data: null, view: null, stacks: [], pinned: false };
 
   const refresh = async () => {
     state.data = await get(`/api/clients/${c.id}/timeline`);
     if (host.isConnected) drawStrip();
-    if (state.list && state.list.isConnected) drawList(state.list);
   };
 
   /** The frame: heading, zoom controls, the strip's body, the tooltip and the "Not done" list. */
@@ -100,7 +97,7 @@ export function hospitalTimeline(host, c) {
     host.innerHTML = `<section class="hl" aria-label="Timeline of ${esc(c.name)}">
       <div class="hl-head"><b>Timeline</b>
         <span class="hl-sum">This month: ${plural(reports, 'report')} issued · ${contacts} ${contacts === 1 ? 'call, meeting or note' : 'calls, meetings or notes'}${next ? ` · next: ${describe(next, today).title.replace(/<\/?b>/g, '')} on ${fmtDate(next.day)}` : ''}</span>
-        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-schedule>+ Schedule</button><button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
+        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
       </div>
       <div class="hl-tools">
         <span class="hl-zoom" role="group" aria-label="Window">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}">${m} months</button>`).join('')}</span>
@@ -258,8 +255,6 @@ export function hospitalTimeline(host, c) {
     $$('[data-zoom]', host).forEach((b) => b.addEventListener('click', () => setView(zoomWindow(state.view, Number(b.dataset.zoom)))));
     const log = $('[data-log]', host);
     if (log) log.addEventListener('click', () => logActivity({}));
-    const schedule = $('[data-schedule]', host);
-    if (schedule) schedule.addEventListener('click', () => logActivity({ when: 'PLANNED' }));
   }
 
   /** "Add reason" and "Mark done", wherever an event line shows them. */
@@ -286,7 +281,7 @@ export function hospitalTimeline(host, c) {
    * Log something that happened, or schedule a call or visit. "Already done" takes today or an earlier date;
    * "Schedule for later" takes today or a later one and only a call or a meeting. A later date switches to scheduling.
    */
-  async function logActivity({ kind = 'CALL', equipmentId = '', when = 'DONE' }) {
+  async function logActivity({ kind = 'CALL', equipmentId = '' }) {
     const machines = (await get(`/api/equipment?clientId=${c.id}`)).items.filter((m) => m.status !== 'DECOMMISSIONED');
     // Keys start with "m" so the whole hospital stays first: number-like keys would be put before it.
     const forMachine = { '': 'The whole hospital', ...Object.fromEntries(machines.map((m) => ['m' + m.id, `${MODALITIES[m.modality]} ${m.serialNo}`])) };
@@ -334,29 +329,9 @@ export function hospitalTimeline(host, c) {
     };
     $$('[data-when]', dialog).forEach((b) => b.addEventListener('click', () => set(b.dataset.when)));
     date.addEventListener('change', () => { if (date.value > today && dialog.elements.status.value === 'DONE') set('PLANNED'); });
-    set(when);
-  }
-
-  function drawList(pane) {
-    const { today, items } = state.data;
-    const coming = items.filter((e) => e.day >= today && describe(e, today).planned).sort((a, b) => a.day.localeCompare(b.day));
-    const rest = items.filter((e) => !coming.includes(e));
-    pane.innerHTML = `<div class="hl-list">
-      ${can.logActivity() && c.active ? '<div class="actions"><button type="button" class="btn" data-log>+ Log activity</button></div>' : ''}
-      ${coming.length ? `<h4>Coming up</h4>${coming.map((e) => eventLine(e, today)).join('')}` : ''}
-      <h4>History</h4>${rest.map((e) => eventLine(e, today)).join('')}</div>`;
-    const log = $('[data-log]', pane);
-    if (log) log.addEventListener('click', () => logActivity({}));
-    if (!pane.dataset.wired) { wireActions(pane); pane.dataset.wired = '1'; }
+    set('DONE');
   }
 
   wireActions(host);
   load(host, refresh, 3);
-  return {
-    list: async (pane) => {
-      state.list = pane;
-      if (!state.data) await refresh();
-      drawList(pane);
-    }
-  };
 }
