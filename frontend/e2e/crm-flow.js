@@ -721,7 +721,7 @@ globalThis.crmFlow = async (page) => {
     }
     check('Paging through shows every machine once', seen.size === total, `${seen.size} of ${total}`);
     if (total > 10) {
-      await page.selectOption('[data-size]', '25');
+      await page.click('[data-size="25"]');
       await page.waitForTimeout(900);
       check('Rows per page 25 shows up to 25 and is remembered', await page.locator('.tbl tbody tr').count() === Math.min(25, total)
         && await page.evaluate(() => localStorage.getItem('becq.pageSize.10')) === '25');

@@ -33,6 +33,9 @@
   /* Opening the sidebar widens its grid column, so the page beside it narrows to make room (never covered). */
   .shell.nav-pinned, .shell:has(> .nav:is(.peek, :has(:focus-visible))) { grid-template-columns: var(--nav-w) 1fr; }
   .nav { position: relative; z-index: 35; min-width: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+  /* Full-page forms start where the sidebar ends: the rail, or the open sidebar when pinned or peeking. */
+  .shell #view > .studio-page { left: var(--rail); transition: left .35s var(--glide, ease); }
+  .shell:is(.nav-pinned, :has(> .nav:is(.peek, :has(:focus-visible)))) #view > .studio-page { left: var(--nav-w); }
 
   .nav a, .nav .logo, .nav .foot { white-space: nowrap; }
   .nav .lbl, .nav .foot .t { opacity: 0; transition: opacity .18s, transform .3s var(--glide); }

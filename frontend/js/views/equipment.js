@@ -6,7 +6,7 @@ import {
 } from '../core.js';
 import { importWizard } from './importer.js';
 import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
-import { addressOf, hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
+import { hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
@@ -419,20 +419,55 @@ function formPage(box, machine, client, months) {
  * A hospital as the Equipment Register shows it (from its card): its details and its machines, with their icons. A
  * machine opens the machine page; nothing here leads away to the Client Dashboard.
  */
+/* The hospital's details as three glass cards: where it is, who to call, and its registration numbers. */
+const HC_ICONS = {
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  id: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.5a3.4 3.4 0 0 1 6.4 0M15 10h3M15 13.5h3"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>'
+};
+const hcIcon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HC_ICONS[name]}</svg>`;
+const notAdded = '<span class="hc-none">Not added</span>';
+const hcTel = (phone) => phone ? `<a class="hc-pill" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${hcIcon('phone')}${esc(phone)}</a>` : '';
+const hcMail = (email) => email ? `<a class="hc-pill" href="mailto:${esc(email)}">${hcIcon('mail')}${esc(email)}</a>` : '';
+
+function hospitalCards(c, primary) {
+  const street = joined([c.address], ', ');
+  const area = joined([c.city, c.district !== c.city && c.district, c.state], ', ');
+  const row = (label, value, mono) => `<div><dt>${label}</dt><dd${mono && value ? ' class="mono"' : ''}>${value ? esc(value) : notAdded}</dd></div>`;
+  return `<div class="hosp-cards">
+    <section class="hosp-card">
+      <header><i class="hc-ico">${hcIcon('pin')}</i>Address</header>
+      ${street ? `<p class="hc-big">${esc(street)}</p>` : ''}<p class="${street ? 'hc-sub' : 'hc-big'}">${esc(area) || notAdded}</p>
+      ${c.pin ? `<span class="hc-tag">PIN ${esc(c.pin)}</span>` : ''}
+    </section>
+    <section class="hosp-card">
+      <header><i class="hc-ico">${hcIcon('person')}</i>Contact</header>
+      ${primary ? `<div class="hc-person"><span class="hc-av" aria-hidden="true">${esc(initials(primary.name))}</span>
+        <div><b>${esc(primary.name)}</b>${primary.designation ? `<small>${esc(primary.designation)}</small>` : ''}</div></div>
+        <div class="hc-acts">${hcTel(primary.phone)}${hcMail(primary.email)}</div>` : `<p class="hc-big">${notAdded}</p>`}
+      <dl class="hc-list"><div><dt>Licensee (RSO)</dt><dd>${rsoOf(c) ? esc(rsoOf(c)) : notAdded}</dd></div></dl>
+    </section>
+    <section class="hosp-card">
+      <header><i class="hc-ico">${hcIcon('id')}</i>Registration</header>
+      <dl class="hc-list">${row('Ins. eLORA ID', c.eloraInstituteId, true)}${row('GSTIN', c.gstin, true)}
+        <div><dt>Registered mobile</dt><dd>${c.phone ? `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : notAdded}</dd></div>
+        <div><dt>Registered email</dt><dd>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : notAdded}</dd></div></dl>
+    </section>
+  </div>`;
+}
+
 async function hospitalPage(box, id) {
   const [c, machines] = await Promise.all([get(`/api/clients/${encodeURIComponent(id)}`), get(`/api/equipment?clientId=${encodeURIComponent(id)}`)]);
   const primary = primaryContact(c);
   const live = machines.items.filter((m) => m.status !== 'DECOMMISSIONED').length;
   const edit = can.editEquipment();
-  box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`, [
-    '<a class="btn" href="#equipment-register">Back to Equipment Register</a>',
-    edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
-  ].join(''), `${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
-    `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
-      ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
-      ['Contact email', primary && primary.email], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
-      ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
-    <h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
+  box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`,
+    edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
+    `${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
+    hospitalCards(c, primary) +
+    `<h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
     ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
       ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
       { icon: 'delete', label: 'Delete' }]) : null })}</div>` : empty('No machines yet',

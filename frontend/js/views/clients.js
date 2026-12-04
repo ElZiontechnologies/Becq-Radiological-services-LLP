@@ -62,7 +62,18 @@ function listPage(box, q) {
       pager(r, 'client');
     resizableColumns(list, 'clients');
     if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
-    onClick(list, '[data-copy]', (b) => copyText(b.dataset.copy, 'eLORA ID copied'));
+    onClick(list, '[data-copy]', async (b) => {
+      if (!await copyText(b.dataset.copy, 'eLORA ID copied')) return;
+      // The copy icon turns into a tick and the ID flashes green, then both settle back.
+      const code = b.previousElementSibling;
+      b.innerHTML = icon('check');
+      b.classList.add('copied');
+      code.classList.remove('flash');
+      void code.offsetWidth;
+      code.classList.add('flash');
+      clearTimeout(b.copiedTimer);
+      b.copiedTimer = setTimeout(() => { b.innerHTML = icon('copy'); b.classList.remove('copied'); }, 1400);
+    });
     // A click anywhere on a row opens the client, unless it was on a link, a button or a field in it.
     $$('tbody tr[data-client-id]', list).forEach((tr) => tr.addEventListener('click', (e) => {
       if (!e.target.closest('a, button, input, select, .row-act') && !getSelection().toString()) location.hash = `#client-dashboard/${tr.dataset.clientId}`;
@@ -101,13 +112,15 @@ const validUpto = (c) => {
   return fmtDate(c.earliestDue) + left;
 };
 
-/** Copies a value and says so. */
+/** Copies a value and says so. True when it was copied. */
 async function copyText(text, done) {
   try {
     await navigator.clipboard.writeText(text);
     toast(done);
+    return true;
   } catch {
     toast('Could not copy here; select the text instead');
+    return false;
   }
 }
 

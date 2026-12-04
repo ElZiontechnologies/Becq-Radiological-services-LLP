@@ -1,0 +1,372 @@
+/* ================= Frosted glass, on every page =================
+   Soft mint and sand light sits behind the page; every panel is a sheet of frosted glass (26px blur) over it, with a
+   bright top edge. Colours stay BECQ: ink text, logo green for the lead card and the main buttons.
+   Scoped to #view.glass and .shell.glass-shell, which js/list-fx.js sets on every route. */
+
+#view.glass {
+  --frost: 26px;
+  --glass: rgb(255 255 255 / 52%);
+  --glass-hi: rgb(255 255 255 / 72%);
+  --glass-edge: rgb(255 255 255 / 75%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 85%), 0 1px 2px rgb(18 60 44 / 6%), 0 24px 48px -30px rgb(18 60 44 / 30%);
+  --ink: #18181b; --ink-2: #3f3f46; --ink-mute: #63636b;
+  --g1: #1fa377; --g2: #12855c; --g3: #0b5e41;
+  background: transparent;
+}
+
+/* ---------- The whole screen: one scene behind the sidebar, the top bar and the page ----------
+   The shell carries the light; the page is clear over it. The top bar floats as a frosted pill, and the sidebar is a
+   denser, whiter sheet with a hairline edge and a soft shadow, so it reads as standing in front of the page. */
+:root {
+  --scene:
+    radial-gradient(42vw 34vw at 8% 4%, rgb(31 163 119 / 38%), transparent 70%),
+    radial-gradient(36vw 30vw at 96% 10%, rgb(150 200 225 / 55%), transparent 70%),
+    radial-gradient(40vw 32vw at 55% 45%, rgb(18 133 92 / 14%), transparent 70%),
+    radial-gradient(44vw 36vw at 82% 96%, rgb(226 201 168 / 70%), transparent 70%),
+    radial-gradient(30vw 28vw at 14% 94%, rgb(160 215 190 / 75%), transparent 70%),
+    linear-gradient(160deg, #e6eee9, #efe9df);
+}
+.shell.glass-shell { background: var(--scene); background-attachment: fixed; }
+.shell.glass-shell .main { background: transparent; }
+
+/* Top bar: a floating frosted pill */
+.shell.glass-shell .top {
+  height: 54px; margin: 12px 20px 0; padding: 0 10px 0 20px; border: 1px solid rgb(255 255 255 / 75%); border-radius: 999px;
+  background: rgb(255 255 255 / 50%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%), 0 14px 34px -22px rgb(18 60 44 / 40%);
+}
+/* Back: a round glass button before the page title that goes one level out; the arrow slides left on hover */
+#view .ph h2 a.back-btn {
+  display: inline-grid; place-items: center; vertical-align: middle; width: 40px; height: 40px; margin: -4px 14px 0 0; border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 85%); background: rgb(255 255 255 / 70%); color: #18181b; text-decoration: none;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 #fff, 0 6px 16px -10px rgb(18 60 44 / 50%);
+  transition: background-color .2s, color .2s, box-shadow .2s, transform .3s cubic-bezier(.34, 1.45, .64, 1);
+}
+#view .ph h2 a.back-btn .ic { width: 19px; height: 19px; rotate: 180deg; transition: translate .3s cubic-bezier(.34, 1.45, .64, 1); }
+#view .ph h2 a.back-btn:hover { background: #1fa377; border-color: #1fa377; color: #fff; box-shadow: 0 10px 20px -10px rgb(18 133 92 / 75%); }
+#view .ph h2 a.back-btn:hover .ic { translate: -2px 0; }
+#view .ph h2 a.back-btn:active { transform: scale(.94); }
+#view .ph h2 a.back-btn:focus-visible { outline: 2px solid #1fa377; outline-offset: 2px; }
+@media (max-width: 640px) {
+  #view .ph h2:has(> a.back-btn) { display: flex; flex-flow: row nowrap; align-items: center; }
+  #view.glass .ph.crm-ph h2 { font-size: 26px; }
+  #view .ph h2 a.back-btn { flex: none; width: 34px; height: 34px; margin: 0 10px 0 0; }
+}.shell.glass-shell .top #logout { border-radius: 999px; }
+.shell.glass-shell .top #logout:hover { background: rgb(255 255 255 / 80%); }
+
+/* Sidebar: denser frost than the page, with an edge, so the two never blur together */
+.shell.glass-shell .nav {
+  background: rgb(250 250 249 / 72%); border-right: 1px solid rgb(255 255 255 / 80%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: inset -1px 0 0 rgb(18 60 44 / 7%), 14px 0 36px -26px rgb(18 60 44 / 35%);
+}
+.shell.glass-shell .nav a:hover, .shell.glass-shell .nav a.on { background: rgb(255 255 255 / 92%); }
+.shell.glass-shell .nav .foot { background: rgb(255 255 255 / 70%); border-color: rgb(255 255 255 / 85%); }
+@media (max-width: 900px) {
+  .shell.glass-shell .top { margin: 8px 10px 0; padding-left: 12px; }
+  .shell.glass-shell .nav { background: rgb(250 250 249 / 94%); }
+}
+
+/* The shared glass sheet */
+#view.glass :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty,
+  .dash .dash-kpi:not(:first-child), .dash .dash-panel, .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section) {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(160%);
+  backdrop-filter: blur(var(--frost)) saturate(160%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+}
+/* Notes keep their colour (amber, green, blue) and are frosted under it */
+#view.glass .note {
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(160%); backdrop-filter: blur(var(--frost)) saturate(160%);
+  border-color: rgb(255 255 255 / 60%); box-shadow: var(--glass-shadow);
+}
+#view.glass .hl a:not(.btn) { color: var(--g2); }
+#view.glass .hl a:not(.btn):hover { color: var(--g3); }
+
+/* ---------- Page title ---------- */
+#view.glass .crm-ph h2 { font-size: 34px; font-weight: 700; letter-spacing: -.035em; color: var(--ink); }
+#view.glass .crm-ph .sub { color: var(--ink-mute); }
+
+/* ---------- Buttons: glass pills, the main one in logo green ---------- */
+#view.glass .btn {
+  border-radius: 999px; border-color: var(--glass-edge); background: var(--glass-hi);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%), 0 6px 16px -12px rgb(18 60 44 / 40%);
+}
+#view.glass .btn:hover:not(:disabled) { background: rgb(255 255 255 / 92%); border-color: #fff; }
+#view.glass .btn.pri {
+  border-color: transparent; color: #fff;
+  background: linear-gradient(160deg, var(--g1), var(--g2) 55%, var(--g3));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 22px -12px rgb(11 94 65 / 70%);
+}
+#view.glass .btn.pri:hover:not(:disabled) {
+  background: linear-gradient(160deg, #23b083, var(--g2) 55%, var(--g3));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 0 0 4px rgb(31 163 119 / 16%), 0 14px 26px -12px rgb(11 94 65 / 75%);
+}
+
+/* ---------- Search and filters: one frosted bar ---------- */
+#view.glass .filters { padding: 10px; border-radius: 26px; }
+/* The blur makes the bar its own layer; it must sit above the table so its menus (Export, columns) open over it. */
+#view.glass .filters:has(.dt-menu, select, .btn) { position: relative; z-index: 20; }
+#view.glass .filters :is(input, select) { background-color: var(--glass-hi); border-color: var(--glass-edge); }
+#view.glass .filters :is(input, select):focus { background-color: #fff; }
+#view.glass .filters .seg { background: rgb(255 255 255 / 45%); border-color: var(--glass-edge); }
+
+/* ---------- Table: a frosted card; rows are clear and light up white ---------- */
+@media (min-width: 641px) {
+  #view.glass .tbl-wrap { border-radius: 24px; }
+  #view.glass .tbl th { background: rgb(255 255 255 / 35%); border-bottom-color: rgb(255 255 255 / 70%); color: var(--ink-mute); }
+  #view.glass .tbl td { --cell: transparent; border-top-color: rgb(24 24 27 / 6%); }
+  #view.glass .tbl tbody tr:hover td,
+  #view.glass .cd-list .tbl tbody tr:hover td {
+    background: radial-gradient(320px circle at var(--mx, -999px) var(--my, -999px), rgb(31 163 119 / 12%), transparent 70%) fixed, rgb(255 255 255 / 55%);
+  }
+  #view.glass .tbl tbody tr.cd-off td { --cell: rgb(255 255 255 / 20%); }
+}
+/* Phones: the list is a stack of glass cards, one per client */
+@media (max-width: 640px) {
+  #view.glass .tbl-wrap { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #view.glass .tbl tr {
+    background: var(--glass); border-color: var(--glass-edge); border-radius: 22px; box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--frost)) saturate(160%); backdrop-filter: blur(var(--frost)) saturate(160%);
+  }
+  #view.glass .tbl td { background: transparent; }
+}
+#view.glass .cd-mark { background: rgb(255 255 255 / 70%); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+#view.glass :is(.cd-units, .cd-code) { background: rgb(255 255 255 / 60%); border-color: var(--glass-edge); }
+
+/* ---------- Client page: glass stat tiles, the first in deep green ---------- */
+#view.glass .strip.cards { gap: 14px; }
+#view.glass .strip .stat { border-radius: 24px; padding: 18px 20px; }
+#view.glass .strip .stat b { font-size: 30px; letter-spacing: -.04em; color: var(--ink); }
+#view.glass .strip .stat span { color: var(--ink-mute); }
+#view.glass .strip .stat:first-child {
+  background: linear-gradient(150deg, rgb(31 163 119 / 92%), rgb(11 94 65 / 95%));
+  border-color: rgb(255 255 255 / 30%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 24px 44px -26px rgb(11 94 65 / 70%);
+}
+#view.glass .strip .stat:first-child :is(b, span, .unit) { color: #fff; }
+#view.glass .strip .stat.soon { background: rgb(255 255 255 / 30%); }
+
+#view.glass .facts { border-radius: 24px; padding: 6px 20px; }
+#view.glass .facts > div { border-color: rgb(24 24 27 / 7%); }
+#view.glass .qr-box { border-radius: 24px; }
+#view.glass .qr-box svg { border-radius: 14px; background: #fff; padding: 8px; }
+#view.glass .hl { border-radius: 24px; }
+#view.glass .note { border-radius: 18px; }
+#view.glass .empty { border-radius: 24px; }
+
+/* Glass needs the blur; where the browser has none, the sheets turn near-white so text stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #view.glass :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty) { background: rgb(255 255 255 / 92%); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #view.glass :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty) { background: rgb(255 255 255 / 94%); backdrop-filter: none; }
+}
+
+/* ---------- Links: BECQ green instead of the old blue (only where a module has not set its own colour) ---------- */
+#view.glass :where(a) { color: var(--g2); }
+#view.glass :where(a):hover { color: var(--g3); }
+
+/* ---------- Dashboard: glass tiles and panels; the dark hero and first tile turn deep green ---------- */
+#view.glass .dash .dash-panel { border-radius: 22px; }
+#view.glass .dash .dash-kpi:not(:first-child) { border-radius: 20px; }
+#view.glass .dash a.dash-kpi:not(:first-child):hover { background: rgb(255 255 255 / 72%); }
+#view.glass .dash .dash-hero, #view.glass .dash .dash-kpis > :first-child {
+  background: linear-gradient(150deg, #157a57, #0b4f38 60%, #08382a); border-color: transparent;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 24px 48px -28px rgb(8 56 42 / 70%);
+}
+#view.glass .dash .dash-hero { border-radius: 24px; }
+#view.glass .dash .dash-hero :is(p, .dash-context), #view.glass .dash .dash-kpis > :first-child :is(.dash-kpi-label, small) { color: rgb(255 255 255 / 70%); }
+#view.glass .dash .dash-filter :where(select, input) { background-color: var(--glass-hi); border-color: var(--glass-edge); }
+
+/* ---------- Scheduler: see-through tiles, glass Bookings ---------- */
+#view.glass .sch-board { --tile: rgb(255 255 255 / 55%); --tile-soft: rgb(255 255 255 / 28%); }
+#view.glass .sch-tile { box-shadow: inset 0 1px 0 rgb(255 255 255 / 70%); }
+#view.glass .sch-tile:hover { background: rgb(255 255 255 / 80%); }
+#view.glass .sch-tile.now { box-shadow: inset 0 0 0 2px var(--g1); }
+#view.glass .sch-bk-list { border-radius: 22px; }
+#view.glass .sch-bk-day { border-bottom-color: rgb(24 24 27 / 6%); }
+#view.glass .sch-bk-day.lit { background: rgb(31 163 119 / 10%); }
+#view.glass a.sch-bk:hover { background: rgb(255 255 255 / 55%); }
+#view.glass .sch-switch { background: rgb(255 255 255 / 45%); border-color: var(--glass-edge); }
+
+/* ---------- Accounts, Settings, ULR board ---------- */
+#view.glass :is(.acc-sw-list, .acc-empty, .vault-card) { border-radius: 22px; }
+#view.glass .board section { border-radius: 22px; }
+#view.glass .board .card { background: rgb(255 255 255 / 78%); border-color: var(--glass-edge); border-radius: 16px; }
+#view.glass .board .card:hover { background: #fff; }
+
+/* ---------- Equipment Register cards: frosted, with the notch cut out of the glass ----------
+   On white the notch was painted in the page colour; over the scene nothing can be painted to match, so the cover is
+   masked instead. The notch is one SVG shape (94px = 70px block + 24px fillet): the block with its 42px round corner
+   and the two fillets where the card curves into the cut. One shape, so no seams show when zoomed in. */
+#view.glass .hcard { --hc-cover: rgb(255 255 255 / 55%); }
+#view.glass .hcard-cover {
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(160%); backdrop-filter: blur(var(--frost)) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 85%);
+  --notch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 94 94'%3E%3Cpath d='M94 0A24 24 0 0 1 70 24H66A42 42 0 0 0 24 66V70A24 24 0 0 1 0 94H94Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--notch) right bottom / 94px 94px no-repeat, linear-gradient(#000, #000);
+  -webkit-mask-composite: xor;
+  mask: var(--notch) right bottom / 94px 94px no-repeat, linear-gradient(#000, #000);
+  mask-composite: exclude;
+}#view.glass .hcard:hover .hcard-cover { background: rgb(255 255 255 / 72%); }
+#view.glass :is(.hcard-notch, .hcard-fillet) { display: none; }
+#view.glass a.hcard-go {
+  background: rgb(255 255 255 / 70%); color: var(--ink);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px 0 #fff;
+}
+#view.glass .hcard:hover a.hcard-go { background: var(--g1); color: #fff; }
+/* ---------- Scrollbars: a slim green pill in a frosted groove, no arrow buttons ----------
+   Wide tables (ULR) scroll sideways; the groove sits inside the card, clear of its rounded corners, and the pill
+   thickens and darkens under the pointer. Firefox gets the same colours through scrollbar-color. */
+.shell.glass-shell ::-webkit-scrollbar { width: 10px; height: 10px; }
+.shell.glass-shell ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.shell.glass-shell ::-webkit-scrollbar-corner { background: transparent; }
+.shell.glass-shell ::-webkit-scrollbar-track { background: transparent; }
+.shell.glass-shell ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent; border-radius: 999px; background-clip: padding-box;
+  background-color: rgb(18 133 92 / 30%);
+}
+.shell.glass-shell ::-webkit-scrollbar-thumb:hover { background-color: rgb(18 133 92 / 55%); }
+
+/* The table's sideways bar: a groove inset in the glass, with a green gradient pill */
+.shell.glass-shell .tbl-wrap::-webkit-scrollbar { height: 14px; }
+.shell.glass-shell .tbl-wrap::-webkit-scrollbar-track {
+  margin: 0 22px 4px; border: 4px solid transparent; border-radius: 999px; background-clip: padding-box;
+  background-color: rgb(24 24 27 / 6%); box-shadow: inset 0 1px 2px rgb(18 60 44 / 12%);
+}
+.shell.glass-shell .tbl-wrap::-webkit-scrollbar-thumb {
+  border: 4px solid transparent; border-radius: 999px; background-clip: padding-box;
+  background-image: linear-gradient(90deg, #5cc49d, #1fa377 50%, #12855c); background-color: transparent;
+}
+.shell.glass-shell .tbl-wrap::-webkit-scrollbar-thumb:hover { border-width: 3px; background-image: linear-gradient(90deg, #1fa377, #12855c 50%, #0b5e41); }
+@supports not selector(::-webkit-scrollbar) {
+  .shell.glass-shell * { scrollbar-width: thin; scrollbar-color: rgb(18 133 92 / 40%) transparent; }
+  .shell.glass-shell .tbl-wrap { scrollbar-color: #1fa377 rgb(24 24 27 / 6%); }
+}
+/* ---------- Pager: one glass capsule ----------
+   Round arrows at the ends, page numbers between, the open page a green disc that pops; Rows per page is a small
+   glass switch whose chosen size lifts out white, at the right. */
+#view .pager { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 18px 2px 6px; gap: 14px; font-size: 13px; }
+#view .pager-nav { grid-column: 2; }
+#view .pager-size { grid-column: 3; justify-self: end; }
+#view .pager-nav {
+  display: inline-flex; align-items: center; gap: 3px; padding: 5px; border-radius: 999px;
+  background: rgb(255 255 255 / 52%); border: 1px solid rgb(255 255 255 / 80%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%), 0 12px 28px -20px rgb(18 60 44 / 45%);
+}
+#view.vx .pager-num, #view .pager-num {
+  min-width: 34px; height: 34px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+  color: #3f3f46; font-weight: 600; font-variant-numeric: tabular-nums;
+  transition: background-color .2s, color .2s, transform .3s cubic-bezier(.34, 1.45, .64, 1), box-shadow .25s;
+}
+#view.vx .pager-num:hover:not(.on), #view .pager-num:hover:not(.on) { background: rgb(255 255 255 / 85%); color: #18181b; transform: translateY(-1px); }
+#view.vx .pager-num.on, #view .pager-num.on {
+  border: 0; color: #fff; background: linear-gradient(150deg, #2bb488, #1fa377 45%, #12855c);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 8px 18px -8px rgb(18 133 92 / 75%);
+  animation: pager-pop .45s cubic-bezier(.34, 1.45, .64, 1);
+}
+#view .pager-gap { color: #a1a1aa; padding: 0 2px; }
+#view .pager-step {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid rgb(255 255 255 / 90%); border-radius: 50%;
+  background: rgb(255 255 255 / 80%); color: #18181b; cursor: pointer; box-shadow: 0 2px 6px -3px rgb(18 60 44 / 30%);
+  transition: background-color .2s, color .2s, border-color .2s, opacity .2s, transform .3s cubic-bezier(.34, 1.45, .64, 1);
+}
+#view .pager-step .ic { width: 16px; height: 16px; transition: translate .3s cubic-bezier(.34, 1.45, .64, 1); }
+#view .pager-step.prev .ic { rotate: 180deg; }
+#view .pager-step:hover:not(:disabled) { background: #18181b; border-color: #18181b; color: #fff; }
+#view .pager-step.prev:hover:not(:disabled) .ic { translate: -2px 0; }
+#view .pager-step.next:hover:not(:disabled) .ic { translate: 2px 0; }
+#view .pager-step:active:not(:disabled) { transform: scale(.92); }
+#view .pager-step:disabled { opacity: .35; cursor: default; box-shadow: none; }
+#view .pager-step:focus-visible, #view .pager-num:focus-visible, #view .pager-size button:focus-visible { outline: 2px solid #1fa377; outline-offset: 2px; }
+
+#view .pager-size {
+  display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+  background: rgb(255 255 255 / 45%); border: 1px solid rgb(255 255 255 / 80%);
+  -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px);
+}
+#view .pager-size span { padding: 0 8px 0 10px; color: #63636b; font-size: 12px; }
+#view .pager-size button {
+  min-width: 40px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+  color: #63636b; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: background-color .2s, color .2s, box-shadow .2s;
+}
+#view .pager-size button:hover { color: #18181b; }
+#view .pager-size button[aria-pressed=true] { background: #fff; color: #12855c; cursor: default; box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 3%); }
+@keyframes pager-pop { from { transform: scale(.6); } }
+@media (max-width: 640px) {
+  #view .pager { grid-template-columns: 1fr; justify-items: center; }
+  #view :is(.pager-nav, .pager-size) { grid-column: 1; justify-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view .pager-num.on { animation: none; }
+}
+/* ---------- Full-page forms (New / Edit client, machine, request): the same scene and glass ---------- */
+#view.glass > .studio-page { background: var(--scene); background-attachment: fixed; }
+#view.glass .st-top {
+  background: rgb(255 255 255 / 45%); border-bottom: 1px solid rgb(255 255 255 / 70%);
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(160%); backdrop-filter: blur(var(--frost)) saturate(160%);
+}
+#view.glass .studio.crm-form fieldset, #view.glass .st-card {
+  background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 24px; box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(160%); backdrop-filter: blur(var(--frost)) saturate(160%);
+}
+#view.glass .studio :is(input:not([type=checkbox], [type=radio]), select, textarea) { background-color: rgb(255 255 255 / 75%); border-color: rgb(255 255 255 / 90%); }
+#view.glass .studio :is(input, select, textarea):focus { background-color: #fff; border-color: var(--g1); box-shadow: 0 0 0 3px rgb(31 163 119 / 16%); }
+#view.glass .st-nav button:hover { background: rgb(255 255 255 / 45%); }
+#view.glass .st-nav button.on { background: rgb(255 255 255 / 80%); box-shadow: var(--glass-shadow); }
+#view.glass .st-nav i { background: rgb(255 255 255 / 70%); }
+#view.glass .st-nav .on i { background: var(--g1); color: #fff; }
+#view.glass .st-nav .done i { background: rgb(31 163 119 / 16%); color: var(--g2); }
+#view.glass .st-nav .done.on i { background: var(--g2); color: #fff; }
+#view.glass .st-top > .btn { background: rgb(255 255 255 / 70%); }
+/* ---------- A hospital in the Equipment Register: three glass cards (address, contact, registration) ---------- */
+#view .hosp-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin: 8px 0 10px; }
+#view .hosp-card {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px 20px; border-radius: 24px;
+  background: rgb(255 255 255 / 52%); border: 1px solid rgb(255 255 255 / 80%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 85%), 0 24px 48px -32px rgb(18 60 44 / 35%);
+  transition: transform .35s cubic-bezier(.34, 1.3, .64, 1), box-shadow .3s, background-color .3s;
+}
+#view .hosp-card:hover { transform: translateY(-3px); background: rgb(255 255 255 / 66%); box-shadow: inset 0 1px 0 #fff, 0 28px 50px -30px rgb(18 60 44 / 45%); }
+#view .hosp-card > header { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; color: #63636b; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+#view .hc-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: rgb(31 163 119 / 12%); color: #12855c; transition: background-color .3s, color .3s, rotate .4s cubic-bezier(.34, 1.45, .64, 1); }
+#view .hc-ico .ic { width: 17px; height: 17px; }
+#view .hosp-card:hover .hc-ico { background: #1fa377; color: #fff; rotate: -8deg; }
+#view .hc-big { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; color: #18181b; overflow-wrap: anywhere; }
+#view .hc-sub { margin: -6px 0 0; color: #63636b; font-size: 13.5px; }
+#view .hc-tag { align-self: flex-start; margin-top: auto; padding: 4px 10px; border-radius: 999px; background: rgb(255 255 255 / 70%); color: #3f3f46; font: 600 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+#view .hc-none { color: #a1a1aa; font-weight: 400; font-style: italic; }
+
+#view .hc-person { display: flex; align-items: center; gap: 12px; }
+#view .hc-av { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(150deg, #2bb488, #12855c); color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 8px 18px -10px rgb(18 133 92 / 70%); }
+#view .hc-person b { display: block; font-size: 15.5px; color: #18181b; }
+#view .hc-person small { margin-top: 1px; color: #63636b; font-size: 12.5px; }
+#view .hc-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+#view a.hc-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px 6px 9px; border-radius: 999px;
+  background: rgb(255 255 255 / 75%); border: 1px solid rgb(255 255 255 / 90%); color: #18181b; font-size: 12.5px; font-weight: 550;
+  text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color .2s, color .2s, transform .25s cubic-bezier(.34, 1.45, .64, 1);
+}
+#view a.hc-pill .ic { flex: none; width: 14px; height: 14px; color: #12855c; transition: color .2s; }
+#view a.hc-pill:hover { background: #1fa377; border-color: #1fa377; color: #fff; transform: translateY(-1px); }
+#view a.hc-pill:hover .ic { color: #fff; }
+
+#view .hc-list { display: grid; gap: 0; margin: 0; }
+#view .hc-list > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 8px 0; border-top: 1px dashed rgb(24 24 27 / 10%); }
+#view .hc-list > div:first-child { border-top: 0; padding-top: 0; }
+#view .hosp-card > .hc-acts + .hc-list { margin-top: 4px; padding-top: 10px; border-top: 1px dashed rgb(24 24 27 / 10%); }
+#view .hc-list dt { flex: none; color: #63636b; font-size: 12.5px; }
+#view .hc-list dd { margin: 0; min-width: 0; text-align: right; color: #18181b; font-weight: 550; font-size: 13.5px; overflow-wrap: anywhere; }
+#view .hc-list dd.mono { font: 600 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .02em; }
+#view .hc-list dd a { color: #18181b; text-decoration: none; background: linear-gradient(#1fa377, #1fa377) no-repeat 0 100% / 0 1.5px; transition: background-size .3s, color .2s; }
+#view .hc-list dd a:hover { color: #12855c; background-size: 100% 1.5px; }
+@media (max-width: 1100px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #view .hosp-card:last-child { grid-column: 1 / -1; } }
+@media (max-width: 640px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr); } }

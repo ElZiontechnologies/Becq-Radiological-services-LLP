@@ -57,15 +57,6 @@
 }
 @keyframes sp-slide { from { transform: translateX(var(--sp-dx, 0)) scale(.7); } }
 
-/* ---------- Top bar: the Search button is a small pill ---------- */
-.top .search-btn {
-  height: 34px; padding: 0 8px 0 13px; border-radius: 999px; background: var(--sp-fill); border-color: var(--sp-edge);
-  color: var(--sp-hint); box-shadow: none; transition: background .2s, box-shadow .25s;
-}
-.top .search-btn .ic { color: var(--sp-text); }
-.top .search-btn:hover { background: #fff; box-shadow: var(--sp-lg); }
-.top .search-btn kbd { border-radius: 999px; background: #fff; border-color: var(--sp-edge); padding: 1px 7px; }
-
 /* ---------- Ctrl K: the Spotlight box ---------- */
 #palette { background: rgb(250 250 250 / 45%); backdrop-filter: blur(6px); animation: fade .2s; }
 #palette.sp-out { animation: sp-fade-out .2s ease-in forwards; pointer-events: none; }

@@ -1,4 +1,4 @@
-import { $, addPages, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
+import { $, addPages, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
 import { startMachineShow } from './login-stage.js';
@@ -9,6 +9,7 @@ import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { dashboardPage } from './views/dashboard.js';
 import { listFx, markListPage } from './list-fx.js';
+import { motion } from './motion.js';
 import '../css/nav.css';
 import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
@@ -107,7 +108,7 @@ import { settingsPage } from './vault/settings.js';
     v.replaceChildren(box);
     const page = PAGES.get(to.key);
     if (typeof page === 'function') page(box, to);
-    else box.innerHTML = `<div class="ph"><h2>${esc(l)}</h2></div>` + (PENDING.has(to.key) ? comingSoon(l) : '');
+    else box.innerHTML = pageHead(esc(l)) + (PENDING.has(to.key) ? comingSoon(l) : '');
   }
 
   /* On a laptop the sidebar rests as an icon rail and opens while the pointer is over it; pinned, it stays open.
@@ -138,8 +139,6 @@ import { settingsPage } from './vault/settings.js';
   window.addEventListener('hashchange', () => { if (ME) render(); });
 
   /* ---------- Shortcuts ---------- */
-  $('#searchBtn').innerHTML = icon('search') + '<span class="search-label">Search</span><kbd>Ctrl K</kbd>';
-  $('#searchBtn').addEventListener('click', openPalette);
   document.addEventListener('keydown', (e) => {
     if (!ME) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
@@ -153,6 +152,7 @@ import { settingsPage } from './vault/settings.js';
   });
   labelTables($('#view'));
   listFx($('#view'));
+  motion($('#view'));
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */

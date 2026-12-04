@@ -65,15 +65,13 @@ export function filterList(box, { state, path, url, address = () => state, chang
       }
       draw(list, r);
       onClick(list, '[data-go]', (b) => { state.page = Number(b.dataset.go); refresh(); toTop(); });
-      const size = $('[data-size]', list);
-      if (size) {
-        size.addEventListener('change', () => {
-          state.size = Number(size.value);
-          try { localStorage.setItem('becq.pageSize.' + sizes[0], size.value); } catch { /* not kept: still used now */ }
-          state.page = 1;
-          refresh();
-        });
-      }
+      onClick(list, '[data-size]', (b) => {
+        if (b.getAttribute('aria-pressed') === 'true') return;
+        state.size = Number(b.dataset.size);
+        try { localStorage.setItem('becq.pageSize.' + sizes[0], b.dataset.size); } catch { /* not kept: still used now */ }
+        state.page = 1;
+        refresh();
+      });
     });
   };
   // A new page starts at its first row, not where the pager was.
