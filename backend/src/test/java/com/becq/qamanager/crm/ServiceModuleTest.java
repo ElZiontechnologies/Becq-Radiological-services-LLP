@@ -365,6 +365,46 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(requests.get(two)).containsEntry("status", "NEW");
 	}
 
+	/**
+	 * The ULR register: a row per machine. The newest report's recalibration date is the machine's next due date; a
+	 * report re-tested since keeps the date it set; a failed QA and a report not yet issued say so.
+	 */
+	@Test
+	void ulrRegisterShowsEachMachineWithItsRecalibrationDate() {
+		long client = client("KG Hospital");
+		long retested = machine(client, "A1", null);
+		long dueSoon = machine(client, "A2", "2024-12-20");
+		long failed = machine(client, "A3", null);
+		long pending = machine(client, "A4", null);
+		long first = request(client, retested);
+		qaReports.recordQaReport(first, retested, "ULR-1", TODAY.minusDays(8), LocalDate.of(2026, 11, 20), "PASS", engineer);
+		long second = request(client, retested, dueSoon, failed, pending);
+		qaReports.recordQaReport(second, retested, "ULR-2", TODAY, LocalDate.of(2026, 11, 28), "PASS", engineer);
+		requests.markItemReportIssued(second, dueSoon, "ULR-3", TODAY, engineer);
+		qaReports.recordQaReport(second, failed, "ULR-4", TODAY, TODAY, "FAIL", engineer);
+
+		Map<String, Map<String, Object>> rows = new java.util.HashMap<>();
+		items(requests.listItems(null, client, null, null, null, null))
+			.forEach(r -> rows.put(r.get("ulrNo") == null ? "pending" : (String) r.get("ulrNo"), r));
+		assertThat(rows).hasSize(5);
+		assertThat(rows.get("ULR-1")).containsEntry("requestId", first).containsEntry("testDate", "2026-11-20")
+			.containsEntry("qaResult", "PASS").containsEntry("recalibrationDate", "2028-11-19")
+			.containsEntry("reminder", "RETESTED").containsEntry("daysLeft", null);
+		assertThat(rows.get("ULR-2")).containsEntry("testDate", "2026-11-28")
+			.containsEntry("recalibrationDate", equipment.get(retested).get("nextDueDate"))
+			.containsEntry("recalibrationDate", "2028-11-27").containsEntry("reminder", "VALID")
+			.containsEntry("daysLeft", (int) java.time.temporal.ChronoUnit.DAYS.between(TODAY, LocalDate.of(2028, 11, 27)))
+			.containsEntry("clientState", "Tamil Nadu").containsEntry("serialNo", "A1");
+		assertThat(rows.get("ULR-3")).containsEntry("testDate", null).containsEntry("recalibrationDate", "2026-12-19")
+			.containsEntry("reminder", "DUE_SOON").containsEntry("daysLeft", 20);
+		assertThat(rows.get("ULR-4")).containsEntry("qaResult", "FAIL").containsEntry("reminder", "FAILED")
+			.containsEntry("daysLeft", null);
+		assertThat(rows.get("pending")).containsEntry("equipmentId", pending).containsEntry("reportDate", null)
+			.containsEntry("recalibrationDate", null).containsEntry("reminder", "PENDING");
+		assertThat(items(requests.listItems(null, null, null, null, "a3", null))).extracting(r -> r.get("ulrNo"))
+			.containsExactly("ULR-4");
+	}
+
 	/** The list shows each request's ULR numbers and the soonest next QA of its machines, and finds a request by ULR. */
 	@Test
 	void listShowsUlrNumbersAndTheNextQa() {

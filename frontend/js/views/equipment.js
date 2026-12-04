@@ -1,15 +1,18 @@
-/* Equipment Register: list, due tracking, Excel import, form and the machine page. */
+/* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, PAGE_SIZES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
-import { parseCells } from '../cells.js';
-import { clientLink, joined, mailLink, makeModel, telLink } from '../domain.js';
+import { importWizard } from './importer.js';
+import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
+import { addressOf, hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
-import { download, fetchAll, inlineEdit, listTools, resizableColumns, saveClient, saveMachine, wireListTools } from './datatable.js';
+import {
+  confirmDelete, download, fetchAll, inlineEdit, listTools, resizableColumns, rowActions, saveClient, saveMachine, wireListTools, wireRowActions
+} from './datatable.js';
 import {
   allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
 } from './shared.js';
@@ -19,6 +22,7 @@ export function equipmentPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'due') return duePage(box, q);
   if (id === 'import') return importPage(box);
+  if (id === 'hospital' && action) return load(box, () => hospitalPage(box, action));
   if (id === 'new') return load(box, async () => {
     const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
     formPage(box, null, client, settings.qaFrequencyMonths);
@@ -43,15 +47,49 @@ const printStickers = (machines) => printHtml(`<div class="stickers">${machines.
 
 function listPage(box, q) {
   const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
+  // Cards by default; the table keeps the eLORA columns, editing in place and picking machines for QR stickers.
+  const cards = q.get('view') !== 'table';
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
-    <button class="btn" data-print disabled>Print QR stickers (0)</button>
+    ${cards ? '' : '<button class="btn" data-print disabled>Print QR stickers (0)</button>'}
     ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
+      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}">Cards</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}">Table</button></div>
       ${listTools(can.exportClients())}
     </div><div data-list></div>`;
+  const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
+  onClick(box, '[data-view]', (b) => { if ((b.dataset.view === 'cards') !== cards) go('equipment-register' + query({ ...state, page: '', view: cards ? 'table' : '' })); });
+  wireListTools($('.filters', box), {
+    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
+  });
+  const nothing = (list) => {
+    list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
+  };
+  if (cards) {
+    filterList(box, {
+      state,
+      path: 'equipment-register',
+      url: '/api/equipment/cards',
+      address: pageAddress,
+      sizes: PAGE_SIZES.cards,
+      draw: (list, r) => {
+        if (!r.items.length) return nothing(list);
+        list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital', PAGE_SIZES.cards);
+        fitChips(list);
+        // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
+        $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {
+          if (!e.target.closest('a')) go($('.hcard-name', card).getAttribute('href').slice(1));
+        }));
+      }
+    });
+    const list = $('[data-list]', box);
+    const refit = debounce(() => fitChips(list), 150);
+    const onResize = () => { if (box.isConnected) refit(); else removeEventListener('resize', onResize); };
+    addEventListener('resize', onResize);
+    return;
+  }
   const print = $('[data-print]', box);
   const count = countButton(print, 'Print QR stickers');
   let chosen = [];
@@ -59,14 +97,11 @@ function listPage(box, q) {
     state,
     path: 'equipment-register',
     url: '/api/equipment',
-    address: () => ({ ...state, page: state.page > 1 ? state.page : '' }),
+    address: pageAddress,
     changed: () => count([]),
     draw: (list, r) => {
-      if (!r.items.length) {
-        list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
-        return;
-      }
-      list.innerHTML = `<div class="wide-list">${registerTable(r)}</div>` + pager(r, 'machine');
+      if (!r.items.length) return nothing(list);
+      list.innerHTML = `<div class="wide-list">${registerTable(r.items)}</div>` + pager(r, 'machine');
       wirePicks(list, (ids) => {
         chosen = r.items.filter((m) => ids.includes(m.id));
         count(ids);
@@ -79,16 +114,62 @@ function listPage(box, q) {
       }, refresh);
     }
   });
-  wireListTools($('.filters', box), {
-    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
-  });
   print.addEventListener('click', () => printStickers(chosen));
+}
+
+/** Short machine names that fit a chip; the chip's title has the full name, serial number and next QA. */
+const SHORT_MODALITY = {
+  FIXED_RADIOGRAPHY: 'X-ray', MOBILE_PORTABLE_RADIOGRAPHY: 'Mobile X-ray', C_ARM: 'C-Arm', CATH_LAB: 'Cath lab', MAMMOGRAPHY: 'Mammo',
+  IOPA: 'IOPA', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
+};
+/**
+ * Every card keeps the same size: the chips that do not fit the chip area are hidden and counted on a "+N" chip, which
+ * opens the hospital's machines in the table. Run after drawing and when the window changes size.
+ */
+function fitChips(list) {
+  $$('.hchips', list).forEach((box) => {
+    const chips = $$('.hchip:not(.more)', box);
+    const more = $('.more', box);
+    chips.forEach((c) => { c.hidden = false; });
+    more.hidden = true;
+    if (box.scrollHeight <= box.clientHeight) return;
+    more.hidden = false;
+    let shown = chips.length;
+    while (shown > 0 && box.scrollHeight > box.clientHeight) {
+      chips[--shown].hidden = true;
+      more.textContent = `+${chips.length - shown}`;
+      more.title = plural(chips.length - shown, 'more machine');
+    }
+  });
+}
+
+/**
+ * One hospital, always the same size: name, city and state, client ID, a small chip for each machine (opens the
+ * machine) and the number of machines. The name opens the hospital.
+ */
+function hospitalCard(h) {
+  const place = joined([h.city, h.state], ', ');
+  const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
+    m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
+  return `<article class="hcard">
+    <div class="hcard-head">
+      <span class="hcard-mark" aria-hidden="true">${esc(initials(h.name))}</span>
+      <div class="hcard-title">
+        <a class="hcard-name" href="#equipment-register/hospital/${h.id}" title="${esc(h.name)}">${esc(h.name)}</a>
+        <span class="hcard-place">${esc(place)}${h.active ? '' : ' · inactive'}</span>
+        <b class="hcard-code">${esc(h.clientCode)}</b>
+      </div>
+    </div>
+    <div class="hcard-body">
+      <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="#equipment-register/hospital/${h.id}" hidden></a></div>
+      <div class="hcard-foot"><span>No. of machines</span><b data-count>${h.machines.length}</b></div>
+    </div></article>`;
 }
 
 const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');
 /** The register's columns in a CSV, as the table shows them. */
 const REGISTER_CSV = [
-  ['Hospital name', (m) => m.clientName], ['Client code', (m) => m.clientCode], ['Address', address], ['Licensee', (m) => m.rsoName],
+  ['Client ID', (m) => m.clientCode], ['Hospital name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
   ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
   ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
@@ -119,16 +200,18 @@ const MACHINE_EDITS = {
 };
 
 /**
- * The register: one row per machine with its hospital's columns from the eLORA sheet, then the machine.
+ * The register: one row per machine, in client ID order, with its hospital's columns from the eLORA sheet, then the machine.
  * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
  */
-function registerTable(r) {
-  const first = (r.page - 1) * r.pageSize;
-  return table(['<input type="checkbox" data-all aria-label="Select all">', 'S.No', 'Hospital name', 'Address', 'Licensee', 'Contact',
-    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ''], r.items.map((m, i) => `<tr>
+function registerTable(items) {
+  // The last column holds Start QA; it is left out while no row has one.
+  const qa = items.map(startQa);
+  const qaColumn = qa.some(Boolean);
+  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact',
+    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(qaColumn ? [''] : [])], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
-    <td class="num">${first + i + 1}</td>
-    <td data-edit="hospital" data-row="${i}">${clientLink(m)}<small>${esc(m.clientCode)}</small></td>
+    <td class="nw">${esc(m.clientCode)}</td>
+    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
     <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
     <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
@@ -136,7 +219,7 @@ function registerTable(r) {
     <td>${modality(m.modality)}</td>
     <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
     <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
-    <td class="right">${startQa(m)}</td></tr>`));
+    ${qaColumn ? `<td class="right">${qa[i]}</td>` : ''}</tr>`));
 }
 
 /* ---------- Due tracking ---------- */
@@ -327,6 +410,40 @@ function formPage(box, machine, client, months) {
 
 /* ---------- Machine page ---------- */
 
+/**
+ * A hospital as the Equipment Register shows it (from its card): its details and its machines, with their icons. A
+ * machine opens the machine page; nothing here leads away to the Client Dashboard.
+ */
+async function hospitalPage(box, id) {
+  const [c, machines] = await Promise.all([get(`/api/clients/${encodeURIComponent(id)}`), get(`/api/equipment?clientId=${encodeURIComponent(id)}`)]);
+  const primary = primaryContact(c);
+  const live = machines.items.filter((m) => m.status !== 'DECOMMISSIONED').length;
+  const edit = can.editEquipment();
+  box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`, [
+    '<a class="btn" href="#equipment-register">Back to Equipment Register</a>',
+    edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : ''
+  ].join(''), `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
+    `<div class="hosp-facts">${facts([['Address', addressOf(c)], ['Licensee (RSO)', rsoOf(c)],
+      ['Contact person', primary && joined([primary.name, primary.designation])], ['Contact mobile', primary && primary.phone],
+      ['Contact email', primary && primary.email], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
+      ['Ins. eLORA ID', c.eloraInstituteId], ['GSTIN', c.gstin]])}</div>
+    <h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
+    ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
+      ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
+      { icon: 'delete', label: 'Delete' }]) : null })}</div>` : empty('No machines yet',
+      edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+  if (edit && machines.items.length) {
+    wireRowActions($('[data-machines]', box), (i) => {
+      const m = machines.items[i];
+      confirmDelete({
+        title: `Delete ${m.serialNo}`, what: 'machine', word: m.serialNo, url: `/api/equipment/${m.id}/delete`,
+        done: () => load(box, () => hospitalPage(box, id)),
+        note: 'This deletes a machine added by mistake. It can\'t be undone. A machine that has been in a request or has history can\'t be deleted; decommission it instead.'
+      });
+    });
+  }
+}
+
 async function machinePage(box, id) {
   const m = await get(`/api/equipment/${encodeURIComponent(id)}`);
   const history = await get(`/api/equipment/${m.id}/history`);
@@ -337,7 +454,7 @@ async function machinePage(box, id) {
     requestable ? `<a class="btn" href="#service/new?client=${m.clientId}&equipment=${m.id}">+ New request</a>` : '',
     can.editEquipment() && !out ? `<a class="btn" href="#equipment-register/${m.id}/edit">Edit</a>` : '',
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
-  ].join(''), `<a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
+  ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
     (out ? `<div class="note">Decommissioned on ${fmtDate(m.decommissionedOn)}: ${esc(m.decommissionReason)}</div>` : '') +
     `<div class="split"><div>${facts([['Make / model', makeModel(m)], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Room', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
@@ -379,44 +496,17 @@ CL-0001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
 CL-0001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
 CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
 
+
+/**
+ * Machines from Excel, any layout: the columns are matched to our fields, Check runs every row through the machine
+ * form's own rules without saving, and machines that are already registered can be skipped or updated.
+ */
 function importPage(box) {
   if (!allowed(box, can.editEquipment(), 'import machines')) return;
-  box.innerHTML = pageHead('Import machines', '<a class="btn" href="#equipment-register">Back</a>') +
-    `<ol class="steps"><li class="on">1 Paste or upload</li><li>2 Check</li><li>3 Import</li></ol>
-    <p class="sub">Copy the cells from Excel with the heading row and paste them here, or choose a CSV file. Columns: Client (code or exact name), Modality, Serial no., Make, Model, AERB status, Licence no., Tube, kVp, mA, Room, Installation date, Last QA date, Frequency, Status.</p>
-    <textarea class="paste" data-text rows="8" aria-label="Cells to import" spellcheck="false"></textarea>
-    <div class="actions"><label class="btn">Choose CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden data-file></label><button class="btn" data-sample>Use sample rows</button><button class="btn pri" data-check>Check</button></div><div data-result></div>`;
-  const text = $('[data-text]', box);
-  const result = $('[data-result]', box);
-  const step = (n) => $$('.steps li', box).forEach((li, i) => li.classList.toggle('on', i < n));
-  const clear = () => { result.innerHTML = ''; step(1); };
-  text.addEventListener('input', clear);
-  $('[data-sample]', box).addEventListener('click', () => { text.value = SAMPLE; clear(); });
-  $('[data-file]', box).addEventListener('change', async (e) => {
-    const [file] = e.target.files;
-    if (file) { text.value = await file.text(); clear(); }
-    e.target.value = '';
+  importWizard(box, {
+    kind: 'equipment', title: 'Import machines', back: '#equipment-register', noun: 'machine', endpoint: '/api/equipment/import',
+    fields: EQUIPMENT_IMPORT_FIELDS, sample: SAMPLE, done: { href: '#equipment-register', label: 'Open the register' },
+    hint: 'Upload any machine list from Excel. Its columns can have any names and be in any order; you match them in the next step. The client must already be registered (its code or exact name).',
+    columns: [['Modality', (r) => (r.modality ? modality(r.modality) : '–')], ['Serial no.', (r) => esc(r.serialNo || '–')]]
   });
-
-  $('[data-check]', box).addEventListener('click', (e) => busy(e.target, async () => {
-    const rows = parseCells(text.value);
-    if (!rows.length) refuse(null, 'Paste a heading row and at least one machine');
-    const checked = await post('/api/equipment/import', { rows, dryRun: true });
-    step(2);
-    draw(checked, rows);
-  }));
-
-  function draw(checked, rows) {
-    result.innerHTML = `<p><b>${plural(checked.valid, 'row')} ready</b>${checked.invalid ? ` · ${checked.invalid} with a problem, which will be left out` : ''}</p>` +
-      table(['Row', 'Result', 'Modality', 'Serial no.'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green', 'check') : badge(r.error, 'red long', 'close')}</td><td>${r.modality ? modality(r.modality) : '–'}</td><td>${esc(r.serialNo || '–')}</td></tr>`)) +
-      `<div class="actions"><button class="btn pri" data-import ${checked.valid ? '' : 'disabled'}>Import ${plural(checked.valid, 'ready row')}</button></div>`;
-    $('[data-import]', result).addEventListener('click', (e) => busy(e.target, async () => {
-      const ready = rows.filter((_, i) => checked.rows[i].ok);
-      const saved = await post('/api/equipment/import', { rows: ready, dryRun: false });
-      step(3);
-      const failed = saved.rows.filter((r) => !r.ok);
-      result.innerHTML = `<div class="note ${failed.length ? 'amber' : 'green'}"><b>${plural(saved.imported, 'machine')} imported.</b> ${failed.map((r) => `${esc(r.serialNo)}: ${esc(r.error)}`).join(' · ')} <a href="#equipment-register">Open the register</a></div>`;
-      toast(`${plural(saved.imported, 'machine')} imported`);
-    }));
-  }
 }

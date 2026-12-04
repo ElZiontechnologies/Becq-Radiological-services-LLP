@@ -32,6 +32,8 @@ export const addressOf = (c) => joined([c.address, c.city, c.district !== c.city
 export const rsoOf = (c) => joined([c.rsoName, c.rsoApprovalNo]);
 export const nabhOf = (c) => c.nabhStatus === 'ACCREDITED' ? `Accredited · ${c.nabhNo} · until ${fmtDate(c.nabhValidUntil)}` : NABH[c.nabhStatus];
 export const clientLink = (row) => `<a href="#client-dashboard/${row.clientId}" data-client-id="${row.clientId}">${esc(row.clientName)}</a>`;
+/** The same hospital, opened inside the Equipment Register (its details and machines). */
+export const hospitalLink = (row) => `<a href="#equipment-register/hospital/${row.clientId}">${esc(row.clientName)}</a>`;
 
 /** RED any overdue, AMBER any due soon or untested: the same rule as the client list's SQL. */
 export function healthOf({ equipment, overdue, dueSoon, noQa }) {

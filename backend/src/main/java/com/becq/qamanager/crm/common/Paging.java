@@ -4,17 +4,47 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/** One page of a list. Without a page number a list is one long page of at most {@code cap} rows. */
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+/**
+ * One page of a list. Without a page number a list is one long page of at most {@code cap} rows. A page holds
+ * {@link #SIZE} rows, or the request's {@code size} parameter (5 to 100), so every paged list takes the same
+ * "Rows per page" choice without its own parameter.
+ */
 public record Paging(int limit, int offset, Integer number) {
 
 	public static final int SIZE = 50;
+	private static final int MIN_SIZE = 5;
+	private static final int MAX_SIZE = 100;
 
 	public static Paging of(Integer number, int cap) {
 		if (number == null) {
 			return new Paging(cap, 0, null);
 		}
+		int size = requestedSize();
 		int page = Math.max(1, Math.min(number, 100_000));
-		return new Paging(SIZE, (page - 1) * SIZE, page);
+		return new Paging(size, (page - 1) * size, page);
+	}
+
+	/** The {@code size} of the web request being served; {@link #SIZE} when there is none or it is not a number. */
+	private static int requestedSize() {
+		RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+		if (!(attributes instanceof ServletRequestAttributes servlet)) {
+			return SIZE;
+		}
+		String raw = servlet.getRequest().getParameter("size");
+		if (raw == null || !raw.matches("\\d{1,3}")) {
+			return SIZE;
+		}
+		try {
+			int parsed = Integer.parseInt(raw);
+			return Math.max(MIN_SIZE, Math.min(parsed, MAX_SIZE));
+		}
+		catch (NumberFormatException ex) {
+			return SIZE;
+		}
 	}
 
 	/**
@@ -34,7 +64,7 @@ public record Paging(int limit, int offset, Integer number) {
 		}
 		if (number != null) {
 			result.put("page", number);
-			result.put("pageSize", SIZE);
+			result.put("pageSize", limit);
 		}
 		return result;
 	}
