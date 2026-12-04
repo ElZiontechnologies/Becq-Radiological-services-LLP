@@ -44,7 +44,8 @@ import { settingsPage } from './vault/settings.js';
 
   /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
   const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'Testing Equipments']];
-  const complianceSub = (to) => (COMPLIANCE_SUBS.some((x) => x[0] === to.params[0]) ? to.params[0] : 'aerb');
+  // Returns the key from the list above, never the text typed in the address.
+  const complianceSub = (to) => (COMPLIANCE_SUBS.find((x) => x[0] === to.params[0]) || COMPLIANCE_SUBS[0])[0];
 
   /** Routes other modules link to that are not in the sidebar yet. Maps, so "#constructor" is not a route. */
   const PENDING = new Map([['qa-reports', 'QA & Reports']]);
