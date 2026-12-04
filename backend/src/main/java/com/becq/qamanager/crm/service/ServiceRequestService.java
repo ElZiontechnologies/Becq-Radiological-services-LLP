@@ -115,6 +115,81 @@ public class ServiceRequestService {
 			.list());
 	}
 
+	/**
+	 * The ULR register: one row per machine on a request, with the same filters as {@link #list}. A machine's newest
+	 * issued QA report shows the machine's own next due date as its recalibration date, so it always matches the
+	 * Equipment Register; an older report (re-tested since) shows the date it set when it was issued.
+	 */
+	public Map<String, Object> listItems(String status, Long clientId, LocalDate from, LocalDate to, String q,
+			Integer page) {
+		Checks.date(from, "from", "From");
+		Checks.date(to, "to", "To");
+		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("""
+				WITH machine_row AS (
+				    SELECT r.id AS request_id, r.request_no, r.request_date, r.status AS request_status, r.client_id,
+				           c.name AS client_name, c.city, c.state, i.id, i.service_type, i.item_status, i.ulr_no,
+				           i.report_date, i.test_date, i.qa_result, e.id AS equipment_id, e.modality, e.make, e.model,
+				           e.serial_no, e.status AS equipment_status,
+				           -- A newer QA report issued for the same machine.
+				           (i.item_status = 'REPORT_ISSUED' AND EXISTS (
+				               SELECT 1 FROM service_request_item n
+				               WHERE n.equipment_id = i.equipment_id AND n.service_type = 'QA_TEST'
+				                 AND n.item_status = 'REPORT_ISSUED'
+				                 AND (coalesce(n.test_date, n.report_date), n.id) > (coalesce(i.test_date, i.report_date), i.id)))
+				               AS retested,
+				           i.next_due_date AS own_due, e.next_due_date AS machine_due
+				    FROM service_request_item i
+				    JOIN service_request r ON r.id = i.request_id
+				    JOIN client c ON c.id = r.client_id
+				    JOIN equipment e ON e.id = i.equipment_id
+				    WHERE (CAST(:status AS text) IS NULL OR r.status = :status)
+				      AND (CAST(:clientId AS bigint) IS NULL OR r.client_id = :clientId)
+				      AND (CAST(:fromDate AS date) IS NULL OR r.request_date >= :fromDate)
+				      AND (CAST(:toDate AS date) IS NULL OR r.request_date <= :toDate)
+				      AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q
+				           OR lower(i.ulr_no) LIKE :q OR lower(e.serial_no) LIKE :q)
+				), dated AS (
+				    SELECT m.*,
+				           CASE WHEN service_type <> 'QA_TEST' OR item_status <> 'REPORT_ISSUED' THEN NULL
+				                WHEN retested THEN own_due
+				                ELSE machine_due END AS recalibration
+				    FROM machine_row m
+				)
+				SELECT request_id AS "requestId", request_no AS "requestNo", request_date AS "requestDate",
+				       request_status AS "requestStatus", client_id AS "clientId", client_name AS "clientName",
+				       city AS "clientCity", state AS "clientState", id, service_type AS "serviceType",
+				       item_status AS "itemStatus", ulr_no AS "ulrNo", report_date AS "reportDate", test_date AS "testDate",
+				       qa_result AS "qaResult", equipment_id AS "equipmentId", modality, make, model, serial_no AS "serialNo",
+				       recalibration AS "recalibrationDate",
+				       CASE WHEN reminder IN ('OVERDUE', 'DUE_SOON', 'VALID') THEN recalibration - CAST(:today AS date) END
+				           AS "daysLeft",
+				       reminder, count(*) OVER () AS total
+				FROM (SELECT dated.*,
+				             CASE WHEN item_status = 'NOT_TESTED' THEN 'NOT_TESTED'
+				                  WHEN item_status <> 'REPORT_ISSUED' AND request_status = 'CANCELLED' THEN 'CANCELLED'
+				                  WHEN item_status <> 'REPORT_ISSUED' THEN 'PENDING'
+				                  WHEN service_type <> 'QA_TEST' THEN 'ISSUED'
+				                  WHEN retested THEN 'RETESTED'
+				                  WHEN equipment_status = 'DECOMMISSIONED' THEN 'DECOMMISSIONED'
+				                  WHEN qa_result = 'FAIL' THEN 'FAILED'
+				                  WHEN recalibration IS NULL THEN 'NO_DATE'
+				                  WHEN recalibration < :today THEN 'OVERDUE'
+				                  WHEN recalibration <= :soon THEN 'DUE_SOON'
+				                  ELSE 'VALID' END AS reminder
+				      FROM dated) x
+				ORDER BY (request_status IN ('COMPLETED', 'CANCELLED')), request_date DESC, request_id DESC, id
+				LIMIT :limit OFFSET :offset"""))
+			.param("status", Checks.blankToNull(status), Types.VARCHAR)
+			.param("clientId", clientId, Types.BIGINT)
+			.param("fromDate", from, Types.DATE)
+			.param("toDate", to, Types.DATE)
+			.param("q", Checks.like(q), Types.VARCHAR)
+			.param("limit", p.limit())
+			.param("offset", p.offset())
+			.query(JsonRow.MAPPER)
+			.list());
+	}
+
 	/** Everything the request page and the printed job card need. */
 	public Map<String, Object> get(long id) {
 		Map<String, Object> request = dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
@@ -439,6 +514,27 @@ public class ServiceRequestService {
 			.update();
 		auditItem(requestId, item, "REPORT_ISSUED", user);
 		completeIfDone(start(current, user), user);
+	}
+
+	/**
+	 * After markItemReportIssued and the machine's QA result: keeps on the item its test date, result and the
+	 * recalibration date this test set (the machine's due date rule; none when it failed). For QaReportHook.
+	 */
+	void recordItemQaResult(long requestId, long equipmentId, String ulrNo, LocalDate testDate, String result) {
+		jdbc.sql("""
+				UPDATE service_request_item i
+				SET test_date = :testDate, qa_result = :result,
+				    next_due_date = CASE WHEN :result = 'PASS'
+				        THEN (CAST(:testDate AS date) + make_interval(months => e.qa_frequency_months) - INTERVAL '1 day')::date END
+				FROM equipment e
+				WHERE e.id = i.equipment_id AND i.request_id = :requestId AND i.equipment_id = :equipmentId
+				  AND i.ulr_no = :ulr""")
+			.param("testDate", testDate)
+			.param("result", result)
+			.param("requestId", requestId)
+			.param("equipmentId", equipmentId)
+			.param("ulr", Checks.required(ulrNo, 60, "ulrNo", "ULR number"))
+			.update();
 	}
 
 	/* ---------- Rules ---------- */

@@ -276,6 +276,62 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 			.containsEntry("eloraInstituteId", "EL-77");
 	}
 
+	/** The register goes by client ID; one client's machines stay together, soonest due first. */
+	@Test
+	void registerIsInClientIdOrder() {
+		long first = client("Zeta Hospital");
+		long second = client("Alpha Hospital");
+		machine(second, "B1", "2025-01-10");
+		machine(first, "A1", "2026-01-10");
+		machine(second, "B2", "2024-01-10");
+		machine(first, "A2", "2024-06-10");
+		assertThat(items(equipment.list(null, null, null, null, 1))).extracting(row -> row.get("serialNo"))
+			.containsExactly("A2", "A1", "B2", "B1");
+	}
+
+	/** Cards: one per hospital in client ID order, each with only its machines that match, soonest due first. */
+	@Test
+	void cardsGroupMachinesByHospital() {
+		long first = client("Zeta Hospital");
+		long second = client("Alpha Hospital");
+		client("Empty Clinic");
+		machine(second, "B1", "2025-01-10");
+		machine(first, "A1", "2026-01-10");
+		machine(first, "A2", "2024-06-10");
+		List<Map<String, Object>> cards = items(equipment.cards(null, null, null, 1));
+		assertThat(cards).extracting(card -> card.get("name")).containsExactly("Zeta Hospital", "Alpha Hospital");
+		assertThat(cards.getFirst()).containsEntry("clientCode", "CL-0001");
+		assertThat(machinesOf(cards.getFirst())).containsExactly("A2", "A1");
+		assertThat(equipment.cards(null, null, null, 1)).containsEntry("total", 2L);
+		// A search for one serial keeps its hospital and only that machine.
+		List<Map<String, Object>> found = items(equipment.cards(null, null, "a1", 1));
+		assertThat(found).hasSize(1);
+		assertThat(machinesOf(found.getFirst())).containsExactly("A1");
+		assertThat(items(equipment.cards("BMD", null, null, 1))).isEmpty();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object> machinesOf(Map<String, Object> card) {
+		return ((List<Map<String, Object>>) card.get("machines")).stream().map(m -> m.get("serialNo")).toList();
+	}
+
+	/** Delete asks for the exact serial and never removes a machine with requests or history. */
+	@Test
+	void deleteNeedsTheSerialAndNoHistory() {
+		long client = client("KG Hospital");
+		long typo = machine(client, "A1", null);
+		long used = machine(client, "B2", null);
+		request(client, used);
+		assertThat(refused(() -> equipment.delete(typo, "a1", admin)).field()).isEqualTo("confirm");
+		assertThat(refused(() -> equipment.delete(typo, "A1", accounts)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> equipment.delete(used, "B2", admin))).hasMessageContaining("1 request").hasMessageContaining("Decommission");
+		equipment.delete(typo, " A1 ", engineer);
+		assertThat(refused(() -> equipment.get(typo)).status()).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(jdbc.sql("SELECT details ->> 'serialNo' FROM crm_audit WHERE action = 'DELETE' AND entity = 'EQUIPMENT'").query(String.class).single())
+			.isEqualTo("A1");
+		assertThat(equipment.get(used)).containsEntry("serialNo", "B2");
+	}
+
 	@Test
 	void bundlesNeedTwoFreeMachines() {
 		long client = client("KG Hospital");
@@ -364,6 +420,38 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(results.get(2).get("error")).asString().contains("twice");
 		assertThat(results.get(3).get("error")).asString().contains("Nobody");
 		assertThat(results.get(4).get("error")).asString().contains("registration number");
+		assertThat(count("equipment")).isEqualTo(1);
+	}
+
+	/**
+	 * A registered serial is a duplicate. "_mode" update fills in the file's details and keeps the rest; a row naming
+	 * another client can't update it.
+	 */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importOffersToUpdateARegisteredMachine() {
+		long kg = client("KG Hospital");
+		client("Sri Murugan Scans");
+		long id = equipment.create(machineForm(kg, "C_ARM", "CF-20391", null, "TB-771", "IN_SERVICE"), admin);
+		List<Map<String, String>> rows = List.of(
+				Map.of("client", "CL-0001", "modality", "C-Arm", "serial", "cf 20391", "room", "OT 3", "tube", "TB-771A"),
+				Map.of("client", "CL-0002", "modality", "C-Arm", "serial", "CF/20391", "room", "OT 9"));
+
+		Map<String, Object> dry = imports.importRows(rows, true, engineer);
+		List<Map<String, Object>> results = (List<Map<String, Object>>) dry.get("rows");
+		assertThat(results.get(0)).containsEntry("duplicate", true).doesNotContainKey("updateError");
+		assertThat(results.get(1).get("error")).asString().contains("twice");
+
+		Map<String, Object> other = ((List<Map<String, Object>>) imports.importRows(List.of(rows.get(1)), true, engineer).get("rows")).getFirst();
+		assertThat(other).containsEntry("duplicate", true);
+		assertThat(other.get("updateError")).asString().contains("registered to KG Hospital");
+
+		Map<String, String> update = new java.util.HashMap<>(rows.get(0));
+		update.put("_mode", "update");
+		assertThat(imports.importRows(List.of(update), false, engineer)).containsEntry("updated", 1).containsEntry("imported", 0);
+		Map<String, Object> now = equipment.get(id);
+		assertThat(now).containsEntry("room", "OT 3").containsEntry("tubeSerial", "TB-771A").containsEntry("make", "Siemens")
+			.containsEntry("model", "Cios").containsEntry("qaFrequencyMonths", 24);
 		assertThat(count("equipment")).isEqualTo(1);
 	}
 }

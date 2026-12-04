@@ -1,6 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, icon, labelTables, onSessionEnded, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
+import { startMachineShow } from './login-stage.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
@@ -20,7 +21,7 @@ import { settingsPage } from './vault/settings.js';
     'dashboard': '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     'client-dashboard': '<path d="M3 21V8l6-4 6 4v13"/><path d="M15 21V11h6v10"/><path d="M7 10h4M7 14h4M7 18h4"/>',
     'equipment-register': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="3"/>',
-    'service': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+    'service': '<path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v3"/><path d="M14 3v5h5M8 9h3M8 13h5M8 17h2"/><circle cx="17.5" cy="16.5" r="3"/><path d="m16 19.2-.8 2.8 2.3-1 2.3 1-.8-2.8"/>',
     'client-feedback': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
     'scheduler': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     'credential-manager': '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
@@ -31,8 +32,8 @@ import { settingsPage } from './vault/settings.js';
   };
 
   const ROUTES = [
-    ['grp', 'Overview'], ['dashboard', 'Dashboard'], ['client-dashboard', 'Client Dashboard'],
-    ['grp', 'Operations'], ['equipment-register', 'Equipment Register'], ['service', 'Service'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
+    ['grp', 'Overview'], ['dashboard', 'Dashboard'],
+    ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['service', 'ULR'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
     ['grp', 'Security & Compliance'], ['credential-manager', 'Credential Manager'], ['compliance', 'Compliance'],
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
@@ -147,12 +148,45 @@ import { settingsPage } from './vault/settings.js';
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
     $('#lp').value = '';
+    $('#lp').type = 'password';
+    $('#lpShow').setAttribute('aria-pressed', 'false');
+    $('#lcaps').hidden = true;
     $('#view').replaceChildren();
     closeModal();
     closePalette();
     setError(message);
+    $('#greet').textContent = greeting();
+    startMachineShow();
     $('#lu').focus();
   }
+
+  /** "Good morning" and so on, by the time in India. */
+  function greeting() {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  }
+
+  /** The form shakes once when the sign in is refused. */
+  function shake() {
+    const form = $('#loginForm');
+    form.classList.remove('shake');
+    void form.offsetWidth; // restart the animation
+    form.classList.add('shake');
+  }
+
+  $('#lpShow').addEventListener('click', (e) => {
+    const box = $('#lp');
+    const show = box.type === 'password';
+    box.type = show ? 'text' : 'password';
+    e.currentTarget.setAttribute('aria-pressed', String(show));
+    e.currentTarget.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    e.currentTarget.title = show ? 'Hide password' : 'Show password';
+    box.focus();
+  });
+  // Caps Lock is told while typing in either box.
+  ['#lu', '#lp'].forEach((id) => ['keydown', 'keyup'].forEach((type) => $(id).addEventListener(type, (e) => {
+    if (e.getModifierState) $('#lcaps').hidden = !e.getModifierState('CapsLock');
+  })));
 
   async function checkSession() {
     try {
@@ -163,14 +197,18 @@ import { settingsPage } from './vault/settings.js';
     return false;
   }
 
+  // No Google sign-in on the server yet: say so instead of doing nothing.
+  $('#googleBtn').addEventListener('click', () => setError('Google sign-in is coming soon. Use your username and password for now.'));
+
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const username = $('#lu').value.trim();
     const password = $('#lp').value;
-    if (!username || !password) { setError('Enter your username and password'); return; }
+    if (!username || !password) { setError('Enter your username and password'); shake(); return; }
     const btn = $('#loginBtn');
     btn.disabled = true;
-    btn.textContent = 'Signing in…';
+    btn.classList.add('busy');
+    $('#loginLabel').textContent = 'Signing in…';
     try {
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
@@ -181,14 +219,17 @@ import { settingsPage } from './vault/settings.js';
         showApp();
       } else if (r.status === 400 || r.status === 401) {
         setError('Invalid username or password');
+        shake();
       } else {
         setError((r.data && r.data.error) || 'Could not sign in. Try again.');
+        shake();
       }
     } catch (_) {
       setError("Can't reach the server. Check your connection and try again.");
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Sign in';
+      btn.classList.remove('busy');
+      $('#loginLabel').textContent = 'Sign in';
     }
   });
 
