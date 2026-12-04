@@ -1,7 +1,6 @@
 package com.becq.qamanager.crm.equipment;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,10 +24,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Brings machines in from Excel. Every row runs through the same {@link EquipmentService#create} as the form, in its
  * own transaction: a bad row never blocks or half-saves another. A dry run does the same work and rolls it back,
  * so "Ready" really means the row would be saved.
- * <p>
- * A row whose serial number and modality are already registered is reported as a duplicate. The dry run also tries
- * updating that machine, so the page can offer "Update" only where it would work. A row sent with
- * {@code _mode = update} fills the machine's details from the file and keeps whatever the file leaves blank.
  */
 @Service
 public class EquipmentImportService {
@@ -56,26 +51,13 @@ public class EquipmentImportService {
 		Set<String> seen = new HashSet<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
-		int created = 0;
-		int updated = 0;
-		int duplicates = 0;
 		for (int i = 0; i < rows.size(); i++) {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
-			boolean update = "update".equals(rows.get(i).get(MODE));
-			String error = importRow(ImportMapper.fields(rows.get(i)), update, seen, dryRun, user, result);
+			String error = importRow(ImportMapper.fields(rows.get(i)), seen, dryRun, user, result);
 			result.put("ok", error == null);
-			if (Boolean.TRUE.equals(result.get("duplicate"))) {
-				duplicates++;
-			}
 			if (error == null) {
 				valid++;
-				if ("update".equals(result.get("action"))) {
-					updated++;
-				}
-				else {
-					created++;
-				}
 			}
 			else {
 				result.put("error", error);
@@ -86,21 +68,13 @@ public class EquipmentImportService {
 		summary.put("rows", results);
 		summary.put("valid", valid);
 		summary.put("invalid", rows.size() - valid);
-		summary.put("duplicates", duplicates);
-		summary.put("imported", dryRun ? 0 : created);
-		summary.put("updated", dryRun ? 0 : updated);
+		summary.put("imported", dryRun ? 0 : valid);
 		return summary;
 	}
 
-	/** The row key the page sets when the user chose to update an already registered machine. */
-	static final String MODE = "_mode";
-
-	record Existing(long id, long clientId, String clientName) {
-	}
-
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> fields, boolean update, Set<String> seen, boolean dryRun,
-			SessionUser user, Map<String, Object> result) {
+	private String importRow(Map<String, String> fields, Set<String> seen, boolean dryRun, SessionUser user,
+			Map<String, Object> result) {
 		try {
 			result.put("serialNo", fields.get("serial"));
 			String modality = ImportMapper.modality(fields.get("modality"));
@@ -110,24 +84,6 @@ public class EquipmentImportService {
 			if (seen.contains(key)) {
 				return "This serial number and modality appear twice in the file";
 			}
-			Existing existing = existing(modality, serial);
-			if (existing != null) {
-				seen.add(key);
-				result.put("duplicate", true);
-				result.put("existing", serial + " · " + existing.clientName());
-				if (!update) {
-					if (dryRun) {
-						String updateError = attempt(() -> save(existing, fields, modality, serial, true, user));
-						if (updateError != null) {
-							result.put("updateError", updateError);
-						}
-					}
-					return "This serial number is already registered for this modality (" + existing.clientName() + ")";
-				}
-				save(existing, fields, modality, serial, dryRun, user);
-				result.put("action", "update");
-				return null;
-			}
 			EquipmentForm form = form(fields, modality, serial);
 			perRow.executeWithoutResult(status -> {
 				equipment.create(form, user);
@@ -135,7 +91,6 @@ public class EquipmentImportService {
 					status.setRollbackOnly();
 				}
 			});
-			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same serial look like a repeat.
 			seen.add(key);
 			return null;
@@ -146,87 +101,6 @@ public class EquipmentImportService {
 		catch (DataIntegrityViolationException ex) {
 			return "This row conflicts with an existing record";
 		}
-	}
-
-	/** Runs the work and returns why it was refused, or null. */
-	private static String attempt(Runnable work) {
-		try {
-			work.run();
-			return null;
-		}
-		catch (IllegalArgumentException | ApiException ex) {
-			return ex.getMessage();
-		}
-		catch (DataIntegrityViolationException ex) {
-			return "This row conflicts with an existing record";
-		}
-	}
-
-	/** The registered machine with this serial number and modality: the same rule as the form's duplicate check. */
-	private Existing existing(String modality, String serial) {
-		return jdbc.sql("""
-				SELECT e.id, e.client_id, c.name
-				FROM equipment e
-				JOIN client c ON c.id = e.client_id
-				WHERE e.serial_norm = :serial AND e.modality = :modality
-				LIMIT 1""")
-			.param("serial", Checks.normSerial(serial))
-			.param("modality", modality)
-			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getLong("client_id"), rs.getString("name")))
-			.optional()
-			.orElse(null);
-	}
-
-	/** Updates a registered machine with the file's details, keeping what the file leaves blank. */
-	private void save(Existing existing, Map<String, String> fields, String modality, String serial, boolean dryRun,
-			SessionUser user) {
-		if (fields.get("client") != null && clientId(fields.get("client")) != existing.clientId()) {
-			throw new IllegalArgumentException("This machine is registered to " + existing.clientName()
-					+ ", not to the client in the file");
-		}
-		perRow.executeWithoutResult(status -> {
-			equipment.update(existing.id(), merged(equipment.get(existing.id()), fields, modality, serial), user);
-			if (dryRun) {
-				status.setRollbackOnly();
-			}
-		});
-	}
-
-	static EquipmentForm merged(Map<String, Object> now, Map<String, String> f, String modality, String serial) {
-		String licence = or(f.get("licence"), text(now.get("licenceRegNo")));
-		String aerbStatus = f.get("aerbStatus") == null && f.get("licence") == null ? text(now.get("aerbStatus"))
-				: ImportMapper.aerbStatus(f.get("aerbStatus"), licence != null);
-		LocalDate installed = f.get("installationDate") == null ? date(now.get("installationDate"))
-				: ImportMapper.date(f.get("installationDate"), "Installation date");
-		return new EquipmentForm(((Number) now.get("clientId")).longValue(), number(now.get("siteId")), modality,
-				or(f.get("make"), text(now.get("make"))), or(f.get("model"), text(now.get("model"))), serial,
-				text(now.get("aerbEquipmentId")), aerbStatus, licence, or(f.get("tube"), text(now.get("tubeSerial"))),
-				f.get("kvp") == null ? decimal(now.get("maxKvp")) : number(f.get("kvp"), "kVp"),
-				f.get("ma") == null ? decimal(now.get("maxMa")) : number(f.get("ma"), "mA"), decimal(now.get("maxMas")),
-				decimal(now.get("ratedContinuousMa")), or(f.get("room"), text(now.get("room"))), installed,
-				date(now.get("lastQaDate")),
-				f.get("frequency") == null ? (Integer) now.get("qaFrequencyMonths") : months(f.get("frequency")),
-				f.get("status") == null ? text(now.get("status")) : ImportMapper.status(f.get("status")));
-	}
-
-	private static String or(String fromFile, String stored) {
-		return fromFile != null ? fromFile : stored;
-	}
-
-	private static String text(Object value) {
-		return value == null ? null : value.toString();
-	}
-
-	private static LocalDate date(Object value) {
-		return value == null ? null : LocalDate.parse(value.toString());
-	}
-
-	private static Long number(Object value) {
-		return value == null ? null : ((Number) value).longValue();
-	}
-
-	private static BigDecimal decimal(Object value) {
-		return value == null ? null : new BigDecimal(value.toString());
 	}
 
 	private EquipmentForm form(Map<String, String> fields, String modality, String serial) {

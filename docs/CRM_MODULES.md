@@ -2,9 +2,6 @@
 
 For developers of the other BECQ QA Manager modules. It says what exists, how to plug in, and what is still open.
 
-The Service module is labelled **ULR** in the app (sidebar, page heading, form). Its route (`#service`), API (`/api/requests`)
-and code keep the name Service. The sidebar lists Client Dashboard under Operations, above Equipment Register.
-
 ## Files
 
 | Where | What |
@@ -13,7 +10,7 @@ and code keep the name Service. The sidebar lists Client Dashboard under Operati
 | `backend/.../crm/common` | Errors, roles (`Access`), audit, number series, settings, India date (`Today`), search, summary, PIN lookup |
 | `backend/.../crm/client`, `equipment`, `service` | Controller → service → `JdbcClient` |
 | `frontend/js/core.js`, `domain.js`, `palette.js`, `qr.js` | Shared helpers, wording of clients/machines/requests, Ctrl+K search, QR codes |
-| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns, row pen and editing a cell in place |
+| `frontend/js/views/datatable.js` | The list tables' Export menu, resizable columns and editing a cell in place |
 | `frontend/js/views/` | `clients.js`, `equipment.js`, `service.js`, `shared.js`; `studio.js` (full-page forms), `scan.js` (what a QR opens) |
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
@@ -29,7 +26,7 @@ The PRD itself is not in this repository, so features are mapped to the PRD seri
 
 | PRD | Built | Not built |
 |---|---|---|
-| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports issued and Outstanding show "Coming soon" on the client page |
+| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports, Invoices, Feedback, Outstanding show "Coming soon" |
 | EQ-01…09 | Register, due tracking, bundles, import, QR stickers, tube history, decommission/recommission | Choosing a site on the form (the API accepts `siteId`) |
 | SV-01…04 | List, board, new/bulk request, request page, notes, activity, job card, cancel, not tested | – |
 
@@ -42,22 +39,16 @@ All under `/api`, all need a session. Errors are `{"error", "field"?}`.
 | `GET /clients` (`q type city active health page`), `/clients/{id}`, `/clients/similar`, `/clients/{id}/timeline` | read |
 | `GET /clients/export.csv` | ADMIN, ACCOUNTS |
 | `POST /clients`, `PUT /clients/{id}`, `POST /clients/{id}/deactivate`, `/reactivate` | ADMIN, ACCOUNTS |
-| `POST /clients/import` (`rows`, `dryRun`: each row through the form's own checks, one transaction per row) | ADMIN, ACCOUNTS |
-| `POST /clients/{id}/delete` (`confirm`: the exact name; 409 when the client has machines or requests) | ADMIN, ACCOUNTS |
 | `POST /clients/{id}/activities` (`kind date body equipmentId planned`), `…/activities/{activityId}/done` | ADMIN, ACCOUNTS, ENGINEER |
-| `GET /equipment` (`clientId modality status q page`), `/equipment/cards` (`modality status q page`: hospitals with their matching `machines`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
+| `GET /equipment` (`clientId modality status q page`), `/equipment/due` (`bucket modality month day page`), `/due-months` (`modality`), `/due-days` (`modality`), `/bundles` (`days clientId`), `/{id}`, `/{id}/history` | read |
 | `POST /equipment`, `PUT /equipment/{id}`, `POST …/decommission`, `…/recommission`, `/equipment/import` | ADMIN, ENGINEER |
-| `POST /equipment/{id}/delete` (`confirm`: the exact serial number; 409 when it has requests or history) | ADMIN, ENGINEER |
 | `GET /requests` (`status clientId from to q page board`), `/requests/{id}`, `…/notes`, `…/activity` | read |
 | `POST /requests`, `/requests/bulk`, `…/cancel` | ADMIN, ACCOUNTS |
 | `POST …/items/{itemId}/not-tested`, `…/notes` | ADMIN, ACCOUNTS, ENGINEER |
 | `GET /search?q=`, `/crm/summary`, `/crm/settings`, `/pincodes/{pin}` | read |
 
 Additions to the original contract: `GET /crm/settings` (QA frequency and due-soon days for the forms, `publicBaseUrl` for QR codes, null when not set), `health` on clients, `month` on due, `clientId` on bundles. Lists take `page` and answer
-50 rows with `total`, `page` and `pageSize`, or `size` rows (5 to 100) when the request names one; clients are always
-paged, and the other lists without `page` return at most 500 rows. The pages show 10 rows (cards 12) under a pager
-with page numbers, Previous / Next and **Rows per page** (10 / 25 / 50; cards 12 / 24 / 48), which the browser
-remembers. Export still fetches every row.
+50 rows with `total`, `page` and `pageSize`; clients are always paged, and the other lists without `page` return at most 500 rows.
 `board=true` returns open requests and those completed in the last 30 days. `/pincodes/{pin}` returns `{"items": []}` because one PIN has several
 offices.
 
@@ -68,10 +59,10 @@ schedule or authorise** before calling.
 
 | Team | Contract |
 |---|---|
-| QA & Reports | **Use** `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. It also keeps the test date, result and recalibration date on the request item (`test_date`, `qa_result`, `next_due_date`, V21), which the ULR register shows; a report issued through `markItemReportIssued` alone has no QA test date there. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` by adding `qa-reports` to `PAGES` in `app.js` and removing it from `PENDING`. The Start QA buttons appear by themselves once that page exists; until then `#qa-reports` is a Coming soon page |
-| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW`. A visit booked without an engineer is not on the request yet: the ULR request page reads it from `GET /api/scheduler/requests/{id}/visit` ("To be assigned") and the hospital timeline reads the Scheduler's `visit` table (never writes it) |
+| QA & Reports | Prefer `QaReportHook.recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, "PASS"/"FAIL", user)`: it issues the report and moves the due date in one transaction, so a refused ULR number saves neither. A ULR number can be used once (409). The separate hooks remain: `EquipmentService.applyQaResult(equipmentId, testDate, "PASS"/"FAIL", user)`; `ServiceRequestService.markItemInProgress(requestId, equipmentId, user)`; `markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user)`. These act on the machine's QA test; pass a `serviceType` after `equipmentId` for a survey or other service. An older test date never pulls the due date back. Own the route `#qa-reports/new?equipment={id}&modality={code}` by adding `qa-reports` to `PAGES` in `app.js` and removing it from `PENDING`. The Start QA buttons appear by themselves once that page exists; until then `#qa-reports` is a Coming soon page |
+| Scheduler | `markScheduled(requestId, visitDate, engineerName, user)`, `markRescheduled(requestId, visitDate, engineerName, user)` (keeps it SCHEDULED, logs RESCHEDULE) and `markUnscheduled(requestId, user)`. Read `GET /requests?status=NEW` |
 | Staff Management | None. We show the engineer name the Scheduler sets |
-| Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Only ADMIN receives `outstanding` in `GET /clients/{id}` (`Access.MONEY_READ`); every other role, ACCOUNTS too, gets no such key and no card. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
+| Accounts | Implement `crm.client.OutstandingProvider` as a bean; the Outstanding card then shows it. Read client `stateCode` and `gstin`, `app_setting.company_state_code`, and `GET /requests?status=COMPLETED` |
 | Client Feedback | Read `GET /requests?status=COMPLETED` |
 | Compliance | Read `GET /equipment` (`aerbStatus`, `licenceRegNo`, `dueStatus`) and `GET /clients/{id}` (RSO, NABH) |
 | Password Management | Read `aerbEquipmentId`, `licenceRegNo`, `eloraInstituteId`. We store no passwords |
@@ -110,88 +101,43 @@ schedule or authorise** before calling.
   - Icons less than about one icon apart share a stack; zooming in spreads them. Every position comes from the event's own
     date, so zooming never moves an icon to another day. A stack that still covers several days says so in its tooltip,
     and every line in it carries its own date.
-  - Events (the day a client was added is not one; a new client's timeline is empty): machines added, request raised / completed / cancelled (with reason), visits (planned while the
+  - Events: client and machines added, request raised / completed / cancelled (with reason), visits (planned while the
     request is SCHEDULED; a passed planned visit shows as missed), reports issued, machines "Not tested" (with reason),
     calls, meetings and notes, planned follow-ups, each machine's next QA due date, and the NABH assessment.
   - A machine whose QA date has passed is listed under **Not done** with the latest reason written for it since it fell
     due (a note tied to that machine, or a "Not tested" reason), or "No reason recorded yet" and an **Add reason** button.
-  - The strip draws `GET /clients/{id}/timeline` (`{today, items}`) and is redrawn after every log, reason or "Mark done".
-- **Client page** (`#client-dashboard/{id}`): details, QR code and the timeline strip; it has no tabs. **+ Add machine** opens
-  the Equipment Register's new machine form with this hospital already chosen; the hospital's machines are in the register.
-  - "Schedule for later" in **+ Log activity** (there is no separate Schedule button) plans a call or meeting for today or a later day; a later
+  - The strip and the Timeline tab draw the same answer of `GET /clients/{id}/timeline` (`{today, items}`) and both are
+    redrawn after every log, reason or "Mark done", so they never disagree.
+  - **+ Schedule** (or "Schedule for later" in **+ Log activity**) plans a call or meeting for today or a later day; a later
     date picked while "Already done" is chosen switches to scheduling. Something already done takes today or an earlier
     date. Scheduled items are listed under **Scheduled** below the strip (today's marked "Today") until **Mark done**;
     one whose day has passed moves to **Not done**.
 
 - A client with the same name in the same city is refused, with or without a GSTIN; so is the same name with the same GSTIN.
   `docs/crm-duplicate-clients.sql` lists pairs saved before this rule.
-- The Equipment Register opens as **cards**: one per hospital in client ID order, four in a row (three, two or one on
-  narrower screens), wrapping onto new rows; no photos and no colours. Every card is a plain white rectangle of the same
-  size (236 px high): a monogram in the button blue, the hospital's name, city and state and client ID, a small rounded chip for each
-  matching machine (short name; its
-  title gives the full name, serial number and next QA; it opens the machine) and **No. of machines**. Chips that do not
-  fit are counted on a "+N" chip that opens the hospital's machines in the table; this is worked out again when the
-  window changes size. Filters and search work as in the table. A card (or its "+N") opens the hospital **inside the
-  register** (`#equipment-register/hospital/{id}`): its details (address, licensee, contact, contact email, registered
-  mobile no., registered email ID, eLORA ID, GSTIN) and its machines with their icons, ending in an **Actions** column (ADMIN, ENGINEER): "⋯" springs out Edit and
-  Delete, as on the Client Dashboard. Delete needs the exact serial number typed; a machine that has been in a request,
-  has a tube change or is named on the timeline is refused ("decommission it instead"), so no history is lost. A machine
-  opens its page, whose hospital link leads back here. Hospital names in the register table and the due list open this
-  view too; nothing in the register leads to the Client Dashboard. A table never ends in an empty column: the Start QA
-  column shows only once the QA &amp; Reports module exists. **Cards | Table** switches view (`?view=table`); the
-  table keeps the eLORA columns, editing in place and picking machines for QR stickers.
-- The Equipment Register table follows the eLORA sheet: one row per machine, in client ID order, with its client ID,
-  hospital's name, address (address, district, state, PIN in one column), licensee (the RSO name), registered mobile and
-  mail in one Contact column and eLORA institute number, then the machine, serial number and next QA. `GET /equipment`
-  returns these hospital fields on every row.
+- The Equipment Register table follows the eLORA sheet: one row per machine with its hospital's name, address (address,
+  district, state, PIN in one column), licensee (the RSO name), registered mobile and mail in one Contact column and eLORA
+  institute number, then the machine, serial number and next QA. `GET /equipment` returns these hospital fields on every row.
 - **List tables** (Client Dashboard, Equipment Register, Service):
-  - Lists keep their fixed order (clients by name, the register by client ID, open requests first); there is no Sort menu.
+  - Lists keep their fixed order (soonest due first, open requests first); there is no Sort menu.
   - Column lines: the tables draw separate borders, so a hovered or ticked row's background never covers the lines.
   - **Export** menu (ADMIN, ACCOUNTS): CSV or JSON of every row that matches the filters, fetched page by page. The client
     CSV comes from the server (`/clients/export.csv`).
   - **Columns** can be dragged wider or narrower at a header's edge; the widths are kept in the browser; double-click the edge
     to go back. Rows arrive with a short staggered animation (none when the system asks for reduced motion).
-  - **Client Dashboard Actions** (ADMIN, ACCOUNTS): an ordinary last column with a "⋯" per row. Pressing it spins the
-    "⋯" away and three icons bloom in its place, inside the same cell, so the column beside it is never covered: Edit (the full form), Username and password (`#password-management?client={id}`, for
-    the Password Management module) and Delete. Esc or a click elsewhere folds them back.
-  - **Delete** works like deleting a GitHub repository: the button wakes up only when the client's exact name is typed.
-    A client with machines or requests is never deleted (409, "mark it inactive instead"), so no history is lost; an
-    empty one goes with its contacts, sites, documents and timeline notes, and the audit log keeps its name and code.
-  - **Register table, edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves,
-    Esc cancels). The save reads the record as saved now, changes only that field and sends it through the same PUT and
-    checks as the full form, then reloads the list. A refused value keeps the editor open with the reason and changes
-    nothing. Fields: hospital name, address (address, district, state, PIN), licensee, registered mobile and mail, eLORA
-    number (client role), serial number (machine role). Service rows have no fields that can be changed directly.
+  - **Edit in place:** hovering an editable cell shows a pen; it opens the field in the cell (Enter saves, Esc cancels).
+    The save reads the record as saved now, changes only that field and sends it through the same PUT and checks as the
+    full form, then reloads the list. A refused value keeps the editor open with the reason and changes nothing.
+    Clients: name, city, GSTIN, contact person, mobile, mail (the primary contact keeps its id). Register: hospital name,
+    address (address, district, state, PIN), licensee, registered mobile and mail, eLORA number (client role), serial
+    number (machine role). Service rows have no fields that can be changed directly, so they have no pen.
   - There is no hover card on hospitals any more; their page has everything.
-- On the Client Dashboard each client has a blue monogram (grey when inactive); a row opens the client wherever it is
-  clicked (not on its links or actions) and shows a blue bar on hover; Units is a pill; the eLORA ID has a copy
-  button on hover; Valid upto says how long is left, or how long overdue in red. All nine columns fit a 1366 px screen.
-- The Client Dashboard has no top tiles; its filters are search and type, then **Import** and Export. The list, without
-  colours, shows active and inactive clients ("inactive" under the name): client name (type under it), address (city,
-  state), licensee (`rsoName`), contact (the primary contact's name with mobile under it), email, Ins. eLORA ID, **Units**
-  (machines not decommissioned), valid upto (the earliest next QA of its machines) and Actions. `GET /clients` returns
-  `rsoName`, `contactName`, `contactPhone`, `contactEmail`. `GET /crm/summary` stays for the Dashboard module.
-- **Client import** (`#client-dashboard/import`): paste cells from Excel or choose a CSV, **Check** (nothing saved), then
-  **Import** the ready rows. The eLORA sheet's headings are understood (Hospital name, Licensee, Ins. eLORA No., Contact
-  person, Con. per. Mobile No., …); Name, City and State are needed; GSTIN, PIN and duplicate names are checked as on the form.
-- The new / edit forms fill the page beside the sidebar, so the sidebar stays in sight (on a phone it is a drawer).
-- The client form asks for the client's **Registered mobile no.** and **Registered email ID** (the `phone` and `email`
-  fields, optional so older clients and imports still save). They show on the client's page, the register's hospital
-  view and the client QR page, never in the Client Dashboard table, whose Contact and Email columns are the primary
-  contact's.
-- **QA health** (the badge on the client page) sums up a client's machines that are not decommissioned:
-  *Overdue* (any machine past its QA date), *Needs attention* (any due within 60 days or with no QA on record), *All
-  valid*, *No machines*.
+- The Client Dashboard list shows the primary contact's name, mobile and mail (`contactName`, `contactPhone`, `contactEmail`
+  on `GET /clients`).
 - Hospitals, serial numbers, phones (`tel:`) and mails (`mailto:`) in these tables are links.
-- The **ULR list is BECQ's ULR register**: one row per machine on a request (`GET /requests/items`, same filters as
-  `GET /requests`, which is unchanged for other modules and the Board). Columns: SRF no. (the request number), request
-  date, institute name, address (city, state), ULR no., QA report (Done with the report date under it, or Pending / In
-  progress / Not tested), equipment (modality, make / model, serial), QA test done date, **recalibration date**, days left
-  and reminder. Recalibration date is the next QA date: for a machine's newest issued QA report it is the machine's own
-  `next_due_date`, so it always matches the Equipment Register; a report the machine has been re-tested since keeps the
-  date it set ("Re-tested since"). Reminder: Overdue, Due soon (within the `due_soon_days` setting), Valid, QA failed,
-  Report pending, Not tested, Cancelled, Decommissioned. Search also finds a ULR or serial number. Export gives the same
-  columns. Report dates come from the QA & Reports module through `QaReportHook`.
+- The Service list shows, per request, its **ULR no.** (the NABL report numbers issued on it, `ulrNos`) and **Next QA**
+  (the soonest next QA date among its machines still in use, `nextDueDate`, with `dueStatus` and `daysLeft` for the badge).
+  The request number (BRS/…) stays the request's own number; a ULR is a report's. The search box also finds a ULR.
 - Choosing "Not accredited" clears the NABH number and dates. Contacts keep their ids when a client is edited.
 - A machine's installation date can't be after its last QA date. Machines under repair are not bundled or ticked for you on a new request,
   but can be ticked by hand.

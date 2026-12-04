@@ -145,10 +145,10 @@ class ModuleContractTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void accountsPlugsInOutstandingAndOnlyAdminSeesIt() {
+	void accountsPlugsInOutstandingAndOnlyMoneyRolesSeeIt() {
 		long id = client("KG Hospital");
-		assertThat(clients.get(id, admin)).containsEntry("outstanding", new BigDecimal("12500.50"));
-		assertThat(clients.get(id, accounts)).doesNotContainKey("outstanding").containsEntry("stateCode", "33");
+		assertThat(clients.get(id, accounts)).containsEntry("outstanding", new BigDecimal("12500.50"))
+			.containsEntry("stateCode", "33");
 		assertThat(clients.get(id, engineer)).doesNotContainKey("outstanding");
 		assertThat(clients.get(id, viewer)).doesNotContainKey("outstanding");
 	}

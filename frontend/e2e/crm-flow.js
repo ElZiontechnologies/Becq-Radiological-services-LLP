@@ -154,34 +154,28 @@ globalThis.crmFlow = async (page) => {
   });
 
   await attempt('undo', async () => {
-    // Each step waits for what it expects instead of a fixed time: a busy machine or a background browser runs the
-    // five-second undo timer late, and a toast of the step before must not be the one clicked.
-    const off = async (name) => {
+    const off = async () => {
       await page.click('[data-off]');
       await page.fill('#modal [name=reason]', 'Closed for testing');
       await page.click('#modal .btn.pri');
-      const toast = page.locator('.toast.undo', { hasText: name });
-      await toast.waitFor();
-      return toast;
+      await page.locator('.toast.undo').waitFor();
     };
-    const gone = (toast) => toast.waitFor({ state: 'detached', timeout: 15000 });
     await open(`client-dashboard/${clientId}`);
-    await gone(await off('Flow Test Hospital'));
-    await page.locator('#toasts', { hasText: 'BRS/' }).waitFor({ timeout: 10000 });
-    check('A client with an open request stays active', await page.locator('[data-off]').count() === 1);
+    await off();
+    await page.waitForTimeout(6500);
+    check('A client with an open request stays active', (await text('#toasts')).includes('BRS/') && await page.locator('[data-off]').count() === 1);
     // Nilgiri has no requests in the seed.
     await open('client-dashboard');
     await page.locator('.tbl a', { hasText: 'Nilgiri Diagnostics Lab' }).click();
-    await page.locator('[data-off]').waitFor();
-    const undo = await off('Nilgiri Diagnostics Lab');
-    await undo.locator('button').click();
-    await gone(undo);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(900);
+    await off();
+    await page.click('.toast.undo button');
+    await page.waitForTimeout(5500);
     await page.reload();
-    await page.locator('[data-off], [data-on]').first().waitFor();
+    await page.waitForTimeout(1200);
     check('Undo keeps the client active', await page.locator('[data-off]').count() === 1);
-    await gone(await off('Nilgiri Diagnostics Lab'));
-    await page.locator('[data-on]').waitFor({ timeout: 10000 });
+    await off();
+    await page.waitForTimeout(6500);
     check('Without undo it becomes inactive', await page.locator('[data-on]').count() === 1);
     await page.click('[data-on]');
     await page.waitForTimeout(900);
@@ -226,10 +220,7 @@ globalThis.crmFlow = async (page) => {
     const days = await page.evaluate(async () => (await (await fetch('/api/equipment/due-days')).json()));
     const total = days.days.reduce((n, d) => n + d.count, 0);
     check('Skyline title counts the machines', (await text('.sky-title')).startsWith(String(total)));
-    // They fade in after the fold; a background browser draws few frames, so allow it a few seconds.
-    const cornersShown = () => page.evaluate(() => getComputedStyle(document.querySelector('.sky-tr')).opacity === '1' && getComputedStyle(document.querySelector('.sky-bl')).opacity === '1');
-    for (let i = 0; i < 20 && !await cornersShown(); i++) await page.waitForTimeout(500);
-    check('Corner stats are shown in 3D', await cornersShown());
+    check('Corner stats are shown in 3D', await page.evaluate(() => getComputedStyle(document.querySelector('.sky-tr')).opacity === '1' && getComputedStyle(document.querySelector('.sky-bl')).opacity === '1'));
     const picture = () => page.evaluate(() => document.querySelector('.sky canvas').toDataURL());
     // The keyboard puts the tooltip on a known day, which also says where that building is.
     const busy = days.days.find((d) => d.date !== days.today);
@@ -308,7 +299,7 @@ globalThis.crmFlow = async (page) => {
   });
 
   await attempt('scan', async () => {
-    await open('equipment-register?view=table');
+    await open('equipment-register');
     await page.locator('.tbl a', { hasText: 'CF-20391' }).click();
     await page.waitForTimeout(900);
     const id = page.url().match(/(\d+)$/)[1];
@@ -329,14 +320,8 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('studio', async () => {
     await open('client-dashboard/new');
-    // The form fills the page beside the sidebar, which stays visible and usable.
-    const beside = () => page.evaluate(() => {
-      const r = document.querySelector('.studio-page').getBoundingClientRect();
-      const nav = document.querySelector('.nav').getBoundingClientRect();
-      return Math.round(r.left) === Math.round(nav.right) && Math.round(r.right) === innerWidth && Math.round(r.height) === innerHeight
-        && document.elementFromPoint(nav.left + 40, nav.top + 200)?.closest('.nav') !== null;
-    });
-    check('New client fills the page beside the sidebar, which stays visible', await beside());
+    const size = await page.evaluate(() => { const r = document.querySelector('.studio-page').getBoundingClientRect(); return Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; });
+    check('New client fills the page', size);
     await page.fill('[name=name]', 'Preview Hospital');
     check('Preview follows typing', (await text('.st-card')).includes('Preview Hospital'));
     await page.fill('[name=city]', 'Salem');
@@ -345,7 +330,7 @@ globalThis.crmFlow = async (page) => {
     await page.waitForTimeout(700);
     check('Close leaves the form', page.url().endsWith('#client-dashboard'));
     await open('equipment-register/new');
-    check('New machine form also keeps the sidebar visible', await beside());
+    check('New machine fills the page', await page.evaluate(() => document.querySelector('.studio-page').getBoundingClientRect().width.toFixed() === String(innerWidth)));
   });
 
   await attempt('filters stay', async () => {
@@ -441,7 +426,7 @@ globalThis.crmFlow = async (page) => {
   await attempt('inline edit', async () => {
     const kgApi = () => page.evaluate(async () => (await fetch('/api/clients/1')).json());
     const before = await kgApi();
-    await open('equipment-register?view=table');
+    await open('equipment-register');
     const contact = () => page.locator('.tbl tbody tr', { hasText: 'CF-20391' }).first().locator('td[data-edit=contact]');
     await contact().hover();
     await page.waitForTimeout(300);
@@ -464,101 +449,23 @@ globalThis.crmFlow = async (page) => {
     await page.keyboard.press('Escape');
     check('Nothing is saved from a refused edit', (await kgApi()).email === before.email);
 
-    // Client list: an Actions "⋯" per row springs out edit, logins and delete.
     await open('client-dashboard');
-    const kgRow = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first();
-    check('Each row has one "⋯" in an Actions column, no pen on single cells', await page.locator('.tbl tbody td[data-edit]').count() === 0
-      && await page.locator('.tbl tbody .act-cell .ra-more').count() === await page.locator('.tbl tbody tr').count()
-      && (await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()))).at(-1) === 'Actions');
-    check('Actions is an ordinary column: not pinned, no shadow, lines up with its header', await kgRow.locator('.act-cell').evaluate((td) => {
-      const th = [...td.closest('table').querySelectorAll('thead th')].at(-1).getBoundingClientRect();
-      const box = td.getBoundingClientRect();
-      return getComputedStyle(td).position === 'static' && getComputedStyle(td).boxShadow === 'none'
-        && Math.abs(box.left - th.left) <= 1 && Math.abs(box.right - th.right) <= 1;
-    }));
-    check('The three icons are hidden until "⋯" is pressed', await kgRow.locator('.ra-icons').evaluate((x) => getComputedStyle(x).visibility === 'hidden'));
-    await kgRow.locator('.ra-more').click();
+    const person = page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().locator('td[data-edit=contactName]');
+    await person.hover();
+    await person.locator('.dt-pen').click();
+    await page.fill('.dt-form [name=v]', 'Sample Contact A1');
+    await page.press('.dt-form [name=v]', 'Enter');
     await page.waitForTimeout(1500);
-    check('The icons open inside the Actions cell, in place of "⋯", covering nothing next to it', await kgRow.evaluate((tr) => {
-      const td = tr.querySelector('.act-cell').getBoundingClientRect();
-      return getComputedStyle(tr.querySelector('.ra-more')).visibility === 'hidden' && [...tr.querySelectorAll('.ra-btn')]
-        .every((b) => { const r = b.getBoundingClientRect(); return r.left >= td.left && r.right <= td.right && r.top >= td.top && r.bottom <= td.bottom; });
-    }));
-    const icons = await kgRow.locator('.ra-btn').evaluateAll((all) => all.map((b) => ({ label: b.getAttribute('aria-label'), href: b.getAttribute('href'), shown: getComputedStyle(b).opacity === '1' })));
-    check('"⋯" springs out Edit, Username and password, Delete', icons.length === 3 && icons.every((i) => i.shown)
-      && icons[0].href === '#client-dashboard/1/edit' && icons[1].href === '#password-management?client=1' && /^Delete/.test(icons[2].label), JSON.stringify(icons));
-    check('Opening is animated (bounce)', await kgRow.locator('.ra-btn').first().evaluate((b) => getComputedStyle(b).animationName === 'ra-pop'));
-    await page.keyboard.press('Escape');
-    check('Esc folds the icons back and focus returns to "⋯"', !(await kgRow.locator('.row-act').getAttribute('class')).includes('open')
-      && await kgRow.locator('.ra-more').evaluate((b) => document.activeElement === b));
-    await kgRow.locator('.ra-more').click();
-    await page.waitForTimeout(500);
-    await kgRow.locator('.ra-btn').first().click();
-    await page.waitForURL(/client-dashboard\/1\/edit$/);
-    await page.waitForTimeout(700);
-    await page.fill('[name=rsoName]', 'Dr Licensee Test');
-    await page.click('.form-actions .btn.pri');
-    await page.waitForURL(/client-dashboard\/1$/);
-    await page.waitForTimeout(700);
-    const kgNow = await kgApi();
-    check('Saving the row\'s form changes only what was typed', kgNow.rsoName === 'Dr Licensee Test' && kgNow.gstin === before.gstin
-      && kgNow.city === before.city && JSON.stringify(kgNow.contacts) === JSON.stringify(before.contacts));
-    await open('client-dashboard');
-    check('The list shows the change', (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Dr Licensee Test'));
-  });
-
-  await attempt('client import and delete', async () => {
-    await open('client-dashboard');
-    check('Client Dashboard: no top tiles, no QA health or Active filter, an Import button', await page.locator('#view .strip, #view .stat').count() === 0
-      && await page.locator('[data-f=health], [data-f=active]').count() === 0 && await page.locator('[data-import]').count() === 1);
-    const total = (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total));
-    check('The list shows active and inactive clients together', await page.locator('.tbl tbody tr').count() === total, `${total}`);
-    await page.click('[data-import]');
-    await page.waitForURL(/client-dashboard\/import$/);
-    await page.click('[data-sample]');
-    await page.click('[data-check]');
-    await page.locator('[data-import]').waitFor();
-    const checked = await text('[data-result]');
-    check('Import check: 1 row ready, the bad PIN row refused with its reason', checked.includes('1 row ready') && /PIN/.test(checked), checked.replace(/\s+/g, ' ').slice(0, 160));
-    check('Check saves nothing', (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total)) === total);
-    await page.click('[data-import]');
-    await page.waitForTimeout(1200);
-    check('Import saves the ready row', (await text('[data-result]')).includes('1 client imported'));
-    const imported = await page.evaluate(async () => (await (await fetch('/api/clients?q=Sample%20Ortho&active=&page=1')).json()).items[0]);
-    check('Imported client has every column as in the sheet', imported && imported.city === 'Salem' && imported.pin === '636007' && imported.rsoName === 'Dr. A. Kumar'
-      && imported.eloraInstituteId === 'TN-99001' && imported.contactName === 'Ravi S' && imported.contactPhone === '9876500001' && imported.contactEmail === 'ravi@sample.example', JSON.stringify(imported));
-
-    const openDelete = async (name) => {
-      await open('client-dashboard');
-      const row = page.locator('.tbl tbody tr', { hasText: name }).first();
-      await row.locator('.ra-more').click();
-      await page.waitForTimeout(500);
-      await row.locator('[data-delete]').click();
-      await page.locator('#modal [name=confirm]').waitFor();
-    };
-    await openDelete('KG Hospital');
-    const go = page.locator('#modal .btn.pri');
-    check('Delete button stays off until the exact name is typed', await go.isDisabled());
-    await page.fill('#modal [name=confirm]', 'KG hospital');
-    check('A near miss keeps it off', await go.isDisabled());
-    await page.fill('#modal [name=confirm]', 'KG Hospital');
-    await go.click();
-    await page.waitForTimeout(900);
-    check('A client with machines is not deleted; the dialog says why', (await text('#modal')).includes("can't be deleted")
-      && (await page.evaluate(async () => (await fetch('/api/clients/1')).status)) === 200);
-    await page.keyboard.press('Escape');
-    await openDelete('Sample Ortho Clinic');
-    await page.fill('#modal [name=confirm]', 'Sample Ortho Clinic');
-    await page.locator('#modal .btn.pri').click();
-    await page.waitForTimeout(1200);
-    check('An empty client is deleted and leaves the list', (await page.evaluate(async (id) => (await fetch('/api/clients/' + id)).status, imported.id)) === 404
-      && await page.locator('.tbl tbody tr', { hasText: 'Sample Ortho Clinic' }).count() === 0);
+    const after = (await kgApi()).contacts;
+    const primary = (list) => list.find((k) => k.isPrimary);
+    check('Contact person edits the primary contact and keeps its id', primary(after).name === 'Sample Contact A1' && primary(after).id === primary(before.contacts).id
+      && after.length === before.contacts.length && (await page.locator('.tbl tbody tr', { hasText: 'KG Hospital' }).first().innerText()).includes('Sample Contact A1'));
   });
 
   await attempt('resize and lines', async () => {
     await open('service');
     check('There is no Sort menu', await page.locator('[data-sort]').count() === 0);
-    await open('equipment-register?view=table');
+    await open('equipment-register');
     await page.locator('.tbl tbody tr').nth(2).hover();
     const lines = await page.evaluate(() => {
       const t = document.querySelector('.tbl');
@@ -650,10 +557,10 @@ globalThis.crmFlow = async (page) => {
     await page.click('#modal .btn.pri');
     await page.waitForTimeout(1500);
     check('The reason shows at once on the strip', (await page.locator('.hl-missed').innerText()).includes('RSO on leave until Monday'));
-    const tips = await page.evaluate(async () => (await (await fetch('/api/clients/1/timeline')).json()).items.map((e) => e.type));
-    check('The timeline has no "Client added" event', !tips.includes('CLIENT_ADDED') && !(await text('.hl')).includes('Client added'));
-    // Scheduling: "Schedule for later" in + Log activity, or a later date while "Already done" is chosen, plans a call or visit.
-    check('The timeline has no separate + Schedule button', await page.locator('.hl [data-schedule]').count() === 0);
+    await page.click('[data-tab=Timeline]');
+    await page.waitForTimeout(900);
+    check('The Timeline tab shows the same reason', (await text('[data-tab-body]')).includes('RSO on leave until Monday'));
+    // Scheduling: + Schedule, or a later date while "Already done" is chosen, plans a call or visit.
     await page.click('.hl [data-log]');
     await page.locator('#modal [name=body]').waitFor();
     const later = await page.evaluate(() => { const d = new Date(Date.now() + 3 * 86400000); return d.toISOString().slice(0, 10); });
@@ -661,9 +568,8 @@ globalThis.crmFlow = async (page) => {
     await page.locator('#modal [name=date]').dispatchEvent('change');
     check('A later date switches the dialog to scheduling', await page.getAttribute('#modal [data-when=PLANNED]', 'aria-checked') === 'true' && (await text('#modal .btn.pri')) === 'Schedule');
     await page.keyboard.press('Escape');
-    await page.click('.hl [data-log]');
+    await page.click('.hl [data-schedule]');
     await page.locator('#modal [name=body]').waitFor();
-    await page.click('#modal [data-when=PLANNED]');
     check('The schedule dialog has focus, so Esc reaches it', await page.evaluate(() => document.querySelector('#modal').contains(document.activeElement)));
     const dateBox = await page.evaluate(() => { const d = document.querySelector('#modal [name=date]'); return { value: d.value, min: d.min }; });
     check('Schedule can be for today, not before, and offers no Note', dateBox.value === dateBox.min && dateBox.min.length === 10
@@ -707,179 +613,52 @@ globalThis.crmFlow = async (page) => {
     await page.mouse.move(2, 2);
   });
 
-  await attempt('pages of 10 rows', async () => {
-    await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
-    await open('equipment-register?view=table');
-    const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
-    const seen = new Set();
-    const pages = Math.ceil(total / 10);
-    for (let n = 1; n <= pages; n++) {
-      if (n > 1) { await page.click(`.pager-num[data-go="${n}"]`); await page.waitForTimeout(900); }
-      const rows = await page.$$eval('.tbl tbody tr', (all) => all.map((r) => r.cells[8].innerText.trim().split('\n')[0]));
-      check(`Page ${n} shows at most 10 rows`, rows.length <= 10 && rows.length > 0, rows.length);
-      rows.forEach((s) => seen.add(s));
-    }
-    check('Paging through shows every machine once', seen.size === total, `${seen.size} of ${total}`);
-    if (total > 10) {
-      await page.selectOption('[data-size]', '25');
-      await page.waitForTimeout(900);
-      check('Rows per page 25 shows up to 25 and is remembered', await page.locator('.tbl tbody tr').count() === Math.min(25, total)
-        && await page.evaluate(() => localStorage.getItem('becq.pageSize.10')) === '25');
-      await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
-    }
-  });
-
-  await attempt('ULR register', async () => {
+  await attempt('service ULR and next QA', async () => {
     await open('service');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
-    const want = ['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'];
-    check('ULR list follows BECQ\'s sheet, one row per machine', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
-    const { rows, machines } = await page.evaluate(async () => ({
-      rows: await (await fetch('/api/requests/items')).json(),
-      machines: (await (await fetch('/api/requests')).json()).items.reduce((n, r) => n + r.machines, 0)
-    }));
-    check('Every machine on every request is one row, none missing or doubled', rows.total === machines, `${rows.total} rows, ${machines} machines`);
-    const issued = rows.items.find((x) => x.ulrNo && x.reminder !== 'RETESTED');
-    const machine = await page.evaluate(async (id) => (await fetch('/api/equipment/' + id)).json(), issued.equipmentId);
-    check('Recalibration date is the machine\'s next QA date', issued.recalibrationDate === machine.nextDueDate, `${issued.recalibrationDate} / ${machine.nextDueDate}`);
-    const row = page.locator('.tbl tbody tr', { hasText: issued.ulrNo });
-    const fmt = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
-    check('The row shows the ULR, Done with the report date under it, and the recalibration date', await row.count() === 1
-      && (await row.locator('td').nth(5).innerText()).startsWith('Done') && (await row.innerText()).includes(fmt(issued.recalibrationDate)), await row.innerText());
-    await page.fill('[data-search]', issued.ulrNo.toLowerCase());
+    check('Service list has ULR no. and Next QA columns', heads.slice(3, 6).join('|') === 'Machines|ULR no.|Next QA', heads.join(' | '));
+    const api = await page.evaluate(async () => (await (await fetch('/api/requests?page=1')).json()).items.find((r) => r.ulrNos));
+    const row = page.locator('.tbl tbody tr', { hasText: api.requestNo }).first();
+    check('A request shows the same ULR as the API', (await row.innerText()).includes(api.ulrNos), api.requestNo + ' · ' + api.ulrNos);
+    await page.fill('[data-search]', api.ulrNos.split(', ')[0].toLowerCase());
     await page.waitForTimeout(1200);
-    check('Searching a ULR finds its row', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(issued.requestNo));
-  });
-
-  await attempt('register cards', async () => {
-    await open('equipment-register');
-    await page.locator('.hcard').first().waitFor();
-    const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1')).json());
-    const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => {
-      const box = c.getBoundingClientRect();
-      const chips = c.querySelector('.hchips').getBoundingClientRect();
-      const visible = [...c.querySelectorAll('.hchip')].filter((x) => !x.hidden);
-      const more = c.querySelector('.hchip.more');
-      return {
-        name: c.querySelector('.hcard-name').textContent.trim(), count: Number(c.querySelector('[data-count]').textContent),
-        chips: visible.filter((x) => x !== more).length, more: more.hidden ? 0 : Number(more.textContent.slice(1)),
-        top: Math.round(box.top), height: Math.round(box.height), inside: visible.every((x) => x.getBoundingClientRect().bottom <= chips.bottom + 1)
-      };
-    }));
-    check('Cards: one per hospital, in client ID order, with the number of machines', shown.length === api.items.length
-      && shown.every((s, i) => s.name === api.items[i].name && s.count === api.items[i].machines.length), JSON.stringify(shown.map((s) => s.count)));
-    check('Every machine has a chip; those that do not fit are counted on +N', shown.every((s, i) => s.chips + s.more === api.items[i].machines.length && s.chips > 0),
-      JSON.stringify(shown.map((s) => [s.chips, s.more])));
-    check('Every card has the same size and its chips stay inside it', new Set(shown.map((s) => s.height)).size === 1 && shown.every((s) => s.inside), JSON.stringify(shown.map((s) => s.height)));
-    check('Cards fill the row (four on a laptop) and wrap, no sideways scroll', shown.filter((s) => s.top === shown[0].top).length === 4
-      && await page.evaluate(() => document.querySelector('.hcards').scrollWidth <= document.querySelector('.hcards').clientWidth));
-    const kg = page.locator('.hcard', { hasText: 'KG Hospital' });
-    const kgApi = api.items.find((h) => h.name === 'KG Hospital');
-    const firstChip = kg.locator('.hchip').first();
-    check('A hospital card shows its city and state, and a chip names its machine and serial', (await kg.locator('.hcard-place').first().innerText()).startsWith(`${kgApi.city}, ${kgApi.state}`)
-      && (await firstChip.getAttribute('title')).includes(kgApi.machines[0].serialNo) && (await firstChip.getAttribute('href')) === `#equipment-register/${kgApi.machines[0].id}`);
-    // A card opens the hospital inside the register: details and machines, never the Client Dashboard.
-    await kg.locator('.hcard-foot').click();
-    await page.waitForURL(/#equipment-register\/hospital\/\d+$/);
-    await page.waitForTimeout(900);
-    const hid = page.url().match(/hospital\/(\d+)$/)[1];
-    const mine = await page.evaluate(async (id) => (await (await fetch('/api/equipment?clientId=' + id)).json()).items.map((m) => m.serialNo), hid);
-    const listed = await page.$$eval('.tbl tbody tr', (trs) => trs.map((tr) => tr.cells[1].innerText.trim()));
-    check('Card opens the hospital in the register with all its machines (icons, serials)', JSON.stringify(listed.sort()) === JSON.stringify([...mine].sort())
-      && await page.locator('.tbl tbody .modality svg').count() === mine.length && (await text('#view h2')).includes(kgApi.name), listed.join(', '));
-    check('Nothing on the hospital view leads to the Client Dashboard', await page.locator('#view a[href^="#client-dashboard"]').count() === 0);
-    const machineHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
-    check('Machines list ends in an Actions column (no empty column), one "⋯" per machine', machineHeads.at(-1) === 'Actions' && machineHeads.every(Boolean)
-      && await page.locator('.tbl tbody .act-cell .ra-more').count() === mine.length, machineHeads.join(' | '));
-    // A machine that has been in a request is refused; one added by mistake (imported, never used) is deleted.
-    const used = await page.evaluate(async (id) => {
-      const reqs = (await (await fetch('/api/requests?clientId=' + id)).json()).items;
-      for (const r of reqs) { const d = await (await fetch('/api/requests/' + r.id)).json(); if (d.items.length) return d.items[0].serialNo; }
-      return null;
-    }, hid);
-    const machineDelete = async (serial) => {
-      const row = page.locator('.tbl tbody tr', { hasText: serial }).first();
-      await row.locator('.ra-more').click();
-      await page.waitForTimeout(500);
-      await row.locator('[data-delete]').click();
-      await page.locator('#modal [name=confirm]').waitFor();
-      await page.fill('#modal [name=confirm]', serial);
-      await page.locator('#modal .btn.pri').click();
-      await page.waitForTimeout(1200);
-    };
-    if (used) {
-      await machineDelete(used);
-      check(`Delete refuses ${used} (it has been in a request) and says to decommission`, (await text('#modal')).includes('Decommission')
-        && (await page.evaluate(async (s) => (await (await fetch('/api/equipment?q=' + s)).json()).total, used)) === 1);
-      await page.keyboard.press('Escape');
-    }
-    const editHref = await page.locator('.tbl tbody tr', { hasText: 'SAMPLE-001' }).first().locator('.ra-btn').first().getAttribute('href');
-    await machineDelete('SAMPLE-001');
-    check('Edit opens the machine form; Delete with the serial typed removes a machine added by mistake', /^#equipment-register\/\d+\/edit$/.test(editHref || '')
-      && await page.locator('.tbl tbody tr', { hasText: 'SAMPLE-001' }).count() === 0
-      && (await page.evaluate(async () => (await (await fetch('/api/equipment?q=SAMPLE-001')).json()).total)) === 0);
-    const kept = mine.find((s) => s !== 'SAMPLE-001');
-    await page.locator('.tbl tbody a', { hasText: kept }).click();
-    await page.waitForURL(/#equipment-register\/\d+$/);
-    await page.waitForTimeout(700);
-    check('A machine opens its details; its hospital link goes back to the hospital view', (await text('#view h2')).includes(kept)
-      && await page.locator(`#view a[href="#equipment-register/hospital/${hid}"]`).count() === 1);
-    await open('equipment-register');
-    await page.click('[data-view=table]');
-    await page.waitForTimeout(900);
-    check('Table switch keeps the table view', page.url().includes('view=table') && await page.locator('.tbl tbody tr').count() > 0);
-    await page.click('[data-view=cards]');
-    await page.waitForTimeout(900);
-    check('Cards switch goes back', !page.url().includes('view=') && await page.locator('.hcard').count() > 0);
-
-    check('Cards have no photo', await page.locator('.hcard img').count() === 0);
-    await open('client-dashboard/1/edit');
-    check('The client form has no photo field', await page.locator('input[type=file]').count() === 0);
+    check('Searching a ULR finds its request', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(api.requestNo));
   });
 
   await attempt('register columns', async () => {
-    await open('equipment-register?view=table');
+    await open('equipment-register');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
-    check('Equipment rows show no request numbers (those are in ULR)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
+    check('Equipment rows show no request numbers (those are in Service)', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
-    await open('equipment-register?view=table');
-    const want = ['Client ID', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
+    await open('equipment-register');
+    const want = ['S.No', 'Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
     check('Register shows the eLORA sheet columns', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
-    const codes = await page.$$eval('.tbl tbody tr', (rows) => rows.map((r) => r.cells[1].innerText.trim()));
-    check('Register rows go in client ID order', codes.length > 3 && codes.every((c, i) => i === 0 || codes[i - 1] <= c), codes.join(' '));
     const row = page.locator('.tbl tbody tr:has-text("CF-20391")').first();
     const cells = await row.innerText();
     check('A machine row has its hospital details', ['KG Hospital', 'Arts College Road, Coimbatore, Tamil Nadu, 641018', '0422 2345678', 'office@kg.example'].every((s) => cells.includes(s)), cells.replace(/\s+/g, ' '));
-    check('Hospital (opens it in the register), serial, phone and mail are links', await row.locator('a[href^="#equipment-register/hospital/"]').count() === 1
-      && await row.locator('a[href^="#client-dashboard/"]').count() === 0 && await row.locator('a[href^="#equipment-register/"]').count() === 2
+    check('Hospital, serial, phone and mail are links', await row.locator('a[href^="#client-dashboard/"]').count() === 1 && await row.locator('a[href^="#equipment-register/"]').count() === 1
       && await row.locator('a[href^="tel:"]').count() === 1 && await row.locator('a[href^="mailto:"]').count() === 1);
     await open('client-dashboard');
-    const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
-    const clientWant = ['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', 'Units', 'Valid upto', 'Actions'];
-    check('Client list has the agreed columns (Units, Actions)', clientWant.every((h, i) => clientHeads[i] === h) && clientHeads.length === clientWant.length, clientHeads.join(' | '));
+    const clientHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    check('Client list shows the contact person', clientHeads.slice(3, 6).join('|') === 'Contact person|Con. per. mobile no.|Con. per. mail ID', clientHeads.join(' | '));
     const kg = page.locator('.tbl tbody tr:has-text("KG Hospital")').first();
-    const api = (await page.evaluate(async () => (await (await fetch('/api/clients?q=KG%20Hospital')).json()).items)).find((c) => c.name === 'KG Hospital');
-    const kgCells = (await kg.locator('td').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-    check('A client row matches the API', kgCells[0].includes('Hospital') && !kgCells[0].includes(api.clientCode) && kgCells[1] === `${api.city}, ${api.state}`
-      && kgCells[2] === (api.rsoName || '–') && kgCells[3].includes(api.contactName) && kgCells[5] === (api.eloraInstituteId || '–')
-      && kgCells[6] === String(api.machines) && kgCells.length === 9, kgCells.join(' | '));
-    check('Contact mobile and email are linked', await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
-    check('The client list has no colour dots or coloured badges', await page.locator('.tbl .dot, .tbl tbody .badge').count() === 0);
+    check('Contact person, mobile and mail are shown and linked', (await kg.innerText()).includes('Sample Contact A')
+      && await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
   });
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
     'equipment-register/due?tab=NO_QA', 'equipment-register/due?month=2027-01', 'equipment-register/import', 'equipment-register/new', 'equipment-register/1',
     'equipment-register/1/edit', 'service', 'service?view=board', 'service?status=NEW', 'service/new', 'service/1', 'service/5', 'equipment-register/1/scan', 'client-dashboard/1/scan', 'qa-reports/new?equipment=1&modality=C_ARM', 'scheduler'];
-  await attempt('client page', async () => {
+  await attempt('tabs', async () => {
     await open('client-dashboard/1');
-    check('The client page has no tabs (Equipment, Requests, Timeline, …)', await page.locator('#view [data-tab], #view .tabs').count() === 0);
+    for (const tab of ['Requests', 'Timeline', 'Contacts', 'Reports', 'Invoices', 'Feedback']) {
+      await page.click(`[data-tab=${tab}]`);
+      await page.waitForTimeout(400);
+      const body = await text('[data-tab-body]');
+      check(`Tab ${tab}`, body.length > 5 && !body.includes('went wrong'));
+    }
     check('NABH countdown', /NABH assessment in \d+ days/.test(await text('#view')));
-    await page.click('#view a:has-text("+ Add machine")');
-    await page.waitForURL(/#equipment-register\/new\?client=1$/);
-    await page.waitForTimeout(900);
-    check('+ Add machine opens the Equipment Register form with this hospital chosen', (await text('.st-top')).includes('Equipment Register')
-      && (await text('#view')).includes('KG Hospital'), (await text('.st-top')).replace(/\s+/g, ' '));
   });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of routes) {

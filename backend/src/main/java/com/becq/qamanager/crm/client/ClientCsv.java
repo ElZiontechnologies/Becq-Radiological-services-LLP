@@ -9,9 +9,7 @@ final class ClientCsv {
 	private static final String BOM = "\uFEFF";
 	private static final String[][] COLUMNS = { { "clientCode", "Client code" }, { "name", "Name" }, { "type", "Type" },
 			{ "city", "City" }, { "district", "District" }, { "state", "State" }, { "pin", "PIN" }, { "phone", "Phone" },
-			{ "email", "Email" }, { "gstin", "GSTIN" }, { "eloraInstituteId", "eLORA ID" }, { "rsoName", "Licensee" },
-			{ "contactName", "Contact person" }, { "contactPhone", "Contact mobile" }, { "contactEmail", "Contact email" },
-			{ "nabhStatus", "NABH status" },
+			{ "email", "Email" }, { "gstin", "GSTIN" }, { "eloraInstituteId", "eLORA ID" }, { "nabhStatus", "NABH status" },
 			{ "machines", "Machines" }, { "earliestDue", "Earliest QA due" }, { "health", "QA health" },
 			{ "active", "Active" } };
 
