@@ -72,7 +72,7 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  body.innerHTML = pageHead('AERB reports', canEdit() ? '<button class="btn pri" id="coAdd">+ Add report</button>' : '') +
+  body.innerHTML = pageHead('AERB Certificates', canEdit() ? '<button class="btn pri" id="coAdd">+ Add report</button>' : '') +
     `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
