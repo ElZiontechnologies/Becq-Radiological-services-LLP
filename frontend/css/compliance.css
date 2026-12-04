@@ -78,3 +78,6 @@
   .fit-list .tbl td.num, .fit-list .tbl .btn { white-space: nowrap; }
   .fit-list.wide-list .tbl th:first-child { white-space: nowrap; }
 }
+
+/* Under a table that grows: how many are shown, and Show more in the middle */
+.list-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 4px; color: var(--mut); font-size: 12.5px; }

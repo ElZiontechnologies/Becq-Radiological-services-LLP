@@ -1,6 +1,7 @@
 // What is inside the open vault: a table of the saved logins, and the clients with their machines and registration IDs.
 
-import { MODALITIES, debounce, empty, esc, facts, field, get, input, modal, onClick, options, pager, post, put, query, refuse, searchBox, select, skeleton, table, textarea, toast } from '../core.js';
+import { MODALITIES, debounce, empty, esc, facts, field, get, input, modal, onClick, options, post, put, query, refuse, searchBox, select, skeleton, table, textarea, toast } from '../core.js';
+import { growingList } from '../compliance/list.js';
 import { rowMenu } from '../compliance/menu.js';
 import { del } from './index.js';
 
@@ -39,35 +40,25 @@ const secret = (c) => `<span class="vault-secret"><code data-secret="${c.id}">${
 const manage = (c, vault) => rowMenu(`<button data-copy="${c.id}">Copy password</button>${vault.canEdit
   ? `<button data-edit="${c.id}">Edit</button><button data-reset="${c.id}">Reset password</button><button class="co-danger" data-delete="${c.id}">Delete</button>` : ''}`);
 
-/** A searchable, paged table of logins or of clients. vault = { guard, canEdit } */
-export function showList(host, vault, view = { tab: 'logins', q: '', page: 1 }) {
+/** A searchable table of logins or of clients. vault = { guard, canEdit } */
+export function showList(host, vault, view = { tab: 'logins', q: '', pages: 1 }) {
   const tab = TABS[view.tab];
   host.innerHTML = `<div class="vault-tabs">${Object.entries(TABS).map(([key, t]) => `<button class="btn sm${key === view.tab ? ' pri' : ''}" data-tab="${key}">${t.label}</button>`).join('')}</div>
     <div class="filters">${searchBox('Search client, serial number, registration ID or username', view.q)}</div><div data-list>${skeleton(5)}</div>`;
   const list = host.querySelector('[data-list]');
-  let latest = 0;
-  const load = async () => {
-    const mine = ++latest;
-    let result;
-    try {
-      result = await vault.guard(get(tab.url + query({ q: view.q, page: view.page })));
-    } catch (error) {
-      list.innerHTML = empty(error.message);
-      return;
+  // The search runs on the server over every record, not only the rows on screen.
+  const load = () => growingList(list, {
+    heads: tab.heads, word: tab.word, none: tab.none, pages: view.pages, keep: (n) => { view.pages = n; },
+    fetch: (page) => vault.guard(get(tab.url + query({ q: view.q, page }))),
+    row: (item, no) => tab.row(item, vault, no),
+    wire: (rows, items, reload) => {
+      onClick(rows, '[data-client]', (b) => showClient(host, vault, Number(b.dataset.client), view));
+      wireLogins(rows, vault, items, reload);
     }
-    // A slower, older search must not replace a newer one.
-    if (mine !== latest) return;
-    view.page = result.page;
-    list.innerHTML = result.items.length
-      ? `<div class="wide-list fit-list">${table(tab.heads, result.items.map((item, i) => tab.row(item, vault, (result.page - 1) * result.pageSize + i + 1)))}</div>` + pager(result, tab.word)
-      : empty(tab.none);
-    onClick(list, '[data-client]', (b) => showClient(host, vault, Number(b.dataset.client), view));
-    onClick(list, '[data-page]', (b) => { view.page += Number(b.dataset.page); load(); });
-    wireLogins(list, vault, result.items, load);
-  };
-  onClick(host, '[data-tab]', (b) => showList(host, vault, { tab: b.dataset.tab, q: view.q, page: 1 }));
+  });
+  onClick(host, '[data-tab]', (b) => showList(host, vault, { tab: b.dataset.tab, q: view.q, pages: 1 }));
   const type = debounce(load);
-  host.querySelector('[data-search]').addEventListener('input', (e) => { view.q = e.target.value.trim(); view.page = 1; type(); });
+  host.querySelector('[data-search]').addEventListener('input', (e) => { view.q = e.target.value.trim(); view.pages = 1; type(); });
   load();
 }
 
@@ -115,7 +106,7 @@ function wireLogins(root, vault, logins, reload) {
   };
 
   onClick(root, '[data-show]', (b) => attempt(b, async () => {
-    const cell = root.querySelector(`[data-secret="${b.dataset.show}"]`);
+    const cell = b.closest('tr').querySelector('[data-secret]');
     const password = await reveal(b.dataset.show, 'SHOW');
     cell.textContent = password;
     clearTimeout(cell.hideTimer);

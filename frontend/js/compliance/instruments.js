@@ -2,7 +2,8 @@
 
 import { rowMenu } from './menu.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
-import { empty, pageHead, pager, skeleton, table } from '../core.js';
+import { growingList } from './list.js';
+import { pageHead, skeleton } from '../core.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -10,7 +11,7 @@ const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 /** h = { ctx, sendForm, canEdit, fmtDate, daysText } from index.js */
 export function renderInstruments(body, h) {
   const { esc, api } = h.ctx;
-  let page = 1;
+  let pages = 1;
   body.innerHTML = pageHead('Testing equipments', h.canEdit ? '<button class="btn pri" data-add>+ Add equipment</button>' : '') +
     `<div data-form></div><div data-list>${skeleton(5)}</div><div data-preview></div>`;
   const list = body.querySelector('[data-list]');
@@ -21,34 +22,37 @@ export function renderInstruments(body, h) {
   const badge = (i) => `<span class="co-badge ${i.status.toLowerCase()}">${LABEL[i.status]}</span>`;
   const file = (x) => fileCell(x, esc, h.canEdit);
 
-  async function load() {
-    const r = await api(`${BASE}?page=${page}`);
-    if (!r.ok) { list.className = 'co-error'; list.textContent = (r.data && r.data.error) || 'Could not load instruments.'; return; }
-    list.className = '';
-    const rows = r.data.items;
-    page = r.data.page;
-    const first = (r.data.page - 1) * r.data.pageSize + 1;
-    const heads = ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Report', ...(h.canEdit ? [''] : [])];
-    list.innerHTML = rows.length ? '<div class="wide-list fit-list">' + table(heads, rows.map((i, n) => `<tr>
-        <td class="num">${first + n}</td>
+  function load() {
+    growingList(list, {
+      word: 'equipment', none: 'No equipment yet.', pages, keep: (n) => { pages = n; },
+      heads: ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Report', ...(h.canEdit ? [''] : [])],
+      fetch: async (page) => {
+        const r = await api(`${BASE}?page=${page}`);
+        if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load instruments.');
+        return r.data;
+      },
+      row: (i, no) => `<tr>
+        <td class="num">${no}</td>
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="nw">${esc(i.serialNo)}</td>
         <td class="nw">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td><td>${file(i)}</td>
-        ${h.canEdit ? `<td class="right">${rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`)}</td>` : ''}</tr>`)) +
-      '</div>' + pager(r.data, 'equipment') : empty('No equipment yet.');
-    list.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page += Number(b.dataset.page); preview.innerHTML = ''; load(); }));
-    wireFiles(list, { rows, base: BASE, host: () => preview, api, sendForm: h.sendForm, reload: load });
-    list.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-      const x = rows.find((i) => i.id === Number(b.dataset.view));
-      viewFile(preview, x, x.serialNo, esc);
-    }));
-    list.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(rows.find((i) => i.id === Number(b.dataset.edit)))));
-    list.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
-      const i = rows.find((x) => x.id === Number(b.dataset.delete));
-      if (!confirm(`Delete ${i.name} (${i.serialNo})? Its report is deleted too. This can't be undone.`)) return;
-      const x = await api(`${BASE}/${i.id}`, { method: 'DELETE' });
-      if (!x.ok) alert((x.data && x.data.error) || 'Could not delete.');
-      load();
-    }));
+        ${h.canEdit ? `<td class="right">${rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`)}</td>` : ''}</tr>`,
+      wire: (box, rows, reload) => {
+        const find = (id) => rows.find((i) => i.id === Number(id));
+        wireFiles(box, { rows, base: BASE, host: () => preview, api, sendForm: h.sendForm, reload });
+        box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+          const x = find(b.dataset.view);
+          viewFile(preview, x, x.serialNo, esc);
+        }));
+        box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(find(b.dataset.edit))));
+        box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
+          const i = find(b.dataset.delete);
+          if (!confirm(`Delete ${i.name} (${i.serialNo})? Its report is deleted too. This can't be undone.`)) return;
+          const x = await api(`${BASE}/${i.id}`, { method: 'DELETE' });
+          if (!x.ok) alert((x.data && x.data.error) || 'Could not delete.');
+          reload();
+        }));
+      }
+    });
   }
 
   /** fields: [name, label, type, required, value] */
