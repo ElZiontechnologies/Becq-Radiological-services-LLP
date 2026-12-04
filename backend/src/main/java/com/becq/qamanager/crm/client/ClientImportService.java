@@ -1,5 +1,7 @@
 package com.becq.qamanager.crm.client;
 
+import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,6 +17,7 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,6 +26,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Brings clients in from Excel. Every row runs through the same {@link ClientService#create} as the form (GSTIN, PIN,
  * duplicate names and every other check), in its own transaction: a bad row never blocks or half-saves another. A dry
  * run does the same work and rolls it back, so "Ready" really means the row would be saved.
+ * <p>
+ * A row naming a client that is already registered (same name and city, or same GSTIN) is reported as a duplicate. The
+ * dry run also tries updating that client, so the page can offer "Update" only where it would work. A row sent with
+ * {@code _mode = update} fills the client's details from the file and keeps whatever the file leaves blank.
  */
 @Service
 public class ClientImportService {
@@ -39,7 +46,7 @@ public class ClientImportService {
 			Map.entry("state", "state"), Map.entry("pin", "pin"), Map.entry("pincode", "pin"), Map.entry("gstin", "gstin"),
 			Map.entry("elora", "elora"), Map.entry("eloraid", "elora"), Map.entry("elorainstituteid", "elora"),
 			Map.entry("inselorano", "elora"), Map.entry("inseloraid", "elora"), Map.entry("licensee", "rso"),
-			Map.entry("rso", "rso"), Map.entry("rsoname", "rso"), Map.entry("rsoapprovalno", "rsoNo"),
+			Map.entry("rso", "rso"), Map.entry("rsoname", "rso"), Map.entry("rsoapprovalno", "rsoNo"), Map.entry("rsono", "rsoNo"),
 			Map.entry("contact", "contact"), Map.entry("contactperson", "contact"), Map.entry("designation", "designation"),
 			Map.entry("contactphone", "contactPhone"), Map.entry("contactmobile", "contactPhone"),
 			Map.entry("conpermobileno", "contactPhone"), Map.entry("contactemail", "contactEmail"),
@@ -49,12 +56,20 @@ public class ClientImportService {
 			"diagnosticcenter", "DIAGNOSTIC_CENTRE", "scancentre", "DIAGNOSTIC_CENTRE", "dentalclinic", "DENTAL_CLINIC",
 			"dental", "DENTAL_CLINIC", "lab", "LAB", "laboratory", "LAB", "other", "OTHER");
 
+	/** The row key the page sets when the user chose to update an already registered client. */
+	static final String MODE = "_mode";
+
 	private final ClientService clients;
+	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
 
-	public ClientImportService(ClientService clients, PlatformTransactionManager transactions) {
+	public ClientImportService(ClientService clients, JdbcClient jdbc, PlatformTransactionManager transactions) {
 		this.clients = clients;
+		this.jdbc = jdbc;
 		this.perRow = new TransactionTemplate(transactions);
+	}
+
+	record Existing(long id, String code, String name) {
 	}
 
 	public Map<String, Object> importRows(List<Map<String, String>> rows, boolean dryRun, SessionUser user) {
@@ -68,13 +83,26 @@ public class ClientImportService {
 		Set<String> seen = new HashSet<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
+		int created = 0;
+		int updated = 0;
+		int duplicates = 0;
 		for (int i = 0; i < rows.size(); i++) {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
-			String error = importRow(fields(rows.get(i)), seen, dryRun, user, result);
+			boolean update = "update".equals(rows.get(i).get(MODE));
+			String error = importRow(fields(rows.get(i)), update, seen, dryRun, user, result);
 			result.put("ok", error == null);
+			if (Boolean.TRUE.equals(result.get("duplicate"))) {
+				duplicates++;
+			}
 			if (error == null) {
 				valid++;
+				if ("update".equals(result.get("action"))) {
+					updated++;
+				}
+				else {
+					created++;
+				}
 			}
 			else {
 				result.put("error", error);
@@ -85,7 +113,9 @@ public class ClientImportService {
 		summary.put("rows", results);
 		summary.put("valid", valid);
 		summary.put("invalid", rows.size() - valid);
-		summary.put("imported", dryRun ? 0 : valid);
+		summary.put("duplicates", duplicates);
+		summary.put("imported", dryRun ? 0 : created);
+		summary.put("updated", dryRun ? 0 : updated);
 		return summary;
 	}
 
@@ -102,7 +132,7 @@ public class ClientImportService {
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> f, Set<String> seen, boolean dryRun, SessionUser user,
+	private String importRow(Map<String, String> f, boolean update, Set<String> seen, boolean dryRun, SessionUser user,
 			Map<String, Object> result) {
 		try {
 			result.put("name", f.get("name"));
@@ -114,6 +144,25 @@ public class ClientImportService {
 			if (seen.contains(key)) {
 				return "This client and city appear twice in the file";
 			}
+			Existing existing = existing(f);
+			if (existing != null) {
+				seen.add(key);
+				result.put("duplicate", true);
+				result.put("existing", existing.code() + " · " + existing.name());
+				result.put("clientCode", existing.code());
+				if (!update) {
+					if (dryRun) {
+						String updateError = attempt(() -> save(existing, f, true, user));
+						if (updateError != null) {
+							result.put("updateError", updateError);
+						}
+					}
+					return "This client is already registered as " + existing.code();
+				}
+				save(existing, f, dryRun, user);
+				result.put("action", "update");
+				return null;
+			}
 			ClientForm form = form(f);
 			perRow.executeWithoutResult(status -> {
 				Map<String, Object> saved = clients.create(form, user);
@@ -123,6 +172,7 @@ public class ClientImportService {
 					result.remove("clientCode");
 				}
 			});
+			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same name look like a repeat.
 			seen.add(key);
 			return null;
@@ -133,6 +183,95 @@ public class ClientImportService {
 		catch (DataIntegrityViolationException ex) {
 			return "This row conflicts with an existing record";
 		}
+	}
+
+	/** Runs the work and returns why it was refused, or null. */
+	private static String attempt(Runnable work) {
+		try {
+			work.run();
+			return null;
+		}
+		catch (IllegalArgumentException | ApiException ex) {
+			return ex.getMessage();
+		}
+		catch (DataIntegrityViolationException ex) {
+			return "This row conflicts with an existing record";
+		}
+	}
+
+	/** The registered client this row repeats: the same rule as the form's duplicate check (name with city or GSTIN). */
+	private Existing existing(Map<String, String> f) {
+		return jdbc.sql("""
+				SELECT id, client_code, name
+				FROM client
+				WHERE name_norm = :name
+				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)))
+				ORDER BY active DESC, id
+				LIMIT 1""")
+			.param("name", Checks.normName(f.get("name")))
+			.param("city", Objects.requireNonNullElse(f.get("city"), ""))
+			.param("gstin", f.get("gstin"), Types.VARCHAR)
+			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name")))
+			.optional()
+			.orElse(null);
+	}
+
+	/** Updates a registered client with the file's details, keeping what the file leaves blank. */
+	private void save(Existing existing, Map<String, String> f, boolean dryRun, SessionUser user) {
+		perRow.executeWithoutResult(status -> {
+			Map<String, Object> now = clients.get(existing.id(), user);
+			clients.update(existing.id(), merged(now, f), user);
+			if (dryRun) {
+				status.setRollbackOnly();
+			}
+		});
+	}
+
+	@SuppressWarnings("unchecked")
+	static ClientForm merged(Map<String, Object> now, Map<String, String> f) {
+		List<ClientForm.Contact> contacts = new ArrayList<>();
+		for (Map<String, Object> c : (List<Map<String, Object>>) now.getOrDefault("contacts", List.of())) {
+			contacts.add(new ClientForm.Contact(text(c.get("name")), text(c.get("designation")), text(c.get("phone")),
+					text(c.get("email")), Boolean.TRUE.equals(c.get("isPrimary")), ((Number) c.get("id")).longValue()));
+		}
+		if (f.get("contact") != null) {
+			String wanted = Checks.normName(f.get("contact"));
+			int at = -1;
+			for (int i = 0; i < contacts.size(); i++) {
+				if (Checks.normName(contacts.get(i).name()).equals(wanted)) {
+					at = i;
+				}
+			}
+			if (at >= 0) {
+				ClientForm.Contact old = contacts.get(at);
+				contacts.set(at, new ClientForm.Contact(old.name(), or(f.get("designation"), old.designation()),
+						or(f.get("contactPhone"), old.phone()), or(f.get("contactEmail"), old.email()), old.isPrimary(), old.id()));
+			}
+			else {
+				contacts.add(new ClientForm.Contact(f.get("contact"), f.get("designation"), f.get("contactPhone"),
+						f.get("contactEmail"), contacts.isEmpty(), null));
+			}
+		}
+		return new ClientForm(text(now.get("name")), f.get("type") == null ? text(now.get("type")) : type(f.get("type")),
+				or(f.get("phone"), text(now.get("phone"))), or(f.get("email"), text(now.get("email"))),
+				or(f.get("address"), text(now.get("address"))), or(f.get("city"), text(now.get("city"))),
+				or(f.get("district"), text(now.get("district"))), or(f.get("state"), text(now.get("state"))),
+				or(f.get("pin"), text(now.get("pin"))), or(f.get("gstin"), text(now.get("gstin"))),
+				or(f.get("elora"), text(now.get("eloraInstituteId"))), or(f.get("rso"), text(now.get("rsoName"))),
+				or(f.get("rsoNo"), text(now.get("rsoApprovalNo"))), text(now.get("nabhStatus")), text(now.get("nabhNo")),
+				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts);
+	}
+
+	private static String or(String fromFile, String stored) {
+		return fromFile != null ? fromFile : stored;
+	}
+
+	private static String text(Object value) {
+		return value == null ? null : value.toString();
+	}
+
+	private static LocalDate date(Object value) {
+		return value == null ? null : LocalDate.parse(value.toString());
 	}
 
 	private static ClientForm form(Map<String, String> f) {

@@ -4,7 +4,8 @@ import {
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
-import { parseCells } from '../cells.js';
+import { importWizard } from './importer.js';
+import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
 import { addressOf, hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
@@ -495,44 +496,17 @@ CL-0001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
 CL-0001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
 CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
 
+
+/**
+ * Machines from Excel, any layout: the columns are matched to our fields, Check runs every row through the machine
+ * form's own rules without saving, and machines that are already registered can be skipped or updated.
+ */
 function importPage(box) {
   if (!allowed(box, can.editEquipment(), 'import machines')) return;
-  box.innerHTML = pageHead('Import machines', '<a class="btn" href="#equipment-register">Back</a>') +
-    `<ol class="steps"><li class="on">1 Paste or upload</li><li>2 Check</li><li>3 Import</li></ol>
-    <p class="sub">Copy the cells from Excel with the heading row and paste them here, or choose a CSV file. Columns: Client (code or exact name), Modality, Serial no., Make, Model, AERB status, Licence no., Tube, kVp, mA, Room, Installation date, Last QA date, Frequency, Status.</p>
-    <textarea class="paste" data-text rows="8" aria-label="Cells to import" spellcheck="false"></textarea>
-    <div class="actions"><label class="btn">Choose CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden data-file></label><button class="btn" data-sample>Use sample rows</button><button class="btn pri" data-check>Check</button></div><div data-result></div>`;
-  const text = $('[data-text]', box);
-  const result = $('[data-result]', box);
-  const step = (n) => $$('.steps li', box).forEach((li, i) => li.classList.toggle('on', i < n));
-  const clear = () => { result.innerHTML = ''; step(1); };
-  text.addEventListener('input', clear);
-  $('[data-sample]', box).addEventListener('click', () => { text.value = SAMPLE; clear(); });
-  $('[data-file]', box).addEventListener('change', async (e) => {
-    const [file] = e.target.files;
-    if (file) { text.value = await file.text(); clear(); }
-    e.target.value = '';
+  importWizard(box, {
+    kind: 'equipment', title: 'Import machines', back: '#equipment-register', noun: 'machine', endpoint: '/api/equipment/import',
+    fields: EQUIPMENT_IMPORT_FIELDS, sample: SAMPLE, done: { href: '#equipment-register', label: 'Open the register' },
+    hint: 'Upload any machine list from Excel. Its columns can have any names and be in any order; you match them in the next step. The client must already be registered (its code or exact name).',
+    columns: [['Modality', (r) => (r.modality ? modality(r.modality) : '–')], ['Serial no.', (r) => esc(r.serialNo || '–')]]
   });
-
-  $('[data-check]', box).addEventListener('click', (e) => busy(e.target, async () => {
-    const rows = parseCells(text.value);
-    if (!rows.length) refuse(null, 'Paste a heading row and at least one machine');
-    const checked = await post('/api/equipment/import', { rows, dryRun: true });
-    step(2);
-    draw(checked, rows);
-  }));
-
-  function draw(checked, rows) {
-    result.innerHTML = `<p><b>${plural(checked.valid, 'row')} ready</b>${checked.invalid ? ` · ${checked.invalid} with a problem, which will be left out` : ''}</p>` +
-      table(['Row', 'Result', 'Modality', 'Serial no.'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green', 'check') : badge(r.error, 'red long', 'close')}</td><td>${r.modality ? modality(r.modality) : '–'}</td><td>${esc(r.serialNo || '–')}</td></tr>`)) +
-      `<div class="actions"><button class="btn pri" data-import ${checked.valid ? '' : 'disabled'}>Import ${plural(checked.valid, 'ready row')}</button></div>`;
-    $('[data-import]', result).addEventListener('click', (e) => busy(e.target, async () => {
-      const ready = rows.filter((_, i) => checked.rows[i].ok);
-      const saved = await post('/api/equipment/import', { rows: ready, dryRun: false });
-      step(3);
-      const failed = saved.rows.filter((r) => !r.ok);
-      result.innerHTML = `<div class="note ${failed.length ? 'amber' : 'green'}"><b>${plural(saved.imported, 'machine')} imported.</b> ${failed.map((r) => `${esc(r.serialNo)}: ${esc(r.error)}`).join(' · ')} <a href="#equipment-register">Open the register</a></div>`;
-      toast(`${plural(saved.imported, 'machine')} imported`);
-    }));
-  }
 }

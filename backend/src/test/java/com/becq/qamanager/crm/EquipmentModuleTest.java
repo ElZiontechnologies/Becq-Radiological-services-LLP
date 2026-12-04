@@ -422,4 +422,36 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(results.get(4).get("error")).asString().contains("registration number");
 		assertThat(count("equipment")).isEqualTo(1);
 	}
+
+	/**
+	 * A registered serial is a duplicate. "_mode" update fills in the file's details and keeps the rest; a row naming
+	 * another client can't update it.
+	 */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importOffersToUpdateARegisteredMachine() {
+		long kg = client("KG Hospital");
+		client("Sri Murugan Scans");
+		long id = equipment.create(machineForm(kg, "C_ARM", "CF-20391", null, "TB-771", "IN_SERVICE"), admin);
+		List<Map<String, String>> rows = List.of(
+				Map.of("client", "CL-0001", "modality", "C-Arm", "serial", "cf 20391", "room", "OT 3", "tube", "TB-771A"),
+				Map.of("client", "CL-0002", "modality", "C-Arm", "serial", "CF/20391", "room", "OT 9"));
+
+		Map<String, Object> dry = imports.importRows(rows, true, engineer);
+		List<Map<String, Object>> results = (List<Map<String, Object>>) dry.get("rows");
+		assertThat(results.get(0)).containsEntry("duplicate", true).doesNotContainKey("updateError");
+		assertThat(results.get(1).get("error")).asString().contains("twice");
+
+		Map<String, Object> other = ((List<Map<String, Object>>) imports.importRows(List.of(rows.get(1)), true, engineer).get("rows")).getFirst();
+		assertThat(other).containsEntry("duplicate", true);
+		assertThat(other.get("updateError")).asString().contains("registered to KG Hospital");
+
+		Map<String, String> update = new java.util.HashMap<>(rows.get(0));
+		update.put("_mode", "update");
+		assertThat(imports.importRows(List.of(update), false, engineer)).containsEntry("updated", 1).containsEntry("imported", 0);
+		Map<String, Object> now = equipment.get(id);
+		assertThat(now).containsEntry("room", "OT 3").containsEntry("tubeSerial", "TB-771A").containsEntry("make", "Siemens")
+			.containsEntry("model", "Cios").containsEntry("qaFrequencyMonths", 24);
+		assertThat(count("equipment")).isEqualTo(1);
+	}
 }

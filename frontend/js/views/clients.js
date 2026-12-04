@@ -4,7 +4,8 @@ import {
   fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
-import { parseCells } from '../cells.js';
+import { importWizard } from './importer.js';
+import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
@@ -123,49 +124,19 @@ const CLIENT_SAMPLE = 'Hospital name\tType\tAddress\tCity\tDistrict\tState\tPinc
   'Sample Ortho Clinic\tHospital\t5, Main Road\tSalem\tSalem\tTamil Nadu\t636007\t\tDr. A. Kumar\tTN-99001\tRavi S\t9876500001\travi@sample.example\n' +
   'Sample Scan Centre\tScan centre\t\tErode\tErode\tTamil Nadu\t6380\t\t\t\tPriya\t9876500002\t';
 
+
 /**
- * Clients from Excel: paste the cells (or a CSV), Check runs every row through the client form's own rules without
- * saving, and Import saves only the rows that were ready. The eLORA sheet's headings are understood.
+ * Clients from Excel, any layout: the columns are matched to our fields, Check runs every row through the client form's
+ * own rules without saving, and clients that are already registered can be skipped or updated.
  */
 function importPage(box) {
   if (!allowed(box, can.editClients(), 'import clients')) return;
-  box.innerHTML = pageHead('Import clients', '<a class="btn" href="#client-dashboard">Back</a>') +
-    `<ol class="steps"><li class="on">1 Paste or upload</li><li>2 Check</li><li>3 Import</li></ol>
-    <p class="sub">Copy the cells from Excel with the heading row and paste them here, or choose a CSV file. Columns: Hospital name, Type, Phone, Email, Address, City, District, State, Pincode, GSTIN, Licensee, Ins. eLORA No., Contact person, Designation, Con. per. Mobile No., Con. per. Mail ID. Name, City and State are needed.</p>
-    <textarea class="paste" data-text rows="8" aria-label="Cells to import" spellcheck="false"></textarea>
-    <div class="actions"><label class="btn">Choose CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" hidden data-file></label><button class="btn" data-sample>Use sample rows</button><button class="btn pri" data-check>Check</button></div><div data-result></div>`;
-  const text = $('[data-text]', box);
-  const result = $('[data-result]', box);
-  const step = (n) => $$('.steps li', box).forEach((li, i) => li.classList.toggle('on', i < n));
-  const clear = () => { result.innerHTML = ''; step(1); };
-  text.addEventListener('input', clear);
-  $('[data-sample]', box).addEventListener('click', () => { text.value = CLIENT_SAMPLE; clear(); });
-  $('[data-file]', box).addEventListener('change', async (e) => {
-    const [file] = e.target.files;
-    if (file) { text.value = await file.text(); clear(); }
-    e.target.value = '';
+  importWizard(box, {
+    kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
+    fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
+    hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
+    columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
   });
-  $('[data-check]', box).addEventListener('click', (e) => busy(e.target, async () => {
-    const rows = parseCells(text.value);
-    if (!rows.length) refuse(null, 'Paste a heading row and at least one client');
-    const checked = await post('/api/clients/import', { rows, dryRun: true });
-    step(2);
-    draw(checked, rows);
-  }));
-
-  function draw(checked, rows) {
-    result.innerHTML = `<p><b>${plural(checked.valid, 'row')} ready</b>${checked.invalid ? ` · ${checked.invalid} with a problem, which will be left out` : ''}</p>` +
-      table(['Row', 'Result', 'Client name', 'City'], checked.rows.map((r) => `<tr><td>${r.row}</td><td>${r.ok ? badge('Ready', 'green', 'check') : badge(r.error, 'red long', 'close')}</td><td>${esc(r.name || '–')}</td><td>${esc(r.city || '–')}</td></tr>`)) +
-      `<div class="actions"><button class="btn pri" data-import ${checked.valid ? '' : 'disabled'}>Import ${plural(checked.valid, 'ready row')}</button></div>`;
-    $('[data-import]', result).addEventListener('click', (e) => busy(e.target, async () => {
-      const ready = rows.filter((_, i) => checked.rows[i].ok);
-      const saved = await post('/api/clients/import', { rows: ready, dryRun: false });
-      step(3);
-      const failed = saved.rows.filter((r) => !r.ok);
-      result.innerHTML = `<div class="note ${failed.length ? 'amber' : 'green'}"><b>${plural(saved.imported, 'client')} imported.</b> ${failed.map((r) => `${esc(r.name)}: ${esc(r.error)}`).join(' · ')} <a href="#client-dashboard">Open the Client Dashboard</a></div>`;
-      toast(`${plural(saved.imported, 'client')} imported`);
-    }));
-  }
 }
 
 /* ---------- Form ---------- */

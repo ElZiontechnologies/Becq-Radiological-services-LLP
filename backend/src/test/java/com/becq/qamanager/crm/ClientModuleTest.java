@@ -330,6 +330,35 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> imports.importRows(rows, true, engineer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
+	/** A registered client in the file is a duplicate; with "_mode" update it fills in the file's details and keeps the rest. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importOffersToUpdateARegisteredClient() {
+		long kg = (long) clients.create(new ClientForm("KG Hospital", "HOSPITAL", "0422 2200001", null, "Arts College Road", "Coimbatore",
+				null, "Tamil Nadu", null, null, "TN-10231", null, null, null, null, null, null,
+				List.of(new ClientForm.Contact("Anitha", "Manager", "9843000001", null, true, null))), admin).get("id");
+		Map<String, String> row = Map.of("name", "kg  hospital", "city", "Coimbatore", "email", "front@kg.example",
+				"contact", "Ravi", "contactPhone", "9843000002");
+
+		Map<String, Object> dry = imports.importRows(List.of(row), true, accounts);
+		Map<String, Object> result = ((List<Map<String, Object>>) dry.get("rows")).getFirst();
+		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "CL-0001 · KG Hospital")
+			.doesNotContainKey("updateError");
+		assertThat(dry).containsEntry("duplicates", 1);
+		assertThat(clients.get(kg, admin).get("email")).isNull();
+
+		Map<String, String> update = new java.util.HashMap<>(row);
+		update.put("_mode", "update");
+		Map<String, Object> saved = imports.importRows(List.of(update), false, accounts);
+		assertThat(saved).containsEntry("imported", 0).containsEntry("updated", 1).containsEntry("valid", 1);
+		Map<String, Object> now = clients.get(kg, admin);
+		assertThat(now).containsEntry("email", "front@kg.example").containsEntry("phone", "0422 2200001")
+			.containsEntry("eloraInstituteId", "TN-10231").containsEntry("address", "Arts College Road");
+		assertThat((List<Map<String, Object>>) now.get("contacts")).extracting(c -> c.get("name"), c -> c.get("isPrimary"))
+			.containsExactly(org.assertj.core.groups.Tuple.tuple("Anitha", true), org.assertj.core.groups.Tuple.tuple("Ravi", false));
+		assertThat(count("client")).isEqualTo(1);
+	}
+
 	/**
 	 * A visit the Scheduler booked shows on the timeline at once, "engineer to be assigned"; once an engineer is
 	 * assigned it is the request's visit, shown once with the engineer.
