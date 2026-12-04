@@ -72,7 +72,7 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  body.innerHTML = pageHead('AERB reports', canEdit() ? '<button class="btn pri" id="coAdd">+ Add report</button>' : '') +
+  body.innerHTML = pageHead('AERB Certificates', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
     `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
@@ -83,11 +83,11 @@ function loadList(body) {
   const { esc, api } = ctx;
   const preview = body.querySelector('[data-preview]');
   growingList(body.querySelector('#coList'), {
-    word: 'report', none: 'No reports yet.', pages, keep: (n) => { pages = n; },
-    heads: ['S.No', 'Type', 'Report no.', 'Valid from', 'Valid until', 'Status', 'Report', ...(canEdit() ? [''] : [])],
+    word: 'certificate', none: 'No certificates yet.', pages, keep: (n) => { pages = n; },
+    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'Certificate', ...(canEdit() ? [''] : [])],
     fetch: async (page) => {
       const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
-      if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load reports.');
+      if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
       return r.data;
     },
     row: (a, no) => `<tr>
@@ -114,7 +114,7 @@ function loadList(body) {
 }
 
 async function remove(body, a) {
-  if (!confirm(`Delete report ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
+  if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
   const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
   if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
   loadList(body);
@@ -125,14 +125,14 @@ function openForm(body, a) {
   const box = body.querySelector('#coForm');
   const v = (x) => esc(x == null ? '' : x);
   const form = openDialog(box, `<form class="form co-form" novalidate>
-    <h4>${a ? 'Edit report' : 'Add report'}</h4>
+    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
     <div class="co-grid">
       <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
         .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
-      <div><label for="cfNo">Report number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
+      <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
-      <div class="co-span"><label for="cfFile">Report (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
