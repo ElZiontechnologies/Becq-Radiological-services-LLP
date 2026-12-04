@@ -186,6 +186,9 @@ import { renderCompliance } from './compliance/index.js';
     return false;
   }
 
+  // No Google sign-in on the server yet: say so instead of doing nothing.
+  $('#googleBtn').addEventListener('click', () => setError('Google sign-in is coming soon. Use your username and password for now.'));
+
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const username = $('#lu').value.trim();
