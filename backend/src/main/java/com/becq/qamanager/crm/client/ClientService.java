@@ -176,7 +176,7 @@ public class ClientService {
 		}
 
 		// Money is left out of the response for other roles, not just hidden on the page.
-		if (Access.has(user, Access.MONEY_READ)) {
+		if (Access.has(user, Access.OUTSTANDING_READ)) {
 			OutstandingProvider accounts = outstanding.getIfAvailable();
 			client.put("outstanding", accounts == null ? null : accounts.outstanding(id).orElse(null));
 		}
