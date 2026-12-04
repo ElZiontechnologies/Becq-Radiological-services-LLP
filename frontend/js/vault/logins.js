@@ -1,6 +1,7 @@
 // What is inside the open vault: a table of the saved logins, and the clients with their machines and registration IDs.
 
-import { MODALITIES, debounce, empty, esc, facts, field, get, input, modal, onClick, options, pager, post, put, query, searchBox, select, skeleton, table, textarea, toast } from '../core.js';
+import { MODALITIES, debounce, empty, esc, facts, field, get, input, modal, onClick, options, pager, post, put, query, refuse, searchBox, select, skeleton, table, textarea, toast } from '../core.js';
+import { rowMenu } from '../compliance/menu.js';
 import { del } from './index.js';
 
 const PORTALS = { AERB_ELORA: 'AERB eLORA', EMAIL: 'Email', PACS_RIS: 'PACS / RIS', HIS: 'HIS', VENDOR: 'Vendor portal', OTHER: 'Other' };
@@ -33,8 +34,10 @@ const machineName = (m) => [MODALITIES[m.modality] || m.modality, [m.make, m.mod
 const ids = (pairs) => pairs.filter(([, v]) => v).map(([k, v]) => `<small>${k}: ${esc(v)}</small>`).join('') || '–';
 const portal = (c) => `${esc(PORTALS[c.portal])}${/^https?:\/\//i.test(c.loginUrl || '') ? `<small><a href="${esc(c.loginUrl)}" target="_blank" rel="noopener noreferrer">Open site</a></small>` : ''}`;
 const secret = (c) => `<span class="vault-secret"><code data-secret="${c.id}">${HIDDEN}</code>
-  <button class="btn sm" data-show="${c.id}">Show</button><button class="btn sm" data-copy="${c.id}">Copy</button></span>`;
-const manage = (c, vault) => (vault.canEdit ? `<span class="vault-actions"><button class="btn sm" data-edit="${c.id}">Edit</button><button class="btn sm" data-delete="${c.id}">Delete</button></span>` : '');
+  <button class="btn sm" data-show="${c.id}">Show</button></span>`;
+/** The three-dot menu of a login. Everyone with the vault open may copy; only an Admin changes anything. */
+const manage = (c, vault) => rowMenu(`<button data-copy="${c.id}">Copy password</button>${vault.canEdit
+  ? `<button data-edit="${c.id}">Edit</button><button data-reset="${c.id}">Reset password</button><button class="co-danger" data-delete="${c.id}">Delete</button>` : ''}`);
 
 /** A searchable, paged table of logins or of clients. vault = { guard, canEdit } */
 export function showList(host, vault, view = { tab: 'logins', q: '', page: 1 }) {
@@ -97,7 +100,7 @@ async function showClient(host, vault, clientId, view) {
   wireLogins(host, vault, credentials, reload);
 }
 
-/** Connects the Show, Copy, Edit and Delete buttons of the logins on screen. */
+/** Connects the Show button and the menu of the logins on screen. */
 function wireLogins(root, vault, logins, reload) {
   const find = (id) => logins.find((c) => c.id === Number(id));
   const reveal = async (id, use) => (await vault.guard(post(`/api/vault/credentials/${id}/reveal`, { use }))).password;
@@ -129,6 +132,7 @@ function wireLogins(root, vault, logins, reload) {
     toast('Password copied');
   }));
   onClick(root, '[data-edit]', (b) => openForm(vault, {}, find(b.dataset.edit), reload));
+  onClick(root, '[data-reset]', (b) => openReset(vault, find(b.dataset.reset), reload));
   onClick(root, '[data-delete]', (b) => {
     const c = find(b.dataset.delete);
     if (!confirm(`Delete the ${PORTALS[c.portal]} login ${c.username}? This can't be undone.`)) return;
@@ -139,6 +143,27 @@ function wireLogins(root, vault, logins, reload) {
   });
 }
 
+const passwordField = (label, required) => field('password', label, input('password', '', 'type="password" maxlength="200" autocomplete="new-password"'), { required, wide: true });
+// Read from the input itself: formValues trims, and a password is saved exactly as typed.
+const typedPassword = () => document.querySelector('#f-password').value;
+
+/** Replaces only the password; the rest of the login stays as saved. */
+function openReset(vault, c, done) {
+  modal({
+    title: `Reset password of ${c.username}`,
+    body: passwordField('New password', true),
+    submit: 'Reset password',
+    onSubmit: async () => {
+      const password = typedPassword();
+      if (!password) refuse('password', 'Enter the new password');
+      const { portal: kind, loginUrl, username, notes } = c;
+      await vault.guard(put(`/api/vault/credentials/${c.id}`, { portal: kind, loginUrl, username, notes, password }));
+      toast('Password reset');
+      done();
+    }
+  });
+}
+
 function openForm(vault, owner, c, done) {
   const v = c || {};
   modal({
@@ -146,12 +171,11 @@ function openForm(vault, owner, c, done) {
     body: field('portal', 'Portal', select('portal', options(PORTALS, v.portal, 'Choose portal')), { required: true, wide: true }) +
       field('loginUrl', 'Login URL', input('loginUrl', v.loginUrl || '', 'maxlength="300" inputmode="url"'), { wide: true }) +
       field('username', 'Username', input('username', v.username || '', 'maxlength="150" autocomplete="off"'), { required: true, wide: true }) +
-      field('password', c ? 'New password (blank keeps the saved one)' : 'Password', input('password', '', 'type="password" maxlength="200" autocomplete="new-password"'), { required: !c, wide: true }) +
+      (c ? '' : passwordField('Password', true)) +
       field('notes', 'Notes', textarea('notes', v.notes || '', 'rows="2" maxlength="500"'), { wide: true }),
     submit: 'Save',
     onSubmit: async (values) => {
-      // Read from the input itself: formValues trims, and a password is saved exactly as typed.
-      const body = { ...values, ...owner, password: document.querySelector('#f-password').value };
+      const body = { ...values, ...owner, password: c ? null : typedPassword() };
       await vault.guard(c ? put(`/api/vault/credentials/${c.id}`, body) : post('/api/vault/credentials', body));
       toast('Saved');
       done();

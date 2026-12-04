@@ -28,7 +28,7 @@ export function renderInstruments(body, h) {
     const rows = r.data.items;
     page = r.data.page;
     const first = (r.data.page - 1) * r.data.pageSize + 1;
-    const heads = ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ...(h.canEdit ? [''] : [])];
+    const heads = ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Report', ...(h.canEdit ? [''] : [])];
     list.innerHTML = rows.length ? '<div class="wide-list">' + table(heads, rows.map((i, n) => `<tr>
         <td class="num">${first + n}</td>
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="nw">${esc(i.serialNo)}</td>
@@ -44,7 +44,7 @@ export function renderInstruments(body, h) {
     list.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(rows.find((i) => i.id === Number(b.dataset.edit)))));
     list.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
       const i = rows.find((x) => x.id === Number(b.dataset.delete));
-      if (!confirm(`Delete ${i.name} (${i.serialNo})? Its certificate is deleted too. This can't be undone.`)) return;
+      if (!confirm(`Delete ${i.name} (${i.serialNo})? Its report is deleted too. This can't be undone.`)) return;
       const x = await api(`${BASE}/${i.id}`, { method: 'DELETE' });
       if (!x.ok) alert((x.data && x.data.error) || 'Could not delete.');
       load();
@@ -87,7 +87,7 @@ export function renderInstruments(body, h) {
     form(formBox, i ? 'Edit equipment' : 'Add equipment', [
       ['name', 'Name', 'text', true, v.name], ['instrumentType', 'Type', 'text', true, v.instrumentType], ['make', 'Make', 'text', true, v.make],
       ['model', 'Model', 'text', false, v.model], ['serialNo', 'Serial number', 'text', true, v.serialNo], ['rangeText', 'Range', 'text', false, v.rangeText],
-      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Certificate (PDF, JPG, PNG, up to 2 MB)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
+      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Report (PDF, JPG, PNG, up to 2 MB)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
       ['remarks', 'Remarks', 'text', false, v.remarks]
     ], BASE + (i ? `/${i.id}` : ''), i ? 'PUT' : 'POST', () => { preview.innerHTML = ''; load(); });
   }

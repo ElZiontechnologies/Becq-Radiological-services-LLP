@@ -30,7 +30,7 @@ export async function viewFile(host, x, title, esc) {
   const isPdf = /\.pdf$/i.test(x.fileName);
   const dialog = openPopup(host, `<div class="co-preview"><div class="co-card-head"><h3>${esc(title)}</h3>
     <div class="co-actions">${downloadButton(x, esc)}<button class="btn sm" data-close autofocus>Close</button></div></div>
-    <div data-file>${isPdf ? '' : `<img class="co-image" src="/api/files/${x.fileId}" alt="Certificate">`}</div></div>`, 'co-viewer');
+    <div data-file>${isPdf ? '' : `<img class="co-image" src="/api/files/${x.fileId}" alt="Report">`}</div></div>`, 'co-viewer');
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   if (!isPdf) return;
   const box = dialog.querySelector('[data-file]');
