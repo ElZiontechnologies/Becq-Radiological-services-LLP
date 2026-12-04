@@ -3,7 +3,9 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
+import { growingList } from './list.js';
+import { pageHead, skeleton } from '../core.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -15,7 +17,7 @@ const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, me }
-let page = 1;
+let pages = 1;       // how many pages of certificates are open
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -70,61 +72,49 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  body.innerHTML =
-    '<section class="co-card">' +
-    '<div class="co-card-head"><h3>AERB certificates</h3>' +
-    '<div class="co-actions">' +
-    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
-    '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
+  body.innerHTML = pageHead('AERB reports', canEdit() ? '<button class="btn pri" id="coAdd">+ Add report</button>' : '') +
+    `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
 }
 
-async function loadList(body) {
+function loadList(body) {
   const { esc, api } = ctx;
-  const box = body.querySelector('#coList');
-  const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
-  if (!r.ok) {
-    box.className = 'co-error';
-    box.textContent = (r.data && r.data.error) || 'Could not load certificates.';
-    return;
-  }
-  const rows = r.data.items;
-  page = r.data.page;
-  box.className = '';
-  if (!rows.length) {
-    box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
-    return;
-  }
-  box.innerHTML =
-    '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
-    '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
-    (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    rows.map((a) => `<tr>
+  const preview = body.querySelector('[data-preview]');
+  growingList(body.querySelector('#coList'), {
+    word: 'report', none: 'No reports yet.', pages, keep: (n) => { pages = n; },
+    heads: ['S.No', 'Type', 'Report no.', 'Valid from', 'Valid until', 'Status', 'Report', ...(canEdit() ? [''] : [])],
+    fetch: async (page) => {
+      const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
+      if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load reports.');
+      return r.data;
+    },
+    row: (a, no) => `<tr>
+      <td class="num">${no}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
-      <td class="co-mono">${esc(a.certificateNo)}</td>
-      <td class="co-fit">${fmtDate(a.validFrom)}</td>
-      <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
-      <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
+      <td class="nw">${esc(a.certificateNo)}</td>
+      <td class="nw">${fmtDate(a.validFrom)}</td>
+      <td class="nw">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
+      <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
-      ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
-    </tr>`).join('') +
-    '</tbody></table></div>' + pagerBar(r.data) + '<div data-preview></div>';
-
-  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
-
-  wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
-  box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>
-    { const row = rows.find((a) => a.id === Number(b.dataset.view)); viewFile(box.querySelector('[data-preview]'), row, row.certificateNo, esc); }));
-  box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
-    openForm(body, rows.find((a) => a.id === Number(b.dataset.edit)))));
-  box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () =>
-    remove(body, rows.find((a) => a.id === Number(b.dataset.delete)))));
+      ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
+    </tr>`,
+    wire: (box, rows, reload) => {
+      const find = (id) => rows.find((a) => a.id === Number(id));
+      wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => preview, api, sendForm, reload });
+      box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+        const row = find(b.dataset.view);
+        viewFile(preview, row, row.certificateNo, esc);
+      }));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(body, find(b.dataset.edit))));
+      box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(body, find(b.dataset.delete))));
+    }
+  });
 }
 
 async function remove(body, a) {
-  if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
+  if (!confirm(`Delete report ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
   const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
   if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
   loadList(body);
@@ -135,14 +125,14 @@ function openForm(body, a) {
   const box = body.querySelector('#coForm');
   const v = (x) => esc(x == null ? '' : x);
   const form = openDialog(box, `<form class="form co-form" novalidate>
-    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
+    <h4>${a ? 'Edit report' : 'Add report'}</h4>
     <div class="co-grid">
       <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
         .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
-      <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
+      <div><label for="cfNo">Report number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
-      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      <div class="co-span"><label for="cfFile">Report (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>

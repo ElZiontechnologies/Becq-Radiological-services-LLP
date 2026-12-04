@@ -1,17 +1,6 @@
-// Popup forms and paging shared by the Compliance tables.
+// Popup forms and file cells shared by the Compliance tables.
 
 import { drawPdf } from './pdf.js';
-
-/** The bar under a table for a { total, page, pageSize } answer; empty when everything fits on one page. */
-export function pagerBar({ total, page, pageSize }) {
-  const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) return '';
-  const from = (page - 1) * pageSize;
-  return `<div class="co-pager"><span class="co-sub">${from + 1}–${Math.min(from + pageSize, total)} of ${total}</span>
-    <button class="btn sm" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>Previous</button>
-    <span class="co-sub">Page ${page} of ${pages}</span>
-    <button class="btn sm" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Next</button></div>`;
-}
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
 function openPopup(host, html, className = '') {
@@ -41,7 +30,7 @@ export async function viewFile(host, x, title, esc) {
   const isPdf = /\.pdf$/i.test(x.fileName);
   const dialog = openPopup(host, `<div class="co-preview"><div class="co-card-head"><h3>${esc(title)}</h3>
     <div class="co-actions">${downloadButton(x, esc)}<button class="btn sm" data-close autofocus>Close</button></div></div>
-    <div data-file>${isPdf ? '' : `<img class="co-image" src="/api/files/${x.fileId}" alt="Certificate">`}</div></div>`, 'co-viewer');
+    <div data-file>${isPdf ? '' : `<img class="co-image" src="/api/files/${x.fileId}" alt="Report">`}</div></div>`, 'co-viewer');
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   if (!isPdf) return;
   const box = dialog.querySelector('[data-file]');

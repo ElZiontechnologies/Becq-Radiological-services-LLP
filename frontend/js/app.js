@@ -7,6 +7,8 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { renderCompliance } from './compliance/index.js';
+import { mayUseVault, passwordsPage } from './vault/index.js';
+import { settingsPage } from './vault/settings.js';
 
 (function () {
   'use strict';
@@ -20,7 +22,7 @@ import { renderCompliance } from './compliance/index.js';
     'service': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
     'client-feedback': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
     'scheduler': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    'password-management': '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
+    'credential-manager': '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
     'compliance': '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     'accounts': '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
     'staff-management': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
@@ -30,12 +32,13 @@ import { renderCompliance } from './compliance/index.js';
   const ROUTES = [
     ['grp', 'Overview'], ['dashboard', 'Dashboard'], ['client-dashboard', 'Client Dashboard'],
     ['grp', 'Operations'], ['equipment-register', 'Equipment Register'], ['service', 'Service'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
-    ['grp', 'Security & Compliance'], ['password-management', 'Password Management'], ['compliance', 'Compliance'],
+    ['grp', 'Security & Compliance'], ['credential-manager', 'Credential Manager'], ['compliance', 'Compliance'],
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box) => settingsPage(box, ME)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
   addPages([...PAGES.keys()]);
 
@@ -47,6 +50,7 @@ import { renderCompliance } from './compliance/index.js';
   const PENDING = new Map([['qa-reports', 'QA & Reports']]);
 
   let ME = null;
+  let vaultAllowed = false;
 
   /* ---------- Navigation ---------- */
   /** "#key/params?query" */
@@ -64,6 +68,7 @@ import { renderCompliance } from './compliance/index.js';
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ QA Manager<small>Becq Radiological Service</small></div></div>' +
       ROUTES.map(([k, l]) => {
         if (k === 'grp') return `<div class="grp">${esc(l)}</div>`;
+        if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
         if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}${esc(l)}</a>`;
         // Open only while a Compliance page is showing; choosing another module closes it
@@ -124,6 +129,10 @@ import { renderCompliance } from './compliance/index.js';
     setMe(null);
     showLogin('Your session has ended. Sign in again.');
   });
+  /** What the pages need to know once someone is signed in. */
+  async function loadForUser() {
+    [vaultAllowed] = await Promise.all([mayUseVault(), loadScanBase()]);
+  }
   const setError = (msg) => { $('#lerr').textContent = msg || ''; };
 
   function showApp() {
@@ -146,7 +155,7 @@ import { renderCompliance } from './compliance/index.js';
   async function checkSession() {
     try {
       const r = await api('/api/auth/me');
-      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadScanBase(); return true; }
+      if (r.ok && r.data && r.data.user) { setMe(r.data.user); await loadForUser(); return true; }
     } catch (_) { /* offline */ }
     setMe(null);
     return false;
@@ -164,7 +173,7 @@ import { renderCompliance } from './compliance/index.js';
       const r = await api('/api/auth/login', { method: 'POST', body: { username, password } });
       if (r.ok && r.data && r.data.user) {
         setMe(r.data.user);
-        await loadScanBase();
+        await loadForUser();
         $('#lp').value = '';
         setError('');
         showApp();
