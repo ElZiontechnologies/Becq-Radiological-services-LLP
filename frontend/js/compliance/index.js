@@ -96,7 +96,7 @@ async function loadList(body) {
   }
   const first = (r.data.page - 1) * r.data.pageSize + 1;
   const heads = ['S.No', 'Type', 'Report no.', 'Valid from', 'Valid until', 'Status', 'Report', ...(canEdit() ? [''] : [])];
-  box.innerHTML = '<div class="wide-list">' + table(heads, rows.map((a, i) => `<tr>
+  box.innerHTML = '<div class="wide-list fit-list">' + table(heads, rows.map((a, i) => `<tr>
       <td class="num">${first + i}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="nw">${esc(a.certificateNo)}</td>

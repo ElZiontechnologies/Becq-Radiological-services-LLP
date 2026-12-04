@@ -69,3 +69,12 @@
 /* PDF pages inside the popup */
 .co-pdf { max-height: calc(100vh - 160px); overflow-y: auto; display: grid; gap: 12px; justify-items: center; padding: 12px; background: #f4f4f5; border-radius: 8px; }
 .co-pdf canvas { width: 100%; height: auto; background: #fff; box-shadow: var(--sh); }
+
+/* Compliance and Credential Manager tables fit the screen: text wraps instead of the table scrolling sideways */
+@media (min-width: 641px) {
+  .fit-list.wide-list .tbl td, .fit-list.wide-list .tbl td.nw, .fit-list.wide-list .tbl th { white-space: normal; overflow-wrap: anywhere; }
+  .fit-list .tbl :is(th, td) { padding-left: 9px; padding-right: 9px; }
+  .fit-list .tbl th, .fit-list .tbl td.num, .fit-list .vault-secret, .fit-list .co-file-actions, .fit-list .co-badge { overflow-wrap: normal; }
+  .fit-list .tbl td.num, .fit-list .tbl .btn { white-space: nowrap; }
+  .fit-list.wide-list .tbl th:first-child { white-space: nowrap; }
+}

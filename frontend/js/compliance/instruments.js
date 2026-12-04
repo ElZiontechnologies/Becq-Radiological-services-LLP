@@ -29,7 +29,7 @@ export function renderInstruments(body, h) {
     page = r.data.page;
     const first = (r.data.page - 1) * r.data.pageSize + 1;
     const heads = ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Report', ...(h.canEdit ? [''] : [])];
-    list.innerHTML = rows.length ? '<div class="wide-list">' + table(heads, rows.map((i, n) => `<tr>
+    list.innerHTML = rows.length ? '<div class="wide-list fit-list">' + table(heads, rows.map((i, n) => `<tr>
         <td class="num">${first + n}</td>
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="nw">${esc(i.serialNo)}</td>
         <td class="nw">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td><td>${file(i)}</td>
