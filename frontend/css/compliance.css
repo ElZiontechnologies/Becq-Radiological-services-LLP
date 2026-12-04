@@ -5,7 +5,7 @@
 .co-sub { color: var(--mut); font-size: 12.5px; margin: 0; }
 .co-actions { display: flex; align-items: center; gap: 12px; }
 
-.co-empty, .co-loading { color: var(--mut); padding: 28px 8px; text-align: center; }
+.co-loading { color: var(--mut); padding: 28px 8px; text-align: center; }
 .co-error { color: var(--bad); padding: 16px 8px; }
 
 .co-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }

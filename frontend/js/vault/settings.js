@@ -6,6 +6,8 @@ import { NOT_CONFIGURED, del } from './index.js';
 
 const API = '/api/vault/authenticator';
 const PASSWORD_FIELD = field('password', 'Your login password', input('password', '', 'type="password" autocomplete="current-password" maxlength="128"'), { required: true, wide: true });
+// Read from the input itself: formValues trims, and the sign-in password is checked exactly as typed.
+const typedPassword = () => document.querySelector('#f-password').value;
 
 export function settingsPage(box, me) {
   if (me.role !== 'ADMIN') {
@@ -39,15 +41,15 @@ async function drawAuthenticator(host) {
   const setup = host.querySelector('[data-setup]');
   if (setup) setup.addEventListener('click', () => modal({
     title: 'Add authenticator', body: PASSWORD_FIELD, submit: 'Continue',
-    onSubmit: async (v) => { showScan(host, await post(`${API}/setup`, { password: v.password }), reload); setup.hidden = true; }
+    onSubmit: async () => { showScan(host, await post(`${API}/setup`, { password: typedPassword() }), reload); setup.hidden = true; }
   }));
 
   const confirmWithPassword = (button, id, action, submit, path, extra, done) => {
     const admin = status.admins.find((a) => a.id === Number(button.dataset[id]));
     modal({
       title: `${action} Google Authenticator of ${admin.name}`, body: PASSWORD_FIELD, submit, danger: submit !== 'Enable',
-      onSubmit: async (v) => {
-        await post(`${API}/${path}`, { adminId: admin.id, password: v.password, ...extra(admin) });
+      onSubmit: async () => {
+        await post(`${API}/${path}`, { adminId: admin.id, password: typedPassword(), ...extra(admin) });
         toast(done(admin));
         reload();
       }

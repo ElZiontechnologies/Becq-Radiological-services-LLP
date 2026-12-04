@@ -33,9 +33,13 @@ export async function passwordsPage(box, me) {
     box.innerHTML = title + warning(NOT_CONFIGURED);
     return;
   }
+  // A reload or a closed tab can leave the vault open on the server; a code is asked for again, so lock it first.
+  if (state.open) await lockVault();
   box.innerHTML = title + '<div></div>';
   drawLocked(box.lastElementChild, state, me);
 }
+
+const lockVault = () => api('/api/vault/lock', { method: 'POST' }).catch(() => {});
 
 /** A code is asked for every time the page is opened. */
 function drawLocked(host, state, me, message = '') {
@@ -56,6 +60,8 @@ function drawLocked(host, state, me, message = '') {
 
 /** Locks after the idle time, on the Lock button, and when the page is left. */
 function drawOpen(host, state, me) {
+  // The page was left while the code was being checked.
+  if (!host.isConnected) { lockVault(); return; }
   host.className = '';
   host.innerHTML = '';
   const actions = host.parentElement.querySelector('.crm-ph .actions');
@@ -69,11 +75,11 @@ function drawOpen(host, state, me) {
     clearInterval(timer);
     events.forEach((name) => document.removeEventListener(name, active));
     window.removeEventListener('hashchange', leave);
-    // Signing out empties the page; there is nothing left to lock or draw then.
+    // Lock first: when the page is left, it has already been replaced by the time this runs.
+    lockVault();
     if (!host.isConnected) return;
     closeModal();
     actions.innerHTML = '';
-    api('/api/vault/lock', { method: 'POST' }).catch(() => {});
     drawLocked(host, state, me, message);
   };
   // The time is checked before the activity counts, so waking a sleeping computer does not keep the vault open.
