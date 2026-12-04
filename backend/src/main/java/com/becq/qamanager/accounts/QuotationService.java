@@ -30,12 +30,18 @@ public class QuotationService {
 
 	/** A quotation as the form sends it. */
 	public record QuotationForm(Long clientId, LocalDate quoteDate, LocalDate validUntil, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines, Integer version, BigDecimal gstRate) {
+			String terms, List<InvoiceForm.Line> lines, Integer version, BigDecimal gstRate, Boolean igst) {
+
+		/** Without the IGST toggle: the client's state decides. */
+		public QuotationForm(Long clientId, LocalDate quoteDate, LocalDate validUntil, String reference, String notes,
+				String terms, List<InvoiceForm.Line> lines, Integer version, BigDecimal gstRate) {
+			this(clientId, quoteDate, validUntil, reference, notes, terms, lines, version, gstRate, null);
+		}
 
 		/** Without a GST rate: the company's default applies. */
 		public QuotationForm(Long clientId, LocalDate quoteDate, LocalDate validUntil, String reference, String notes,
 				String terms, List<InvoiceForm.Line> lines, Integer version) {
-			this(clientId, quoteDate, validUntil, reference, notes, terms, lines, version, null);
+			this(clientId, quoteDate, validUntil, reference, notes, terms, lines, version, null, null);
 		}
 	}
 
@@ -251,7 +257,7 @@ public class QuotationService {
 	/* ---------- Rules ---------- */
 
 	private record Checked(long clientId, LocalDate date, LocalDate validUntil, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines, BigDecimal gstRate) {
+			String terms, List<InvoiceForm.Line> lines, BigDecimal gstRate, Boolean igst) {
 	}
 
 	private Checked check(QuotationForm form) {
@@ -279,13 +285,14 @@ public class QuotationService {
 				(String) setup.profile().get("sacCode"), "quotation");
 		return new Checked(form.clientId(), date, valid, Checks.text(form.reference(), 120, "reference", "Reference"),
 				Checks.text(form.notes(), 2000, "notes", "Notes"), Checks.text(form.terms(), 2000, "terms", "Terms"), lines,
-				form.gstRate());
+				form.gstRate(), form.igst());
 	}
 
 	/** Items, GST type and totals, the same way as an invoice. */
 	private BigDecimal writeLines(long id, Checked checked) {
 		Map<String, Object> profile = setup.profile();
-		boolean intra = books.clientStateCode(checked.clientId()).equals(profile.get("companyStateCode"));
+		boolean intra = checked.igst() != null ? !checked.igst()
+				: books.clientStateCode(checked.clientId()).equals(profile.get("companyStateCode"));
 		BigDecimal rate = Books.gstRate(checked.gstRate(), (BigDecimal) profile.get("gstRate"));
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {
