@@ -62,7 +62,7 @@ public class AuthorisationService {
 
 	public Authorisation get(long id) {
 		return jdbc.sql(SELECT + " WHERE a.id = :id").param("id", id).query((rs, n) -> map(rs)).optional()
-			.orElseThrow(() -> ComplianceException.notFound("Report"));
+			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
 	}
 
 	private Authorisation map(ResultSet rs) throws SQLException {
@@ -145,7 +145,7 @@ public class AuthorisationService {
 	/** Makes a second change to the same record wait for this one, so it sees the result (or "not found"). */
 	private void lock(long id) {
 		jdbc.sql("SELECT id FROM becq_authorisation WHERE id = :id FOR UPDATE").param("id", id).query(Long.class).optional()
-			.orElseThrow(() -> ComplianceException.notFound("Report"));
+			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
 	}
 
 	private void setFile(long id, Long fileId, SessionUser user) {
@@ -185,7 +185,7 @@ public class AuthorisationService {
 			throw ComplianceException.invalid("authorisationType", "Choose the type");
 		}
 		if (no == null) {
-			throw ComplianceException.invalid("certificateNo", "Enter the report number");
+			throw ComplianceException.invalid("certificateNo", "Enter the certificate number");
 		}
 		if (no.length() > MAX_NUMBER_LENGTH) {
 			throw ComplianceException.invalid("certificateNo", "Use at most " + MAX_NUMBER_LENGTH + " characters");

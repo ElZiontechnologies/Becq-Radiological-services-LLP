@@ -25,7 +25,7 @@ export function renderInstruments(body, h) {
   function load() {
     growingList(list, {
       word: 'equipment', none: 'No equipment yet.', pages, keep: (n) => { pages = n; },
-      heads: ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Report', ...(h.canEdit ? [''] : [])],
+      heads: ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ...(h.canEdit ? [''] : [])],
       fetch: async (page) => {
         const r = await api(`${BASE}?page=${page}`);
         if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load instruments.');
@@ -46,7 +46,7 @@ export function renderInstruments(body, h) {
         box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(find(b.dataset.edit))));
         box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
           const i = find(b.dataset.delete);
-          if (!confirm(`Delete ${i.name} (${i.serialNo})? Its report is deleted too. This can't be undone.`)) return;
+          if (!confirm(`Delete ${i.name} (${i.serialNo})? Its certificate is deleted too. This can't be undone.`)) return;
           const x = await api(`${BASE}/${i.id}`, { method: 'DELETE' });
           if (!x.ok) alert((x.data && x.data.error) || 'Could not delete.');
           reload();
@@ -91,7 +91,7 @@ export function renderInstruments(body, h) {
     form(formBox, i ? 'Edit equipment' : 'Add equipment', [
       ['name', 'Name', 'text', true, v.name], ['instrumentType', 'Type', 'text', true, v.instrumentType], ['make', 'Make', 'text', true, v.make],
       ['model', 'Model', 'text', false, v.model], ['serialNo', 'Serial number', 'text', true, v.serialNo], ['rangeText', 'Range', 'text', false, v.rangeText],
-      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Report (PDF, JPG, PNG, up to 2 MB)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
+      ['validUntil', 'Valid until', 'date', true, v.validUntil], ['file', `Certificate (PDF, JPG, PNG, up to 2 MB)${v.fileName ? ` · current: ${v.fileName}` : ''}`, 'file', false],
       ['remarks', 'Remarks', 'text', false, v.remarks]
     ], BASE + (i ? `/${i.id}` : ''), i ? 'PUT' : 'POST', () => { preview.innerHTML = ''; load(); });
   }
