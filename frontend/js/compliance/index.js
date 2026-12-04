@@ -3,7 +3,8 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
+import { empty, pageHead, pager, skeleton, table } from '../core.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -70,12 +71,8 @@ export function renderCompliance(view, context, sub) {
 /* ---------------- AERB ---------------- */
 
 async function renderAerb(body) {
-  body.innerHTML =
-    '<section class="co-card">' +
-    '<div class="co-card-head"><h3>AERB certificates</h3>' +
-    '<div class="co-actions">' +
-    (canEdit() ? '<button class="btn pri sm" id="coAdd">Add certificate</button>' : '') +
-    '</div></div><div id="coForm"></div><div id="coList" class="co-loading">Loading…</div></section>';
+  body.innerHTML = pageHead('AERB certificates', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
+    `<div id="coForm"></div><div id="coList">${skeleton(5)}</div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
@@ -94,25 +91,23 @@ async function loadList(body) {
   page = r.data.page;
   box.className = '';
   if (!rows.length) {
-    box.innerHTML = '<div class="co-empty">No certificates yet.</div>';
+    box.innerHTML = empty('No certificates yet.');
     return;
   }
-  box.innerHTML =
-    '<div class="co-table-wrap"><table class="co-table"><thead><tr>' +
-    '<th>Type</th><th>Certificate no.</th><th>Valid from</th><th>Valid until</th><th>Status</th><th>Certificate</th>' +
-    (canEdit() ? '<th></th>' : '') + '</tr></thead><tbody>' +
-    rows.map((a) => `<tr>
+  const first = (r.data.page - 1) * r.data.pageSize + 1;
+  const heads = ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'Certificate', ...(canEdit() ? [''] : [])];
+  box.innerHTML = '<div class="wide-list">' + table(heads, rows.map((a, i) => `<tr>
+      <td class="num">${first + i}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
-      <td class="co-mono">${esc(a.certificateNo)}</td>
-      <td class="co-fit">${fmtDate(a.validFrom)}</td>
-      <td class="co-fit">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
-      <td class="co-fit"><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
+      <td class="nw">${esc(a.certificateNo)}</td>
+      <td class="nw">${fmtDate(a.validFrom)}</td>
+      <td class="nw">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
+      <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
-      ${canEdit() ? `<td class="co-row-actions">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
-    </tr>`).join('') +
-    '</tbody></table></div>' + pagerBar(r.data) + '<div data-preview></div>';
+      ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
+    </tr>`)) + '</div>' + pager(r.data, 'certificate') + '<div data-preview></div>';
 
-  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); loadList(body); }));
+  box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page += Number(b.dataset.page); loadList(body); }));
 
   wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => box.querySelector('[data-preview]'), api, sendForm, reload: () => loadList(body) });
   box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () =>

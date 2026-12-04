@@ -1,7 +1,8 @@
 // Testing equipments. No inline styles (CSP).
 
 import { rowMenu } from './menu.js';
-import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, pagerBar, viewFile, wireFiles } from './ui.js';
+import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
+import { empty, pageHead, pager, skeleton, table } from '../core.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -10,9 +11,8 @@ const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 export function renderInstruments(body, h) {
   const { esc, api } = h.ctx;
   let page = 1;
-  body.innerHTML = `<section class="co-card"><div class="co-card-head"><h3>Testing equipments</h3>
-    <div class="co-actions">${h.canEdit ? '<button class="btn pri sm" data-add>Add equipment</button>' : ''}</div></div>
-    <div data-form></div><div data-list class="co-loading">Loading…</div><div data-preview></div></section>`;
+  body.innerHTML = pageHead('Testing equipments', h.canEdit ? '<button class="btn pri" data-add>+ Add equipment</button>' : '') +
+    `<div data-form></div><div data-list>${skeleton(5)}</div><div data-preview></div>`;
   const list = body.querySelector('[data-list]');
   const formBox = body.querySelector('[data-form]');
   const preview = body.querySelector('[data-preview]');
@@ -20,9 +20,6 @@ export function renderInstruments(body, h) {
 
   const badge = (i) => `<span class="co-badge ${i.status.toLowerCase()}">${LABEL[i.status]}</span>`;
   const file = (x) => fileCell(x, esc, h.canEdit);
-  const table = (heads, rows, none) => (rows.length
-    ? `<div class="co-table-wrap"><table class="co-table"><thead><tr>${heads.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
-    : `<div class="co-empty">${none}</div>`);
 
   async function load() {
     const r = await api(`${BASE}?page=${page}`);
@@ -30,12 +27,15 @@ export function renderInstruments(body, h) {
     list.className = '';
     const rows = r.data.items;
     page = r.data.page;
-    list.innerHTML =
-      table(['Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ''], rows.map((i) => `<tr>
-        <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="co-mono">${esc(i.serialNo)}</td>
-        <td class="co-fit">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td class="co-fit">${badge(i)}</td><td>${file(i)}</td>
-        <td class="co-row-actions">${h.canEdit ? rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`) : ''}</td></tr>`), 'No equipment yet.') + pagerBar(r.data);
-    list.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.page); preview.innerHTML = ''; load(); }));
+    const first = (r.data.page - 1) * r.data.pageSize + 1;
+    const heads = ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ...(h.canEdit ? [''] : [])];
+    list.innerHTML = rows.length ? '<div class="wide-list">' + table(heads, rows.map((i, n) => `<tr>
+        <td class="num">${first + n}</td>
+        <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="nw">${esc(i.serialNo)}</td>
+        <td class="nw">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td><td>${file(i)}</td>
+        ${h.canEdit ? `<td class="right">${rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`)}</td>` : ''}</tr>`)) +
+      '</div>' + pager(r.data, 'equipment') : empty('No equipment yet.');
+    list.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { page += Number(b.dataset.page); preview.innerHTML = ''; load(); }));
     wireFiles(list, { rows, base: BASE, host: () => preview, api, sendForm: h.sendForm, reload: load });
     list.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
       const x = rows.find((i) => i.id === Number(b.dataset.view));

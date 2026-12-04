@@ -57,7 +57,9 @@ function drawLocked(host, state, me, message = '') {
 /** Locks after the idle time, on the Lock button, and when the page is left. */
 function drawOpen(host, state, me) {
   host.className = '';
-  host.innerHTML = '<div class="vault-bar"><button class="btn sm" data-lock>Lock now</button></div><div data-content></div>';
+  host.innerHTML = '';
+  const actions = host.parentElement.querySelector('.crm-ph .actions');
+  actions.innerHTML = '<button class="btn" data-lock>Lock now</button>';
   const events = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
   const wasIdle = 'Locked because it was idle.';
   let activeAt = Date.now();
@@ -70,6 +72,7 @@ function drawOpen(host, state, me) {
     // Signing out empties the page; there is nothing left to lock or draw then.
     if (!host.isConnected) return;
     closeModal();
+    actions.innerHTML = '';
     api('/api/vault/lock', { method: 'POST' }).catch(() => {});
     drawLocked(host, state, me, message);
   };
@@ -86,7 +89,7 @@ function drawOpen(host, state, me) {
   }, 10000);
   events.forEach((name) => document.addEventListener(name, active));
   window.addEventListener('hashchange', leave);
-  host.querySelector('[data-lock]').addEventListener('click', () => close());
+  actions.querySelector('[data-lock]').addEventListener('click', () => close());
   // Every request in the open vault goes through this, so a vault the server has locked is cleared from the screen.
   const guard = async (request) => {
     try {
@@ -96,5 +99,5 @@ function drawOpen(host, state, me) {
       throw error;
     }
   };
-  showList(host.querySelector('[data-content]'), { guard, canEdit: me.role === 'ADMIN' });
+  showList(host, { guard, canEdit: me.role === 'ADMIN' });
 }

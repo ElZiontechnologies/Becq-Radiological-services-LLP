@@ -21,7 +21,6 @@
 .vault-scan form { flex: 1; min-width: 220px; }
 .vault-scan code { overflow-wrap: anywhere; user-select: all; }
 
-.vault-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .vault-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 .vault-link { border: 0; padding: 0; background: none; font: inherit; font-weight: 500; color: var(--brand-blue); text-align: left; cursor: pointer; }
 #view .tbl td small { display: block; color: var(--mut); }

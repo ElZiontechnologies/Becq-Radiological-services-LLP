@@ -10,8 +10,9 @@ const HIDDEN = '••••••••';
 const TABS = {
   logins: {
     label: 'Passwords', url: '/api/vault/credentials', word: 'password', none: 'No passwords found.',
-    heads: ['Client', 'Machine', 'Registration IDs', 'Portal', 'Username', 'Password', ''],
-    row: (c, vault) => `<tr>
+    heads: ['S.No', 'Client', 'Machine', 'Registration IDs', 'Portal', 'Username', 'Password', ''],
+    row: (c, vault, no) => `<tr>
+      <td class="num">${no}</td>
       <td><button class="vault-link" data-client="${c.clientId}">${esc(c.clientName)}</button></td>
       <td>${c.equipmentId ? `${esc(machineName(c))}<small>${esc(c.serialNo)}</small>` : '–'}</td>
       <td>${ids([['AERB', c.aerbEquipmentId], ['Licence', c.licenceRegNo], ['eLORA', c.eloraInstituteId]])}</td>
@@ -22,8 +23,8 @@ const TABS = {
   },
   clients: {
     label: 'Clients', url: '/api/vault/clients', word: 'client', none: 'No clients found.',
-    heads: ['Client', 'Code', 'City', 'Saved passwords'],
-    row: (c) => `<tr><td><button class="vault-link" data-client="${c.id}">${esc(c.name)}</button></td>
+    heads: ['S.No', 'Client', 'Code', 'City', 'Saved passwords'],
+    row: (c, vault, no) => `<tr><td class="num">${no}</td><td><button class="vault-link" data-client="${c.id}">${esc(c.name)}</button></td>
       <td>${esc(c.code)}</td><td>${esc(c.city)}</td><td>${c.logins}</td></tr>`
   }
 };
@@ -55,7 +56,7 @@ export function showList(host, vault, view = { tab: 'logins', q: '', page: 1 }) 
     if (mine !== latest) return;
     view.page = result.page;
     list.innerHTML = result.items.length
-      ? table(tab.heads, result.items.map((item) => tab.row(item, vault))) + pager(result, tab.word)
+      ? `<div class="wide-list">${table(tab.heads, result.items.map((item, i) => tab.row(item, vault, (result.page - 1) * result.pageSize + i + 1)))}</div>` + pager(result, tab.word)
       : empty(tab.none);
     onClick(list, '[data-client]', (b) => showClient(host, vault, Number(b.dataset.client), view));
     onClick(list, '[data-page]', (b) => { view.page += Number(b.dataset.page); load(); });
@@ -80,10 +81,10 @@ async function showClient(host, vault, clientId, view) {
   const reload = () => showClient(host, vault, clientId, view);
   const block = (title, facted, equipmentId) => {
     const rows = credentials.filter((c) => c.equipmentId === equipmentId)
-      .map((c) => `<tr><td>${portal(c)}</td><td>${esc(c.username)}${c.notes ? `<small>${esc(c.notes)}</small>` : ''}</td><td>${secret(c)}</td><td>${manage(c, vault)}</td></tr>`);
+      .map((c, i) => `<tr><td class="num">${i + 1}</td><td>${portal(c)}</td><td>${esc(c.username)}${c.notes ? `<small>${esc(c.notes)}</small>` : ''}</td><td>${secret(c)}</td><td>${manage(c, vault)}</td></tr>`);
     return `<section class="vault-card vault-block"><div class="vault-head"><h3>${esc(title)}</h3>
       ${vault.canEdit ? `<button class="btn sm" data-add="${equipmentId ?? ''}">Add password</button>` : ''}</div>
-      ${facts(facted)}${rows.length ? table(['Portal', 'Username', 'Password', ''], rows) : ''}</section>`;
+      ${facts(facted)}${rows.length ? `<div class="wide-list">${table(['S.No', 'Portal', 'Username', 'Password', ''], rows)}</div>` : ''}</section>`;
   };
   host.innerHTML = `<div class="vault-head"><div><h3>${esc(client.name)}</h3><p class="vault-sub">${esc(client.code)} · ${esc(client.city)}</p></div>
     <button class="btn sm" data-back>Back</button></div>` +

@@ -1,17 +1,6 @@
-// Popup forms and paging shared by the Compliance tables.
+// Popup forms and file cells shared by the Compliance tables.
 
 import { drawPdf } from './pdf.js';
-
-/** The bar under a table for a { total, page, pageSize } answer; empty when everything fits on one page. */
-export function pagerBar({ total, page, pageSize }) {
-  const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) return '';
-  const from = (page - 1) * pageSize;
-  return `<div class="co-pager"><span class="co-sub">${from + 1}–${Math.min(from + pageSize, total)} of ${total}</span>
-    <button class="btn sm" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>Previous</button>
-    <span class="co-sub">Page ${page} of ${pages}</span>
-    <button class="btn sm" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Next</button></div>`;
-}
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
 function openPopup(host, html, className = '') {
