@@ -1,0 +1,73 @@
+/* ================= Sidebar: an icon rail that opens on hover (pin keeps it open) =================
+   Open it is the same 248px as before. Icons never move as it opens; only the labels fade and slide in.
+   Laptop and up only: phones keep the slide-in drawer from styles.css. */
+
+.nav {
+  --ink: #18181b; --mute: #71717a; --line: #ececef; --accent: #12855c; --accent-fill: #1fa377; --accent-soft: #edf8f3;
+  --glide: cubic-bezier(.2, .8, .2, 1);
+  background: #fafaf9; border-right-color: var(--line);
+}
+.nav a { position: relative; gap: 12px; padding: 8px 15px; border-radius: 10px; color: #3f3f46; font-weight: 500; transition: background .2s, color .2s; }
+.nav a svg { width: 18px; height: 18px; color: var(--mute); transition: color .2s, transform .3s cubic-bezier(.34, 1.5, .64, 1); }
+.nav a:hover { background: #fff; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.nav a:hover svg { color: var(--ink); transform: scale(1.12) rotate(-6deg); }
+.nav a .lbl { display: inline-block; transition: transform .2s var(--glide); }
+.nav a:hover .lbl { transform: translateX(4px); }
+.nav a.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line), 0 4px 12px -8px rgb(0 0 0 / 25%); }
+.nav a.on svg { color: var(--accent-fill); }
+/* The current page carries the same green notch as a hovered table row */
+.nav a.on::before { content: ''; position: absolute; left: -10px; top: 50%; width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent-fill); translate: 0 -50%; animation: nav-notch .4s cubic-bezier(.34, 1.45, .64, 1); }
+@keyframes nav-notch { from { transform: scaleY(0); } }
+.nav .subnav a { padding: 6px 10px; }
+.nav .subnav a.on { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+.nav .subnav a.on::before { display: none; }
+.nav .grp { position: relative; color: #a1a1aa; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.nav .logo { position: relative; padding: 6px 8px 16px; }
+.nav .foot { gap: 10px; padding: 8px; border-color: var(--line); border-radius: 12px; }
+.nav .foot .av { background: var(--accent-soft); color: var(--accent); border-color: #bfe6d4; }
+.nav-pin { display: none; }
+
+@media (min-width: 901px) {
+  :root { --rail: 68px; --nav-w: 248px; }
+  .shell { grid-template-columns: var(--rail) 1fr; transition: grid-template-columns .35s var(--glide, ease); }
+  /* Opening the sidebar widens its grid column, so the page beside it narrows to make room (never covered). */
+  .shell.nav-pinned, .shell:has(> .nav:is(.peek, :has(:focus-visible))) { grid-template-columns: var(--nav-w) 1fr; }
+  .nav { position: relative; z-index: 35; min-width: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+  /* Full-page forms start where the sidebar ends: the rail, or the open sidebar when pinned or peeking. */
+  .shell #view > .studio-page { left: var(--rail); transition: left .35s var(--glide, ease); }
+  .shell:is(.nav-pinned, :has(> .nav:is(.peek, :has(:focus-visible)))) #view > .studio-page { left: var(--nav-w); }
+
+  .nav a, .nav .logo, .nav .foot { white-space: nowrap; }
+  .nav .lbl, .nav .foot .t { opacity: 0; transition: opacity .18s, transform .3s var(--glide); }
+  .nav a .lbl { transform: translateX(-6px); }
+  .nav:is(.peek, :has(:focus-visible)) :is(.lbl, .foot .t), .nav-pinned .nav :is(.lbl, .foot .t) { opacity: 1; transition-delay: .06s; }
+  .nav:is(.peek, :has(:focus-visible)) a .lbl, .nav-pinned .nav a .lbl { transform: none; }
+  .nav:is(.peek, :has(:focus-visible)) a:hover .lbl, .nav-pinned .nav a:hover .lbl { transform: translateX(4px); transition-delay: 0s; }
+  .nav .foot .t { overflow: hidden; }
+
+  /* Group names fold to a short line on the rail */
+  .nav .grp::before {
+    content: ''; position: absolute; left: 6px; top: 50%; width: 24px; height: 1px; background: #e4e4e7; transition: opacity .2s;
+  }
+  .nav:is(.peek, :has(:focus-visible)) .grp::before, .nav-pinned .nav .grp::before { opacity: 0; }
+
+  /* Compliance's sections only show with the labels */
+  .nav .subnav { display: none; }
+  .nav:is(.peek, :has(:focus-visible)) .subnav, .nav-pinned .nav .subnav { display: block; }
+
+  /* Pin: top right of the open sidebar */
+  .nav-pin {
+    display: grid; place-items: center; position: absolute; right: 2px; top: 8px; width: 28px; height: 28px; padding: 0;
+    border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mute); cursor: pointer; opacity: 0;
+    transition: opacity .2s, background .2s, color .2s, border-color .2s;
+  }
+  .nav-pin svg { width: 16px; height: 16px; }
+  .nav:is(.peek, :has(:focus-visible)) .nav-pin, .nav-pinned .nav .nav-pin { opacity: 1; }
+  .nav-pin:hover { background: #fff; border-color: var(--line); color: var(--ink); }
+  .nav-pin[aria-pressed=true] { background: var(--accent-soft); border-color: #bfe6d4; color: var(--accent); }
+  .nav-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell, .nav, .nav *, .nav-pin { transition: none !important; }
+}

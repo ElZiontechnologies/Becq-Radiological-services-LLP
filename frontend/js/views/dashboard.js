@@ -3,6 +3,8 @@ import { $, MODALITIES, REQUEST_STATUS, can, esc, get, icon, options, plural, qu
 import { joined } from '../domain.js';
 import { clientPicker, load } from './shared.js';
 import { rangeFor, validDay } from './dashboard-charts.js';
+import { enhance, interactive, startClock } from './dashboard-fx.js';
+import { requestQueue } from './dashboard-queue.js';
 import {
   DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, activity, attention, complianceTracker, equipment, financeChart,
   financeTotals, financeWidgets, linkTo, modalities, panel, qaFollowup, qaPerformance, requests, rowList, schedule, summaryCard,
@@ -48,11 +50,23 @@ export function dashboardPage(box, user) {
   let loadedScope;
   let revision = 0;
   let detailRevision = 0;
+  let drawn = false;
+  let queue;
+  startClock(root);
+  interactive(root);
 
   const draw = () => {
     if (!data || !box.isConnected) return;
     host.classList.remove('enter');
     host.innerHTML = drawDashboard(data, period, loadedScope, role, periodError);
+    enhance(host, { first: !drawn });
+    drawn = true;
+    const slot = $('[data-request-queue]', host);
+    if (slot) {
+      queue ??= requestQueue();
+      slot.replaceWith(queue.el);
+      queue.refresh();
+    }
   };
   const updatePeriod = async () => {
     const mine = ++revision;
@@ -213,7 +227,9 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
   if (profile.key === 'viewer') actions.push(['Due tracking', DUE]);
   return `<header class="dash-header">
     <div class="dash-hero">
-      <div><div class="dash-context"><span>${esc(profile.label || 'Dashboard')}</span><time datetime="${today()}">${esc(date)}</time></div>
+      <div class="dash-fx" aria-hidden="true"><i class="dash-blob b1"></i><i class="dash-blob b2"></i><i class="dash-blob b3"></i><i class="dash-scan"></i></div>
+      <div><div class="dash-context"><span>${esc(profile.label || 'Dashboard')}</span><time datetime="${today()}">${esc(date)}</time>
+        <span class="dash-live"><i></i>Live · <time data-clock></time></span></div>
       <h2>${esc(name ? `${greeting}, ${name}` : greeting)}</h2><p>${esc(profile.description)}</p></div>
       <div class="dash-quick">${actions.map(([label, href], index) => `<a class="btn${index === 0 ? ' pri' : ''}" href="${esc(href)}">${esc(label)} ${icon('arrow')}</a>`).join('')}</div>
     </div>
@@ -297,7 +313,7 @@ function drawDashboard(data, period, range, role, periodError) {
   const qaChart = () => chart('QA performance', () => qaPerformance(period, range), period?.qa);
   const team = (own = false) => chart(own ? 'My visit progress' : 'Engineer workload', () => workload(period, range, own), period?.workload);
   const finances = () => chart('Financial overview', () => financeChart(data, period, range), period?.finance);
-  const review = () => panel('Reports awaiting review', EMPTY('The QA report review queue is unavailable in this version.'), { span: 'large' });
+  const review = () => panel('Reports awaiting review', EMPTY('The QA report review queue is unavailable in this version.'), { span: 'small' });
   const widgets = {
     admin: () => [attention(data, role), schedule(data), equipment(data), review(), workQueue(data), qaChart(), requestChart(), team(),
       qaFollowup(data), complianceTracker(data), finances(), upcoming(data), modalities(data), activity(data)],

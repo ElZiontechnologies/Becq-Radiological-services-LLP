@@ -26,9 +26,15 @@ export const studioForm = (sections, save, back) => `<form class="form crm-form"
 export function onSave(form, { path, save, done }) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    busy($('.form-actions .btn.pri', form), async () => {
+    const button = $('.form-actions .btn.pri', form);
+    busy(button, async () => {
+      // A spinner from the start, then a tick for a moment before the saved record opens.
+      button.classList.add('working');
       const saved = await save(formValues(form));
       if (guard && guard.form === form) guard = null;
+      button.classList.replace('working', 'saved');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((ok) => setTimeout(ok, 650));
+      button.classList.remove('saved');
       toast(done(saved));
       go(`${path}/${saved.id}`);
     }, form);

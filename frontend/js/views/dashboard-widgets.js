@@ -214,9 +214,10 @@ export function workQueue(data, personal) {
     title: r.clientName, detail: joined([r.requestNo, equipmentName(r)]), date: r.date,
     tag: ITEM_STATUS[r.status], tone: r.status === 'IN_PROGRESS' ? 'blue' : 'amber', href: linkTo('#service', r.id)
   }));
-  const work = panel(personal ? 'My assigned requests' : 'Open service requests', rowList(data.workQueue.map(requestRow), {
-    empty: personal ? 'No open requests assigned to you.' : 'No open service requests.'
-  }), { span: personal ? 'large' : 'small', href: personal ? SCHEDULE : '#service?view=board', action: personal ? 'View schedule' : 'View board' });
+  // The office sees the review queue (dashboard-queue.js, mounted after drawing); engineers keep their own list.
+  const work = personal ? panel('My assigned requests', rowList(data.workQueue.map(requestRow), { empty: 'No open requests assigned to you.' }),
+    { span: 'large', href: SCHEDULE, action: 'View schedule' })
+    : panel('Open service requests', '<div data-request-queue></div>', { span: 'large', href: '#service?view=board', action: 'View board', className: 'dash-queue' });
   return work + (personal ? panel('My pending QA tests', rowList(pending, { empty: 'No pending QA tests assigned to you.' }), {
     span: 'small', sub: plural(data.assignedQa.count, 'open QA item'), focusKey: 'my-qa'
   }) : '');
@@ -305,7 +306,22 @@ export function activity(data, personal) {
       href: linkTo(path, row.entity === 'RECEIPT' ? row.invoiceId : row.recordId)
     };
   });
-  return panel(personal ? 'My recent activity' : 'Recent activity', rowList(rows, {
-    timeline: true, empty: 'No recent activity to display.'
-  }), { span: 'full' });
+  return panel(personal ? 'My recent activity' : 'Recent activity', activityStack(rows.slice(0, 8)), { span: 'full' });
+}
+
+/** Recent changes as a stack of cards that fans out on hover or focus, and on tap for touch screens. */
+function activityStack(rows) {
+  if (!rows.length) return EMPTY('No recent activity to display.');
+  const cards = rows.map((row) => {
+    const body = `<span class="dash-stack-top"><b>${esc(row.title)}</b><span class="dash-stack-tag">${icon(row.glyph)}</span></span>
+      <small>${row.meta ? `<time datetime="${esc(row.date)}">${esc(row.meta)}</time> · ` : ''}${esc(row.detail || '')}</small>`;
+    return `<li>${row.href ? `<a class="dash-stack-card" href="${esc(row.href)}">${body}</a>` : `<div class="dash-stack-card">${body}</div>`}</li>`;
+  }).join('');
+  return `<div class="dash-stack">
+    <ol class="dash-stack-cards">${cards}</ol>
+    <button type="button" class="dash-stack-foot" aria-expanded="false" data-stack-toggle>
+      <span class="dash-stack-count">${esc(number(rows.length))}</span>
+      <span class="dash-stack-swap"><span class="a">Latest updates</span><span class="b">Newest first ${icon('arrow')}</span></span>
+    </button>
+  </div>`;
 }

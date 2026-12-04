@@ -233,8 +233,22 @@ export const textarea = (name, value, attrs = '') => `<textarea id="f-${esc(name
 export const empty = (text, action = '') => `<div class="empty"><p>${esc(text)}</p>${action}</div>`;
 export const comingSoon = (module) => empty(`Coming soon · from the ${module} module`);
 export const skeleton = (rows = 6) => `<div class="skeleton" aria-label="Loading">${'<div></div>'.repeat(rows)}</div>`;
+/**
+ * The page one level out from the open one: an edit or scan page to its record, a record to its list, a list to the
+ * Dashboard. Compliance sections are menu items, so they count as lists. Empty on the Dashboard itself.
+ */
+export function backHref(hash = location.hash) {
+  const [key = 'dashboard', ...params] = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
+  if (!params.length || key === 'compliance') return key === 'dashboard' ? '' : '#dashboard';
+  if (params.length > 1 && ['edit', 'scan'].includes(params[1])) return `#${key}/${params[0]}`;
+  return `#${key}`;
+}
+const backLink = () => {
+  const href = backHref();
+  return href ? `<a class="back-btn" href="${esc(href)}" aria-label="Back" title="Back">${icon('arrow')}</a>` : '';
+};
 export const pageHead = (title, actions = '', sub = '') =>
-  `<div class="ph crm-ph"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="actions">${actions}</div></div>`;
+  `<div class="ph crm-ph"><div><h2>${backLink()}${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="actions">${actions}</div></div>`;
 export const timeline = (items, time, html) => `<ol class="timeline">${items.map((e) => `<li><time>${time(e)}</time><span>${html(e)}</span></li>`).join('')}</ol>`;
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
@@ -248,18 +262,18 @@ function pageNumbers(page, pages) {
   return shown.flatMap((n, i) => i && n - shown[i - 1] > 1 ? ['…', n] : [n]);
 }
 
-/** "Showing 11–20 of 134 machines", page numbers with Previous / Next, and Rows per page. */
+/** Page numbers between round Previous / Next arrows, and Rows per page as a switch. Nothing when one page shows all. */
 export function pager(r, word, sizes = PAGE_SIZES.rows) {
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
-  const first = r.total ? (r.page - 1) * r.pageSize + 1 : 0;
-  const last = Math.min(r.total, r.page * r.pageSize);
+  const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" data-go="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
   const nav = pages > 1 ? `<nav class="pager-nav" aria-label="Pages">
-      <button type="button" class="btn sm" data-go="${r.page - 1}" ${r.page <= 1 ? 'disabled' : ''}>Previous</button>
+      ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
       ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap">…</span>'
         : `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
-      <button type="button" class="btn sm" data-go="${r.page + 1}" ${r.page >= pages ? 'disabled' : ''}>Next</button></nav>` : '';
-  const size = r.total > sizes[0] ? `<label class="pager-size">Rows per page <select data-size aria-label="Rows per page">${sizes.map((n) => `<option${n === r.pageSize ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : '';
-  return `<div class="pager"><span>${r.total > r.pageSize ? `Showing ${first}–${last} of ` : ''}${plural(r.total, word)}</span>${nav}${size}</div>`;
+      ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>` : '';
+  const size = r.total > sizes[0] ? `<div class="pager-size" role="group" aria-label="Rows per page"><span>Rows</span>${sizes.map((n) =>
+    `<button type="button" data-size="${n}" aria-pressed="${n === r.pageSize}">${n}</button>`).join('')}</div>` : '';
+  return nav || size ? `<div class="pager">${nav}${size}</div>` : '';
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
@@ -279,6 +293,8 @@ function showError(error, form) {
   if (form) $$('.err', form).forEach((e) => { e.textContent = ''; });
   const box = form && error.field && $(`[data-field="${CSS.escape(error.field)}"]`, form);
   if (box) {
+    // Seen without an error for a moment, so the field shakes again when the same error comes back.
+    void box.offsetWidth;
     $('.err', box).textContent = error.message;
     const control = $('input, select, textarea', box);
     if (control) control.focus();

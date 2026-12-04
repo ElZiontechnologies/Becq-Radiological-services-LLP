@@ -90,21 +90,107 @@ async function calendarPage(box, q) {
 
   const body = view === 'day' ? dayList(p.days[0], items, canBook)
     : view === 'week' ? `<div class="sch-cal sch-wk"><div class="sch-days">${p.days.map((d) => weekColumn(d, byDay.get(d) || [], now, link)).join('')}</div></div>`
-      : `<div class="sch-cal"><div class="sch-week">${WEEK.map((d) => `<span>${d}</span>`).join('')}</div>
-      <div class="sch-days">${p.days.map((d) => {
-        const visits = byDay.get(d) || [];
-        const cls = [d.startsWith(p.month) ? '' : 'out', d === now ? 'now' : '', visits.length ? 'has' : ''].filter(Boolean).join(' ');
-        return `<div class="sch-day ${cls}"><time datetime="${d}"><a href="${link({ view: 'day', date: d })}" aria-label="${fmtDate(d)}, day view"><b>${Number(d.slice(8))}</b><span>${fmtDate(d)}</span></a></time>${visits.map((v) => chip(v)).join('')}</div>`;
-      }).join('')}</div></div>`;
+      : monthBoard(p, byDay, now, link);
 
   box.innerHTML = pageHead('Scheduler', bookButton(canBook)) + tabs('', canBook) +
-    `<div class="sch-bar"><a class="btn sm" href="${link({ date: p.prev })}" aria-label="Previous ${p.unit}">‹</a><h3>${esc(p.title)}</h3><a class="btn sm" href="${link({ date: p.next })}" aria-label="Next ${p.unit}">›</a>
+    `<div class="sch-bar${view === 'month' ? ' sch-bar-month' : ''}"><a class="btn sm" href="${link({ date: p.prev })}" aria-label="Previous ${p.unit}">‹</a><h3>${esc(p.title)}</h3><a class="btn sm" href="${link({ date: p.next })}" aria-label="Next ${p.unit}">›</a>
       <a class="btn sm" href="${link({ date: '' })}">Today</a><span class="sub">${plural(shown, 'visit')}</span>
       <span class="sch-tools">${filter}<span class="toggle">${Object.entries(VIEWS).map(([k, label]) => `<a class="${k === view ? 'on' : ''}" href="${link({ view: k === 'month' ? '' : k })}">${label}</a>`).join('')}</span></span></div>
-    ${body}${items.length || view === 'day' ? '' : empty(`No visits in this ${p.unit}`)}`;
+    ${body}${items.length || view !== 'week' ? '' : empty(`No visits in this ${p.unit}`)}`;
 
   const pick = $('[data-engineer]', box);
   if (pick) pick.addEventListener('change', () => go(link({ engineer: pick.value.trim() }).slice(1)));
+  if (view === 'month') wireBoard(box);
+}
+
+/* ---------- Month: day tiles and the Bookings panel ---------- */
+
+const BOOKINGS_KEY = 'sch-bookings';
+const SVG = (path, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const COLUMNS_ICON = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>';
+const GRID_ICON = '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
+const PIN_ICON = '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>';
+
+/**
+ * The month as rounded day tiles: each day with visits carries a count that grows into the tile on hover. The switch
+ * beside the title opens Bookings, the month's visits as cards; hovering a day brings that day's visits to the top.
+ */
+function monthBoard(p, byDay, now, link) {
+  const open = localStorage.getItem(BOOKINGS_KEY) !== '0';
+  const [name, year] = p.title.split(' ');
+  const tile = (d) => {
+    const visits = byDay.get(d) || [];
+    const out = !d.startsWith(p.month);
+    const cls = ['sch-tile', out && 'out', weekday(d) >= 5 && 'wkend', d === now && 'now', visits.length && 'has'].filter(Boolean).join(' ');
+    return `<a class="${cls}" href="${link({ view: 'day', date: d })}" data-day="${d}" aria-label="${fmtDate(d)}${visits.length ? ', ' + plural(visits.length, 'visit') : ''}, day view">` +
+      `${out ? '' : `<b>${String(Number(d.slice(8))).padStart(2, '0')}</b>`}${visits.length ? `<span class="sch-count" aria-hidden="true">${visits.length}</span>` : ''}</a>`;
+  };
+  const days = [...byDay.keys()].filter((d) => d.startsWith(p.month)).sort();
+  const cards = days.map((d) => `<div class="sch-bk-day" data-day="${d}">${byDay.get(d).map((v, i) => `
+    <a class="sch-bk" href="#scheduler/visit/${v.id}" data-n="${i}">
+      <span class="sch-bk-top"><span>${esc(longDate(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>${visitBadge(v)}</span>
+      <b>${esc(v.clientName)}</b>
+      <span class="sch-bk-who">${esc(v.engineer || 'Engineer to assign')} · ${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}</span>
+      <span class="sch-bk-where">${SVG(PIN_ICON)}${esc(joinedPlace(v))}</span>
+    </a>`).join('')}</div>`).join('');
+  return `<div class="sch-board${open ? ' open' : ''}" data-board>
+    <section class="sch-month" aria-label="${esc(p.title)}">
+      <div class="sch-month-head"><h2>${esc(name)} <span>${esc(year)}</span></h2>
+        <button type="button" class="sch-switch" data-bookings aria-pressed="${open}" title="Show or hide Bookings" aria-label="Bookings beside the calendar">
+          ${SVG(COLUMNS_ICON)}${SVG(GRID_ICON)}<i class="sch-knob" aria-hidden="true"></i></button></div>
+      <div class="sch-week">${WEEK.map((d) => `<span>${d.toUpperCase()}</span>`).join('')}</div>
+      <div class="sch-days">${p.days.map(tile).join('')}</div>
+    </section>
+    <aside class="sch-bookings" aria-label="Bookings">
+      <div class="sch-bk-head"><h2>Bookings</h2><p>Visits booked in ${esc(p.title)}. Hover a day to bring its visits to the top.</p></div>
+      <div class="sch-bk-list" data-bk>${cards || `<p class="sch-bk-none">No visits booked in ${esc(p.title)}.</p>`}</div>
+    </aside>
+  </div>`;
+}
+
+const joinedPlace = (v) => [v.clientCity, plural(v.machines, 'machine')].filter(Boolean).join(' · ');
+
+/** The Bookings switch, and the hovered day's visits gliding to the top of the list (and back when it is left). */
+function wireBoard(box) {
+  const board = $('[data-board]', box);
+  const list = $('[data-bk]', board);
+  const switcher = $('[data-bookings]', board);
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  switcher.addEventListener('click', () => {
+    const open = !board.classList.contains('open');
+    board.classList.toggle('open', open);
+    switcher.setAttribute('aria-pressed', String(open));
+    localStorage.setItem(BOOKINGS_KEY, open ? '1' : '0');
+  });
+  const groups = $$('.sch-bk-day', list);
+  if (!groups.length) return;
+  let lifted = null;
+  // FLIP: note where each group is, reorder, then slide each from its old place to its new one.
+  const arrange = (day) => {
+    if (day === lifted) return;
+    lifted = day;
+    const before = new Map(groups.map((g) => [g, g.getBoundingClientRect().top]));
+    const order = day ? [...groups.filter((g) => g.dataset.day === day), ...groups.filter((g) => g.dataset.day !== day)] : groups;
+    list.append(...order);
+    groups.forEach((g) => g.classList.toggle('lit', g.dataset.day === day));
+    if (day) list.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+    if (calm()) return;
+    groups.forEach((g) => {
+      const dy = before.get(g) - g.getBoundingClientRect().top;
+      if (dy) g.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+    if (day) $$('.sch-bk', groups.find((g) => g.dataset.day === day)).forEach((card, i) => card.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 50, easing: 'ease-out', fill: 'backwards' }));
+  };
+  $('.sch-days', board).addEventListener('pointerover', (e) => {
+    const tile = e.target.closest('.sch-tile.has');
+    arrange(tile ? tile.dataset.day : null);
+  });
+  $('.sch-days', board).addEventListener('pointerleave', () => arrange(null));
+  $('.sch-days', board).addEventListener('focusin', (e) => {
+    const tile = e.target.closest('.sch-tile.has');
+    if (tile) arrange(tile.dataset.day);
+  });
 }
 
 /** One day of the week view: every visit with its city and machine count. */

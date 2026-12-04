@@ -1,0 +1,210 @@
+/* ================= Lists: Client Dashboard, Equipment Register and ULR share one look =================
+   "Paper & mint": white paper, soft greys, and the BECQ logo green used sparingly, so the data is what stands out.
+   Tables sit in one soft card; a row lights up with a mint wash, a green notch and a light that follows the pointer.
+   Scoped to #view.vx (js/list-fx.js), so other modules keep their own style. Change the accent in one place below. */
+
+#view.vx {
+  --text: #18181b; --text-2: #3f3f46; --mute: #71717a; --line: #ececef; --line-2: #f3f3f5; --paper: #fff; --canvas: #fafaf9;
+  --accent: #12855c; --accent-fill: #1fa377; --accent-soft: #edf8f3; --accent-line: #bfe6d4;
+  --glide: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.45, .64, 1);
+}
+
+/* ---------- Buttons: calm and tactile ---------- */
+#view.vx .btn {
+  height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #e4e4e7; background: var(--paper); color: var(--text);
+  font-weight: 550; box-shadow: 0 1px 0 rgb(0 0 0 / 3%), inset 0 -1px 0 rgb(0 0 0 / 4%);
+  transition: background .2s, border-color .2s, box-shadow .2s, transform .2s var(--spring), color .2s;
+}
+#view.vx .btn:hover:not(:disabled) { background: #f8f8f9; border-color: #d4d4d8; transform: translateY(-1px); box-shadow: 0 6px 14px -10px rgb(0 0 0 / 35%), inset 0 -1px 0 rgb(0 0 0 / 4%); }
+#view.vx .btn:active:not(:disabled) { transform: translateY(0) scale(.98); box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%); }
+#view.vx .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(31 163 119 / 25%); }
+#view.vx .btn .ic { color: var(--mute); transition: color .2s, transform .3s var(--spring); }
+#view.vx .btn:hover .ic { color: var(--text); }
+#view.vx .btn.sm { height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px; }
+
+/* Primary: logo green with a soft inner light */
+#view.vx .btn.pri {
+  border-color: var(--accent); color: #fff;
+  background: linear-gradient(180deg, #1c9a6d, var(--accent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(18 133 92 / 30%);
+}
+#view.vx .btn.pri .ic { color: #fff; }
+#view.vx .btn.pri:hover:not(:disabled) {
+  background: linear-gradient(180deg, #179062, #0f7651); border-color: #0f7651;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 0 0 4px rgb(31 163 119 / 14%), 0 10px 20px -12px rgb(18 133 92 / 70%);
+}
+#view.vx .btn.danger { border-color: #b42318; background: #b42318; color: #fff; }
+#view.vx .btn.danger:hover:not(:disabled) { background: #912018; border-color: #912018; filter: none; }
+#view.vx .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
+#view.vx .btn[disabled] { opacity: .5; }
+#view.vx .btn.working { color: transparent !important; }
+
+/* Segmented switches (List / Board, Cards / Table): a white tab lifts out of a grey track */
+#view.vx .seg { padding: 3px; gap: 2px; border-radius: 11px; background: #f1f1f3; border: 1px solid var(--line); }
+#view.vx .seg button { border-radius: 8px; font-weight: 550; color: var(--mute); transition: color .2s, background .2s, box-shadow .2s; }
+#view.vx .seg button:hover:not(.on) { color: var(--text); }
+#view.vx .seg button.on { background: var(--paper); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 3%); }
+
+/* Filters */
+#view.vx .filters :is(input, select) { border-radius: 10px; border-color: #e4e4e7; background-color: var(--paper); }
+#view.vx .filters :is(input, select):hover { border-color: #d4d4d8; }
+#view.vx .filters :is(input, select):focus { outline: none; border-color: var(--accent-fill); box-shadow: 0 0 0 3px rgb(31 163 119 / 14%); }
+#view.vx .filters .grow:focus-within .ic { color: var(--accent); }
+
+/* Pager */
+#view.vx .pager-num { border-radius: 9px; font-weight: 550; transition: background .2s, color .2s; }
+#view.vx .pager-num:hover:not(.on) { background: #f4f4f5; }
+#view.vx .pager-num.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+
+/* Row actions "⋯" */
+#view.vx .ra-more, #view.vx .ra-btn { border-color: #e4e4e7; color: var(--mute); }
+#view.vx .ra-more:hover, #view.vx .ra-btn:hover:not(.bad) { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+
+/* Monograms: a soft mint tile that fills green on hover; small pills stay neutral */
+#view.vx .cd-mark {
+  background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line);
+  transition: background .3s, color .3s, transform .35s var(--spring), border-radius .35s var(--spring);
+}
+#view.vx .cd-off .cd-mark { background: #f4f4f5; color: #a1a1aa; box-shadow: inset 0 0 0 1px var(--line); }
+#view.vx .cd-units { background: #f4f4f5; color: var(--text-2); border: 0; transition: background .25s, color .25s; }
+#view.vx .cd-code { background: var(--canvas); border-color: var(--line); color: var(--text-2); }
+
+/* ---------- Tables (laptop and up): one soft card, airy rows ---------- */
+@media (min-width: 641px) {
+  #view.vx .tbl-wrap {
+    border: 1px solid var(--line); border-radius: 16px; background: var(--paper);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 3%), 0 12px 32px -24px rgb(0 0 0 / 18%);
+  }
+  #view.vx .tbl { border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+
+  #view.vx .tbl th {
+    background: var(--canvas); color: var(--mute); border: 0; border-bottom: 1px solid var(--line);
+    padding-top: 11px; padding-bottom: 11px; font-size: 12px; font-weight: 550; letter-spacing: .01em;
+  }
+  #view.vx .tbl th .dt-grip::after { background: transparent; }
+  #view.vx .tbl th:hover .dt-grip::after { background: #e4e4e7; }
+  #view.vx .tbl th .dt-grip:hover::after { background: var(--accent-fill); }
+
+  #view.vx .tbl td {
+    --cell: var(--paper);
+    background: var(--cell); border: 0; border-top: 1px solid var(--line-2); padding-top: 13px; padding-bottom: 13px;
+    transition: background-color .2s;
+  }
+  #view.vx .tbl tbody tr:first-child td { border-top: 0; }
+  #view.vx .tbl :is(th, td) { border-right: 0; }
+
+  /* The notch: a short green bar grows from the middle of the row's left edge */
+  #view.vx .tbl tbody td:first-child { position: relative; box-shadow: none; }
+  #view.vx .tbl tbody td:first-child::after {
+    content: ''; position: absolute; left: 0; top: 50%; width: 3px; height: 60%; border-radius: 0 3px 3px 0;
+    background: var(--accent-fill); transform: translateY(-50%) scaleY(0); transition: transform .3s var(--spring);
+  }
+  #view.vx .tbl tbody tr:hover td:first-child::after,
+  #view.vx .tbl tbody tr:has(.pick input:checked) td:first-child::after { transform: translateY(-50%) scaleY(1); }
+
+  /* Hover: a mint wash, plus a soft light (fixed to the viewport, so it runs across the row's cells as one) */
+  #view.vx .tbl tbody tr:hover td {
+    background: radial-gradient(320px circle at var(--mx, -999px) var(--my, -999px), rgb(31 163 119 / 7%), transparent 70%) fixed, #fafdfb;
+  }
+  #view.vx .tbl tbody tr:has(.pick input:checked) td { --cell: var(--accent-soft); }
+  #view.vx .tbl tbody tr.cd-off td { --cell: #fcfcfc; }
+
+  /* Text: the first column leads, links stay text-coloured and draw a green underline */
+  #view.vx .tbl td a:not(.btn, .ra-btn) {
+    color: var(--text); font-weight: 500; text-decoration: none;
+    background: linear-gradient(var(--accent-fill), var(--accent-fill)) no-repeat 0 100% / 0 1.5px;
+    transition: background-size .3s var(--glide), color .2s;
+  }
+  #view.vx .tbl td a:not(.btn, .ra-btn):hover { color: var(--accent); background-size: 100% 1.5px; text-decoration: none; }
+  #view.vx .tbl td:first-child a:not(.btn, .ra-btn), #view.vx .tbl td:first-child b { font-weight: 600; }
+  #view.vx .tbl td small { color: var(--mute); font-weight: 400; }
+
+  #view.vx .tbl tbody tr:hover .cd-mark { background: var(--accent-fill); color: #fff; box-shadow: none; transform: rotate(-6deg) scale(1.06); border-radius: 50%; }
+  #view.vx .tbl tbody tr:hover .cd-units { background: var(--accent-soft); color: var(--accent); }
+
+  /* The client list's own hover rules are replaced by the shared ones */
+  #view.vx .cd-list .tbl tbody tr:hover td { background: radial-gradient(320px circle at var(--mx, -999px) var(--my, -999px), rgb(31 163 119 / 7%), transparent 70%) fixed, #fafdfb; }
+}
+
+/* ---------- Equipment Register: notched hospital cards ----------
+   A soft grey cover holds everything. A rounded notch is bitten out of its bottom-right corner and the open arrow
+   nests in it, turning green on hover. The notch is painted in the page colour (--hc-page): a block with a concave
+   corner, plus a fillet at each end so the cover curves into the cut. Sizes: disc 56px, block 70px, fillet 24px. */
+#view.vx .hcards { gap: 18px; }
+#view.vx .hcard {
+  --hc-page: #fff; --hc-cover: #e8e8eb; --hc-disc: 56px; --hc-block: 70px; --hc-fillet: 24px;
+  position: relative; display: block; height: 216px; padding: 0; border: 0; border-radius: 24px; background: none; box-shadow: none;
+}
+#view.vx .hcard:hover { transform: none; box-shadow: none; }
+#view.vx .hcard-cover {
+  position: relative; display: flex; flex-direction: column; height: 100%; padding: 20px 16px 14px; border-radius: 24px; overflow: hidden;
+  background: var(--hc-cover); transition: background-color .4s;
+}
+/* The hospital's initials, large and faint, as the cover's picture */
+#view.vx .hcard-cover::before {
+  content: attr(data-wm); position: absolute; right: -6px; top: 6px; font: 700 96px/1 'Geist', system-ui, sans-serif; letter-spacing: -.06em;
+  color: rgb(0 0 0 / 5%); pointer-events: none; transition: transform .6s var(--glide), color .4s;
+}
+#view.vx .hcard:hover .hcard-cover { background: #e1e1e5; }
+#view.vx .hcard:hover .hcard-cover::before { transform: translate(-6px, 4px) scale(1.04); color: rgb(18 133 92 / 7%); }
+
+#view.vx .hcard-head { position: relative; min-height: 0; padding: 0; gap: 11px; }
+#view.vx .hcard-mark {
+  width: 40px; height: 40px; border-radius: 12px; background: #fff; color: var(--text-2); box-shadow: 0 0 0 1px rgb(0 0 0 / 5%);
+  transition: background .35s, color .35s, transform .4s var(--spring), border-radius .4s var(--spring);
+}
+#view.vx .hcard:hover .hcard-mark { background: var(--accent-fill); color: #fff; box-shadow: none; transform: rotate(-6deg); border-radius: 50%; }
+#view.vx .hcard.off .hcard-mark { color: #a1a1aa; }
+#view.vx a.hcard-name { font-size: 15px; color: var(--text); }
+#view.vx .hcard-body { position: relative; padding: 0; margin-top: 12px; }
+#view.vx a.hchip { background: rgb(255 255 255 / 70%); border-color: transparent; color: var(--text-2); transition: background .2s, color .2s, border-color .2s; }
+#view.vx a.hchip:hover { background: #fff; border-color: var(--accent-line); color: var(--accent); }
+#view.vx a.hchip.more { background: transparent; border-color: rgb(0 0 0 / 8%); }
+/* Machine count bottom-left, clear of the notch */
+#view.vx .hcard-foot {
+  justify-content: flex-start; align-items: baseline; gap: 6px; padding: 10px calc(var(--hc-block) + 8px) 0 0; border: 0; color: var(--mute);
+}
+#view.vx .hcard-foot b { font-size: 24px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+
+/* The notch */
+#view.vx .hcard-notch {
+  position: absolute; right: 0; bottom: 0; width: var(--hc-block); height: var(--hc-block);
+  border-top-left-radius: calc(var(--hc-block) - var(--hc-disc) / 2); background: var(--hc-page);
+}
+#view.vx .hcard-fillet {
+  position: absolute; width: var(--hc-fillet); height: var(--hc-fillet);
+  background: radial-gradient(circle at top left, transparent calc(var(--hc-fillet) - .5px), var(--hc-page) var(--hc-fillet));
+}
+#view.vx .hcard-fillet.hf-up { right: 0; bottom: var(--hc-block); }
+#view.vx .hcard-fillet.hf-side { right: var(--hc-block); bottom: 0; }
+
+/* The arrow disc in the notch: grey at rest, green on hover */
+#view.vx a.hcard-go {
+  position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: var(--hc-disc); height: var(--hc-disc);
+  border-radius: 50%; background: var(--hc-cover); color: var(--text);
+  transition: background-color .3s, color .3s, transform .35s var(--spring), box-shadow .3s;
+}
+#view.vx a.hcard-go .ic { width: 20px; height: 20px; transition: transform .3s var(--spring); }
+#view.vx .hcard:hover a.hcard-go, #view.vx a.hcard-go:focus-visible {
+  background: var(--accent-fill); color: #fff; transform: scale(1.05); box-shadow: 0 10px 22px -10px rgb(18 133 92 / 70%);
+}
+#view.vx .hcard:hover a.hcard-go .ic { transform: translate(2px, -2px); }
+#view.vx a.hcard-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- Phones: each row is a clean card ---------- */
+@media (max-width: 640px) {
+  #view.vx .tbl tr { position: relative; border-color: var(--line); border-radius: 16px; box-shadow: 0 1px 2px rgb(0 0 0 / 4%); }
+  #view.vx .tbl tbody tr:has(.pick input:checked) { border-color: var(--accent-line); background: var(--accent-soft); }
+  #view.vx .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; }
+  #view.vx .btn { height: 40px; }
+  /* The client list caps column widths for laptops; a card needs the full width. */
+  #view.vx .cd-list .tbl td { min-width: 0; max-width: none; }
+  #view.vx .cd-list .cd-client { width: auto; }
+  #view.vx .tbl td { text-align: left; }
+  #view.vx .tbl td small { font-weight: 400; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view.vx .btn, #view.vx .tbl td, #view.vx .seg button, #view.vx .cd-mark, #view.vx .tbl tbody td:first-child::after { transition: none; }
+  #view.vx .btn:hover:not(:disabled) { transform: none; }
+}
