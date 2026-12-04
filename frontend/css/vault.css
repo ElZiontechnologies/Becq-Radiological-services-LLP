@@ -21,11 +21,6 @@
 .vault-scan form { flex: 1; min-width: 220px; }
 .vault-scan code { overflow-wrap: anywhere; user-select: all; }
 
-.vault-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-.vault-link { border: 0; padding: 0; background: none; font: inherit; font-weight: 500; color: var(--brand-blue); text-align: left; cursor: pointer; }
 #view .tbl td small { display: block; color: var(--mut); }
 .vault-secret { display: inline-flex; align-items: center; gap: 8px; }
 .vault-secret code { min-width: 76px; overflow-wrap: anywhere; user-select: all; }
-.vault-block { max-width: none; margin-top: 16px; }
-.vault-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
-#view .vault-head h3 { margin: 0 0 4px; }

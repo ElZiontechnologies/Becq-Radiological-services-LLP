@@ -71,13 +71,13 @@ class CredentialServiceTest extends VaultTestSupport {
 		credentials.update(admin, id, form(null, null, changed), HERE);
 		assertThat(saved(id)).isEqualTo(changed);
 
-		assertThat(credentials.client(clientId).credentials()).singleElement()
+		assertThat(credentials.logins(tag, 1).items()).singleElement()
 			.satisfies(c -> assertThat(c.username()).isEqualTo("user"));
 		assertThat(credentials.client(clientId).machines()).singleElement()
 			.satisfies(m -> assertThat(m.aerbEquipmentId()).isEqualTo("AERB-" + tag));
 
 		credentials.delete(admin, id, HERE);
-		assertThat(credentials.client(clientId).credentials()).isEmpty();
+		assertThat(credentials.logins(tag, 1).items()).isEmpty();
 		assertThat(jdbc.sql("SELECT count(*) FROM vault_audit WHERE credential_id = :id AND client_id = :client")
 			.param("id", id)
 			.param("client", clientId)
@@ -102,13 +102,14 @@ class CredentialServiceTest extends VaultTestSupport {
 	}
 
 	@Test
-	void findsAClientByNameSerialAndRegistrationId() {
+	void findsALoginByClientSerialAndRegistrationId() {
 		long clientId = client();
-		machine(clientId);
+		long id = credentials.create(user("ADMIN"), form(clientId, machine(clientId), UUID.randomUUID().toString()), HERE);
 		for (String q : new String[] {"vault hospital " + tag, "sn-" + tag, "AERB-" + tag, "ELORA-" + tag}) {
-			assertThat(credentials.search(q, 1).items()).extracting(CredentialService.ClientRow::id).containsExactly(clientId);
+			assertThat(credentials.logins(q, 1).items()).extracting(CredentialService.LoginRow::id).containsExactly(id);
 		}
-		assertThat(credentials.search("%" + tag, 1).items()).isEmpty();
+		assertThat(credentials.logins("%" + tag, 1).items()).isEmpty();
+		assertThat(credentials.clients()).extracting(CredentialService.ClientOption::id).contains(clientId);
 	}
 
 	@Test
@@ -120,8 +121,11 @@ class CredentialServiceTest extends VaultTestSupport {
 		assertThat(refused(() -> credentials.create(viewer, form(clientId, null, password), HERE)))
 			.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(refused(() -> credentials.create(admin,
-				new CredentialForm(clientId, null, "EMAIL", "javascript:alert(1)", "u", password, null), HERE)))
+				new CredentialForm(clientId, null, "PACS_RIS", "javascript:alert(1)", "u", password, null), HERE)))
 			.isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(refused(() -> credentials.create(admin, form(clientId, null, ""), HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(refused(() -> credentials.create(admin,
+				new CredentialForm(clientId, null, "EMAIL", null, "u", password, null), HERE)))
+			.isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 }

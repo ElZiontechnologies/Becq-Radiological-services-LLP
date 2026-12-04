@@ -2,7 +2,6 @@ package com.becq.qamanager.vault;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,33 +22,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CredentialService {
 
-	private static final Set<String> PORTALS = Set.of("AERB_ELORA", "EMAIL", "PACS_RIS", "HIS", "VENDOR", "OTHER");
+	private static final Set<String> PORTALS = Set.of("AERB_ELORA", "PACS_RIS");
 
 	public enum Use {
 		SHOW, COPY
 	}
 
-	public record ClientRow(long id, String code, String name, String city, long logins) {
-	}
-
-	public record Client(long id, String code, String name, String city, String eloraInstituteId) {
+	/** A client to choose when adding a login. */
+	public record ClientOption(long id, String code, String name) {
 	}
 
 	public record Machine(long id, String modality, String make, String model, String serialNo,
 			String aerbEquipmentId, String licenceRegNo) {
 	}
 
-	public record Credential(long id, Long equipmentId, String portal, String loginUrl, String username, String notes,
-			OffsetDateTime passwordChangedAt) {
-	}
-
 	/** A saved login with the client and machine it belongs to, as one table row. */
-	public record LoginRow(long id, long clientId, String clientName, String eloraInstituteId, Long equipmentId,
-			String modality, String make, String model, String serialNo, String aerbEquipmentId, String licenceRegNo,
-			String portal, String loginUrl, String username, String notes) {
+	public record LoginRow(long id, String clientName, String eloraInstituteId, Long equipmentId, String modality,
+			String make, String model, String serialNo, String aerbEquipmentId, String licenceRegNo, String portal,
+			String loginUrl, String username, String notes) {
 	}
 
-	public record ClientVault(Client client, List<Machine> machines, List<Credential> credentials) {
+	/** The registration IDs of a client and its machines, shown beside the form. */
+	public record ClientDetails(String eloraInstituteId, List<Machine> machines) {
 	}
 
 	private record Owner(long clientId, Long equipmentId) {
@@ -67,37 +61,32 @@ public class CredentialService {
 		this.audit = audit;
 	}
 
-	/** Finds clients by name or code, eLORA institute ID, or a machine's serial number or registration ID. */
-	public Paged<ClientRow> search(String query, int page) {
-		String text = query == null ? "" : query.strip();
-		String like = containing(text);
-		String where = """
-				FROM client c
-				WHERE (:all OR c.name ILIKE :like OR c.client_code ILIKE :like OR c.elora_institute_id ILIKE :like
-				   OR EXISTS (SELECT 1 FROM equipment e WHERE e.client_id = c.id
-				              AND (e.serial_no ILIKE :like OR e.aerb_equipment_id ILIKE :like OR e.licence_reg_no ILIKE :like)))
-				""";
-		long total = jdbc.sql("SELECT count(*) " + where)
-			.param("all", text.isEmpty())
-			.param("like", like)
-			.query(Long.class)
-			.single();
-		int shown = Paged.clamp(page, total);
-		List<ClientRow> rows = jdbc.sql("""
-				SELECT c.id, c.client_code, c.name, c.city,
-				       (SELECT count(*) FROM vault_credential v WHERE v.client_id = c.id) AS logins
-				""" + where + "ORDER BY c.name, c.id LIMIT :size OFFSET :offset")
-			.param("all", text.isEmpty())
-			.param("like", like)
-			.param("size", Paged.SIZE)
-			.param("offset", (shown - 1) * Paged.SIZE)
-			.query((rs, n) -> new ClientRow(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
-					rs.getString("city"), rs.getLong("logins")))
+	public List<ClientOption> clients() {
+		return jdbc.sql("SELECT id, client_code, name FROM client ORDER BY name, id")
+			.query((rs, n) -> new ClientOption(rs.getLong("id"), rs.getString("client_code"), rs.getString("name")))
 			.list();
-		return new Paged<>(rows, total, shown, Paged.SIZE);
 	}
 
-	/** Every saved login, searchable like the client list and by username. */
+	public ClientDetails client(long clientId) {
+		// A client may have no eLORA ID, so the row is checked for, not the value.
+		String elora = jdbc.sql("SELECT coalesce(elora_institute_id, '') FROM client WHERE id = :id")
+			.param("id", clientId)
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> notFound("Client"));
+		List<Machine> machines = jdbc.sql("""
+				SELECT id, modality, make, model, serial_no, aerb_equipment_id, licence_reg_no
+				FROM equipment WHERE client_id = :id
+				ORDER BY status = 'DECOMMISSIONED', modality, serial_no, id""")
+			.param("id", clientId)
+			.query((rs, n) -> new Machine(rs.getLong("id"), rs.getString("modality"), rs.getString("make"),
+					rs.getString("model"), rs.getString("serial_no"), rs.getString("aerb_equipment_id"),
+					rs.getString("licence_reg_no")))
+			.list();
+		return new ClientDetails(elora, machines);
+	}
+
+	/** Every saved login, searchable by client, username, serial number or registration ID. */
 	public Paged<LoginRow> logins(String query, int page) {
 		String text = query == null ? "" : query.strip();
 		String from = """
@@ -115,18 +104,18 @@ public class CredentialService {
 			.single();
 		int shown = Paged.clamp(page, total);
 		List<LoginRow> rows = jdbc.sql("""
-				SELECT v.id, v.client_id, c.name, c.elora_institute_id, v.equipment_id, e.modality, e.make, e.model,
-				       e.serial_no, e.aerb_equipment_id, e.licence_reg_no, v.portal, v.login_url, v.username, v.notes
+				SELECT v.id, c.name, c.elora_institute_id, v.equipment_id, e.modality, e.make, e.model, e.serial_no,
+				       e.aerb_equipment_id, e.licence_reg_no, v.portal, v.login_url, v.username, v.notes
 				""" + from + "ORDER BY c.name, e.serial_no NULLS FIRST, v.portal, v.id LIMIT :size OFFSET :offset")
 			.param("all", text.isEmpty())
 			.param("like", containing(text))
 			.param("size", Paged.SIZE)
 			.param("offset", (shown - 1) * Paged.SIZE)
-			.query((rs, n) -> new LoginRow(rs.getLong("id"), rs.getLong("client_id"), rs.getString("name"),
-					rs.getString("elora_institute_id"), rs.getObject("equipment_id", Long.class),
-					rs.getString("modality"), rs.getString("make"), rs.getString("model"), rs.getString("serial_no"),
-					rs.getString("aerb_equipment_id"), rs.getString("licence_reg_no"), rs.getString("portal"),
-					rs.getString("login_url"), rs.getString("username"), rs.getString("notes")))
+			.query((rs, n) -> new LoginRow(rs.getLong("id"), rs.getString("name"), rs.getString("elora_institute_id"),
+					rs.getObject("equipment_id", Long.class), rs.getString("modality"), rs.getString("make"),
+					rs.getString("model"), rs.getString("serial_no"), rs.getString("aerb_equipment_id"),
+					rs.getString("licence_reg_no"), rs.getString("portal"), rs.getString("login_url"),
+					rs.getString("username"), rs.getString("notes")))
 			.list();
 		return new Paged<>(rows, total, shown, Paged.SIZE);
 	}
@@ -143,34 +132,6 @@ public class CredentialService {
 		audit.record(user, use == Use.COPY ? "PASSWORD_COPIED" : "PASSWORD_SHOWN", from, id, owner.clientId(),
 				owner.equipmentId(), null);
 		return password;
-	}
-
-	public ClientVault client(long clientId) {
-		Client client = jdbc.sql("SELECT id, client_code, name, city, elora_institute_id FROM client WHERE id = :id")
-			.param("id", clientId)
-			.query((rs, n) -> new Client(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
-					rs.getString("city"), rs.getString("elora_institute_id")))
-			.optional()
-			.orElseThrow(() -> notFound("Client"));
-		List<Machine> machines = jdbc.sql("""
-				SELECT id, modality, make, model, serial_no, aerb_equipment_id, licence_reg_no
-				FROM equipment WHERE client_id = :id
-				ORDER BY status = 'DECOMMISSIONED', modality, serial_no, id""")
-			.param("id", clientId)
-			.query((rs, n) -> new Machine(rs.getLong("id"), rs.getString("modality"), rs.getString("make"),
-					rs.getString("model"), rs.getString("serial_no"), rs.getString("aerb_equipment_id"),
-					rs.getString("licence_reg_no")))
-			.list();
-		List<Credential> credentials = jdbc.sql("""
-				SELECT id, equipment_id, portal, login_url, username, notes, password_changed_at
-				FROM vault_credential WHERE client_id = :id
-				ORDER BY portal, username, id""")
-			.param("id", clientId)
-			.query((rs, n) -> new Credential(rs.getLong("id"), rs.getObject("equipment_id", Long.class),
-					rs.getString("portal"), rs.getString("login_url"), rs.getString("username"), rs.getString("notes"),
-					rs.getObject("password_changed_at", OffsetDateTime.class)))
-			.list();
-		return new ClientVault(client, machines, credentials);
 	}
 
 	@Transactional

@@ -1,5 +1,6 @@
 package com.becq.qamanager.vault;
 
+import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,14 +42,13 @@ public class CredentialController {
 	}
 
 	@GetMapping("/clients")
-	public Paged<CredentialService.ClientRow> search(@RequestParam(defaultValue = "") String q,
-			@RequestParam(defaultValue = "1") int page, @AuthenticationPrincipal SessionUser user, HttpSession session) {
+	public List<CredentialService.ClientOption> clients(@AuthenticationPrincipal SessionUser user, HttpSession session) {
 		vault.requireOpen(user, session);
-		return credentials.search(q, page);
+		return credentials.clients();
 	}
 
 	@GetMapping("/clients/{clientId}")
-	public CredentialService.ClientVault client(@PathVariable long clientId, @AuthenticationPrincipal SessionUser user,
+	public CredentialService.ClientDetails client(@PathVariable long clientId, @AuthenticationPrincipal SessionUser user,
 			HttpSession session) {
 		vault.requireOpen(user, session);
 		return credentials.client(clientId);
