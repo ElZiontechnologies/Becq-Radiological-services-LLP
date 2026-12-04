@@ -1,4 +1,4 @@
-import { AERB, ITEM_STATUS, MODALITIES, REQUEST_STATUS, badge, daysBetween, esc, fmtDate, fmtTime, icon, plural, query, statusBadge } from '../core.js';
+import { AERB, ITEM_STATUS, MODALITIES, REQUEST_STATUS, badge, daysBetween, esc, fmtDate, fmtTime, icon, plural, query } from '../core.js';
 import { joined } from '../domain.js';
 import { rupees } from '../money.js';
 import { bars, donut, groupByPeriod, number, percent, plot, validDay } from './dashboard-charts.js';

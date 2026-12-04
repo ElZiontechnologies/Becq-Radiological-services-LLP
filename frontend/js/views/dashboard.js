@@ -4,7 +4,7 @@ import { joined } from '../domain.js';
 import { clientPicker, load } from './shared.js';
 import { rangeFor, validDay } from './dashboard-charts.js';
 import {
-  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, activity, attention, complianceTracker, dateLabel, equipment, financeChart,
+  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, activity, attention, complianceTracker, equipment, financeChart,
   financeTotals, financeWidgets, linkTo, modalities, panel, qaFollowup, qaPerformance, requests, rowList, schedule, summaryCard,
   upcoming, workload, workQueue
 } from './dashboard-widgets.js';
