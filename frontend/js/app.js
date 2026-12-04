@@ -38,7 +38,7 @@ import { settingsPage } from './vault/settings.js';
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
-    ['credential-manager', passwordsPage], ['settings', (box) => settingsPage(box, ME)],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box) => settingsPage(box, ME)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
   addPages([...PAGES.keys()]);
 
