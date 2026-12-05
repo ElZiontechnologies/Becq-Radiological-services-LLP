@@ -17,7 +17,7 @@ const EDIT_ROLES = ['ADMIN'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, me }
-let pages = 1;       // how many pages of certificates are open
+const openPages = { aerb: 1, srf: 1 };   // how many pages of each list are open
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -69,24 +69,39 @@ export function renderCompliance(view, context, sub) {
   else renderInstruments(body, { ctx, sendForm, canEdit: canEdit(), fmtDate, daysText });
 }
 
-/* ---------------- AERB ---------------- */
+/* ---------------- AERB and SRF ---------------- */
 
-async function renderAerb(body) {
-  body.innerHTML = pageHead('AERB', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
-    `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
+/** The certificates on the AERB page. Each has its own list, form and file preview. */
+const SECTIONS = [
+  { kind: 'aerb', title: 'AERB', add: 'Add certificate' },
+  { kind: 'srf', title: 'SRF', add: 'Add SRF certificate' }
+];
 
-  if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
-  loadList(body);
+const base = (s) => `/api/compliance/${s.kind}/authorisations`;
+
+function renderAerb(body) {
+  body.innerHTML = SECTIONS.map((s) => `<section class="co-section" data-section="${s.kind}"></section>`).join('');
+  SECTIONS.forEach((s) => renderSection(body.querySelector(`[data-section="${s.kind}"]`), s));
 }
 
-function loadList(body) {
+function renderSection(host, s) {
+  const add = canEdit() ? `<button class="btn pri" data-add>+ ${s.add}</button>` : '';
+  // The page title is the first section's; the others get the same heading without the back button.
+  const head = s.kind === SECTIONS[0].kind ? pageHead(s.title, add)
+    : `<div class="ph crm-ph"><div><h2>${s.title}</h2></div><div class="actions">${add}</div></div>`;
+  host.innerHTML = head + `<div data-form></div><div data-list>${skeleton(5)}</div><div data-preview></div>`;
+  if (canEdit()) host.querySelector('[data-add]').addEventListener('click', () => openForm(host, s, null));
+  loadList(host, s);
+}
+
+function loadList(host, s) {
   const { esc, api } = ctx;
-  const preview = body.querySelector('[data-preview]');
-  growingList(body.querySelector('#coList'), {
-    word: 'certificate', none: 'No certificates yet.', pages, keep: (n) => { pages = n; },
+  const preview = host.querySelector('[data-preview]');
+  growingList(host.querySelector('[data-list]'), {
+    word: 'certificate', none: 'No certificates yet.', pages: openPages[s.kind], keep: (n) => { openPages[s.kind] = n; },
     heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'Certificate', ...(canEdit() ? [''] : [])],
     fetch: async (page) => {
-      const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
+      const r = await api(`${base(s)}?page=${page}`);
       if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
       return r.data;
     },
@@ -102,49 +117,51 @@ function loadList(body) {
     </tr>`,
     wire: (box, rows, reload) => {
       const find = (id) => rows.find((a) => a.id === Number(id));
-      wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => preview, api, sendForm, reload });
+      wireFiles(box, { rows, base: base(s), host: () => preview, api, sendForm, reload });
       box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
         const row = find(b.dataset.view);
         viewFile(preview, row, row.certificateNo, esc);
       }));
-      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(body, find(b.dataset.edit))));
-      box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(body, find(b.dataset.delete))));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(host, s, find(b.dataset.edit))));
+      box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(host, s, find(b.dataset.delete))));
     }
   });
 }
 
-async function remove(body, a) {
+async function remove(host, s, a) {
   if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
-  const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
+  const r = await ctx.api(`${base(s)}/${a.id}`, { method: 'DELETE' });
   if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
-  loadList(body);
+  loadList(host, s);
 }
 
-function openForm(body, a) {
+function openForm(host, s, a) {
   const { esc } = ctx;
-  const box = body.querySelector('#coForm');
+  const box = host.querySelector('[data-form]');
   const v = (x) => esc(x == null ? '' : x);
+  // Both lists may have a form open, so the ids carry the section.
+  const id = (name) => `${name}-${s.kind}`;
   const form = openDialog(box, `<form class="form co-form" novalidate>
-    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
+    <h4>${a ? 'Edit certificate' : s.add}</h4>
     <div class="co-grid">
-      <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
+      <div><label for="${id('cfType')}">Type</label><select id="${id('cfType')}" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
         .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
-      <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
-      <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
-      <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
-      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
-      <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
+      <div><label for="${id('cfNo')}">Certificate number</label><input id="${id('cfNo')}" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
+      <div><label for="${id('cfFrom')}">Valid from</label><input id="${id('cfFrom')}" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
+      <div><label for="${id('cfUntil')}">Valid until</label><input id="${id('cfUntil')}" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
+      <div class="co-span"><label for="${id('cfFile')}">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="${id('cfFile')}" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      <div class="co-span"><label for="${id('cfRemarks')}">Remarks</label><input id="${id('cfRemarks')}" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
     <div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div>
   </form>`);
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
-  form.querySelector('#cfType').focus();
+  form.querySelector('[name=authorisationType]').focus();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     form.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });
-    const file = form.querySelector('#cfFile').files[0];
+    const file = form.querySelector('[name=file]').files[0];
     if (file && file.size > MAX_FILE_BYTES) {
       form.querySelector('[data-err="file"]').textContent = TOO_LARGE;
       return;
@@ -155,10 +172,10 @@ function openForm(body, a) {
     btn.disabled = true;
     btn.textContent = 'Saving…';
     try {
-      const r = await sendForm('/api/compliance/aerb/authorisations' + (a ? `/${a.id}` : ''), a ? 'PUT' : 'POST', fd);
+      const r = await sendForm(base(s) + (a ? `/${a.id}` : ''), a ? 'PUT' : 'POST', fd);
       if (r.ok) {
         box.innerHTML = '';
-        loadList(body);
+        loadList(host, s);
         return;
       }
       const msg = (r.data && r.data.error) || 'Could not save. Try again.';

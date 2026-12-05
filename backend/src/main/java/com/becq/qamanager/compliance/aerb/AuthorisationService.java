@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-/** CO-01: BECQ's own AERB authorisations. Alerts start 60 days before expiry. */
+/** CO-01: BECQ's own AERB and SRF certificates. Alerts start 60 days before expiry. */
 @Service
 public class AuthorisationService {
 
@@ -49,10 +49,15 @@ public class AuthorisationService {
 		this.today = today;
 	}
 
-	public Paged<Authorisation> list(int wanted) {
-		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation").query(Long.class).single();
+	/** The two kinds of certificate, kept in one table. */
+	public static final List<String> KINDS = List.of("AERB", "SRF");
+
+	public Paged<Authorisation> list(String kind, int wanted) {
+		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation WHERE kind = :kind").param("kind", kind)
+			.query(Long.class).single();
 		int page = Paged.clamp(wanted, total);
-		List<Authorisation> items = jdbc.sql(SELECT + " ORDER BY a.valid_until, a.id LIMIT :size OFFSET :skip")
+		List<Authorisation> items = jdbc.sql(SELECT + " WHERE a.kind = :kind ORDER BY a.valid_until, a.id LIMIT :size OFFSET :skip")
+			.param("kind", kind)
 			.param("size", Paged.SIZE)
 			.param("skip", (long) (page - 1) * Paged.SIZE)
 			.query((rs, n) -> map(rs))
@@ -60,8 +65,9 @@ public class AuthorisationService {
 		return new Paged<>(items, total, page, Paged.SIZE);
 	}
 
-	public Authorisation get(long id) {
-		return jdbc.sql(SELECT + " WHERE a.id = :id").param("id", id).query((rs, n) -> map(rs)).optional()
+	public Authorisation get(String kind, long id) {
+		return jdbc.sql(SELECT + " WHERE a.id = :id AND a.kind = :kind").param("id", id).param("kind", kind)
+			.query((rs, n) -> map(rs)).optional()
 			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
 	}
 
@@ -75,25 +81,25 @@ public class AuthorisationService {
 	}
 
 	@Transactional
-	public Authorisation create(AuthorisationForm form, MultipartFile file, SessionUser user) {
+	public Authorisation create(String kind, AuthorisationForm form, MultipartFile file, SessionUser user) {
 		Clean c = validate(form);
 		Long fileId = upload(file, user);
 		long id = jdbc.sql("""
-				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until, file_id,
+				INSERT INTO becq_authorisation (kind, authorisation_type, certificate_no, valid_from, valid_until, file_id,
 				                                remarks, created_by, updated_by)
-				VALUES (:type, :no, :from, :until, :file, :remarks, :user, :user) RETURNING id""")
-			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
+				VALUES (:kind, :type, :no, :from, :until, :file, :remarks, :user, :user) RETURNING id""")
+			.param("kind", kind).param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId).param("remarks", c.remarks())
 			.param("user", user.id())
 			.query(Long.class).single();
-		audit.record(user.id(), "CREATED", "becq_authorisation", id, details(c, form, fileId));
-		return get(id);
+		audit.record(user.id(), "CREATED", "becq_authorisation", id, details(kind, c, form, fileId));
+		return get(kind, id);
 	}
 
 	@Transactional
-	public Authorisation update(long id, AuthorisationForm form, MultipartFile file, SessionUser user) {
-		lock(id);
-		Authorisation existing = get(id);
+	public Authorisation update(String kind, long id, AuthorisationForm form, MultipartFile file, SessionUser user) {
+		lock(kind, id);
+		Authorisation existing = get(kind, id);
 		Clean c = validate(form);
 		Long fileId = file != null && !file.isEmpty() ? upload(file, user) : existing.fileId();
 		jdbc.sql("""
@@ -107,15 +113,15 @@ public class AuthorisationService {
 		if (existing.fileId() != null && !existing.fileId().equals(fileId)) {
 			files.delete(existing.fileId());
 		}
-		audit.record(user.id(), "UPDATED", "becq_authorisation", id, details(c, form, fileId));
-		return get(id);
+		audit.record(user.id(), "UPDATED", "becq_authorisation", id, details(kind, c, form, fileId));
+		return get(kind, id);
 	}
 
 	/** Puts a file on a record, replacing the one it had. */
 	@Transactional
-	public Authorisation attachFile(long id, MultipartFile file, SessionUser user) {
-		lock(id);
-		Authorisation before = get(id);
+	public Authorisation attachFile(String kind, long id, MultipartFile file, SessionUser user) {
+		lock(kind, id);
+		Authorisation before = get(kind, id);
 		if (file == null || file.isEmpty()) {
 			throw ComplianceException.invalid("file", "Choose a file");
 		}
@@ -125,26 +131,27 @@ public class AuthorisationService {
 			files.delete(before.fileId());
 		}
 		audit.record(user.id(), "FILE_ATTACHED", "becq_authorisation", id, Map.of("fileId", fileId));
-		return get(id);
+		return get(kind, id);
 	}
 
 	/** Deletes only the file; the record stays. */
 	@Transactional
-	public Authorisation removeFile(long id, SessionUser user) {
-		lock(id);
-		Authorisation before = get(id);
+	public Authorisation removeFile(String kind, long id, SessionUser user) {
+		lock(kind, id);
+		Authorisation before = get(kind, id);
 		if (before.fileId() == null) {
 			throw ComplianceException.invalid(null, "There is no file to delete");
 		}
 		setFile(id, null, user);
 		files.delete(before.fileId());
 		audit.record(user.id(), "FILE_DELETED", "becq_authorisation", id, Map.of("fileName", before.fileName()));
-		return get(id);
+		return get(kind, id);
 	}
 
 	/** Makes a second change to the same record wait for this one, so it sees the result (or "not found"). */
-	private void lock(long id) {
-		jdbc.sql("SELECT id FROM becq_authorisation WHERE id = :id FOR UPDATE").param("id", id).query(Long.class).optional()
+	private void lock(String kind, long id) {
+		jdbc.sql("SELECT id FROM becq_authorisation WHERE id = :id AND kind = :kind FOR UPDATE").param("id", id)
+			.param("kind", kind).query(Long.class).optional()
 			.orElseThrow(() -> ComplianceException.notFound("Certificate"));
 	}
 
@@ -155,9 +162,9 @@ public class AuthorisationService {
 
 	/** Removes the certificate and its file. The audit log keeps what was deleted. */
 	@Transactional
-	public void delete(long id, SessionUser user) {
-		lock(id);
-		Authorisation a = get(id);
+	public void delete(String kind, long id, SessionUser user) {
+		lock(kind, id);
+		Authorisation a = get(kind, id);
 		jdbc.sql("DELETE FROM becq_authorisation WHERE id = :id").param("id", id).update();
 		if (a.fileId() != null) {
 			files.delete(a.fileId());
@@ -213,8 +220,9 @@ public class AuthorisationService {
 		return t.isEmpty() ? null : t;
 	}
 
-	private static Map<String, Object> details(Clean c, AuthorisationForm f, Long fileId) {
+	private static Map<String, Object> details(String kind, Clean c, AuthorisationForm f, Long fileId) {
 		Map<String, Object> d = new LinkedHashMap<>();
+		d.put("kind", kind);
 		d.put("type", c.type());
 		d.put("no", c.no());
 		d.put("validFrom", f.validFrom().toString());
