@@ -10,30 +10,47 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/reports.css">
 <script type="module" src="/js/app.js"></script>
 </head>
 <body>
 
-<!-- Sign in -->
+<!-- Sign in / first-time setup -->
 <div id="login">
   <div class="side">
-    <div class="logo on-dark"><img class="mark" src="/images/logo-mark.png" alt=""><div>Becq Radiological Service Provider LLP</div></div>
+    <div class="logo on-dark"><img class="mark" src="/images/logo-mark.png" alt=""><div>BECQ Radiological Service Provider LLP</div></div>
     <div>
-      <h1>Every client, X-ray unit and QA report in one place.</h1>
-      <p>Clients, equipment, service, scheduling, compliance and accounts for Becq Radiological Services.</p>
+      <h1>Quality assurance, reports and compliance in one system.</h1>
+      <p>Manage clients, equipment, QA tests for every modality, NABL reports with ULR, AERB compliance, instruments, staff and accounts.</p>
+      <div class="chips"><span>9 QA modalities</span><span>Automatic calculations</span><span>ULR &amp; NABL reports</span><span>AERB &amp; eLORA tracking</span><span>GST invoicing</span></div>
     </div>
     <div class="legal">AERB, Govt of India Authorized Service Provider · Internal use only</div>
   </div>
   <div class="box">
     <img class="login-logo" src="/images/logo.png" alt="BECQ Radiological Service Provider LLP">
-    <h2>Welcome back</h2>
-    <div class="sub">Sign in to your staff account to continue</div>
-    <form class="form" id="loginForm" novalidate>
-      <div><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required></div>
-      <div><label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
-      <div id="lerr" class="err" role="alert"></div>
-      <button class="btn pri block" id="loginBtn">Sign in</button>
-    </form>
+
+    <section id="signIn" hidden>
+      <h2>Welcome back</h2>
+      <div class="sub">Sign in to your BECQ staff account.</div>
+      <form class="form" id="loginForm" novalidate>
+        <div><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required></div>
+        <div><label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
+        <div id="lerr" class="err" role="alert"></div>
+        <button class="btn pri block" id="loginBtn">Sign in</button>
+      </form>
+    </section>
+
+    <section id="setup" hidden>
+      <h2>Set up BECQ QA Manager</h2>
+      <div class="sub">Create the first administrator account. You can add other users later.</div>
+      <form class="form" id="setupForm" novalidate>
+        <div><label for="sn">Full name</label><input id="sn" name="name" autocomplete="name" maxlength="120" required placeholder="e.g. Johny P C"></div>
+        <div><label for="su">Username</label><input id="su" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required><div class="help">3–64 characters: lowercase letters, digits, dot, dash or underscore.</div></div>
+        <div><label for="sp">Password</label><input id="sp" name="password" type="password" autocomplete="new-password" maxlength="128" required><div class="help">At least 12 characters, not containing the username.</div></div>
+        <div id="serr" class="err" role="alert"></div>
+        <button class="btn pri block" id="setupBtn">Create administrator</button>
+      </form>
+    </section>
   </div>
 </div>
 
@@ -47,7 +64,7 @@
         <button class="btn ghost sm menu-btn" id="menuBtn" aria-label="Open menu">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <div class="crumb"><span class="bc">BECQ</span><span class="bc">/</span><h1 id="title">Dashboard</h1></div>
+        <div class="crumb"><span class="bc">BECQ</span><span class="bc">›</span><h1 id="title">Dashboard</h1></div>
         <span class="sp"></span>
         <button class="btn ghost sm" id="logout">Sign out</button>
       </div>
@@ -55,6 +72,9 @@
     </div>
   </div>
 </div>
+<div class="ov" id="overlay"></div>
+<div class="dlg" id="dialog" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
 
 </body>
 </html>

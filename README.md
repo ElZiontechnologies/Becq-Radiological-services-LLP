@@ -4,7 +4,7 @@ Internal web app for Becq Radiological Service Provider LLP.
 
 ```
 frontend/            Frontend server: pages, styles, scripts, images (Vite; Nginx in production)
-backend/             Backend server: Java API for sign-in, sessions and security (Spring Boot)
+backend/             Backend server: Java API for sign-in, sessions, security and QA reports (Spring Boot)
 docker-compose.yml   PostgreSQL database for development
 ```
 
@@ -39,26 +39,35 @@ Requirements: Java 21, Node.js 22.12 or newer, and Docker.
    cp .env.example .env
    openssl rand -base64 32   # paste the result into DB_PASSWORD in .env
    ```
-2. In `.env`, set `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters, not containing the username). This creates the first administrator. There are no built-in accounts.
-3. Start the database:
+2. Start the database:
    ```bash
    docker compose up -d
    ```
-4. Start the backend server (terminal 1):
+3. Start the backend server (terminal 1):
    ```bash
    cd backend
    ./mvnw spring-boot:run
    ```
-5. Start the frontend server (terminal 2):
+4. Start the frontend server (terminal 2):
    ```bash
    cd frontend
    npm install      # first time only
    npm run dev
    ```
-6. Open http://localhost:5173 and sign in.
-7. Delete the two `BOOTSTRAP_ADMIN_*` values from `.env`. The account stays in the database.
+5. Open http://localhost:5173. The first time, the page asks you to create the administrator account
+   (password at least 12 characters, not containing the username). After that it shows the sign-in page.
 
 Ports are set in `.env` with `FRONTEND_PORT` and `BACKEND_PORT`. Frontend edits show up immediately in the browser.
+
+## Reports
+
+QA test reports for 9 modalities: fixed, mobile and C-arm radiography, cath lab, mammography, IOPA, OPG, CBCT and BMD.
+
+- Engineers enter the readings for each test. Results are calculated on the server (`backend/.../reports/calculation`) against the AERB tolerances as they type.
+- Workflow: draft → submitted → returned or authorised. Authorising assigns the next ULR and locks the report. An amendment keeps the ULR and raises the version.
+- Administrators and Technical Managers review and authorise. QA Engineers create and submit reports and record eLORA uploads. Accounts and Viewers see issued reports.
+- Company details, ULR prefix and numbering, report text, QR code, signature and seal are under Reports → Report settings (administrators only). Issued reports keep the settings they were issued with.
+- Reports print to A4 from the browser (Print / Save as PDF).
 
 ## Security
 
@@ -72,6 +81,7 @@ Ports are set in `.env` with `FRONTEND_PORT` and `BACKEND_PORT`. Frontend edits 
 - **Headers**: the frontend server sends a strict Content Security Policy (only the app's own scripts run), HSTS, `X-Frame-Options: DENY`, `nosniff`, a referrer policy and a permissions policy. The API sends `default-src 'none'`.
 - **Secrets** stay in `.env`, which git ignores. The database port only listens on this computer.
 - **Defaults**: there are no default accounts, and anything not explicitly allowed is denied.
+- **First administrator**: until the first account exists, anyone who can open the site can create it. Create it as soon as a new installation is reachable.
 
 ## Production
 

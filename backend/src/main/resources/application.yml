@@ -49,7 +49,3 @@ app:
     lock-minutes: 15
     ip-max-failures: 20
     ip-window-minutes: 15
-  bootstrap-admin:
-    username: ${BOOTSTRAP_ADMIN_USERNAME:}
-    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
-    name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
