@@ -12,7 +12,7 @@ const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 export function renderInstruments(body, h) {
   const { esc, api } = h.ctx;
   let pages = 1;
-  body.innerHTML = pageHead('Testing equipments', h.canEdit ? '<button class="btn pri" data-add>+ Add equipment</button>' : '') +
+  body.innerHTML = pageHead('NABL', h.canEdit ? '<button class="btn pri" data-add>+ Add equipment</button>' : '') +
     `<div data-form></div><div data-list>${skeleton(5)}</div><div data-preview></div>`;
   const list = body.querySelector('[data-list]');
   const formBox = body.querySelector('[data-form]');

@@ -51,7 +51,7 @@ import { settingsPage } from './vault/settings.js';
   addPages([...PAGES.keys()]);
 
   /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
-  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'Testing Equipments']];
+  const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'NABL']];
   // Returns the key from the list above, never the text typed in the address.
   const complianceSub = (to) => (COMPLIANCE_SUBS.find((x) => x[0] === to.params[0]) || COMPLIANCE_SUBS[0])[0];
 
