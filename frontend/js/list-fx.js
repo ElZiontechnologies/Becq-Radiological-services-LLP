@@ -1,33 +1,41 @@
-/* The look shared by Client Dashboard, Equipment Register and ULR (css/lists.css): the router marks those pages,
-   and a soft light follows the pointer along a table row. Decoration only; with reduced motion it does nothing. */
+/* The page theme (css/theme.css) on every route, plus the shared list look for Client Dashboard, Equipment Register
+   and ULR (css/lists.css). */
 import '../css/lists.css';
-import '../css/glass.css';
+import '../css/theme.css';
 
 /** Pages, by route key, that use the shared list look. */
 const LIST_PAGES = new Set(['client-dashboard', 'equipment-register', 'service']);
 
-/** Called on every route change. Every page sits in the frosted-glass scene (css/glass.css): sidebar, top bar and panels. */
+/** Called on every route change: every page gets the clean white theme; the list pages also get the list look. */
 export const markListPage = (view, key) => {
   view.classList.toggle('vx', LIST_PAGES.has(key));
-  view.classList.add('glass');
-  view.closest('.shell')?.classList.add('glass-shell');
+  view.classList.add('theme');
+  view.closest('.shell')?.classList.add('theme-shell');
 };
 
-/** Wire once: the row light reads --mx/--my (viewport pixels) from the table under the pointer. */
-export function listFx(view) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let frame = 0;
-  let last;
-  view.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'mouse') return;
-    last = event;
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const table = last.target.closest && last.target.closest('.vx .tbl');
-      if (!table) return;
-      table.style.setProperty('--mx', `${last.clientX}px`);
-      table.style.setProperty('--my', `${last.clientY}px`);
-    });
+const EMPTY = '–';
+
+/** One pass over the tables and fact lists in `root`. */
+function tidy(root) {
+  // A cell with nothing in it ("–") is drawn faint, so the filled cells stand out.
+  root.querySelectorAll('.tbl td, .tbl td small, .facts dd').forEach((el) => {
+    el.classList.toggle('nil', el.childElementCount === 0 && el.textContent.trim() === EMPTY);
   });
+  // A column of numbers (td.num) gets a right-aligned heading, so the heading sits over its numbers.
+  root.querySelectorAll('.tbl').forEach((table) => {
+    const first = table.tBodies[0] && table.tBodies[0].rows[0];
+    const heads = table.tHead && table.tHead.rows[0];
+    if (!first || !heads) return;
+    [...heads.cells].forEach((th, i) => { if (first.cells[i] && first.cells[i].classList.contains('num')) th.classList.add('num'); });
+  });
+}
+
+/** Wire once, with the page area: tables are tidied each time something is drawn in it. */
+export function tidyTables(view) {
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; tidy(view); });
+  }).observe(view, { childList: true, subtree: true, characterData: true });
 }

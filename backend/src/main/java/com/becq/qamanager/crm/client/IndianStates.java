@@ -29,11 +29,30 @@ public final class IndianStates {
 	private IndianStates() {
 	}
 
+	/** Old names and short forms sheets use, written as {@link #plain} gives them → state code. */
+	private static final Map<String, String> CODE_BY_OTHER_NAME = Map.ofEntries(Map.entry("tn", "33"), Map.entry("tamilnadu", "33"),
+			Map.entry("pondicherry", "34"), Map.entry("pondy", "34"), Map.entry("py", "34"), Map.entry("orissa", "21"),
+			Map.entry("od", "21"), Map.entry("kl", "32"), Map.entry("ka", "29"), Map.entry("ap", "37"), Map.entry("ts", "36"),
+			Map.entry("tg", "36"), Map.entry("mh", "27"), Map.entry("dl", "07"), Map.entry("newdelhi", "07"), Map.entry("nctofdelhi", "07"),
+			Map.entry("up", "09"), Map.entry("wb", "19"), Map.entry("gj", "24"), Map.entry("rj", "08"), Map.entry("mp", "23"),
+			Map.entry("hp", "02"), Map.entry("jk", "01"), Map.entry("jandk", "01"), Map.entry("uk", "05"), Map.entry("uttaranchal", "05"), Map.entry("cg", "22"),
+			Map.entry("chattisgarh", "22"), Map.entry("chhatisgarh", "22"), Map.entry("andaman", "35"), Map.entry("andamanandnicobar", "35"),
+			Map.entry("dadraandnagarhaveli", "26"), Map.entry("damananddiu", "26"));
+
+	/** "Tamil Nadu" as typed, then any spelling a sheet uses: "TAMILNADU", "Tamil Nadu.", "TN", "Pondicherry", "J&K". */
 	public static Optional<State> byName(String name) {
+		String typed = name.strip();
+		String plain = plain(typed);
 		return NAME_BY_CODE.entrySet().stream()
-			.filter(e -> e.getValue().equalsIgnoreCase(name.strip()))
+			.filter(e -> e.getValue().equalsIgnoreCase(typed) || plain(e.getValue()).equals(plain))
 			.map(e -> new State(e.getKey(), e.getValue()))
-			.findFirst();
+			.findFirst()
+			.or(() -> Optional.ofNullable(CODE_BY_OTHER_NAME.get(plain)).map(code -> new State(code, NAME_BY_CODE.get(code))));
+	}
+
+	/** Lower case letters only, "and" for "&": "Jammu & Kashmir" → "jammuandkashmir". */
+	private static String plain(String text) {
+		return text.toLowerCase(java.util.Locale.ROOT).replace("&", "and").replaceAll("[^a-z]", "");
 	}
 
 	public static Optional<String> nameOf(String code) {

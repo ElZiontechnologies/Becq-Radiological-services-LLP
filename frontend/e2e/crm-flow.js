@@ -194,10 +194,10 @@ globalThis.crmFlow = async (page) => {
     await page.click('[data-check]');
     await page.locator('[data-import]').waitFor();
     const table = await text('[data-result]');
-    check('Import shows good and bad rows', table.includes('2 rows ready') && table.includes('"Ultrasound" is not one of the 9 modalities'));
+    check('Import shows good and bad rows', table.includes('2 new machines') && table.includes('"Ultrasound" is not one of the 9 modalities'));
     await page.click('[data-import]');
     await page.waitForTimeout(1200);
-    check('Import saves the ready rows', (await text('[data-result]')).includes('2 machines imported'));
+    check('Import saves the ready rows', (await text('[data-result]')).includes('2 machines added'));
   });
 
   await attempt('search', async () => {
@@ -486,7 +486,7 @@ globalThis.crmFlow = async (page) => {
     }));
     const icons = await kgRow.locator('.ra-btn').evaluateAll((all) => all.map((b) => ({ label: b.getAttribute('aria-label'), href: b.getAttribute('href'), shown: getComputedStyle(b).opacity === '1' })));
     check('"⋯" springs out Edit, Username and password, Delete', icons.length === 3 && icons.every((i) => i.shown)
-      && icons[0].href === '#client-dashboard/1/edit' && icons[1].href === '#password-management?client=1' && /^Delete/.test(icons[2].label), JSON.stringify(icons));
+      && icons[0].href === '#client-dashboard/1/edit' && icons[1].href === '#credential-manager?client=1' && /^Delete/.test(icons[2].label), JSON.stringify(icons));
     check('Opening is animated (bounce)', await kgRow.locator('.ra-btn').first().evaluate((b) => getComputedStyle(b).animationName === 'ra-pop'));
     await page.keyboard.press('Escape');
     check('Esc folds the icons back and focus returns to "⋯"', !(await kgRow.locator('.row-act').getAttribute('class')).includes('open')
@@ -519,11 +519,11 @@ globalThis.crmFlow = async (page) => {
     await page.click('[data-check]');
     await page.locator('[data-import]').waitFor();
     const checked = await text('[data-result]');
-    check('Import check: 1 row ready, the bad PIN row refused with its reason', checked.includes('1 row ready') && /PIN/.test(checked), checked.replace(/\s+/g, ' ').slice(0, 160));
+    check('Import check: 1 new client, the bad PIN row refused with its reason', checked.includes('1 new client') && /PIN/.test(checked), checked.replace(/\s+/g, ' ').slice(0, 160));
     check('Check saves nothing', (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total)) === total);
     await page.click('[data-import]');
     await page.waitForTimeout(1200);
-    check('Import saves the ready row', (await text('[data-result]')).includes('1 client imported'));
+    check('Import saves the ready row', (await text('[data-result]')).includes('1 client added'));
     const imported = await page.evaluate(async () => (await (await fetch('/api/clients?q=Sample%20Ortho&active=&page=1')).json()).items[0]);
     check('Imported client has every column as in the sheet', imported && imported.city === 'Salem' && imported.pin === '636007' && imported.rsoName === 'Dr. A. Kumar'
       && imported.eloraInstituteId === 'TN-99001' && imported.contactName === 'Ravi S' && imported.contactPhone === '9876500001' && imported.contactEmail === 'ravi@sample.example', JSON.stringify(imported));
@@ -712,10 +712,12 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register?view=table');
     const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
     const seen = new Set();
+    // The serial number tells the machines apart; its column is found by its heading.
+    const serialCol = await page.$$eval('.tbl thead th', (all) => all.findIndex((h) => h.innerText.trim() === 'Serial no.'));
     const pages = Math.ceil(total / 10);
     for (let n = 1; n <= pages; n++) {
       if (n > 1) { await page.click(`.pager-num[data-go="${n}"]`); await page.waitForTimeout(900); }
-      const rows = await page.$$eval('.tbl tbody tr', (all) => all.map((r) => r.cells[8].innerText.trim().split('\n')[0]));
+      const rows = await page.$$eval('.tbl tbody tr', (all, col) => all.map((r) => r.cells[col].innerText.trim().split('\n')[0]), serialCol);
       check(`Page ${n} shows at most 10 rows`, rows.length <= 10 && rows.length > 0, rows.length);
       rows.forEach((s) => seen.add(s));
     }

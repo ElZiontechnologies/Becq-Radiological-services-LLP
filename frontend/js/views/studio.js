@@ -112,4 +112,4 @@ export function studio(box, { eyebrow, title, back, preview, side = null }) {
 }
 
 /** Circle that fills to `percent`. Uses SVG attributes because the CSP refuses style="". */
-export const ring = (percent, label) => `<svg class="ring" viewBox="0 0 44 44" role="img" aria-label="${esc(label)}"><circle cx="22" cy="22" r="18" fill="none" stroke="#eef0f2" stroke-width="4"/><circle cx="22" cy="22" r="18" fill="none" stroke="#1fa377" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle">${percent}</text></svg>`;
+export const ring = (percent, label) => `<svg class="ring" viewBox="0 0 44 44" role="img" aria-label="${esc(label)}"><circle cx="22" cy="22" r="18" fill="none" stroke="#eef0f2" stroke-width="4"/><circle cx="22" cy="22" r="18" fill="none" stroke="#18181b" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle">${percent}</text></svg>`;

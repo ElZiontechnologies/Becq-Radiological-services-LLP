@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Access;
@@ -124,11 +126,77 @@ public class ClientImportService {
 		row.forEach((header, value) -> {
 			String field = header == null ? null
 					: FIELD_BY_HEADER.get(header.toLowerCase(Locale.ROOT).replaceAll("[\\s._()/-]", ""));
-			if (field != null && value != null && !value.isBlank()) {
-				result.putIfAbsent(field, value.strip());
+			String clean = value == null ? null : value.replaceAll("\\s+", " ").strip();
+			if (field != null && clean != null && !BLANK.matcher(clean).matches()) {
+				result.putIfAbsent(field, clean);
 			}
 		});
+		tidy(result);
 		return result;
+	}
+
+	/** Cells that mean "nothing here". */
+	private static final Pattern BLANK = Pattern.compile("[-–—._\\s/]*|(?i)n\\s*/?\\s*a|nil|none|null|not\\s*available");
+
+	/**
+	 * Puts the values sheets write in their own ways into the form the client form takes: no City column means the
+	 * District, "600 001" is a PIN, the first of two phone numbers or emails, "TN" is Tamil Nadu, and a contact's
+	 * number with no contact name is the hospital's.
+	 */
+	static void tidy(Map<String, String> f) {
+		if (f.get("city") == null && f.get("district") != null) {
+			f.put("city", f.get("district"));
+		}
+		String pin = f.get("pin");
+		if (pin != null) {
+			String digits = pin.replaceAll("\\.0+$", "").replaceAll("\\D", "");
+			if (digits.length() == 6) {
+				f.put("pin", digits);
+			}
+		}
+		for (String key : List.of("phone", "contactPhone")) {
+			if (f.get(key) != null) {
+				f.put(key, firstPhone(f.get(key)));
+			}
+		}
+		for (String key : List.of("email", "contactEmail")) {
+			if (f.get(key) != null) {
+				Matcher m = EMAIL.matcher(f.get(key));
+				if (m.find()) {
+					f.put(key, m.group());
+				}
+			}
+		}
+		if (f.get("state") != null) {
+			IndianStates.byName(f.get("state")).ifPresent(s -> f.put("state", s.name()));
+		}
+		if (f.get("contact") == null) {
+			if (f.get("phone") == null && f.get("contactPhone") != null) {
+				f.put("phone", f.remove("contactPhone"));
+			}
+			if (f.get("email") == null && f.get("contactEmail") != null) {
+				f.put("email", f.remove("contactEmail"));
+			}
+			if (f.get("contactPhone") != null || f.get("contactEmail") != null) {
+				f.put("contact", f.get("designation") != null ? f.get("designation") : "Contact person");
+			}
+		}
+	}
+
+	private static final Pattern EMAIL = Pattern.compile("[^@\\s,;/]+@[^@\\s,;/]+\\.[^@\\s,;/]+");
+
+	/** "9876543210 / 9876543211" → the first number; a number Excel kept as 9876543210.0 loses the ".0". */
+	private static String firstPhone(String text) {
+		String value = text.replaceAll("^(\\d+)\\.0+$", "$1");
+		if (value.length() <= 20 && !value.matches(".*\\d{6,}.*[,;/&].*\\d{6,}.*")) {
+			return value;
+		}
+		for (String part : value.split("[,;/&]|\\s{2,}|\\bor\\b")) {
+			if (part.replaceAll("\\D", "").length() >= 6) {
+				return part.strip();
+			}
+		}
+		return value;
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
@@ -287,7 +355,17 @@ public class ClientImportService {
 		if (text == null) {
 			return "HOSPITAL";
 		}
-		String word = TYPE_BY_WORD.get(text.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", ""));
+		String plain = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+		String word = TYPE_BY_WORD.get(plain);
+		if (word == null) {
+			// "Multi speciality hospital", "X-ray & scan centre", "Dental care": the telling word decides.
+			word = plain.contains("dental") ? "DENTAL_CLINIC"
+					: plain.matches(".*(diagnos|scan|imaging|xray|radiolog).*") ? "DIAGNOSTIC_CENTRE"
+					: plain.matches(".*(hospital|clinic|nursinghome|medical|health).*") ? "HOSPITAL"
+					: plain.matches(".*(lab|laborator).*") ? "LAB"
+					: TYPE_BY_WORD.values().stream().filter(t -> t.toLowerCase(Locale.ROOT).replace("_", "").equals(plain))
+						.findFirst().orElse(null);
+		}
 		if (word == null) {
 			throw new IllegalArgumentException("\"" + text + "\" is not a client type (Hospital, Diagnostic centre, Dental clinic, Lab, Other)");
 		}
