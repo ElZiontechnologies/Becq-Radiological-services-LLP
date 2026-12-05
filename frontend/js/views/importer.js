@@ -6,19 +6,26 @@
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
-import { bodyRows, guess, headingRow, norm, toRecord } from '../import-match.js';
+import { bodyRows, guess, headingRow, missingFields, norm, toRecord } from '../import-match.js';
 import { readXlsx } from '../xlsx.js';
 
 const letter = (i) => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 
+/* Only the columns someone matched by hand are remembered: a guess is made again (and better) next time. */
+const mapKey = (kind) => `becq.importMap2.${kind}`;
+
 function remembered(kind) {
-  try { return JSON.parse(localStorage.getItem(`becq.importMap.${kind}`)) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(mapKey(kind))) || {}; } catch { return {}; }
 }
 
-function remember(kind, headers, mapping) {
+function remember(kind, headers, mapping, how) {
   const saved = remembered(kind);
-  headers.forEach((h, i) => { if (norm(h)) saved[norm(h)] = mapping[i] || ''; });
-  try { localStorage.setItem(`becq.importMap.${kind}`, JSON.stringify(saved)); } catch { /* private mode: fine */ }
+  headers.forEach((h, i) => {
+    if (!norm(h)) return;
+    if (how[i] === 'auto') delete saved[norm(h)];
+    else saved[norm(h)] = mapping[i] || '';
+  });
+  try { localStorage.setItem(mapKey(kind), JSON.stringify(saved)); } catch { /* private mode: fine */ }
 }
 
 /** Reads a chosen or dropped file into sheets of cells. */
@@ -39,6 +46,7 @@ async function readFile(file) {
  */
 export function importWizard(box, config) {
   const required = config.fields.filter((f) => f.required);
+  const byKey = (key) => config.fields.find((f) => f.key === key);
   box.innerHTML = pageHead(config.title, `<a class="btn" href="${config.back}">Back</a>`) +
     `<ol class="steps"><li class="on">1 Upload</li><li>2 Match columns</li><li>3 Check</li><li>4 Import</li></ol>
     <div class="imp">
@@ -55,7 +63,7 @@ export function importWizard(box, config) {
         </details>
         <button class="btn ghost sm" data-sample>Try sample rows</button>
       </div>
-      <p class="sub">${config.hint} Needed: ${required.map((f) => `<b>${esc(f.label)}</b>`).join(', ')}.</p>
+      <p class="sub">${config.hint} Needed: ${required.map((f) => `<b>${esc(f.label)}</b>${f.fallback ? ` (or ${esc(byKey(f.fallback).label)})` : ''}`).join(', ')}.</p>
       <div data-source></div>
       <div data-map></div>
       <div data-result></div>
@@ -137,12 +145,14 @@ export function importWizard(box, config) {
         <td>${chip(i)}</td></tr>`;
     });
     const matched = new Set(state.mapping.filter(Boolean));
-    const missing = required.filter((f) => !matched.has(f.key));
+    const missing = missingFields(config.fields, state.mapping);
+    const standIn = config.fields.filter((f) => f.fallback && !matched.has(f.key) && matched.has(f.fallback));
     const unused = config.fields.filter((f) => !f.required && !matched.has(f.key));
     const auto = state.how.filter((h, i) => h && state.mapping[i]).length;
     mapBox.innerHTML = `<h3 class="imp-h">Match your columns to ours</h3>
       <p class="sub">${auto ? `${plural(auto, 'column')} matched for you. ` : ''}Check each one and change any that are wrong. Columns you don't need can be skipped. Two columns for one field are joined (Address 1 + Address 2).</p>
       ${table(['Column in your file', 'First values', '', 'Goes into', ''], rows).replace('class="tbl"', 'class="tbl imp-map"')}
+      ${standIn.map((f) => `<div class="note">${icon('link')}No ${esc(f.label)} column in this file: each row's <b>${esc(byKey(f.fallback).label)}</b> is used as its ${esc(f.label)}.</div>`).join('')}
       ${missing.length ? `<div class="note amber">${icon('alert')}Choose a column for ${missing.map((f) => `<b>${esc(f.label)}</b>`).join(' and ')}. It is needed.</div>` : ''}
       ${unused.length ? `<p class="sub imp-unused">Not in this file: ${unused.map((f) => esc(f.label)).join(', ')}</p>` : ''}
       <div class="actions"><button class="btn pri" data-check ${missing.length || !state.rows.length ? 'disabled' : ''}>Check ${plural(state.rows.length, 'row')}</button></div>`;
@@ -156,9 +166,9 @@ export function importWizard(box, config) {
   }
 
   async function check() {
-    const records = state.rows.map((r) => toRecord(r.cells, state.mapping));
+    const records = state.rows.map((r) => toRecord(r.cells, state.mapping, config.fields));
     if (!records.length) refuse(null, `There are no ${config.noun}s under the heading row`);
-    remember(config.kind, state.headers, state.mapping);
+    remember(config.kind, state.headers, state.mapping, state.how);
     const checked = await post(config.endpoint, { rows: records, dryRun: true });
     steps(3);
     // What to do with each row: add it, update the registered one, or leave it out.

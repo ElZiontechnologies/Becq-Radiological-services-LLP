@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readXlsx } from '../js/xlsx.js';
-import { bodyRows, guess, headingRow, score, toRecord } from '../js/import-match.js';
+import { bodyRows, guess, headingRow, missingFields, score, toRecord } from '../js/import-match.js';
 import { parseGrid } from '../js/cells.js';
 import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS } from '../js/import-fields.js';
 
@@ -79,6 +79,65 @@ test('small spelling mistakes still match', () => {
 test('toRecord uses our keys and joins two columns for one field', () => {
   assert.deepEqual(toRecord(['12 Main Rd', 'Near bus stand', 'Salem', ''], ['address', 'address', 'city', 'state']),
     { address: '12 Main Rd, Near bus stand', city: 'Salem' });
+});
+
+const mapped = (headers) => Object.fromEntries(headers.map((h, i) => [h, guess(headers, CLIENT)[i].field]));
+
+test('the eLORA client sheet: every heading in its place, login columns left out', () => {
+  assert.deepEqual(mapped(['S.NO', 'HOSPITAL NAME', 'ADDRESS', 'DISTRICT', 'STATE', 'PINCODE', 'LICENSEE', 'REG. MOBILE NO',
+    'REG. MAIL ID', 'INS.ELORA NO', 'USERNAME', 'PASSWORD', 'CONTACT PERSON', 'CON.PER.MOBILE NO', 'CON.PER.MAIL ID']), {
+    'S.NO': '', 'HOSPITAL NAME': 'name', ADDRESS: 'address', DISTRICT: 'district', STATE: 'state', PINCODE: 'pin',
+    LICENSEE: 'rso', 'REG. MOBILE NO': 'phone', 'REG. MAIL ID': 'email', 'INS.ELORA NO': 'elora', USERNAME: '', PASSWORD: '',
+    'CONTACT PERSON': 'contact', 'CON.PER.MOBILE NO': 'contactPhone', 'CON.PER.MAIL ID': 'contactEmail'
+  });
+});
+
+test('the ULR sheet: the institute and its address are taken, the QA columns are not', () => {
+  assert.deepEqual(mapped(['SRF NO', 'REQUEST DATE', 'INSTITUTE NAME', 'ADRESS', 'DISTRICT', 'STATE', 'PIN CODE', 'ULR NO',
+    'QA REPORT DONE', 'EQUIPMENT DETAILS', 'MODEL', 'SERIAL NUMBER', 'QA TEST DONE DATE', 'RECALIBRATION DATE', 'DAY LEFT', 'REMINDER']), {
+    'SRF NO': '', 'REQUEST DATE': '', 'INSTITUTE NAME': 'name', ADRESS: 'address', DISTRICT: 'district', STATE: 'state',
+    'PIN CODE': 'pin', 'ULR NO': '', 'QA REPORT DONE': '', 'EQUIPMENT DETAILS': '', MODEL: '', 'SERIAL NUMBER': '',
+    'QA TEST DONE DATE': '', 'RECALIBRATION DATE': '', 'DAY LEFT': '', REMINDER: ''
+  });
+});
+
+test('long headings: the hospital and the contact person are never mixed up', () => {
+  assert.deepEqual(mapped(['Sl.No', 'Name of the Institution', 'Category', 'Address Line 1', 'Address Line 2', 'Dist', 'State / UT',
+    'Pin Code', 'Hospital Mobile', 'E-mail Address', 'GST No.', 'eLORA Institute ID', 'Name of Licensee', 'RSO Approval No',
+    'Contact Person Name', 'Designation', 'Contact Person Mobile No', 'Contact Person E-mail', 'Remarks', 'Units', 'Valid Upto']), {
+    'Sl.No': '', 'Name of the Institution': 'name', Category: 'type', 'Address Line 1': 'address', 'Address Line 2': 'address',
+    Dist: 'district', 'State / UT': 'state', 'Pin Code': 'pin', 'Hospital Mobile': 'phone', 'E-mail Address': 'email',
+    'GST No.': 'gstin', 'eLORA Institute ID': 'elora', 'Name of Licensee': 'rso', 'RSO Approval No': 'rsoNo',
+    'Contact Person Name': 'contact', Designation: 'designation', 'Contact Person Mobile No': 'contactPhone',
+    'Contact Person E-mail': 'contactEmail', Remarks: '', Units: '', 'Valid Upto': ''
+  });
+});
+
+test('spelling slips and other words for the same thing', () => {
+  assert.deepEqual(mapped(['Hospitl Name', 'Distric', 'Pincod', 'Licencee', 'Mobile Number', 'Mail ID', 'Elora No', 'Coordinator',
+    'Coordinator Mobile', 'Coordinator Email', 'City/Town']), {
+    'Hospitl Name': 'name', Distric: 'district', Pincod: 'pin', Licencee: 'rso', 'Mobile Number': 'phone', 'Mail ID': 'email',
+    'Elora No': 'elora', Coordinator: 'contact', 'Coordinator Mobile': 'contactPhone', 'Coordinator Email': 'contactEmail',
+    'City/Town': 'city'
+  });
+});
+
+test('a second contact column is left out rather than put in the wrong field', () => {
+  const g = mapped(['Hospital Name', 'Contact Person', 'Contact Person 2', 'Username', 'Owner Name', 'Doctor Name']);
+  assert.deepEqual(g, { 'Hospital Name': 'name', 'Contact Person': 'contact', 'Contact Person 2': '', Username: '', 'Owner Name': '', 'Doctor Name': '' });
+});
+
+test('no City column: District stands in, and City is not reported missing', () => {
+  const mapping = ['name', 'district', 'state'];
+  assert.deepEqual(missingFields(CLIENT, mapping), []);
+  assert.deepEqual(missingFields(CLIENT, ['name', 'state']).map((f) => f.key), ['city']);
+  assert.deepEqual(toRecord(['A Hospital', 'Salem', 'Tamil Nadu'], mapping, CLIENT),
+    { name: 'A Hospital', district: 'Salem', state: 'Tamil Nadu', city: 'Salem' });
+  assert.equal(toRecord(['A', 'Attur', 'Salem'], ['name', 'city', 'district'], CLIENT).city, 'Attur');
+});
+
+test('cells that mean nothing are left blank', () => {
+  assert.deepEqual(toRecord(['A', '-', 'NIL', 'N/A', '  ', 'na'], ['name', 'phone', 'email', 'gstin', 'pin', 'elora']), { name: 'A' });
 });
 
 test('pasted cells become the same grid', () => {
