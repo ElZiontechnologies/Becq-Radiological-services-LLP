@@ -1,0 +1,70 @@
+// Reports: lists by stage, new QA test, and report settings.
+import { api, errorText } from '../api.js';
+import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, debounce } from '../ui.js';
+import { renderSettings } from './settings.js';
+import { modalities } from './modalities.js';
+
+const TABS = [['review', 'REVIEW', 'Pending review'], ['issued', 'ISSUED', 'Issued reports'], ['drafts', 'DRAFTS', 'Drafts & returned']];
+const TESTER_ROLES = ['ADMIN', 'TECHNICAL_MANAGER', 'ENGINEER'];
+const filters = { search: '', modality: '' };
+
+export async function renderReports(view, me, tabName) {
+  const tester = TESTER_ROLES.includes(me.role);
+  const admin = me.role === 'ADMIN';
+  const tab = tabName === 'settings' && admin ? 'settings' : TABS.find((t) => t[0] === tabName) ? tabName : tester ? 'review' : 'issued';
+  const mods = await modalities();
+
+  view.innerHTML = `<div class="ph"><div><h2>Reports</h2><p>Review, sign-off, ULR assignment and issued report register.</p></div></div>
+    <div class="tabs">${TABS.filter((t) => tester || t[0] === 'issued').map(([k, , l]) => `<a href="#reports/${k}" class="${k === tab ? 'on' : ''}" data-tab="${k}">${esc(l)} <span class="n" data-count="${k}"></span></a>`).join('')}
+      ${admin ? `<a href="#reports/settings" class="${tab === 'settings' ? 'on' : ''}">Report settings</a>` : ''}</div>
+    <div id="tabBody"></div>`;
+
+  const body = $('#tabBody', view);
+  if (tab === 'settings') { renderSettings(body); return; }
+
+  body.innerHTML = `<div class="toolbar"><input type="search" placeholder="Search ULR, QA no., customer or serial no." value="${esc(filters.search)}" data-search maxlength="100">
+      <select data-modality><option value="">All modalities</option>${mods.map((m) => `<option value="${m.key}"${m.key === filters.modality ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <span class="xs muted" data-total></span></div><div data-table></div>`;
+
+  const load = async () => {
+    const q = new URLSearchParams({ tab: TABS.find((t) => t[0] === tab)[1], size: '100' });
+    if (filters.search) q.set('search', filters.search);
+    if (filters.modality) q.set('modality', filters.modality);
+    const r = await api('/api/reports?' + q);
+    if (!r.ok) { $('[data-table]', body).innerHTML = `<div class="banner">${esc(errorText(r))}</div>`; return; }
+    TABS.forEach(([k, key]) => { const n = $(`[data-count="${k}"]`, view); if (n) n.textContent = r.data.counts[key] ?? ''; });
+    $('[data-total]', body).textContent = `${r.data.items.length} of ${r.data.total}`;
+    $('[data-table]', body).innerHTML = table(tab, r.data.items, tester);
+    $$('tr[data-id]', body).forEach((tr) => { tr.onclick = () => { location.hash = tab === 'issued' ? `#report/${tr.dataset.id}/print` : `#report/${tr.dataset.id}`; }; });
+  };
+  const reload = debounce(load, 250);
+  $('[data-search]', body).oninput = (e) => { filters.search = e.target.value.trim(); reload(); };
+  $('[data-modality]', body).onchange = (e) => { filters.modality = e.target.value; load(); };
+  load();
+}
+
+function table(tab, items, tester) {
+  if (!items.length) {
+    const text = { review: ['Nothing waiting for review', 'QA tests submitted by engineers appear here for review, sign-off and ULR assignment.'],
+      issued: ['No reports issued yet', 'Reports appear here once a submitted QA test is authorised and given a ULR.'],
+      drafts: ['No drafts', 'QA tests being entered, or returned for correction, are listed here.'] }[tab];
+    return `<div class="tw"><div class="empty"><b>${esc(text[0])}</b><p>${esc(text[1])}${tester && tab === 'drafts' ? ' Start one from QA Testing.' : ''}</p></div></div>`;
+  }
+  const head = tab === 'issued'
+    ? '<th>ULR</th><th>Customer &amp; equipment</th><th>Type</th><th>Result</th><th>Status</th><th>eLORA</th>'
+    : '<th>QA test</th><th>Modality</th><th>Customer &amp; serial no.</th><th>Engineer</th><th>Result</th><th>Status</th>';
+  const rows = items.map((x) => tab === 'issued'
+    ? `<tr class="click" data-id="${x.id}"><td><span class="mono b">${esc(x.ulr)}</span><div class="xs muted">Issued ${fmtDate(x.issuedOn)}</div></td>
+        <td><b>${esc(x.customerName || '—')}</b><div class="xs muted">${esc(modalityName(x.modality))}${x.serialNo ? ' · ' + esc(x.serialNo) : ''}</div></td>
+        <td>${badge(x.amendment ? 'info' : 'mut', x.amendment ? 'Amendment v' + x.version : 'Original')}</td><td>${resultBadge(x.overall)}</td>
+        <td>${statusBadge(x.status)}</td><td>${x.eloraUploadedOn ? badge('ok', 'Uploaded ' + fmtDate(x.eloraUploadedOn)) : badge('warn', 'Pending')}</td></tr>`
+    : `<tr class="click" data-id="${x.id}"><td><span class="mono b">${esc(x.qaNo)}</span><div class="xs muted">${fmtDate(x.testDate)}</div></td>
+        <td>${esc(modalityName(x.modality))}</td><td><b>${esc(x.customerName || 'Customer not entered')}</b><div class="xs muted">${esc(x.serialNo || '')}</div></td>
+        <td>${esc(x.engineerName || x.createdByName)}</td><td>${resultBadge(x.overall)}</td><td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}</td></tr>`).join('');
+  return `<div class="tw"><table class="dt"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+let MODALITY_NAMES = {};
+const modalityName = (key) => MODALITY_NAMES[key] || key;
+
+modalities().then((mods) => { MODALITY_NAMES = Object.fromEntries(mods.map((m) => [m.key, m.name])); }).catch(() => {});

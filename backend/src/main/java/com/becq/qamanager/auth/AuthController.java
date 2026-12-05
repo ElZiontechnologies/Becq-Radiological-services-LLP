@@ -33,13 +33,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
 	private final LoginService loginService;
+	private final SetupService setupService;
 	private final SecurityContextRepository securityContextRepository;
 	private final CsrfTokenRepository csrfTokenRepository;
 	private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
 
-	public AuthController(LoginService loginService, SecurityContextRepository securityContextRepository,
-			CsrfTokenRepository csrfTokenRepository) {
+	public AuthController(LoginService loginService, SetupService setupService,
+			SecurityContextRepository securityContextRepository, CsrfTokenRepository csrfTokenRepository) {
 		this.loginService = loginService;
+		this.setupService = setupService;
 		this.securityContextRepository = securityContextRepository;
 		this.csrfTokenRepository = csrfTokenRepository;
 	}
@@ -69,6 +71,28 @@ public class AuthController {
 			case LoginResult.Throttled throttled -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 				.header(HttpHeaders.RETRY_AFTER, String.valueOf(throttled.retryAfterSeconds()))
 				.body(Map.of("error", "Too many failed sign-in attempts from this network. Try again later."));
+		};
+	}
+
+	/** True until the first administrator has been created. */
+	@GetMapping("/setup")
+	public Map<String, Boolean> setupStatus() {
+		return Map.of("required", setupService.isRequired());
+	}
+
+	/** Creates the first administrator and signs them in. Refused once any account exists. */
+	@PostMapping("/setup")
+	public ResponseEntity<Map<String, Object>> setup(@Valid @RequestBody SetupRequest body,
+			HttpServletRequest request, HttpServletResponse response) {
+
+		return switch (setupService.createFirstAdmin(body, ClientInfo.from(request))) {
+			case SetupResult.Created created -> {
+				startSession(created.user(), request, response);
+				yield ResponseEntity.ok(Map.of("user", view(created.user())));
+			}
+			case SetupResult.AlreadyDone done ->
+				error(HttpStatus.CONFLICT, "An administrator already exists. Sign in instead.");
+			case SetupResult.Rejected rejected -> error(HttpStatus.BAD_REQUEST, rejected.reason());
 		};
 	}
 

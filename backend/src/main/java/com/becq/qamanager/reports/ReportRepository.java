@@ -1,0 +1,251 @@
+package com.becq.qamanager.reports;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import com.becq.qamanager.reports.calculation.Modality;
+import com.becq.qamanager.reports.calculation.Overall;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Repository
+class ReportRepository {
+
+	/** One row of the reports list. */
+	record Summary(long id, String qaNo, Modality modality, ReportStatus status, String customerName, String serialNo,
+			String testDate, Overall overall, String ulr, Integer version, boolean amendment, LocalDate issuedOn,
+			LocalDate eloraUploadedOn, String createdByName, Instant updatedAt, String make, String model,
+			String engineerName) {
+	}
+
+	private static final String SELECT_REPORT = """
+			SELECT r.*, o.ulr AS amend_of_ulr
+			FROM qa_report r
+			LEFT JOIN qa_report o ON o.id = r.amend_of
+			""";
+
+	private static final String FILTER = """
+			WHERE r.status IN (:statuses)
+			  AND (CAST(:modality AS VARCHAR) IS NULL OR r.modality = :modality)
+			  AND (CAST(:pattern AS VARCHAR) IS NULL
+			       OR lower(r.qa_no) LIKE :pattern ESCAPE '\\'
+			       OR lower(coalesce(r.ulr, '')) LIKE :pattern ESCAPE '\\'
+			       OR lower(coalesce(r.customer_name, '')) LIKE :pattern ESCAPE '\\'
+			       OR lower(coalesce(r.serial_no, '')) LIKE :pattern ESCAPE '\\')
+			""";
+
+	private final JdbcClient jdbc;
+	private final JsonMapper mapper;
+
+	ReportRepository(JdbcClient jdbc, JsonMapper mapper) {
+		this.jdbc = jdbc;
+		this.mapper = mapper;
+	}
+
+	Optional<ReportRecord> find(long id) {
+		return jdbc.sql(SELECT_REPORT + "WHERE r.id = :id").param("id", id).query(this::map).optional();
+	}
+
+	/** Loads the report and locks it until the transaction ends. */
+	Optional<ReportRecord> findForUpdate(long id) {
+		return jdbc.sql(SELECT_REPORT + "WHERE r.id = :id FOR UPDATE OF r").param("id", id).query(this::map).optional();
+	}
+
+	List<Summary> search(Collection<ReportStatus> statuses, Modality modality, String search, int page, int size) {
+		return jdbc.sql("""
+				SELECT r.id, r.qa_no, r.modality, r.status, r.customer_name, r.serial_no, r.test_date, r.overall,
+				       r.ulr, r.version, r.amend_of IS NOT NULL AS amendment, r.issued_on, r.elora_uploaded_on,
+				       r.created_by_name, r.updated_at, r.details ->> 'make' AS make, r.details ->> 'model' AS model,
+				       r.details ->> 'engineerName' AS engineer_name
+				FROM qa_report r
+				""" + FILTER + """
+				ORDER BY r.updated_at DESC, r.id DESC
+				LIMIT :limit OFFSET :offset""")
+			.params(filterParams(statuses, modality, search))
+			.param("limit", size)
+			.param("offset", (long) page * size)
+			.query((rs, n) -> new Summary(rs.getLong("id"), rs.getString("qa_no"),
+					Modality.valueOf(rs.getString("modality")), ReportStatus.valueOf(rs.getString("status")),
+					rs.getString("customer_name"), rs.getString("serial_no"), rs.getString("test_date"),
+					Overall.valueOf(rs.getString("overall")), rs.getString("ulr"), rs.getObject("version", Integer.class),
+					rs.getBoolean("amendment"), rs.getObject("issued_on", LocalDate.class),
+					rs.getObject("elora_uploaded_on", LocalDate.class), rs.getString("created_by_name"),
+					rs.getTimestamp("updated_at").toInstant(), rs.getString("make"), rs.getString("model"),
+					rs.getString("engineer_name")))
+			.list();
+	}
+
+	long count(Collection<ReportStatus> statuses, Modality modality, String search) {
+		return jdbc.sql("SELECT count(*) FROM qa_report r " + FILTER)
+			.params(filterParams(statuses, modality, search))
+			.query(Long.class)
+			.single();
+	}
+
+	/** Number of reports per status. */
+	Map<ReportStatus, Long> countByStatus() {
+		return jdbc.sql("SELECT status, count(*) AS n FROM qa_report GROUP BY status")
+			.query((rs, n) -> Map.entry(ReportStatus.valueOf(rs.getString("status")), rs.getLong("n")))
+			.list().stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+	}
+
+	/** Number of tests per modality, in total and still being entered. */
+	Map<Modality, ReportService.ModalityCount> countByModality() {
+		return jdbc.sql("""
+				SELECT modality, count(*) AS total, count(*) FILTER (WHERE status IN ('DRAFT', 'RETURNED')) AS in_progress
+				FROM qa_report GROUP BY modality""")
+			.query((rs, n) -> new ReportService.ModalityCount(Modality.valueOf(rs.getString("modality")),
+					rs.getLong("total"), rs.getLong("in_progress")))
+			.list().stream()
+			.collect(Collectors.toMap(ReportService.ModalityCount::modality, c -> c));
+	}
+
+	boolean hasOpenAmendment(long id) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM qa_report WHERE amend_of = :id AND status IN ('DRAFT', 'SUBMITTED', 'RETURNED'))")
+			.param("id", id)
+			.query(Boolean.class)
+			.single();
+	}
+
+	/** Next number of a running sequence, e.g. QA tests of one year. */
+	long nextNumber(String counter) {
+		return jdbc.sql("""
+				INSERT INTO number_counter (name, value) VALUES (:name, 1)
+				ON CONFLICT (name) DO UPDATE SET value = number_counter.value + 1
+				RETURNING value""")
+			.param("name", counter)
+			.query(Long.class)
+			.single();
+	}
+
+	long insert(String qaNo, Modality modality, ReportDetails details, JsonNode readings, Overall overall,
+			Long amendOf, String amendReason, long userId, String userName) {
+		return jdbc.sql("""
+				INSERT INTO qa_report (qa_no, modality, details, readings, overall, amend_of, amend_reason,
+				                       created_by, created_by_name)
+				VALUES (:qaNo, :modality, CAST(:details AS jsonb), CAST(:readings AS jsonb), :overall, :amendOf,
+				        :amendReason, :userId, :userName)
+				RETURNING id""")
+			.param("qaNo", qaNo)
+			.param("modality", modality.name())
+			.param("details", mapper.writeValueAsString(details))
+			.param("readings", mapper.writeValueAsString(readings))
+			.param("overall", overall.name())
+			.param("amendOf", amendOf, Types.BIGINT)
+			.param("amendReason", amendReason, Types.VARCHAR)
+			.param("userId", userId)
+			.param("userName", userName)
+			.query(Long.class)
+			.single();
+	}
+
+	/** @return false if the report was changed in the meantime (row version or status no longer match) */
+	boolean saveDraft(long id, int rowVersion, ReportDetails details, JsonNode readings, Overall overall) {
+		return jdbc.sql("""
+				UPDATE qa_report SET details = CAST(:details AS jsonb), readings = CAST(:readings AS jsonb),
+				    overall = :overall, row_version = row_version + 1, updated_at = now()
+				WHERE id = :id AND row_version = :rowVersion AND status IN ('DRAFT', 'RETURNED')""")
+			.param("details", mapper.writeValueAsString(details))
+			.param("readings", mapper.writeValueAsString(readings))
+			.param("overall", overall.name())
+			.param("id", id)
+			.param("rowVersion", rowVersion)
+			.update() == 1;
+	}
+
+	void submit(long id) {
+		jdbc.sql("""
+				UPDATE qa_report SET status = 'SUBMITTED', review_note = NULL, submitted_at = now(),
+				    row_version = row_version + 1, updated_at = now()
+				WHERE id = :id""")
+			.param("id", id)
+			.update();
+	}
+
+	void returnToEngineer(long id, String note) {
+		jdbc.sql("""
+				UPDATE qa_report SET status = 'RETURNED', review_note = :note,
+				    row_version = row_version + 1, updated_at = now()
+				WHERE id = :id""")
+			.param("note", note)
+			.param("id", id)
+			.update();
+	}
+
+	void issue(long id, String ulr, int version, LocalDate issuedOn, Overall overall, JsonNode evaluation,
+			ReportSettings settings, long userId, String userName) {
+		jdbc.sql("""
+				UPDATE qa_report SET status = 'ISSUED', ulr = :ulr, version = :version, issued_on = :issuedOn,
+				    overall = :overall, evaluation = CAST(:evaluation AS jsonb),
+				    issued_settings = CAST(:settings AS jsonb), authorised_by = :userId, authorised_by_name = :userName,
+				    review_note = NULL, row_version = row_version + 1, updated_at = now()
+				WHERE id = :id""")
+			.param("ulr", ulr)
+			.param("version", version)
+			.param("issuedOn", issuedOn)
+			.param("overall", overall.name())
+			.param("evaluation", mapper.writeValueAsString(evaluation))
+			.param("settings", mapper.writeValueAsString(settings))
+			.param("userId", userId)
+			.param("userName", userName)
+			.param("id", id)
+			.update();
+	}
+
+	void supersede(long id) {
+		jdbc.sql("UPDATE qa_report SET status = 'SUPERSEDED', row_version = row_version + 1, updated_at = now() WHERE id = :id")
+			.param("id", id)
+			.update();
+	}
+
+	void setEloraUploaded(long id, LocalDate uploadedOn) {
+		jdbc.sql("UPDATE qa_report SET elora_uploaded_on = :date, row_version = row_version + 1, updated_at = now() WHERE id = :id")
+			.param("date", uploadedOn, Types.DATE)
+			.param("id", id)
+			.update();
+	}
+
+	void delete(long id) {
+		jdbc.sql("DELETE FROM qa_report WHERE id = :id").param("id", id).update();
+	}
+
+	private static Map<String, Object> filterParams(Collection<ReportStatus> statuses, Modality modality, String search) {
+		String pattern = search == null || search.isBlank() ? null
+				: "%" + search.trim().toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+		var params = new java.util.HashMap<String, Object>();
+		params.put("statuses", statuses.stream().map(Enum::name).toList());
+		params.put("modality", modality == null ? null : modality.name());
+		params.put("pattern", pattern);
+		return params;
+	}
+
+	private ReportRecord map(ResultSet rs, int rowNum) throws SQLException {
+		return new ReportRecord(
+				rs.getLong("id"), rs.getString("qa_no"), Modality.valueOf(rs.getString("modality")),
+				ReportStatus.valueOf(rs.getString("status")),
+				mapper.readValue(rs.getString("details"), ReportDetails.class),
+				json(rs.getString("readings")), rs.getString("review_note"),
+				rs.getObject("amend_of", Long.class), rs.getString("amend_of_ulr"), rs.getString("amend_reason"),
+				rs.getString("ulr"), rs.getObject("version", Integer.class),
+				rs.getObject("issued_on", LocalDate.class), json(rs.getString("evaluation")),
+				json(rs.getString("issued_settings")), rs.getString("authorised_by_name"),
+				rs.getObject("elora_uploaded_on", LocalDate.class), rs.getObject("created_by", Long.class),
+				rs.getString("created_by_name"), rs.getTimestamp("created_at").toInstant(),
+				rs.getTimestamp("updated_at").toInstant(), rs.getInt("row_version"));
+	}
+
+	private JsonNode json(String value) {
+		return value == null ? null : mapper.readTree(value);
+	}
+}
