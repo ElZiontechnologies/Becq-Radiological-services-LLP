@@ -1,6 +1,5 @@
 /* A row scrubber beside a long table (styles in css/scrubber.css), after the 21st "chapter scrubber".
-   A short rail of ticks sits in the page margin at the table's right: one tick per row (per row of cards in a card
-   grid), and at most MAX_TICKS, a tick then standing for a few rows. The ticks of the rows in view
+   A thin rail of ticks sits in the page margin at the table's right, one tick per row. The ticks of the rows in view
    are green. Under the pointer the ticks swell in a soft wave and a small card shows that row; a click (or Enter)
    scrolls the table to it. Arrow keys, Home and End walk the rail.
 
@@ -12,7 +11,6 @@ const REST = 12;      // tick length at rest, px
 const PEAK = 44;      // tick length at the crest of the wave, px
 const RADIUS = 4;     // how far the wave reaches, in rows
 const ROW = 10;       // row height of the rail, px (less when the table has many rows)
-const MAX_TICKS = 20; // the rail never gets longer than this many ticks
 const CARD_RIGHT = PEAK + 16;
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -22,18 +20,8 @@ const roomy = () => matchMedia('(hover: hover) and (pointer: fine) and (min-widt
 const bump = (d, r) => (d >= r ? 0 : 0.5 * (1 + Math.cos(Math.PI * (d / r))));
 const words = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
-/** A table's rows, or a card list's cards (the hospital cards of the Equipment Register). */
-const ITEMS = 'tbody > tr, .hcard';
-
-/**
- * What the card says for a row: its first cell as the title, the next two (when filled) under it. For a hospital
- * card: its name, then its place and machine count.
- */
+/** What the card says for a row: its first cell as the title, the next two (when filled) under it. */
 function summary(tr) {
-  if (!tr.cells) {
-    const count = [...tr.querySelectorAll('.hcard-foot > *')].map(words).join(' ');
-    return { title: words(tr.querySelector('.hcard-name')), sub: [words(tr.querySelector('.hcard-place')), count].filter(Boolean).join(' · ') };
-  }
   const [first, ...rest] = [...tr.cells];
   return {
     title: words(first && (first.querySelector('b') || first)),
@@ -41,34 +29,10 @@ function summary(tr) {
   };
 }
 
-/** How many cards sit side by side in a card grid; 1 for a table. */
-function across(wrap, first) {
-  if (first.cells) return 1;
-  const grid = first.parentElement;
-  return Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
-}
-
 function rail(wrap) {
   const host = wrap.closest('.wide-list');
-  const items = [...wrap.querySelectorAll(ITEMS)];
-  const noun = items[0].cells ? 'Row' : 'Hospital';
-  // The rail stays short: one tick per row of cards, and never more than MAX_TICKS (a tick then stands for a few rows).
-  const per = Math.max(across(wrap, items[0]), Math.ceil(items.length / MAX_TICKS));
-  const groups = [];
-  for (let i = 0; i < items.length; i += per) groups.push(items.slice(i, i + per));
-  const rows = groups.map((g) => g[0]);
-  const n = groups.length;
-  /** "Hospitals 5–8 of 50", or "Row 3 of 12" when a tick is a single item. */
-  const range = (i) => {
-    const from = i * per + 1;
-    const to = from + groups[i].length - 1;
-    return from === to ? `${noun} ${from} of ${items.length}` : `${noun}s ${from}–${to} of ${items.length}`;
-  };
-  const about = (i) => {
-    const one = summary(rows[i]);
-    if (groups[i].length === 1) return one;
-    return { title: one.title, sub: groups[i].slice(1).map((el) => summary(el).title).filter(Boolean).join(' · ') };
-  };
+  const rows = [...wrap.querySelectorAll('tbody > tr')];
+  const n = rows.length;
   const box = document.createElement('div');
   box.className = 'scrub';
   box.hidden = true;
@@ -82,7 +46,7 @@ function rail(wrap) {
     b.type = 'button';
     b.className = 'scrub-row';
     b.setAttribute('role', 'option');
-    b.setAttribute('aria-label', `${range(i)}: ${summary(tr).title}`);
+    b.setAttribute('aria-label', `Row ${i + 1}: ${summary(tr).title}`);
     b.tabIndex = i === 0 ? 0 : -1;
     b.append(document.createElement('i'));
     return b;
@@ -134,8 +98,8 @@ function rail(wrap) {
   const show = (i) => {
     if (i === active) return;
     active = i;
-    const { title, sub } = about(i);
-    card.children[0].textContent = range(i);
+    const { title, sub } = summary(rows[i]);
+    card.children[0].textContent = `Row ${i + 1} of ${n}`;
     card.children[1].textContent = title;
     card.children[2].textContent = sub;
     card.children[2].hidden = !sub;
@@ -148,7 +112,7 @@ function rail(wrap) {
   const look = () => {
     const r = wrap.getBoundingClientRect();
     const top = r.top + (head ? head.offsetHeight : 0) + 4;
-    seen = groups.map((g) => g.some((tr) => { const b = tr.getBoundingClientRect(); return b.bottom > top && b.top < r.bottom - 4; }));
+    seen = rows.map((tr) => { const b = tr.getBoundingClientRect(); return b.bottom > top && b.top < r.bottom - 4; });
     buttons.forEach((b, i) => b.classList.toggle('seen', seen[i]));
     paint();
   };
@@ -159,8 +123,6 @@ function rail(wrap) {
   // ---- Size and place: centred on the table, shown only while the table scrolls ----
   const fit = () => {
     box.hidden = !(roomy() && n > 1 && wrap.scrollHeight > wrap.clientHeight + 2);
-    // The rail stands in for the plain up-and-down scrollbar while it shows.
-    wrap.classList.toggle('scrub-on', !box.hidden);
     if (box.hidden) return;
     rowH = clamp(Math.floor((wrap.clientHeight - 24) / n), 5, ROW);
     box.style.setProperty('--row', `${rowH}px`);
@@ -169,8 +131,6 @@ function rail(wrap) {
   };
   const sizes = new ResizeObserver(fit);
   sizes.observe(wrap);
-  // What it holds can grow or shrink inside a box that keeps its size (cards laying out their chips).
-  if (wrap.firstElementChild) sizes.observe(wrap.firstElementChild);
   fit();
 
   // ---- Pointer, focus and keys ----
@@ -222,7 +182,6 @@ function rail(wrap) {
       sizes.disconnect();
       wrap.removeEventListener('scroll', onScroll);
       cancelAnimationFrame(frame);
-      wrap.classList.remove('scrub-on');
       box.remove();
     }
   };
@@ -234,10 +193,10 @@ export function scrubber(view) {
   let queued = false;
   const check = () => {
     queued = false;
-    const wrap = view.querySelector('.wide-list .tbl-wrap, .wide-list .card-scroll');
+    const wrap = view.querySelector('.wide-list .tbl-wrap');
     if (current && current.wrap === wrap && wrap.isConnected) return;
     if (current) current.remove();
-    current = wrap && wrap.querySelector(ITEMS) ? rail(wrap) : null;
+    current = wrap && wrap.querySelector('tbody > tr') ? rail(wrap) : null;
   };
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(check); } })
     .observe(view, { childList: true, subtree: true });

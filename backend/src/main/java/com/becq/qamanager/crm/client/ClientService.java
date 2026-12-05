@@ -56,7 +56,7 @@ public class ClientService {
 			               GROUP BY client_id) m ON m.client_id = c.id
 			    LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 			    WHERE (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(c.city) LIKE :q
-			           OR lower(c.gstin) LIKE :q OR lower(c.elora_institute_id) LIKE :q OR lower(c.srf_no) LIKE :q)
+			           OR lower(c.gstin) LIKE :q OR lower(c.elora_institute_id) LIKE :q)
 			      AND (CAST(:type AS text) IS NULL OR c.type = :type)
 			      AND (CAST(:city AS text) IS NULL OR lower(c.city) = lower(:city))
 			      AND (CAST(:active AS boolean) IS NULL OR c.active = :active)
@@ -114,7 +114,7 @@ public class ClientService {
 
 	public Map<String, Object> get(long id, SessionUser user) {
 		Map<String, Object> client = jdbc.sql("""
-				SELECT id, client_code AS "clientCode", srf_no AS "srfNo", name, type, phone, email, address, city, district, state,
+				SELECT id, client_code AS "clientCode", name, type, phone, email, address, city, district, state,
 				       state_code AS "stateCode", pin, gstin, elora_institute_id AS "eloraInstituteId",
 				       rso_name AS "rsoName", rso_approval_no AS "rsoApprovalNo", nabh_status AS "nabhStatus",
 				       nabh_no AS "nabhNo", nabh_valid_until AS "nabhValidUntil",

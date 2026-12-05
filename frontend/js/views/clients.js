@@ -7,7 +7,7 @@ import {
 import { importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { confirmDelete, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
+import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
@@ -34,7 +34,8 @@ function listPage(box, q) {
     `<div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
-      ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
+      ${edit ? '<a class="btn" href="#client-dashboard/import" data-import>Import</a>' : ''}
+      ${listTools(can.exportClients())}
     </div><div data-list></div>`;
 
   const drawList = (list, r) => {
@@ -86,12 +87,17 @@ function listPage(box, q) {
     draw: drawList
   });
   wireListTools($('.filters', box), {
-    exportAs: async () => {
-      // The server writes the client CSV, with its own guard against formulas.
-      const link = document.createElement('a');
-      link.href = '/api/clients/export.csv' + query({ ...state, page: '' });
-      link.download = '';
-      link.click();
+    exportAs: async (kind) => {
+      const filters = { ...state, page: '' };
+      if (kind === 'csv') {
+        // The server writes the client CSV, with its own guard against formulas.
+        const link = document.createElement('a');
+        link.href = '/api/clients/export.csv' + query(filters);
+        link.download = '';
+        link.click();
+      } else {
+        download('becq-clients', 'json', [], await fetchAll('/api/clients', filters));
+      }
     }
   });
 }
@@ -307,7 +313,7 @@ async function clientPage(box, id) {
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${esc(c.clientCode)}${c.srfNo ? ` · SRF ${esc(c.srfNo)}` : ''} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
+    `${esc(c.clientCode)} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">

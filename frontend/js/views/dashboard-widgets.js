@@ -6,13 +6,13 @@ import { bars, donut, groupByPeriod, number, percent, plot, validDay } from './d
 export const QA_BUCKETS = {
   VALID: ['Valid', 'green'], DUE_SOON: ['Due soon', 'amber'], OVERDUE: ['Overdue', 'red'], NO_QA: ['No QA record', 'grey']
 };
-const REQUEST_TONES = { NEW: 'amber', SCHEDULED: 'blue', IN_PROGRESS: 'purple', COMPLETED: 'green', CANCELLED: 'grey' };
+export const REQUEST_TONES = { NEW: 'amber', SCHEDULED: 'blue', IN_PROGRESS: 'purple', COMPLETED: 'green', CANCELLED: 'grey' };
 export const SCHEDULE = '#scheduler';
 export const DUE = '#equipment-register/due';
 export const OUTSTANDING = '#accounts/outstanding';
 export const EMPTY = (message, glyph = 'clock') => `<div class="dash-empty">${icon(glyph)}<p>${esc(message)}</p></div>`;
-const dateLabel = (day) => validDay(day) ? fmtDate(day) : 'Date unavailable';
-const periodLabel = ({ from, to }) => from === to ? dateLabel(from) : `${dateLabel(from)} – ${dateLabel(to)}`;
+export const dateLabel = (day) => validDay(day) ? fmtDate(day) : 'Date unavailable';
+export const periodLabel = ({ from, to }) => from === to ? dateLabel(from) : `${dateLabel(from)} – ${dateLabel(to)}`;
 export const linkTo = (path, id) => `${path}/${encodeURIComponent(id)}`;
 
 const subtitle = (value) => value ? `<p class="dash-sub">${esc(value)}</p>` : '';

@@ -174,15 +174,17 @@
   .shell.theme-shell * { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
 }
 
-/* ---------- Pager: arrows and page numbers centred ---------- */
+/* ---------- Pager: arrows and page numbers centred, Rows per page at the right ---------- */
 #view .pager { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 2px 2px; gap: 12px; font-size: 12.5px; }
 #view .pager-nav { grid-column: 2; display: inline-flex; align-items: center; gap: 3px; }
+#view .pager-size { grid-column: 3; justify-self: end; }
 #view.vx .pager-num, #view .pager-num {
   min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 12.5px;
   color: var(--t-ink-2); font-weight: 550; font-variant-numeric: tabular-nums; transition: background-color .15s, color .15s;
 }
 #view.vx .pager-num:hover:not(.on), #view .pager-num:hover:not(.on) { background: #f2f2f4; color: var(--t-ink); }
 #view.vx .pager-num.on, #view .pager-num.on { background: var(--t-ink); border-color: var(--t-ink); color: #fff; }
+#view .pager-gap { color: var(--t-faint); padding: 0 2px; }
 #view .pager-step {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--t-line); border-radius: 8px;
   background: var(--t-card); color: var(--t-ink); cursor: pointer; box-shadow: var(--t-shadow); transition: background-color .15s, opacity .15s;
@@ -191,10 +193,18 @@
 #view .pager-step.prev .ic { rotate: 180deg; }
 #view .pager-step:hover:not(:disabled) { background: var(--t-hover); }
 #view .pager-step:disabled { opacity: .4; cursor: default; box-shadow: none; }
-#view :is(.pager-step, .pager-num):focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+#view :is(.pager-step, .pager-num, .pager-size button):focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+#view .pager-size { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: #f2f2f4; border: 1px solid var(--t-line); }
+#view .pager-size span { padding: 0 6px 0 7px; color: var(--t-mute); font-size: 11.5px; }
+#view .pager-size button {
+  min-width: 32px; height: 24px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; font-size: 12px;
+  color: var(--t-mute); font: inherit; font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, color .15s;
+}
+#view .pager-size button:hover { color: var(--t-ink); }
+#view .pager-size button[aria-pressed=true] { background: var(--t-card); color: var(--t-ink); cursor: default; box-shadow: var(--t-shadow); }
 @media (max-width: 640px) {
   #view .pager { grid-template-columns: 1fr; justify-items: center; }
-  #view .pager-nav { grid-column: 1; justify-self: center; }
+  #view :is(.pager-nav, .pager-size) { grid-column: 1; justify-self: center; }
 }
 
 /* ---------- Full-page forms (New / Edit client, machine, request) ---------- */
@@ -240,98 +250,3 @@
 #view .hc-list dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 1100px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #view .hosp-card:last-child { grid-column: 1 / -1; } }
 @media (max-width: 640px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr); } }
-
-/* ---------- Import / Export: one button, a card menu with "Bring in" and "Take out" ---------- */
-.io-btn .ic:first-child { color: var(--t-green, #12855c); }
-:is(#view.vx .sp-filters, #view, body) .io-menu > .btn[aria-expanded="true"] { border-color: var(--t-green-line, #bfe6d4); background: var(--t-green-soft, #edf8f3); color: var(--t-green, #12855c); }
-.io-menu > .btn[aria-expanded="true"] .ic:last-child { transform: rotate(180deg); opacity: .8; }
-.io-menu > .btn .ic:last-child { transition: transform .2s ease; }
-.dt-pop.io-pop { width: 312px; padding: 6px; gap: 2px; border-radius: 14px; border-color: #e7e7ea; box-shadow: 0 1px 2px rgb(24 24 27 / 6%), 0 18px 40px -16px rgb(24 24 27 / 28%); }
-.io-pop .io-h { margin: 6px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8a8a93; display: flex; align-items: baseline; gap: 6px; }
-.io-pop .io-h i { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: #a1a1aa; font-size: 11px; }
-.io-pop .io-h + .io-item + .io-h, .io-pop .io-item + .io-h { margin-top: 8px; padding-top: 10px; border-top: 1px solid #f0f0f2; }
-.dt-pop .io-item { display: grid; grid-template-columns: 34px 1fr 14px; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; font: inherit; color: #18181b; text-align: left; text-decoration: none; cursor: pointer; transition: background .12s; }
-.dt-pop .io-item:hover, .dt-pop .io-item:focus-visible { background: #f6f6f7; outline: none; }
-.io-item .io-txt { display: grid; gap: 1px; min-width: 0; }
-.io-item .io-txt b { font-size: 13px; font-weight: 600; }
-.io-item .io-txt small { font-size: 11.5px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.io-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid transparent; }
-.io-ic .ic { width: 16px; height: 16px; }
-.io-ic.in { background: var(--t-green-soft, #edf8f3); border-color: var(--t-green-line, #bfe6d4); color: var(--t-green, #12855c); }
-.io-ic.xl { background: #eef7f1; border-color: #cfe7d8; color: #1d6f42; }
-.io-go { color: #c4c4cc; transition: transform .15s ease, color .15s; }
-.io-go .ic { width: 14px; height: 14px; }
-.io-item:hover .io-go, .io-item:focus-visible .io-go { color: var(--t-green, #12855c); transform: translateX(2px); }
-.io-item:hover .io-ic.in, .io-item:focus-visible .io-ic.in { background: var(--t-green, #12855c); border-color: var(--t-green, #12855c); color: #fff; }
-@media (prefers-reduced-motion: reduce) { .io-go, .io-menu > .btn .ic:last-child { transition: none; } }
-/* ---------- Import page: stepper, the drop card and the guide beside it ---------- */
-.steps.imp-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 2px 0 20px; padding: 14px 18px; background: #fff; border: 1px solid var(--t-line, #e7e7ea); border-radius: 14px; }
-.steps.imp-steps li { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 0; color: #a1a1aa; font-size: 13px; }
-.steps.imp-steps li::before { content: ""; position: static; order: 3; flex: 1; height: 2px; min-width: 16px; border-radius: 2px; background: #ececef; }
-.steps.imp-steps li:last-child::before { display: none; }
-.steps.imp-steps li::after { display: none; }
-.steps.imp-steps li.on::before { background: var(--t-green-line, #bfe6d4); }
-.steps.imp-steps li > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #e4e4e7; background: #fff; font-style: normal; font-size: 12.5px; font-weight: 600; color: #a1a1aa; transition: background .2s, border-color .2s, color .2s; }
-.steps.imp-steps li > span { display: grid; line-height: 1.25; white-space: nowrap; }
-.steps.imp-steps li b { font-weight: 600; font-size: 13px; }
-.steps.imp-steps li small { font-size: 11.5px; color: #a1a1aa; }
-.steps.imp-steps li.on { color: #18181b; }
-.steps.imp-steps li.on > i { border-color: var(--t-green, #12855c); background: var(--t-green-soft, #edf8f3); color: var(--t-green, #12855c); }
-.steps.imp-steps li.on:not(.now) > i { background: var(--t-green, #12855c); color: #fff; }
-.steps.imp-steps li.now > i { box-shadow: 0 0 0 4px rgb(18 133 92 / 12%); }
-
-.imp .imp-start { display: grid; }
-
-.imp .imp-drop { position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 330px; padding: 34px 24px; border: 1.5px dashed #d4d4d8; border-radius: 18px; background: #fff; text-align: center; cursor: pointer; overflow: hidden; transition: border-color .18s, background-color .18s, box-shadow .18s; }
-.imp .imp-drop::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle at 1px 1px, #e9e9ec 1px, transparent 0); background-size: 18px 18px; mask-image: radial-gradient(ellipse at center, #000 10%, transparent 70%); opacity: .7; pointer-events: none; }
-.imp .imp-drop > * { position: relative; }
-.imp .imp-drop:hover { border-color: var(--t-green-line, #bfe6d4); box-shadow: 0 12px 30px -22px rgb(18 133 92 / 55%); }
-.imp .imp-drop.over { border-color: var(--t-green, #12855c); border-style: solid; background: var(--t-green-soft, #edf8f3); transform: none; }
-.imp .imp-drop b { font-size: 18px; font-weight: 650; letter-spacing: -.015em; color: #18181b; margin-top: 6px; }
-.imp .imp-drop .imp-drop-sub { color: #71717a; font-size: 13px; }
-.imp .imp-drop .imp-drop-ic { display: none; }
-.imp .imp-pick { margin-top: 10px; gap: 8px; pointer-events: none; }
-.imp .imp-pick .ic { width: 15px; height: 15px; }
-.imp .imp-formats { display: flex; gap: 6px; margin-top: 6px; }
-.imp .imp-formats em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #52525b; padding: 2px 8px; border-radius: 999px; background: #f4f4f5; border: 1px solid #e9e9ec; }
-
-/* The little sheet */
-.imp .imp-art { position: relative; width: 112px; height: 84px; margin-bottom: 4px; transition: transform .25s var(--ease, ease); }
-.imp .imp-sheet { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 3px; padding: 7px; border-radius: 12px; background: #fff; border: 1px solid #e4e4e7; box-shadow: 0 14px 28px -18px rgb(24 24 27 / 35%); transform: rotate(-4deg); }
-.imp .imp-sheet i { border-radius: 3px; background: #f1f1f3; }
-.imp .imp-sheet i:nth-child(-n+3) { background: var(--t-green, #12855c); opacity: .85; }
-.imp .imp-sheet i:nth-child(5), .imp .imp-sheet i:nth-child(10) { background: #dff1e8; }
-.imp .imp-badge { position: absolute; right: -12px; bottom: -10px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--t-green, #12855c); color: #fff; box-shadow: 0 8px 18px -8px rgb(18 133 92 / 70%); border: 3px solid #fff; }
-.imp .imp-badge .ic { width: 17px; height: 17px; }
-.imp .imp-drop:hover .imp-art, .imp .imp-drop.over .imp-art { transform: translateY(-3px); }
-.imp .imp-drop.over .imp-badge { animation: imp-bob .7s ease-in-out infinite alternate; }
-@keyframes imp-bob { to { transform: translateY(-4px); } }
-
-/* After a file is read: one slim bar */
-.imp .imp-drop.compact { min-height: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; text-align: left; }
-.imp .imp-drop.compact::before, .imp .imp-drop.compact .imp-art, .imp .imp-drop.compact .imp-formats { display: none; }
-.imp .imp-drop.compact .imp-drop-ic { display: grid; width: 34px; height: 34px; border-radius: 10px; margin: 0; background: var(--t-green-soft, #edf8f3); color: var(--t-green, #12855c); box-shadow: none; }
-.imp .imp-drop.compact b { font-size: 13.5px; font-weight: 600; margin: 0; }
-.imp .imp-drop.compact .imp-drop-sub { font-size: 12.5px; }
-.imp .imp-drop.compact .imp-pick { margin: 0 0 0 auto; }
-
-/* Paste cells / sample rows, under the drop card */
-.imp .imp-links { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
-.imp .imp-links[hidden] { display: none; }
-.imp .imp-link { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 12.5px; color: #52525b; cursor: pointer; transition: background-color .15s, color .15s; }
-.imp .imp-link .ic { width: 14px; height: 14px; color: var(--t-green, #12855c); }
-.imp .imp-link:hover, .imp .imp-link[aria-expanded="true"] { background: var(--t-green-soft, #edf8f3); color: var(--t-green-dk, #0f6f4d); }
-.imp .imp-link:focus-visible { outline: 2px solid var(--t-green, #12855c); outline-offset: 2px; }
-.imp .imp-paste { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--t-line, #e7e7ea); border-radius: 14px; background: #fff; }
-.imp .imp-paste[hidden] { display: none; }
-.imp .imp-paste .paste { margin: 0 0 10px; }
-
-@media (max-width: 980px) {
-  .imp .imp-drop { min-height: 260px; }
-  .steps.imp-steps { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
-  .steps.imp-steps li:nth-child(2)::before { display: none; }
-}
-@media (max-width: 560px) {
-  .imp .imp-drop.compact .imp-pick { margin: 4px 0 0; }
-}
-@media (prefers-reduced-motion: reduce) { .imp .imp-art, .imp .imp-drop.over .imp-badge { transition: none; animation: none; } }
