@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Types;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.becq.qamanager.auth.ClientInfo;
 import com.becq.qamanager.auth.SessionUser;
@@ -22,7 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CredentialService {
 
-	private static final Set<String> PORTALS = Set.of("AERB_ELORA", "PACS_RIS");
+	/** Every login is for the AERB eLORA portal, which has one address for all clients and machines. */
+	static final String PORTAL = "AERB_ELORA";
+	static final String LOGIN_URL = "https://elora.aerb.gov.in/ELORA/populateLoginAction.htm";
 
 	public enum Use {
 		SHOW, COPY
@@ -39,7 +40,7 @@ public class CredentialService {
 	/** A saved login with the client and machine it belongs to, as one table row. */
 	public record LoginRow(long id, String clientName, String eloraInstituteId, Long equipmentId, String modality,
 			String make, String model, String serialNo, String aerbEquipmentId, String licenceRegNo, String portal,
-			String loginUrl, String username, String notes) {
+			String loginUrl, String username) {
 	}
 
 	/** The registration IDs of a client and its machines, shown beside the form. */
@@ -105,7 +106,7 @@ public class CredentialService {
 		int shown = Paged.clamp(page, total);
 		List<LoginRow> rows = jdbc.sql("""
 				SELECT v.id, c.name, c.elora_institute_id, v.equipment_id, e.modality, e.make, e.model, e.serial_no,
-				       e.aerb_equipment_id, e.licence_reg_no, v.portal, v.login_url, v.username, v.notes
+				       e.aerb_equipment_id, e.licence_reg_no, v.portal, v.login_url, v.username
 				""" + from + "ORDER BY c.name, e.serial_no NULLS FIRST, v.portal, v.id LIMIT :size OFFSET :offset")
 			.param("all", text.isEmpty())
 			.param("like", containing(text))
@@ -115,7 +116,7 @@ public class CredentialService {
 					rs.getObject("equipment_id", Long.class), rs.getString("modality"), rs.getString("make"),
 					rs.getString("model"), rs.getString("serial_no"), rs.getString("aerb_equipment_id"),
 					rs.getString("licence_reg_no"), rs.getString("portal"), rs.getString("login_url"),
-					rs.getString("username"), rs.getString("notes")))
+					rs.getString("username")))
 			.list();
 		return new Paged<>(rows, total, shown, Paged.SIZE);
 	}
@@ -137,19 +138,17 @@ public class CredentialService {
 	@Transactional
 	public long create(SessionUser user, CredentialForm form, ClientInfo from) {
 		access.requireAdmin(user);
-		CredentialForm clean = validate(form);
-		if (clean.password() == null) {
-			throw invalid("password", "Enter the password");
-		}
-		if (clean.clientId() == null || jdbc.sql("SELECT count(*) FROM client WHERE id = :id")
-			.param("id", clean.clientId())
+		String username = username(form.username());
+		String password = password(form.password());
+		if (form.clientId() == null || jdbc.sql("SELECT count(*) FROM client WHERE id = :id")
+			.param("id", form.clientId())
 			.query(Long.class)
 			.single() == 0) {
 			throw notFound("Client");
 		}
-		if (clean.equipmentId() != null && jdbc.sql("SELECT count(*) FROM equipment WHERE id = :id AND client_id = :client")
-			.param("id", clean.equipmentId())
-			.param("client", clean.clientId())
+		if (form.equipmentId() != null && jdbc.sql("SELECT count(*) FROM equipment WHERE id = :id AND client_id = :client")
+			.param("id", form.equipmentId())
+			.param("client", form.clientId())
 			.query(Long.class)
 			.single() == 0) {
 			throw notFound("Machine");
@@ -158,56 +157,49 @@ public class CredentialService {
 		long id = jdbc.sql("SELECT nextval(pg_get_serial_sequence('vault_credential', 'id'))").query(Long.class).single();
 		jdbc.sql("""
 				INSERT INTO vault_credential (id, client_id, equipment_id, portal, login_url, username, password_enc,
-				                              notes, created_by, updated_by)
+				                              created_by, updated_by)
 				OVERRIDING SYSTEM VALUE
-				VALUES (:id, :client, :equipment, :portal, :url, :username, :password, :notes, :user, :user)""")
+				VALUES (:id, :client, :equipment, :portal, :url, :username, :password, :user, :user)""")
 			.param("id", id)
-			.param("client", clean.clientId())
-			.param("equipment", clean.equipmentId(), Types.BIGINT)
-			.param("portal", clean.portal())
-			.param("url", clean.loginUrl(), Types.VARCHAR)
-			.param("username", clean.username())
-			.param("password", seal(clean.password(), id))
-			.param("notes", clean.notes(), Types.VARCHAR)
+			.param("client", form.clientId())
+			.param("equipment", form.equipmentId(), Types.BIGINT)
+			.param("portal", PORTAL)
+			.param("url", LOGIN_URL)
+			.param("username", username)
+			.param("password", seal(password, id))
 			.param("user", user.id())
 			.update();
-		audit.record(user, "CREDENTIAL_ADDED", from, id, clean.clientId(), clean.equipmentId(),
-				Map.of("portal", clean.portal()));
+		audit.record(user, "CREDENTIAL_ADDED", from, id, form.clientId(), form.equipmentId(), Map.of("portal", PORTAL));
 		return id;
 	}
 
 	@Transactional
-	public void update(SessionUser user, long id, CredentialForm form, ClientInfo from) {
+	public void updateUsername(SessionUser user, long id, String username, ClientInfo from) {
 		access.requireAdmin(user);
-		CredentialForm clean = validate(form);
+		String clean = username(username);
 		Owner owner = owner(id);
-		boolean newPassword = clean.password() != null;
-		jdbc.sql("""
-				UPDATE vault_credential
-				SET portal = :portal, login_url = :url, username = :username, notes = :notes,
-				    password_enc = coalesce(:password, password_enc),
-				    password_changed_at = CASE WHEN :changed THEN now() ELSE password_changed_at END,
-				    updated_by = :user, updated_at = now()
-				WHERE id = :id""")
-			.param("portal", clean.portal())
-			.param("url", clean.loginUrl(), Types.VARCHAR)
-			.param("username", clean.username())
-			.param("notes", clean.notes(), Types.VARCHAR)
-			.param("password", newPassword ? seal(clean.password(), id) : null, Types.BINARY)
-			.param("changed", newPassword)
+		jdbc.sql("UPDATE vault_credential SET username = :username, updated_by = :user, updated_at = now() WHERE id = :id")
+			.param("username", clean)
 			.param("user", user.id())
 			.param("id", id)
 			.update();
-		audit.record(user, "CREDENTIAL_CHANGED", from, id, owner.clientId(), owner.equipmentId(),
-				Map.of("portal", clean.portal(), "passwordChanged", newPassword));
+		audit.record(user, "USERNAME_CHANGED", from, id, owner.clientId(), owner.equipmentId(), null);
 	}
 
 	@Transactional
-	public void delete(SessionUser user, long id, ClientInfo from) {
+	public void updatePassword(SessionUser user, long id, String password, ClientInfo from) {
 		access.requireAdmin(user);
+		String clean = password(password);
 		Owner owner = owner(id);
-		jdbc.sql("DELETE FROM vault_credential WHERE id = :id").param("id", id).update();
-		audit.record(user, "CREDENTIAL_DELETED", from, id, owner.clientId(), owner.equipmentId(), null);
+		jdbc.sql("""
+				UPDATE vault_credential
+				SET password_enc = :password, password_changed_at = now(), updated_by = :user, updated_at = now()
+				WHERE id = :id""")
+			.param("password", seal(clean, id))
+			.param("user", user.id())
+			.param("id", id)
+			.update();
+		audit.record(user, "PASSWORD_CHANGED", from, id, owner.clientId(), owner.equipmentId(), null);
 	}
 
 	/** The encrypted password is tied to its row, so it cannot be moved under another login. */
@@ -232,26 +224,23 @@ public class CredentialService {
 			.orElseThrow(() -> notFound("Login"));
 	}
 
-	private static CredentialForm validate(CredentialForm form) {
-		if (form.portal() == null || !PORTALS.contains(form.portal())) {
-			throw invalid("portal", "Choose the portal");
-		}
-		String url = text(form.loginUrl(), "loginUrl", 300);
-		// Only web addresses, because the page turns this into a link.
-		if (url != null && !url.matches("(?i)https?://\\S+")) {
-			throw invalid("loginUrl", "Start the address with https:// or http://");
-		}
-		String username = text(form.username(), "username", 150);
+	private static String username(String value) {
+		String username = text(value, "username", 150);
 		if (username == null) {
 			throw invalid("username", "Enter the username");
 		}
-		// A password is kept exactly as typed, spaces included.
-		String password = form.password() == null || form.password().isEmpty() ? null : form.password();
-		if (password != null && password.length() > 200) {
+		return username;
+	}
+
+	/** A password is kept exactly as typed, spaces included. */
+	private static String password(String value) {
+		if (value == null || value.isEmpty()) {
+			throw invalid("password", "Enter the password");
+		}
+		if (value.length() > 200) {
 			throw invalid("password", "Use 200 characters or fewer");
 		}
-		return new CredentialForm(form.clientId(), form.equipmentId(), form.portal(), url, username, password,
-				text(form.notes(), "notes", 500));
+		return value;
 	}
 
 	private static String text(String value, String field, int max) {

@@ -14,7 +14,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +30,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class CredentialController {
 
 	public record RevealBody(CredentialService.Use use) {
+	}
+
+	public record UsernameBody(String username) {
+	}
+
+	/** Never lets the password reach a log through the record's text. */
+	public record PasswordBody(String password) {
+
+		@Override
+		public String toString() {
+			return "PasswordBody[]";
+		}
 	}
 
 	private final VaultSessionService vault;
@@ -78,19 +89,19 @@ public class CredentialController {
 		return Map.of("id", credentials.create(user, form, ClientInfo.from(request)));
 	}
 
-	@PutMapping("/credentials/{id}")
+	@PutMapping("/credentials/{id}/username")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void update(@PathVariable long id, @RequestBody CredentialForm form,
+	public void updateUsername(@PathVariable long id, @RequestBody UsernameBody body,
 			@AuthenticationPrincipal SessionUser user, HttpSession session, HttpServletRequest request) {
 		vault.requireOpen(user, session);
-		credentials.update(user, id, form, ClientInfo.from(request));
+		credentials.updateUsername(user, id, body.username(), ClientInfo.from(request));
 	}
 
-	@DeleteMapping("/credentials/{id}")
+	@PutMapping("/credentials/{id}/password")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void delete(@PathVariable long id, @AuthenticationPrincipal SessionUser user, HttpSession session,
-			HttpServletRequest request) {
+	public void updatePassword(@PathVariable long id, @RequestBody PasswordBody body,
+			@AuthenticationPrincipal SessionUser user, HttpSession session, HttpServletRequest request) {
 		vault.requireOpen(user, session);
-		credentials.delete(user, id, ClientInfo.from(request));
+		credentials.updatePassword(user, id, body.password(), ClientInfo.from(request));
 	}
 }
