@@ -8,10 +8,13 @@ import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urg
 import { allowed, clientPicker, filterList, load, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
+import { importWizard } from './importer.js';
+import { ULR_IMPORT_FIELDS } from '../import-fields.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
   if (id === 'new') return load(box, () => newPage(box, q));
+  if (id === 'import') return importPage(box);
   if (id) return load(box, () => requestPage(box, id));
   return listPage(box, q);
 }
@@ -32,7 +35,7 @@ function listPage(box, q) {
     `<div class="filters">${searchBox(board ? 'Search request no., ULR no. or client  ( / )' : 'Search SRF no., ULR no., client or serial no.  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
-      ${listTools(can.exportClients())}`}</div><div data-list></div>`;
+      ${listTools(can.exportClients(), { importHref: canImportUlr() ? '#service/import' : '' })}`}</div><div data-list></div>`;
   filterList(box, {
     state,
     path: 'service',
@@ -42,9 +45,36 @@ function listPage(box, q) {
   });
   if (!board) {
     wireListTools($('.filters', box), {
-      exportAs: async (kind) => download('becq-ulr-register', kind, ULR_CSV, await fetchAll('/api/requests/items', { ...state, page: '' }))
+      exportAs: async () => download('becq-ulr-register', ULR_CSV, await fetchAll('/api/requests/items', { ...state, page: '' }))
     });
   }
+}
+
+/* ---------- Import ---------- */
+
+/** A ULR row can register its client and machine as well, so it takes all three rights (in practice an admin). */
+const canImportUlr = () => can.editRequests() && can.editClients() && can.editEquipment();
+
+const ULR_SAMPLE = 'SRF NO\tREQUEST DATE\tINSTITUTE NAME\tADRESS\tDISTRICT\tSTATE\tPIN CODE\tULR NO\tEQUIPMENT DETAILS\tMODEL\tSERIAL NUMBER\tQA TEST DONE DATE\tRECALIBRATION DATE\n' +
+  'SRF-SAMPLE-01\t01/10/2025\tSample ULR Hospital\t5, Main Road\tSalem\tTamil Nadu\t636007\tTC0000-25-SAMPLE1\tMobile X-ray\tSample Model\tSN-SAMPLE-01\t05/10/2025\t04/10/2027\n' +
+  'SRF-SAMPLE-01\t01/10/2025\tSample ULR Hospital\t5, Main Road\tSalem\tTamil Nadu\t636007\t\tC-Arm\tSample C-Arm\tSN-SAMPLE-02\t\t';
+
+/**
+ * The ULR register from Excel, any layout: each row is one machine on a request (SRF). Its client and machine are
+ * registered when new; with a ULR number the row is a report issued, without one the machine waits for QA.
+ */
+function importPage(box) {
+  if (!allowed(box, canImportUlr(), 'import the ULR register')) return;
+  importWizard(box, {
+    kind: 'ulr', title: 'Import ULR register', back: '#service', noun: 'ULR row', endpoint: '/api/requests/import',
+    fields: ULR_IMPORT_FIELDS, sample: ULR_SAMPLE, done: { href: '#service', label: 'Open the ULR register' },
+    hint: 'Upload your ULR sheet. New institutes and machines are registered too.',
+    columns: [
+      ['SRF / ULR', (r) => `${esc(r.srf || 'New SRF')}<small>${esc(r.ulrNo || 'Report pending')}</small>`],
+      ['Institute', (r) => `${esc(r.clientName || '–')}${r.newClient ? '<small>New client</small>' : ''}`],
+      ['Serial no.', (r) => `${esc(r.serialNo || '–')}${r.newMachine ? '<small>New machine</small>' : ''}`]
+    ]
+  });
 }
 
 /** Reminder of a register row (worked out by the server): its words and badge colour. */
