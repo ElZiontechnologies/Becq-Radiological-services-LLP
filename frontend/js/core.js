@@ -183,6 +183,8 @@ const ICONS = {
   upload: '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  cards: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>'
 };
 export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -237,7 +239,7 @@ export const skeleton = (rows = 6) => `<div class="skeleton" aria-label="Loading
  * The page one level out from the open one: an edit or scan page to its record, a record or form to its list.
  * Empty on the menu's own pages (lists, the Dashboard and Compliance's sections): they have nowhere to go back to.
  */
-export function backHref(hash = location.hash) {
+function backHref(hash = location.hash) {
   const [key = 'dashboard', ...params] = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
   if (!params.length || key === 'compliance') return '';
   if (params.length > 1 && ['edit', 'scan'].includes(params[1])) return `#${key}/${params[0]}`;
@@ -252,32 +254,30 @@ export const pageHead = (title, actions = '', sub = '') =>
 export const timeline = (items, time, html) => `<ol class="timeline">${items.map((e) => `<li><time>${time(e)}</time><span>${html(e)}</span></li>`).join('')}</ol>`;
 export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(text)}</div>`;
 
-/** The count under a list; a paged list adds Previous and Next ([data-page], wired by filterList). */
-/** Rows per page a list may offer; cards come in rows of four. */
-export const PAGE_SIZES = { rows: [10, 25, 50], cards: [12, 24, 48] };
+/** Rows a paged list shows on one page. */
+export const PAGE_SIZE = 10;
 
-/** The page numbers to show: the first, the last and two either side of this one, with "…" between gaps. */
+/** Just two page numbers: this one and the next (1 2, then 2 3…); on the last page, the one before and this one. */
 function pageNumbers(page, pages) {
-  const shown = [...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
-  return shown.flatMap((n, i) => i && n - shown[i - 1] > 1 ? ['…', n] : [n]);
+  if (pages <= 1) return [1];
+  return page < pages ? [page, page + 1] : [page - 1, page];
 }
 
 /**
- * Page numbers between Previous / Next arrows, and Rows per page as a switch. Always shown under a list that has rows,
- * so every list looks the same; on a single page the arrows are simply greyed out. Nothing for an empty list.
+ * Page numbers between Previous / Next arrows (no rows-per-page switch: a list shows its fixed page size). Always shown
+ * under a list that has rows, so every list looks the same; on a single page the arrows are simply greyed out. Nothing
+ * for an empty list.
  */
-export function pager(r, word, sizes = PAGE_SIZES.rows) {
+export function pager(r) {
   if (!r.total) return '';
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
   const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" data-go="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
   const nav = `<nav class="pager-nav" aria-label="Pages">
       ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
-      ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap">…</span>'
-        : `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+      ${pageNumbers(r.page, pages).map((n) =>
+        `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
       ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>`;
-  const size = `<div class="pager-size" role="group" aria-label="Rows per page"><span>Rows</span>${sizes.map((n) =>
-    `<button type="button" data-size="${n}" aria-pressed="${n === r.pageSize}">${n}</button>`).join('')}</div>`;
-  return `<div class="pager">${nav}${size}</div>`;
+  return `<div class="pager">${nav}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
