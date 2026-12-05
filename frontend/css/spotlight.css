@@ -1,0 +1,127 @@
+/* ================= Spotlight search bars (js/spotlight.js, js/palette.js) =================
+   Light grey pills (#f5f5f5) with a hairline border, the search icon in black, a placeholder that blurs into whatever
+   is hovered, and a liquid "blob" filter (#sp-blob) that melts pills together while they slide apart.
+   Every size stays what it was: list filters 38px high, the Ctrl K box 600px wide. */
+
+.sp-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+:root {
+  --sp-fill: #f5f5f5; --sp-edge: #e5e5e5; --sp-text: #0a0a0a; --sp-hint: #6b7280;
+  --sp-lg: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+  --sp-md: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -2px rgb(0 0 0 / 10%);
+  --sp-spring: cubic-bezier(.34, 1.25, .64, 1);
+}
+
+/* ---------- The placeholder that changes ---------- */
+.sp-ph {
+  position: absolute; top: 50%; translate: 0 -50%; z-index: 1; pointer-events: none; color: var(--sp-hint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 6px;
+}
+
+/* ---------- List pages: the filter row ---------- */
+#view.vx .sp-filters .grow { z-index: 2; }
+#view.vx .sp-filters .grow input {
+  border-radius: 999px; background-color: var(--sp-fill); border-color: var(--sp-edge); color: var(--sp-text); padding-left: 38px;
+  transition: background-color .2s, box-shadow .25s, border-color .2s;
+}
+#view.vx .sp-filters .grow input:hover { box-shadow: var(--sp-lg); }
+#view.vx .sp-filters .grow input:focus { background-color: #fff; border-color: var(--sp-edge); box-shadow: var(--sp-lg); }
+#view.vx .sp-filters .grow > .ic { left: 13px; width: 17px; height: 17px; color: var(--sp-text); stroke-width: 1.6; }
+#view.vx .sp-filters .grow .sp-ph { left: 39px; right: 14px; font-size: 13.5px; }
+#view.vx .sp-filters .grow:has(input:not(:placeholder-shown)) .sp-ph { display: none; }
+
+/* Everything beside the search pill is a pill too */
+#view.vx .sp-filters > :not(.grow) { position: relative; z-index: 1; }
+#view.vx .sp-filters > select,
+#view.vx .sp-filters .inline input,
+#view.vx .sp-filters > .btn,
+#view.vx .sp-filters .dt-menu > .btn {
+  height: 38px; border-radius: 999px; background-color: var(--sp-fill); border-color: var(--sp-edge); color: var(--sp-text);
+  box-shadow: none; transform: none; transition: background-color .2s, box-shadow .25s;
+}
+#view.vx .sp-filters > select { padding-left: 14px; }
+#view.vx .sp-filters > .btn, #view.vx .sp-filters .dt-menu > .btn { padding: 0 16px; }
+#view.vx .sp-filters > select:hover,
+#view.vx .sp-filters .inline input:hover,
+#view.vx .sp-filters > .btn:hover:not(:disabled),
+#view.vx .sp-filters .dt-menu > .btn:hover:not(:disabled) { background-color: #fff; border-color: var(--sp-edge); box-shadow: var(--sp-lg); transform: none; }
+#view.vx .sp-filters :is(select, input):focus { background-color: #fff; border-color: var(--sp-edge); box-shadow: var(--sp-lg); }
+#view.vx .sp-filters .seg { border-radius: 999px; background: var(--sp-fill); border-color: var(--sp-edge); transition: box-shadow .25s; }
+#view.vx .sp-filters .seg:hover { box-shadow: var(--sp-lg); }
+#view.vx .sp-filters .seg button { border-radius: 999px; }
+
+/* Arriving: the controls spring out from behind the search pill, melting off it like liquid */
+#view.vx .sp-filters.sp-enter { filter: url(#sp-blob); }
+#view.vx .sp-filters.sp-enter > :not(.grow) {
+  animation: sp-slide .8s var(--sp-spring) backwards; animation-delay: calc(var(--sp-i, 0) * 55ms);
+}
+@keyframes sp-slide { from { transform: translateX(var(--sp-dx, 0)) scale(.7); } }
+
+/* ---------- Ctrl K: the Spotlight box ---------- */
+#palette { background: rgb(250 250 250 / 45%); backdrop-filter: blur(6px); animation: fade .2s; }
+#palette.sp-out { animation: sp-fade-out .2s ease-in forwards; pointer-events: none; }
+.sp-row { width: 100%; max-width: 600px; animation: sp-open .55s cubic-bezier(.2, 1.1, .3, 1) both; transform-origin: top center; }
+#palette.sp-out .sp-row { animation: sp-close .2s ease-in forwards; }
+.sp-goo { display: flex; align-items: flex-start; filter: url(#sp-blob); }
+
+#palette .palette-box {
+  flex: 1; min-width: 0; max-width: none; position: relative; z-index: 2; overflow: hidden; animation: none;
+  background: var(--sp-fill); border: 1px solid var(--sp-edge); border-radius: 30px; box-shadow: var(--sp-lg); color: var(--sp-text);
+}
+.sp-bar { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px; }
+.sp-bar > .ic { width: 22px; height: 22px; flex: none; stroke-width: 1.5; }
+.sp-field { position: relative; flex: 1; min-width: 0; height: 100%; }
+#palette .sp-field input { width: 100%; height: 100%; padding: 0; border: 0; background: none; font-size: 17px; color: var(--sp-text); outline: none; }
+#palette .sp-field input::-webkit-search-cancel-button { display: none; }
+.sp-field .sp-ph { left: 0; right: 0; font-size: 17px; }
+.sp-field .sp-ph.cover { background: var(--sp-fill); color: var(--sp-text); }
+.sp-field:has(input:not(:placeholder-shown)) .sp-ph:not(.cover) { display: none; }
+
+/* Results: a grey tray of cards; the one under the pointer turns white and lifts, and its › appears */
+#palette .palette-list { max-height: 52vh; padding: 8px; border-top: 1px solid var(--sp-edge); background: var(--sp-fill); }
+#palette .palette-box:has(input:placeholder-shown) .palette-list { display: none; }
+#palette .palette-group { padding: 8px 8px 4px; color: var(--sp-hint); font-size: 11.5px; font-weight: 500; }
+#palette .palette-list a { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 8px; border-radius: 12px; color: var(--sp-text); transition: background .15s, box-shadow .15s; }
+#palette .palette-list a:is(.on, :hover) { background: #fff; box-shadow: var(--sp-md); }
+#palette .palette-list a:last-child { border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; }
+#palette .palette-list a > span { color: inherit; font-size: inherit; text-align: left; }
+.sp-hit-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; }
+.sp-hit-ic .ic { width: 24px; height: 24px; stroke-width: 1.5; }
+#palette .sp-hit-t { display: flex; flex-direction: column; min-width: 0; }
+#palette .sp-hit-t b { font-weight: 500; }
+#palette .sp-hit-t > span { font-size: 12px; opacity: .5; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#palette .sp-hit-go { margin-left: auto; display: grid; opacity: 0; transition: opacity .2s; }
+.sp-hit-go .ic { width: 22px; height: 22px; }
+#palette .palette-list a:is(.on, :hover) .sp-hit-go { opacity: 1; }
+#palette .palette-empty { color: var(--sp-hint); padding: 12px 10px; }
+
+/* Shortcuts: tucked inside the bar; hovering the bar (with nothing typed) springs them out one after another */
+.sp-short {
+  flex: none; display: grid; place-items: center; width: 0; height: 56px; margin-left: 0; border-radius: 999px; overflow: hidden;
+  background: var(--sp-fill); color: var(--sp-text); opacity: 0; transform: scale(.7); pointer-events: none; text-decoration: none;
+  transition: width .6s var(--sp-spring), margin-left .6s var(--sp-spring), transform .6s var(--sp-spring), opacity .25s, box-shadow .2s;
+}
+.sp-short .ic { width: 26px; height: 26px; stroke-width: 1.4; opacity: .3; transition: opacity .2s; }
+.sp-short:hover { box-shadow: var(--sp-lg); }
+.sp-short:hover .ic, .sp-short:focus-visible .ic { opacity: 1; }
+.sp-short:focus-visible { outline: 2px solid var(--sp-text); outline-offset: 2px; }
+.sp-row:hover .sp-goo:has(input:placeholder-shown) .sp-short,
+.sp-goo:has(input:placeholder-shown) .sp-short:focus-visible { width: 56px; margin-left: 12px; opacity: 1; transform: none; pointer-events: auto; }
+.sp-short[data-n="1"] { transition-delay: .05s; }
+.sp-short[data-n="2"] { transition-delay: .1s; }
+.sp-short[data-n="3"] { transition-delay: .15s; }
+
+@keyframes sp-open { from { opacity: 0; filter: blur(20px); transform: scale(1.3, 1.1) translateY(-10px); } }
+@keyframes sp-close { to { opacity: 0; filter: blur(20px); transform: scale(1.3, 1.1) translateY(10px); } }
+@keyframes sp-fade-out { to { opacity: 0; } }
+
+@media (max-width: 640px) {
+  .sp-short { display: none; }
+  #palette .sp-field input, .sp-field .sp-ph, #view.vx .sp-filters .grow .sp-ph { font-size: 16px; }
+  #view.vx .sp-filters > select, #view.vx .sp-filters .inline input, #view.vx .sp-filters > .btn, #view.vx .sp-filters .dt-menu > .btn { height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-row, #palette, #palette.sp-out .sp-row, #view.vx .sp-filters.sp-enter > * { animation: none !important; }
+  .sp-short { transition: none; }
+}

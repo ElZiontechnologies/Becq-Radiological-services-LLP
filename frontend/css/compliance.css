@@ -1,0 +1,83 @@
+/* ---------- Compliance (Module 10) ---------- */
+
+.co-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+#view .co-card-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.co-sub { color: var(--mut); font-size: 12.5px; margin: 0; }
+.co-actions { display: flex; align-items: center; gap: 12px; }
+
+.co-loading { color: var(--mut); padding: 28px 8px; text-align: center; }
+.co-error { color: var(--bad); padding: 16px 8px; }
+
+.co-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.co-badge.valid { background: #dcfce7; color: #166534; }
+.co-badge.expiring { background: #ffedd5; color: #9a3412; }
+.co-badge.expired { background: #fee2e2; color: #991b1b; }
+
+.co-form { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; background: var(--bg); }
+.co-form h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.co-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.co-span { grid-column: 1 / -1; }
+.co-form input[type="file"] { box-shadow: none; padding: 6px; background: #fff; }
+.co-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 700px) {
+  .co-grid { grid-template-columns: 1fr; }
+}
+
+/* Compliance dropdown in the sidebar */
+.nav .subnav { margin: 2px 0 6px 18px; padding-left: 10px; border-left: 1px solid var(--line); }
+.nav .subnav a { padding: 6px 10px; font-size: 13px; }
+
+.co-preview { padding: 18px; }
+.co-image { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
+
+/* Three-dot row menu */
+.co-menu { display: inline-block; vertical-align: middle; margin-left: 4px; text-align: left; }
+.co-menu summary { list-style: none; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; font-size: 18px; line-height: 1; color: var(--fg2); }
+.co-menu summary::-webkit-details-marker { display: none; }
+.co-menu summary:hover, .co-menu[open] summary { background: #f4f4f5; }
+.co-menu-list { position: fixed; z-index: 40; min-width: 140px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .18); }
+.co-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
+.co-menu-list button:hover { background: #f4f4f5; }
+
+/* Popup form */
+.co-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .3); color: var(--fg); }
+.co-dialog::backdrop { background: rgba(9, 9, 11, .45); }
+.co-dialog .co-form { border: 0; margin: 0; padding: 22px; background: #fff; }
+
+.co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; box-shadow: var(--sh); }
+
+/* Uploaded file in a table */
+.co-file-actions { display: flex; gap: 6px; }
+.co-download { text-decoration: none; color: var(--pri); }
+.co-ic { width: 18px; height: 18px; }
+
+.co-dialog.co-viewer { width: min(960px, calc(100vw - 32px)); }
+.co-menu-list button.co-danger { color: var(--bad); }
+
+/* Delete file, add file, and the drop area */
+.co-unfile { color: var(--bad); }
+.co-add-file { color: var(--pri); }
+.co-file-actions { align-items: center; }
+.co-file-actions .btn, .co-add-file { height: 32px; }
+.co-form .co-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0; padding: 28px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; cursor: pointer; background: var(--bg); }
+.co-drop:hover, .co-drop.over { border-color: var(--pri); background: #eff6ff; }
+.co-drop .co-ic { width: 28px; height: 28px; color: var(--pri); }
+.co-drop > * { pointer-events: none; }
+.co-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* PDF pages inside the popup */
+.co-pdf { max-height: calc(100vh - 160px); overflow-y: auto; display: grid; gap: 12px; justify-items: center; padding: 12px; background: #f4f4f5; border-radius: 8px; }
+.co-pdf canvas { width: 100%; height: auto; background: #fff; box-shadow: var(--sh); }
+
+/* Compliance and Credential Manager tables fit the screen: text wraps instead of the table scrolling sideways */
+@media (min-width: 641px) {
+  .fit-list.wide-list .tbl td, .fit-list.wide-list .tbl td.nw, .fit-list.wide-list .tbl th { white-space: normal; overflow-wrap: anywhere; }
+  .fit-list .tbl :is(th, td) { padding-left: 9px; padding-right: 9px; }
+  .fit-list .tbl th, .fit-list .tbl td.num, .fit-list .vault-secret, .fit-list .co-file-actions, .fit-list .co-badge { overflow-wrap: normal; }
+  .fit-list .tbl td.num, .fit-list .tbl .btn { white-space: nowrap; }
+  .fit-list.wide-list .tbl th:first-child { white-space: nowrap; }
+}
+
+/* Under a table that grows: how many are shown, and Show more in the middle */
+.list-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 4px; color: var(--mut); font-size: 12.5px; }

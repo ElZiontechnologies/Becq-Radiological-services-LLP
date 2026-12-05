@@ -1,0 +1,54 @@
+/* ================= Motion (js/motion.js sets the variables and classes) ================= */
+
+/* ---------- List -> record: the name grows into the title ---------- */
+::view-transition-group(vt-title) { animation-duration: .5s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(vt-title), ::view-transition-new(vt-title) { height: 100%; object-fit: contain; object-position: left center; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
+
+/* ---------- Copy: the icon becomes a tick and the ID flashes ---------- */
+#view .cd-copy.copied { opacity: 1; transform: none; color: #fff; background: #18181b; border-color: #18181b; }
+#view .cd-code.flash { animation: code-flash .8s ease-out; }
+@keyframes code-flash {
+  0% { background: #e4e4e7; border-color: #d4d4d8; }
+}
+
+/* ---------- Save: spinner, then a tick, then the next page ---------- */
+.btn.saved { position: relative; color: transparent !important; }
+.btn.saved::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 11px; border: solid #18181b; border-width: 0 2.5px 2.5px 0;
+  translate: -50% -62%; rotate: 45deg; animation: save-tick .4s cubic-bezier(.34, 1.45, .64, 1);
+}
+.btn.pri.saved::after { border-color: #fff; }
+/* Busy keeps the button disabled; the spinner and the tick still show at full strength. */
+#view.vx .btn:is(.working, .saved)[disabled], .btn:is(.working, .saved)[disabled] { opacity: 1; }
+@keyframes save-tick { from { scale: 0; opacity: 0; } }
+
+/* ---------- A refused field: it shakes, and a red line draws under it from the left ---------- */
+.f:has(.err:not(:empty)) :is(input, select, textarea) { animation: field-shake .42s cubic-bezier(.36, .07, .19, .97); }
+.f:has(.err:not(:empty)) :is(input:not([type=checkbox], [type=radio], [type=file]), textarea) {
+  background-image: linear-gradient(#d92d20, #d92d20); background-repeat: no-repeat; background-position: 0 100%; background-size: 100% 2px;
+  animation: field-shake .42s cubic-bezier(.36, .07, .19, .97), field-line .5s .1s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+@keyframes field-shake {
+  15%, 55% { translate: -5px 0; }
+  35%, 75% { translate: 5px 0; }
+  90% { translate: -2px 0; }
+}
+@keyframes field-line { from { background-size: 0 2px; } }
+
+/* ---------- Ripple: a soft light spreads from where a primary button was pressed ---------- */
+.btn.pri { position: relative; overflow: hidden; isolation: isolate; }
+.btn.pri .ripple {
+  position: absolute; left: var(--x); top: var(--y); z-index: -1; width: var(--d); height: var(--d); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgb(255 255 255 / 28%), rgb(255 255 255 / 12%) 45%, transparent 70%);
+  transform: translate(-50%, -50%) scale(0); animation: btn-ripple .65s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes btn-ripple {
+  from { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+  60% { opacity: .8; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view .cd-code.flash, .btn.saved::after, .f :is(input, select, textarea) { transition: none; animation: none; }
+}

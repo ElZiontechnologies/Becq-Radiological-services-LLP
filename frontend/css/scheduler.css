@@ -1,0 +1,162 @@
+/* Scheduler. No inline styles anywhere: the production CSP refuses them. */
+.sch-tabs { margin-bottom: 16px; }
+.sch-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+#view .sch-bar h3 { margin: 0; min-width: 150px; text-align: center; }
+.sch-cal { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.sch-week, .sch-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.sch-week span { padding: 8px 10px; font-size: 12px; color: var(--mut); background: var(--bg); border-bottom: 1px solid var(--line); }
+.sch-day { min-height: 104px; padding: 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+.sch-day:nth-child(7n) { border-right: 0; }
+.sch-day.out { background: var(--bg); }
+.sch-day.out time { opacity: .5; }
+.sch-day time { font-size: 12px; color: var(--fg2); }
+.sch-day time span { display: none; }
+.sch-day.now time b { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 10px; text-align: center; background: var(--pri); color: #fff; }
+.sch-chip { display: flex; margin-top: 4px; border-radius: 6px; background: #eaf2fc; border-left: 3px solid var(--pri); }
+.sch-chip.started { background: #fdf3e0; border-left-color: #d97706; }
+.sch-chip a { color: inherit; text-decoration: none; padding: 3px 6px; min-width: 0; }
+.sch-chip a:first-child { flex: 1; }
+.sch-chip a:hover { text-decoration: underline; }
+.sch-chip b, .sch-chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-chip b { font-size: 12px; font-weight: 600; }
+.sch-chip small { font-size: 11px; color: var(--fg2); }
+
+.sch-tools { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sch-tools select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; max-width: 220px; }
+#view .sch-day time a { color: inherit; text-decoration: none; }
+.sch-day time a:hover b { text-decoration: underline; }
+/* Week view: seven tall columns, each visit shows its city and machine count. */
+.sch-wk .sch-day { min-height: 260px; }
+.sch-wk .sch-day time .sch-wd { display: inline; font-weight: 600; color: var(--fg); }
+.sch-wk .sch-chip { margin-top: 6px; }
+.sch-none { font-size: 11px; margin: 8px 0 0; }
+
+/* On a phone the month becomes a list of the days that have visits. */
+@media (max-width: 720px) {
+  .sch-week, .sch-day:not(.has), .sch-day.out { display: none; }
+  .sch-days { display: block; }
+  .sch-day { min-height: 0; border-right: 0; padding: 10px 12px; }
+  .sch-day time b { display: none; }
+  .sch-day time span { display: inline; font-weight: 600; }
+  .sch-day.now time b { display: none; }
+  .sch-wk .sch-day { min-height: 0; }
+  .sch-wk .sch-day:not(.has) { display: block; }
+  .sch-tools { margin-left: 0; width: 100%; }
+  .sch-tools select { max-width: none; flex: 1; }
+  .sch-chip a { padding: 8px 10px; }
+}
+
+/* ---------- Month: day tiles and the Bookings panel ----------
+   Rounded tiles on a 7-column grid; a green count on days with visits grows into the tile on hover. The switch by the
+   title slides between its two icons and opens Bookings beside the calendar. */
+.sch-board {
+  --tile: #ececef; --tile-soft: #f5f5f7; --ink: #18181b; --mute: #71717a; --line: #ececef;
+  --green: #18181b; --green-dk: #18181b; --spring: cubic-bezier(.34, 1.45, .64, 1);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start;
+}
+#view .sch-bar-month h3 { display: none; }
+.sch-month { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sch-month-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+#view .sch-month-head h2 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: .01em; color: var(--ink); }
+.sch-month-head h2 span { opacity: .35; }
+
+/* The switch: two icons, a white knob slides under the one that is on */
+.sch-switch {
+  position: relative; display: inline-flex; align-items: center; gap: 12px; padding: 4px 6px; border: 1px solid #d4d4d8; border-radius: 10px;
+  background: var(--tile-soft); color: var(--mute); cursor: pointer;
+}
+.sch-switch .ic { position: relative; z-index: 2; width: 20px; height: 20px; transition: color .25s; }
+.sch-knob {
+  position: absolute; left: 3px; top: 50%; width: 28px; height: 80%; border-radius: 7px; background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%); translate: 0 -50%; transition: transform .3s var(--spring);
+}
+.sch-switch .ic:first-child { color: var(--ink); }
+.sch-switch[aria-pressed=true] .sch-knob { transform: translateX(32px); }
+.sch-switch[aria-pressed=true] .ic:first-child { color: var(--mute); }
+.sch-switch[aria-pressed=true] .ic:nth-child(2) { color: var(--green-dk); }
+.sch-switch:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+#view .sch-board .sch-week { display: grid; gap: 8px; }
+#view .sch-board .sch-week span { padding: 5px 0; border: 0; border-radius: 10px; background: var(--tile); color: var(--mute); text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+#view .sch-board .sch-days { display: grid; gap: 8px; }
+
+.sch-tile {
+  position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 7 / 4; min-height: 3.5rem; border-radius: 16px;
+  background: var(--tile); text-decoration: none; transition: background-color .2s, transform .3s var(--spring), box-shadow .2s;
+}
+#view a.sch-tile { color: var(--ink); }
+.sch-tile b { font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.sch-tile.wkend, .sch-tile.out { background: var(--tile-soft); }
+.sch-tile.wkend b { color: var(--mute); }
+.sch-tile:hover { background: #e2e2e6; transform: translateY(-2px); }
+.sch-tile.has { cursor: pointer; }
+.sch-tile.now { box-shadow: inset 0 0 0 2px var(--green); }
+.sch-tile.now b { color: var(--green-dk); font-weight: 700; }
+.sch-tile:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+/* The count: a small badge in the corner that grows into the middle of the tile */
+.sch-count {
+  position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px;
+  background: var(--green); color: #fff; font-size: 10px; font-weight: 700; translate: 0 0;
+  transition: right .35s var(--spring), bottom .35s var(--spring), width .35s var(--spring), height .35s var(--spring), translate .35s var(--spring), font-size .3s, box-shadow .3s;
+}
+.sch-tile.has:is(:hover, :focus-visible) .sch-count {
+  right: 50%; bottom: 50%; width: 40px; height: 40px; translate: 50% 50%; font-size: 13px; box-shadow: 0 4px 10px -4px rgb(0 0 0 / 30%);
+}
+.sch-tile.has:is(:hover, :focus-visible) b { opacity: 0; }
+.sch-tile b { transition: opacity .2s; }
+
+/* Bookings: a scrolling list of visit cards, grouped by day */
+.sch-bookings { display: none; min-width: 0; }
+.sch-board.open .sch-bookings { display: flex; flex-direction: column; gap: 12px; animation: sch-in .3s ease-out; }
+#view .sch-bk-head h2 { margin: 0 0 4px; font-size: 30px; font-weight: 700; color: var(--ink); }
+.sch-bk-head p { margin: 0; color: var(--mute); font-size: 13px; }
+.sch-bk-list { max-height: 560px; overflow-y: auto; border: 1px solid var(--line); border-radius: 16px; background: #fff; scrollbar-width: thin; }
+.sch-bk-day { border-bottom: 2px solid var(--line); transition: background-color .3s; }
+.sch-bk-day:last-child { border-bottom: 0; }
+.sch-bk-day.lit { background: #f3faf6; }
+.sch-bk { display: grid; gap: 3px; padding: 12px 14px; border-bottom: 1px solid var(--line); text-decoration: none; transition: background-color .15s; }
+.sch-bk:last-child { border-bottom: 0; }
+#view a.sch-bk { color: var(--ink); }
+#view a.sch-bk:hover { background: #fafafa; }
+.sch-bk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--mute); margin-bottom: 2px; }
+.sch-bk b { font-size: 15px; font-weight: 600; }
+.sch-bk-who { font-size: 12.5px; color: var(--mute); }
+.sch-bk-where { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--green-dk); }
+.sch-bk-where .ic { width: 15px; height: 15px; flex: none; }
+.sch-bk-none { margin: 0; padding: 28px 16px; text-align: center; color: var(--mute); }
+@keyframes sch-in { from { opacity: 0; transform: translateY(20px); } }
+
+/* Alone, the calendar keeps a comfortable width and sits in the middle instead of stretching across the page. */
+.sch-board:not(.open) { grid-template-columns: minmax(0, 940px); justify-content: center; }
+@media (min-width: 1100px) {
+  .sch-board.open { grid-template-columns: minmax(0, 900px) minmax(300px, 380px); justify-content: center; }
+}
+@media (max-width: 720px) {
+  #view .sch-board .sch-week, #view .sch-board .sch-days { gap: 5px; }
+  .sch-tile { aspect-ratio: auto; height: 2.9rem; min-height: 0; border-radius: 12px; }
+  .sch-tile b { font-size: 12.5px; }
+  .sch-count { width: 16px; height: 16px; font-size: 9px; right: 2px; bottom: 2px; }
+  #view .sch-month-head h2, #view .sch-bk-head h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sch-tile, .sch-count, .sch-knob, .sch-board.open .sch-bookings { transition: none; animation: none; }
+}
+
+/* The certificate warning stays out of sight until the server sends one. */
+.form .f[hidden] { display: none; }
+
+/* Booking form: "New visit" and "Waiting requests" share one form; only the chosen part shows. */
+.sch-mode { margin-bottom: 14px; }
+.form [data-part] { display: contents; }
+.form [data-part][hidden] { display: none; }
+.sch-chip.pending { background: #fff7e6; border-left-color: #d97706; }
+.sch-machines-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px 14px; color: var(--mut); background: var(--bg); }
+
+/* History: reminder buttons beside the status. */
+.sch-remind { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
+.sch-history td:first-child, .sch-history td:nth-child(3) { white-space: nowrap; }
+.sch-remind .icon-only { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
+.sch-remind .wa { color: #fff; background: #25d366; border-color: #25d366; }
+.sch-remind .wa:hover { background: #1ebe5b; }
+.sch-remind .mail { color: #fff; background: var(--blue); border-color: var(--blue); }
+.sch-remind .mail:hover { filter: brightness(1.1); }

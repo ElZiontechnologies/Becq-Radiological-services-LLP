@@ -1,0 +1,352 @@
+/* Client Dashboard: list, form and the client page ("Client 360"). */
+import {
+  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
+  searchBox, select, table, textarea, toast, today, undoToast, warning
+} from '../core.js';
+import { importWizard } from './importer.js';
+import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
+import { hospitalTimeline } from './client-timeline.js';
+import { confirmDelete, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
+import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
+import { clientScan, qrBox } from '../qr.js';
+import { clientScanPage } from './scan.js';
+import { allowed, bundleCards, filterList, load, wireBundles } from './shared.js';
+import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
+
+export function clientsPage(box, { params, query: q }) {
+  const [id, action] = params;
+  if (id === 'new') return load(box, () => formPage(box, null));
+  if (id === 'import') return importPage(box);
+  if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
+  if (id && action === 'scan') return clientScanPage(box, id);
+  if (id) return load(box, () => clientPage(box, id));
+  return listPage(box, q);
+}
+
+/* ---------- List ---------- */
+
+function listPage(box, q) {
+  // Active and inactive clients are both listed; an inactive one says so under its name.
+  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
+  const edit = can.editClients();
+  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
+    `<div class="filters">
+      ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
+      <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
+      ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
+    </div><div data-list></div>`;
+
+  const drawList = (list, r) => {
+    if (!r.items.length) {
+      const filtered = state.q || state.type;
+      list.innerHTML = empty(filtered ? 'No client matches these filters' : 'No clients yet',
+        !filtered && edit ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
+      return;
+    }
+    list.innerHTML = `<div class="wide-list cd-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
+      'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
+      <td><a class="cd-client" href="#client-dashboard/${c.id}">
+        <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
+      <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
+      <td>${esc(c.rsoName || '–')}</td>
+      <td class="nw">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
+      <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
+      <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
+      <td class="num"><span class="cd-units">${c.machines}</span></td>
+      <td class="num">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+        { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
+        { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
+        { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
+      pager(r, 'client');
+    resizableColumns(list, 'clients');
+    if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
+    onClick(list, '[data-copy]', async (b) => {
+      if (!await copyText(b.dataset.copy, 'eLORA ID copied')) return;
+      // The copy icon turns into a tick and the ID flashes green, then both settle back.
+      const code = b.previousElementSibling;
+      b.innerHTML = icon('check');
+      b.classList.add('copied');
+      code.classList.remove('flash');
+      void code.offsetWidth;
+      code.classList.add('flash');
+      clearTimeout(b.copiedTimer);
+      b.copiedTimer = setTimeout(() => { b.innerHTML = icon('copy'); b.classList.remove('copied'); }, 1400);
+    });
+    // A click anywhere on a row opens the client, unless it was on a link, a button or a field in it.
+    $$('tbody tr[data-client-id]', list).forEach((tr) => tr.addEventListener('click', (e) => {
+      if (!e.target.closest('a, button, input, select, .row-act') && !getSelection().toString()) location.hash = `#client-dashboard/${tr.dataset.clientId}`;
+    }));
+  };
+  const refresh = filterList(box, {
+    state,
+    path: 'client-dashboard',
+    url: '/api/clients',
+    address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
+    draw: drawList
+  });
+  wireListTools($('.filters', box), {
+    exportAs: async () => {
+      // The server writes the client CSV, with its own guard against formulas.
+      const link = document.createElement('a');
+      link.href = '/api/clients/export.csv' + query({ ...state, page: '' });
+      link.download = '';
+      link.click();
+    }
+  });
+}
+
+/** The earliest date a machine's QA runs out: the hospital is covered until then, with how long that is from today. */
+const validUpto = (c) => {
+  if (!c.machines) return '–';
+  if (!c.earliestDue) return 'No QA on record';
+  const days = daysBetween(today(), c.earliestDue);
+  const left = days < 0 ? `<small class="cd-over">Overdue ${plural(-days, 'day')}</small>`
+    : `<small>${days === 0 ? 'Runs out today' : days < 60 ? `in ${plural(days, 'day')}` : `in ${plural(Math.round(days / 30.4), 'month')}`}</small>`;
+  return fmtDate(c.earliestDue) + left;
+};
+
+/** Copies a value and says so. True when it was copied. */
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+    return true;
+  } catch {
+    toast('Could not copy here; select the text instead');
+    return false;
+  }
+}
+
+/** Delete with the client's name typed. A client with machines or requests is refused (mark it inactive instead). */
+const deleteClient = (c, refresh) => confirmDelete({
+  title: `Delete ${c.name}`, what: 'client', word: c.name, url: `/api/clients/${c.id}/delete`, done: refresh,
+  note: c.machines > 0 ? `${c.name} has ${plural(c.machines, 'machine')}. A client with machines or requests can't be deleted; mark it inactive instead.`
+    : 'This deletes the client, its contacts and its timeline notes. It can\'t be undone. A client with requests can\'t be deleted.'
+});
+
+/* ---------- Import from Excel ---------- */
+
+const CLIENT_SAMPLE = 'Hospital name\tType\tAddress\tCity\tDistrict\tState\tPincode\tGSTIN\tLicensee\tIns. eLORA No.\tContact person\tCon. per. Mobile No.\tCon. per. Mail ID\n' +
+  'Sample Ortho Clinic\tHospital\t5, Main Road\tSalem\tSalem\tTamil Nadu\t636007\t\tDr. A. Kumar\tTN-99001\tRavi S\t9876500001\travi@sample.example\n' +
+  'Sample Scan Centre\tScan centre\t\tErode\tErode\tTamil Nadu\t6380\t\t\t\tPriya\t9876500002\t';
+
+
+/**
+ * Clients from Excel, any layout: the columns are matched to our fields, Check runs every row through the client form's
+ * own rules without saving, and clients that are already registered can be skipped or updated.
+ */
+function importPage(box) {
+  if (!allowed(box, can.editClients(), 'import clients')) return;
+  importWizard(box, {
+    kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
+    fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
+    hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
+    columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
+  });
+}
+
+/* ---------- Form ---------- */
+
+const PROFILE = [['phone', 'registered mobile no.'], ['email', 'registered email ID'], ['address', 'address'], ['pin', 'PIN'], ['gstin', 'GSTIN'], ['eloraInstituteId', 'eLORA ID'],
+  ['rsoName', 'RSO name'], ['rsoApprovalNo', 'RSO approval no.']];
+
+/** How complete a client's details are, and what is missing. */
+function profile(c, hasPrimary) {
+  const wanted = PROFILE.map(([k, l]) => [!!c[k], l]);
+  wanted.push([hasPrimary, 'primary contact']);
+  if (c.nabhStatus === 'ACCREDITED') wanted.push([!!c.nabhNo, 'NABH no.'], [!!c.nabhValidUntil, 'NABH valid until']);
+  const missing = wanted.filter(([ok]) => !ok).map(([, l]) => l);
+  return { percent: Math.round(100 * (wanted.length - missing.length) / wanted.length), missing };
+}
+
+function formPage(box, client) {
+  if (!allowed(box, can.editClients(), 'change clients')) return;
+  const c = client || { type: 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
+  const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  box.innerHTML = studioForm(`
+    <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
+    <fieldset><legend>Basic</legend>
+      ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { two: true, required: true })}
+      ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
+      <div class="similar wide" data-similar></div>
+      ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
+      ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
+      ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
+      ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500"'), { two: true })}
+      ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
+      ${field('city', 'City', input('city', c.city, 'maxlength="80"'), { required: true })}
+      ${field('district', 'District', input('district', c.district, 'maxlength="80"'))}
+      ${field('state', 'State', select('state', stateOptions), { required: true })}
+    </fieldset>
+    <fieldset><legend>Regulatory</legend>
+      ${field('eloraInstituteId', 'eLORA institute ID', input('eloraInstituteId', c.eloraInstituteId, 'maxlength="40"'))}
+      ${field('rsoName', 'RSO name', input('rsoName', c.rsoName, 'maxlength="120"'))}
+      ${field('rsoApprovalNo', 'RSO approval no.', input('rsoApprovalNo', c.rsoApprovalNo, 'maxlength="60"'))}
+      ${field('nabhStatus', 'NABH status', select('nabhStatus', options(NABH, c.nabhStatus)))}
+      ${field('nabhNo', 'NABH number', input('nabhNo', c.nabhNo, 'maxlength="60"'))}
+      ${field('nabhValidUntil', 'NABH valid until', input('nabhValidUntil', c.nabhValidUntil, 'type="date"'))}
+      ${field('nabhNextAssessment', 'Next NABH assessment', input('nabhNextAssessment', c.nabhNextAssessment, 'type="date"'))}
+    </fieldset>
+    <fieldset data-field="contacts"><legend>Contacts</legend><div class="wide" data-contacts></div>
+      <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
+
+  const form = $('form', box);
+  const contactsBox = $('[data-contacts]', form);
+  const addContact = (k = {}) => {
+    const row = document.createElement('div');
+    row.className = 'contact-row';
+    if (k.id) row.dataset.id = k.id;
+    row.innerHTML = `<input data-k="name" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
+      <input data-k="designation" placeholder="Designation" aria-label="Designation" maxlength="80" value="${esc(k.designation)}">
+      <input data-k="phone" placeholder="Phone" aria-label="Contact phone" maxlength="20" inputmode="tel" value="${esc(k.phone)}">
+      <input data-k="email" placeholder="Email" aria-label="Contact email" type="email" maxlength="150" value="${esc(k.email)}">
+      <label class="check"><input type="radio" name="primary" ${k.isPrimary ? 'checked' : ''}> Primary</label>
+      <button type="button" class="btn ghost sm" aria-label="Remove contact">${icon('close')}</button>`;
+    $('button', row).addEventListener('click', () => { row.remove(); changed(); });
+    contactsBox.append(row);
+  };
+  // Values set from script do not fire events; the meter and the preview listen for this one.
+  const changed = () => form.dispatchEvent(new Event('change'));
+  const contacts = () => $$('.contact-row', contactsBox).map((row) => ({
+    ...Object.fromEntries($$('[data-k]', row).map((i) => [i.dataset.k, i.value.trim() || null])),
+    isPrimary: $('[name=primary]', row).checked,
+    id: Number(row.dataset.id) || null
+  })).filter((k) => k.name || k.designation || k.phone || k.email);
+  const meter = () => {
+    const p = profile(formValues(form), contacts().some((k) => k.name));
+    $('.meter progress', form).value = p.percent;
+    $('[data-meter]', form).textContent = `Profile ${p.percent}% complete` + (p.missing.length ? ` · missing: ${p.missing.join(', ')}` : '');
+  };
+
+  (c.contacts.length ? c.contacts : [{}]).forEach(addContact);
+  $('[data-add-contact]', form).addEventListener('click', () => { addContact(); meter(); });
+  form.addEventListener('input', meter);
+  form.addEventListener('change', meter);
+  meter();
+
+  const nabhFields = ['nabhNo', 'nabhValidUntil', 'nabhNextAssessment'].map((name) => $(`[data-field="${name}"]`, form));
+  const nabh = () => nabhFields.forEach((f) => { f.hidden = form.elements.nabhStatus.value === 'NOT_ACCREDITED'; });
+  form.elements.nabhStatus.addEventListener('change', nabh);
+  nabh();
+
+  form.elements.gstin.addEventListener('input', () => {
+    const state = STATES[form.elements.gstin.value.trim().slice(0, 2)];
+    if (state) form.elements.state.value = state;
+    changed();
+  });
+
+  form.elements.pin.addEventListener('input', async () => {
+    const pin = form.elements.pin.value.trim();
+    if (!/^[1-9][0-9]{5}$/.test(pin)) return;
+    let found;
+    try { found = (await get(`/api/pincodes/${pin}`)).items; } catch (_) { return; /* only a convenience */ }
+    if (!found.length || form.elements.pin.value.trim() !== pin) return;
+    const { district, state } = found[0];
+    if (!form.elements.city.value.trim()) form.elements.city.value = district;
+    form.elements.district.value = district;
+    const known = Object.values(STATES).find((s) => s.toLowerCase() === state.toLowerCase());
+    if (known) form.elements.state.value = known;
+    changed();
+  });
+
+  const similar = $('[data-similar]', form);
+  form.elements.name.addEventListener('input', debounce(async () => {
+    const name = form.elements.name.value.trim();
+    let found = [];
+    if (name.length >= 3) {
+      try { found = (await get('/api/clients/similar' + query({ name }))).items; } catch (_) { /* only a hint */ }
+    }
+    if (form.elements.name.value.trim() !== name) return;
+    found = found.filter((s) => !client || s.id !== client.id);
+    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
+  }, 300));
+
+  onSave(form, {
+    path: 'client-dashboard',
+    save: (values) => {
+      const body = { ...values, contacts: contacts() };
+      return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
+    },
+    done: (saved) => client ? 'Changes saved' : `Client ${saved.clientCode} added`
+  });
+  const v = form.elements;
+  studio(box, {
+    eyebrow: client ? client.clientCode : 'Client Dashboard',
+    title: client ? `Edit ${client.name}` : 'New client',
+    back,
+    side: $('.meter', form),
+    preview: () => {
+      const name = v.name.value.trim();
+      const primary = contacts().find((k) => k.isPrimary) || contacts()[0];
+      const p = profile(formValues(form), contacts().some((k) => k.name));
+      return `<div class="pv-head"><span class="pv-mark">${esc(initials(name))}</span>${ring(p.percent, `Profile ${p.percent}% complete`)}</div>
+        <b class="pv-name">${esc(name || 'Client name')}</b><span class="pv-sub">${esc(CLIENT_TYPES[v.type.value])}${v.city.value.trim() ? ' · ' + esc(v.city.value.trim()) : ''}</span>
+        ${previewLines([['State', v.state.value], ['Registered mobile', v.phone.value.trim()], ['Registered email', v.email.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
+    }
+  });
+  form.elements.name.focus();
+}
+
+/* ---------- Client 360 ---------- */
+
+async function clientPage(box, id) {
+  const c = await get(`/api/clients/${encodeURIComponent(id)}`);
+  const bundles = c.active ? (await get('/api/equipment/bundles' + query({ clientId: c.id, days: 30 }))).items : [];
+  const primary = primaryContact(c);
+  const p = profile(c, !!primary);
+  const k = c.cards;
+  const health = healthOf(k);
+  const actions = [
+    can.editRequests() && c.active ? `<a class="btn" href="#service/new?client=${c.id}">+ New request</a>` : '',
+    can.editEquipment() && c.active ? `<a class="btn" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
+    can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : '',
+    can.editClients() ? (c.active ? '<button class="btn" data-off>Mark inactive</button>' : '<button class="btn pri" data-on>Reactivate</button>') : ''
+  ].join('');
+  const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
+
+  box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
+    `${esc(c.clientCode)}${c.srfNo ? ` · SRF ${esc(c.srfNo)}` : ''} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
+    (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
+    (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
+    `<div class="strip cards">
+      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>${countsOf(k, 'Equipment')}</span></div>
+      <div class="stat"><b data-count="${k.openRequests}">${k.openRequests}</b><span>Open requests</span></div>
+      <div class="stat" title="${esc(p.missing.length ? 'Missing: ' + p.missing.join(', ') : 'Nothing missing')}"><b data-count="${p.percent}">${p.percent}<i class="unit">%</i></b><span>Profile complete</span></div>
+      <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
+      ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
+    </div>` +
+    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
+      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
+      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>`;
+
+  wireBundles(box, bundles);
+  hospitalTimeline($('[data-line]', box), c);
+
+  const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
+  onClick(box, '[data-off]', () => modal({
+    title: `Mark ${c.name} inactive`, submit: 'Mark inactive', danger: true,
+    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? warning(`${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Finish or cancel ${k.openRequests === 1 ? 'it' : 'them'} first.`) : '') + reasonField(300),
+    onSubmit: ({ reason }) => {
+      requireReason(reason, 5);
+      undoToast(`${c.name} marked inactive`, async (how) => {
+        await post(`/api/clients/${c.id}/deactivate`, { reason }, how);
+        reload();
+      });
+    }
+  }));
+  onClick(box, '[data-on]', (button) => busy(button, async () => {
+    await post(`/api/clients/${c.id}/reactivate`);
+    toast(`${c.name} is active again`);
+    reload();
+  }));
+}
+
+function nabhNote(c) {
+  if (!c.nabhNextAssessment || c.nabhStatus === 'NOT_ACCREDITED') return '';
+  const days = daysBetween(today(), c.nabhNextAssessment);
+  if (days < 0) return '';
+  const due = c.nabhMachinesDue;
+  return `<div class="note ${due ? 'amber' : 'green'}">${icon('shield')}NABH assessment ${days === 0 ? 'today' : 'in ' + plural(days, 'day')} (${fmtDate(c.nabhNextAssessment)}) · ${due ? `${plural(due, 'machine')} ${due === 1 ? 'needs' : 'need'} QA before that` : 'all machines stay valid until then'}</div>`;
+}

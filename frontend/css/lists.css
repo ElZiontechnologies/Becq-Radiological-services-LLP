@@ -1,0 +1,140 @@
+/* ================= Lists: Client Dashboard, Equipment Register and ULR share one look =================
+   White paper, soft greys and ink for the one main action, so the data is what stands out. Tables sit in one white
+   card; a hovered row turns light grey and nothing else moves.
+   Scoped to #view.vx (js/list-fx.js), so other modules keep their own style. */
+
+#view.vx {
+  --text: #18181b; --text-2: #3f3f46; --mute: #71717a; --line: #e7e7ea; --line-2: #f0f0f2; --paper: #fff; --canvas: #fafafa;
+  --accent: #18181b; --accent-soft: #f2f2f4; --accent-line: #e4e4e7;
+}
+
+/* ---------- Buttons ---------- */
+#view.vx .btn {
+  height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #e4e4e7; background: var(--paper); color: var(--text);
+  font-weight: 550; box-shadow: 0 1px 2px rgb(16 24 40 / 4%); transition: background-color .15s, border-color .15s, color .15s;
+}
+#view.vx .btn:hover:not(:disabled) { background: #f7f7f8; border-color: #d4d4d8; }
+#view.vx .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#view.vx .btn .ic { color: var(--mute); }
+#view.vx .btn:hover .ic { color: var(--text); }
+#view.vx .btn.sm { height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px; }
+#view.vx .btn.pri { border-color: var(--accent); background: var(--accent); color: #fff; }
+#view.vx .btn.pri .ic { color: #fff; }
+#view.vx .btn.pri:hover:not(:disabled) { background: #27272a; border-color: #27272a; }
+#view.vx .btn.danger { border-color: #b42318; background: #b42318; color: #fff; }
+#view.vx .btn.danger:hover:not(:disabled) { background: #912018; border-color: #912018; filter: none; }
+#view.vx .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
+#view.vx .btn[disabled] { opacity: .5; }
+#view.vx .btn.working { color: transparent !important; }
+
+/* Segmented switches (List / Board, Cards / Table): a white tab in a grey track */
+#view.vx .seg { padding: 3px; gap: 2px; border-radius: 10px; background: #f2f2f4; border: 1px solid var(--line); }
+#view.vx .seg button { border-radius: 7px; font-weight: 550; color: var(--mute); transition: color .15s, background-color .15s; }
+#view.vx .seg button:hover:not(.on) { color: var(--text); }
+#view.vx .seg button.on { background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgb(16 24 40 / 8%); }
+
+/* Filters */
+#view.vx .filters :is(input, select) { border-radius: 10px; border-color: #e4e4e7; background-color: var(--paper); }
+#view.vx .filters :is(input, select):hover { border-color: #d4d4d8; }
+#view.vx .filters :is(input, select):focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(24 24 27 / 8%); }
+#view.vx .filters .grow:focus-within .ic { color: var(--accent); }
+
+/* Row actions "⋯" */
+#view.vx .ra-more, #view.vx .ra-btn { border-color: #e4e4e7; color: var(--mute); }
+#view.vx .ra-more:hover, #view.vx .ra-btn:hover:not(.bad) { background: var(--accent-soft); border-color: #d4d4d8; color: var(--text); }
+
+/* Small pills: neutral grey */
+#view.vx .cd-units { background: #f4f4f5; color: var(--text-2); border: 0; }
+#view.vx .cd-code { background: var(--canvas); border-color: var(--line); color: var(--text-2); }
+
+/* ---------- Tables (laptop and up): one white card ---------- */
+@media (min-width: 641px) {
+  #view.vx .tbl-wrap { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
+  #view.vx .tbl { border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+
+  #view.vx .tbl th {
+    background: var(--canvas); color: var(--mute); border: 0; border-bottom: 1px solid var(--line);
+    padding-top: 11px; padding-bottom: 11px; font-size: 12px; font-weight: 550; letter-spacing: .01em;
+  }
+  #view.vx .tbl th .dt-grip::after { background: transparent; }
+  #view.vx .tbl th:hover .dt-grip::after { background: #e4e4e7; }
+  #view.vx .tbl th .dt-grip:hover::after { background: #a1a1aa; }
+
+  #view.vx .tbl td {
+    --cell: var(--paper);
+    background: var(--cell); border: 0; border-top: 1px solid var(--line-2); padding-top: 13px; padding-bottom: 13px;
+    transition: background-color .12s;
+  }
+  #view.vx .tbl tbody tr:first-child td { border-top: 0; }
+  #view.vx .tbl :is(th, td) { border-right: 0; }
+  #view.vx .tbl tbody td:first-child { box-shadow: none; }
+
+  #view.vx .tbl tbody tr:hover td, #view.vx .cd-list .tbl tbody tr:hover td { background: var(--canvas); }
+  #view.vx .tbl tbody tr:has(.pick input:checked) td { --cell: #f4f4f5; }
+  #view.vx .tbl tbody tr.cd-off td { --cell: #fcfcfc; }
+
+  #view.vx .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; text-decoration: none; }
+  #view.vx .tbl td a:not(.btn, .ra-btn):hover { text-decoration: none; }
+  #view.vx .tbl td:first-child a:not(.btn, .ra-btn), #view.vx .tbl td:first-child b { font-weight: 600; }
+  #view.vx .tbl td small { color: var(--mute); font-weight: 400; }
+}
+
+/* ---------- Equipment Register: notched hospital cards ----------
+   A soft grey cover holds everything. A rounded notch is cut from its bottom-right corner (css/theme.css) and the
+   open arrow nests in it, turning ink on hover. Sizes: disc 56px, block 70px. */
+#view.vx .hcards { gap: 18px; }
+#view.vx .hcard {
+  --hc-page: #fff; --hc-cover: #efeff1; --hc-disc: 56px; --hc-block: 70px; --hc-fillet: 24px;
+  position: relative; display: block; height: 216px; padding: 0; border: 0; border-radius: 24px; background: none; box-shadow: none;
+}
+#view.vx .hcard:hover { transform: none; box-shadow: none; }
+#view.vx .hcard-cover {
+  position: relative; display: flex; flex-direction: column; height: 100%; padding: 20px 16px 14px; border-radius: 24px; overflow: hidden;
+  background: var(--hc-cover); transition: background-color .2s;
+}
+/* The hospital's initials, large and faint, as the cover's picture */
+#view.vx .hcard-cover::before {
+  content: attr(data-wm); position: absolute; right: -6px; top: 6px; font: 700 96px/1 'Geist', system-ui, sans-serif; letter-spacing: -.06em;
+  color: rgb(0 0 0 / 5%); pointer-events: none;
+}
+#view.vx .hcard:hover .hcard-cover { background: #e9e9ec; }
+
+#view.vx .hcard-head { position: relative; min-height: 0; padding: 0; gap: 11px; }
+#view.vx .hcard-mark { width: 40px; height: 40px; border-radius: 12px; background: #fff; color: var(--text-2); box-shadow: 0 0 0 1px rgb(0 0 0 / 5%); transition: background-color .2s, color .2s; }
+#view.vx .hcard.off .hcard-mark { color: #a1a1aa; }
+#view.vx a.hcard-name { font-size: 15px; color: var(--text); }
+#view.vx .hcard-body { position: relative; padding: 0; margin-top: 12px; }
+#view.vx a.hchip { background: rgb(255 255 255 / 75%); border-color: transparent; color: var(--text-2); transition: background-color .15s, border-color .15s; }
+#view.vx a.hchip:hover { background: #fff; border-color: #d4d4d8; color: var(--text); }
+#view.vx a.hchip.more { background: transparent; border-color: rgb(0 0 0 / 8%); }
+/* Machine count bottom-left, clear of the notch */
+#view.vx .hcard-foot {
+  justify-content: flex-start; align-items: baseline; gap: 6px; padding: 10px calc(var(--hc-block) + 8px) 0 0; border: 0; color: var(--mute);
+}
+#view.vx .hcard-foot b { font-size: 24px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+
+/* The arrow disc in the notch: grey at rest, ink on hover */
+#view.vx a.hcard-go {
+  position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: var(--hc-disc); height: var(--hc-disc);
+  border-radius: 50%; background: var(--hc-cover); color: var(--text); transition: background-color .2s, color .2s;
+}
+#view.vx a.hcard-go .ic { width: 20px; height: 20px; }
+#view.vx .hcard:hover a.hcard-go, #view.vx a.hcard-go:focus-visible { background: var(--accent); color: #fff; }
+#view.vx a.hcard-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- Phones: each row is a clean card ---------- */
+@media (max-width: 640px) {
+  #view.vx .tbl tr { position: relative; border-color: var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
+  #view.vx .tbl tbody tr:has(.pick input:checked) { border-color: #d4d4d8; background: #f4f4f5; }
+  #view.vx .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; }
+  #view.vx .btn { height: 40px; }
+  /* The client list caps column widths for laptops; a card needs the full width. */
+  #view.vx .cd-list .tbl td { min-width: 0; max-width: none; }
+  #view.vx .cd-list .cd-client { width: auto; }
+  #view.vx .tbl td { text-align: left; }
+  #view.vx .tbl td small { font-weight: 400; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view.vx :is(.btn, .tbl td, .seg button, .hcard-cover, a.hcard-go) { transition: none; }
+}
