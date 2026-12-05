@@ -51,7 +51,7 @@
    title slides between its two icons and opens Bookings beside the calendar. */
 .sch-board {
   --tile: #ececef; --tile-soft: #f5f5f7; --ink: #18181b; --mute: #71717a; --line: #ececef;
-  --green: #1fa377; --green-dk: #12855c; --spring: cubic-bezier(.34, 1.45, .64, 1);
+  --green: #18181b; --green-dk: #18181b; --spring: cubic-bezier(.34, 1.45, .64, 1);
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start;
 }
 #view .sch-bar-month h3 { display: none; }
@@ -100,7 +100,7 @@
   transition: right .35s var(--spring), bottom .35s var(--spring), width .35s var(--spring), height .35s var(--spring), translate .35s var(--spring), font-size .3s, box-shadow .3s;
 }
 .sch-tile.has:is(:hover, :focus-visible) .sch-count {
-  right: 50%; bottom: 50%; width: 40px; height: 40px; translate: 50% 50%; font-size: 13px; box-shadow: 0 8px 18px -8px rgb(18 133 92 / 80%);
+  right: 50%; bottom: 50%; width: 40px; height: 40px; translate: 50% 50%; font-size: 13px; box-shadow: 0 4px 10px -4px rgb(0 0 0 / 30%);
 }
 .sch-tile.has:is(:hover, :focus-visible) b { opacity: 0; }
 .sch-tile b { transition: opacity .2s; }

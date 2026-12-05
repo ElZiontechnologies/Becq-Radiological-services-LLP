@@ -234,12 +234,12 @@ export const empty = (text, action = '') => `<div class="empty"><p>${esc(text)}<
 export const comingSoon = (module) => empty(`Coming soon · from the ${module} module`);
 export const skeleton = (rows = 6) => `<div class="skeleton" aria-label="Loading">${'<div></div>'.repeat(rows)}</div>`;
 /**
- * The page one level out from the open one: an edit or scan page to its record, a record to its list, a list to the
- * Dashboard. Compliance sections are menu items, so they count as lists. Empty on the Dashboard itself.
+ * The page one level out from the open one: an edit or scan page to its record, a record or form to its list.
+ * Empty on the menu's own pages (lists, the Dashboard and Compliance's sections): they have nowhere to go back to.
  */
 export function backHref(hash = location.hash) {
   const [key = 'dashboard', ...params] = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
-  if (!params.length || key === 'compliance') return key === 'dashboard' ? '' : '#dashboard';
+  if (!params.length || key === 'compliance') return '';
   if (params.length > 1 && ['edit', 'scan'].includes(params[1])) return `#${key}/${params[0]}`;
   return `#${key}`;
 }
@@ -262,18 +262,22 @@ function pageNumbers(page, pages) {
   return shown.flatMap((n, i) => i && n - shown[i - 1] > 1 ? ['…', n] : [n]);
 }
 
-/** Page numbers between round Previous / Next arrows, and Rows per page as a switch. Nothing when one page shows all. */
+/**
+ * Page numbers between Previous / Next arrows, and Rows per page as a switch. Always shown under a list that has rows,
+ * so every list looks the same; on a single page the arrows are simply greyed out. Nothing for an empty list.
+ */
 export function pager(r, word, sizes = PAGE_SIZES.rows) {
+  if (!r.total) return '';
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
   const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" data-go="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
-  const nav = pages > 1 ? `<nav class="pager-nav" aria-label="Pages">
+  const nav = `<nav class="pager-nav" aria-label="Pages">
       ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
       ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap">…</span>'
         : `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
-      ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>` : '';
-  const size = r.total > sizes[0] ? `<div class="pager-size" role="group" aria-label="Rows per page"><span>Rows</span>${sizes.map((n) =>
-    `<button type="button" data-size="${n}" aria-pressed="${n === r.pageSize}">${n}</button>`).join('')}</div>` : '';
-  return nav || size ? `<div class="pager">${nav}${size}</div>` : '';
+      ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>`;
+  const size = `<div class="pager-size" role="group" aria-label="Rows per page"><span>Rows</span>${sizes.map((n) =>
+    `<button type="button" data-size="${n}" aria-pressed="${n === r.pageSize}">${n}</button>`).join('')}</div>`;
+  return `<div class="pager">${nav}${size}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 

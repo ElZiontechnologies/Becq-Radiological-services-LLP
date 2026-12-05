@@ -419,7 +419,7 @@ function formPage(box, machine, client, months) {
  * A hospital as the Equipment Register shows it (from its card): its details and its machines, with their icons. A
  * machine opens the machine page; nothing here leads away to the Client Dashboard.
  */
-/* The hospital's details as three glass cards: where it is, who to call, and its registration numbers. */
+/* The hospital's details as three cards: where it is, who to call, and its registration numbers. */
 const HC_ICONS = {
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',

@@ -8,7 +8,9 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { dashboardPage } from './views/dashboard.js';
-import { listFx, markListPage } from './list-fx.js';
+import { markListPage, tidyTables } from './list-fx.js';
+import { dateFields } from './datefield.js';
+import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
 import { spotlightFilters } from './spotlight.js';
@@ -151,8 +153,10 @@ import { settingsPage } from './vault/settings.js';
     else target.click();
   });
   labelTables($('#view'));
-  listFx($('#view'));
   motion($('#view'));
+  tidyTables($('#view'));
+  scrubber($('#view'));
+  dateFields(document.body);
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */

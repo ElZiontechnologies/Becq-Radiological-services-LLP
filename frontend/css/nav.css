@@ -10,18 +10,19 @@
 .nav a { position: relative; gap: 12px; padding: 8px 15px; border-radius: 10px; color: #3f3f46; font-weight: 500; transition: background .2s, color .2s; }
 .nav a svg { width: 18px; height: 18px; color: var(--mute); transition: color .2s, transform .3s cubic-bezier(.34, 1.5, .64, 1); }
 .nav a:hover { background: #fff; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
-.nav a:hover svg { color: var(--ink); transform: scale(1.12) rotate(-6deg); }
+.nav a:hover svg { color: var(--ink); }
 .nav a .lbl { display: inline-block; transition: transform .2s var(--glide); }
 .nav a:hover .lbl { transform: translateX(4px); }
 .nav a.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line), 0 4px 12px -8px rgb(0 0 0 / 25%); }
 .nav a.on svg { color: var(--accent-fill); }
-/* The current page carries the same green notch as a hovered table row */
+/* The current page: logo-green icon and a short green bar at its left edge */
 .nav a.on::before { content: ''; position: absolute; left: -10px; top: 50%; width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent-fill); translate: 0 -50%; animation: nav-notch .4s cubic-bezier(.34, 1.45, .64, 1); }
 @keyframes nav-notch { from { transform: scaleY(0); } }
 .nav .subnav a { padding: 6px 10px; }
 .nav .subnav a.on { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
 .nav .subnav a.on::before { display: none; }
-.nav .grp { position: relative; color: #a1a1aa; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+/* Menu headings in the logo green (the darker shade, so the small text stays readable) */
+.nav .grp { position: relative; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .nav .logo { position: relative; padding: 6px 8px 16px; }
 .nav .foot { gap: 10px; padding: 8px; border-color: var(--line); border-radius: 12px; }
 .nav .foot .av { background: var(--accent-soft); color: var(--accent); border-color: #bfe6d4; }
@@ -47,7 +48,7 @@
 
   /* Group names fold to a short line on the rail */
   .nav .grp::before {
-    content: ''; position: absolute; left: 6px; top: 50%; width: 24px; height: 1px; background: #e4e4e7; transition: opacity .2s;
+    content: ''; position: absolute; left: 6px; top: 50%; width: 24px; height: 2px; border-radius: 2px; background: var(--accent-fill); opacity: .55; transition: opacity .2s;
   }
   .nav:is(.peek, :has(:focus-visible)) .grp::before, .nav-pinned .nav .grp::before { opacity: 0; }
 
@@ -64,7 +65,7 @@
   .nav-pin svg { width: 16px; height: 16px; }
   .nav:is(.peek, :has(:focus-visible)) .nav-pin, .nav-pinned .nav .nav-pin { opacity: 1; }
   .nav-pin:hover { background: #fff; border-color: var(--line); color: var(--ink); }
-  .nav-pin[aria-pressed=true] { background: var(--accent-soft); border-color: #bfe6d4; color: var(--accent); }
+  .nav-pin[aria-pressed=true] { background: var(--accent-soft); border-color: var(--line); color: var(--accent); }
   .nav-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 

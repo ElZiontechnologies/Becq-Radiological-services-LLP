@@ -1,0 +1,252 @@
+/* ================= Theme: clean and white, on every page =================
+   A light grey page with white cards, thin grey borders and soft shadows. Ink (#18181b) is the one accent: main
+   buttons, the open page, the current step. Colour is kept for meaning only: red, amber and green status badges.
+   Scoped to #view.theme and .shell.theme-shell, which js/list-fx.js sets on every route. */
+
+:root {
+  --t-page: #f7f7f8; --t-card: #fff; --t-line: #e7e7ea; --t-line-2: #f0f0f2; --t-hover: #f7f7f8;
+  --t-green: #12855c; --t-green-dk: #0f6f4d; --t-green-soft: #edf8f3; --t-green-line: #bfe6d4;
+  --t-ink: #18181b; --t-ink-2: #3f3f46; --t-mute: #6b6b74; --t-faint: #a1a1aa;
+  --t-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 3%);
+  --t-shadow-lift: 0 4px 12px -4px rgb(16 24 40 / 10%), 0 2px 4px -2px rgb(16 24 40 / 6%);
+}
+
+/* ---------- Page width: the content uses the screen, with an even 24px margin; only very wide screens cap it ---------- */
+.shell.theme-shell #view.content { padding: 20px 24px; }
+#view.theme > div:not(.studio-page) { max-width: 1680px; }
+@media (max-width: 640px) { .shell.theme-shell #view.content { padding: 16px 14px; } }
+
+/* ---------- Shell: grey page, white sidebar and top bar ---------- */
+.shell.theme-shell { background: var(--t-page); }
+.shell.theme-shell .main, #view.theme { background: transparent; }
+.shell.theme-shell .top { background: var(--t-card); border-bottom: 1px solid var(--t-line); }
+.shell.theme-shell .top #logout:hover { background: var(--t-hover); }
+.shell.theme-shell .nav { background: var(--t-card); border-right: 1px solid var(--t-line); }
+.shell.theme-shell .nav a:hover { background: var(--t-hover); box-shadow: none; }
+.shell.theme-shell .nav a.on { background: #f2f2f4; box-shadow: none; }
+
+/* ---------- Page title with the back arrow ---------- */
+/* Page titles in the logo green (the darker shade, which reads well at this size) */
+#view.theme .crm-ph h2, #view.theme .st-top h2 { color: var(--t-green); }
+#view.theme .crm-ph h2 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; }
+#view.theme .crm-ph .sub { color: var(--t-mute); }
+#view .ph h2 a.back-btn {
+  display: inline-grid; place-items: center; vertical-align: middle; width: 36px; height: 36px; margin: -4px 12px 0 0; border-radius: 10px;
+  border: 1px solid var(--t-line); background: var(--t-card); color: var(--t-ink); text-decoration: none; box-shadow: var(--t-shadow);
+  transition: background-color .15s, border-color .15s;
+}
+#view .ph h2 a.back-btn .ic { width: 18px; height: 18px; rotate: 180deg; }
+#view .ph h2 a.back-btn:hover { background: var(--t-hover); border-color: #d4d4d8; }
+#view .ph h2 a.back-btn:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+@media (max-width: 640px) {
+  #view .ph h2:has(> a.back-btn) { display: flex; flex-flow: row nowrap; align-items: center; }
+  #view.theme .ph.crm-ph h2 { font-size: 24px; }
+  #view .ph h2 a.back-btn { flex: none; width: 32px; height: 32px; margin: 0 10px 0 0; }
+}
+
+/* ---------- Cards: one white sheet for every panel ---------- */
+#view.theme :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty, .dash .dash-kpi:not(:first-child), .dash .dash-panel,
+  .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section, .hosp-card) {
+  background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow);
+}
+#view.theme :is(.tbl-wrap, .strip .stat, .facts, .qr-box, .hl, .empty, .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section) { border-radius: 14px; }
+#view.theme :where(a) { color: var(--t-ink); }
+#view.theme :where(a):hover { color: var(--t-ink-2); }
+
+/* ---------- Buttons: white with a grey border; the main one ink ---------- */
+#view.theme .btn { border-radius: 10px; border-color: var(--t-line); background: var(--t-card); box-shadow: var(--t-shadow); }
+#view.theme .btn:hover:not(:disabled) { background: var(--t-hover); border-color: #d4d4d8; transform: none; box-shadow: var(--t-shadow); }
+/* The main action on each page is in the logo green (the darker shade keeps white text readable). */
+#view.theme .btn.pri { border-color: var(--t-green); background: var(--t-green); color: #fff; box-shadow: var(--t-shadow); }
+#view.theme .btn.pri:hover:not(:disabled) { background: var(--t-green-dk); border-color: var(--t-green-dk); box-shadow: var(--t-shadow-lift); }
+#view.theme .btn.pri:focus-visible { outline-color: var(--t-green); }
+#view.theme .btn:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; box-shadow: none; }
+/* The Dashboard's dark hero keeps its own buttons: one white, the rest outlined. */
+#view.theme .dash .dash-quick a.btn { box-shadow: none; }
+#view.theme .dash .dash-quick a.btn:not(.pri) { background: transparent; border-color: rgb(255 255 255 / 22%); color: #e8edf5; }
+#view.theme .dash .dash-quick a.btn:not(.pri):hover { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 40%); }
+#view.theme .dash .dash-quick a.btn.pri { background: #fff; border-color: #fff; color: var(--t-ink); }
+
+/* The Dashboard's filters sit in the same white bar as every other page's filters, with the same white fields. */
+#view.theme .dash .dash-filters {
+  position: relative; z-index: 20; margin-top: 16px; padding: 12px 14px; gap: 10px 14px;
+  background: var(--t-card); border: 1px solid var(--t-line); border-radius: 14px; box-shadow: var(--t-shadow);
+}
+#view.theme .dash .dash-filter { color: var(--t-mute); font-size: 11px; letter-spacing: .05em; }
+#view.theme .dash .dash-filter :where(select, input) {
+  height: 36px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 10px; background-color: var(--t-card);
+  color: var(--t-ink); font-size: 13.5px; font-weight: 500; box-shadow: none;
+}
+#view.theme .dash .dash-filter :where(select, input):hover { background-color: var(--t-card); border-color: #d4d4d8; }
+#view.theme .dash .dash-filter :where(select, input):focus { border-color: var(--t-ink); box-shadow: 0 0 0 3px rgb(24 24 27 / 8%); }
+#view.theme .dash .dash-filter .dmy-text { padding-right: 36px; }
+#view.theme .dash .dash-filters .btn.sm { height: 36px; }
+
+/* ---------- Search and filters ---------- */
+#view.theme .filters { padding: 8px; border-radius: 14px; }
+/* The bar sits above the table so its menus (Export, columns) open over it. */
+#view.theme .filters:has(.dt-menu, select, .btn) { position: relative; z-index: 20; }
+#view.theme .filters :is(input, select):focus { border-color: var(--t-ink); box-shadow: 0 0 0 3px rgb(24 24 27 / 8%); }
+
+/* ---------- Tables: plain and calm. Grey header, thin lines, a light grey row on hover ---------- */
+@media (min-width: 641px) {
+  #view.theme .tbl th { background: #fafafa; color: var(--t-mute); border-bottom: 1px solid var(--t-line); }
+  #view.theme .tbl td { --cell: var(--t-card); border-top-color: var(--t-line-2); }
+  #view.theme .tbl tbody tr:hover td, #view.theme .cd-list .tbl tbody tr:hover td { background: #fafafa; }
+  #view.theme .tbl tbody tr.cd-off td { --cell: #fcfcfc; color: var(--t-mute); }
+  #view.theme .tbl tbody td:first-child::after { display: none; }
+  #view.theme .tbl td a:not(.btn, .ra-btn) { background: none; }
+  /* No underline on hover: the grey row already shows where the pointer is. */
+  #view.theme .tbl td a:not(.btn, .ra-btn):hover { color: var(--t-ink); text-decoration: none; }
+  #view.theme .tbl tbody tr:hover .cd-units { background: #f2f2f4; color: var(--t-ink); }
+
+  /* Numbers and dates line up: every digit the same width, number columns and their headings at the right. */
+  #view.theme .tbl { font-variant-numeric: tabular-nums; }
+  #view.theme .tbl :is(th, td).num { text-align: right; }
+
+  /* The big lists scroll inside their card, so the column names stay in view at the top. The card reaches down to
+     the page's bottom margin (206px above it: top bar, title and filters), leaving room for the pager when there is one. */
+  #view.theme .wide-list .tbl-wrap { max-height: max(320px, calc(100dvh - 228px)); overflow: auto; }
+  #view.theme .wide-list:has(+ .pager) .tbl-wrap { max-height: max(320px, calc(100dvh - 270px)); }
+  #view.theme .wide-list .tbl thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--t-line); }
+  /* Each sticky heading is its own layer, so the next heading would cover a grip that pokes past the edge:
+     the resize grip sits wholly inside its own heading instead. */
+  #view.theme .wide-list .tbl thead th .dt-grip { right: 0; }
+}
+/* An empty cell ("–") is drawn faint (js/list-fx.js marks it), so the filled cells stand out. */
+#view.theme :is(.tbl td, .tbl td small, .facts dd).nil { color: #c8c8ce; }
+@media (max-width: 640px) {
+  #view.theme .tbl-wrap { background: none; border: 0; box-shadow: none; }
+  #view.theme .tbl tr { background: var(--t-card); border-color: var(--t-line); border-radius: 14px; box-shadow: var(--t-shadow); }
+}
+#view.theme :is(.cd-units, .cd-code) { background: #f4f4f5; border-color: var(--t-line); color: var(--t-ink-2); }
+/* Switches (List / Board, Cards / Table): the chosen side is soft green */
+#view.theme :is(.seg button.on, .toggle a.on) { background: var(--t-green-soft); color: var(--t-green); box-shadow: inset 0 0 0 1px var(--t-green-line); }
+
+/* ---------- Client page ---------- */
+#view.theme .strip.cards { gap: 12px; }
+#view.theme .strip .stat { padding: 16px 18px; }
+#view.theme .strip .stat b { font-size: 26px; letter-spacing: -.03em; color: var(--t-ink); }
+#view.theme .strip .stat span { color: var(--t-mute); }
+#view.theme .facts { padding: 4px 18px; }
+#view.theme .hl a:not(.btn) { color: var(--t-ink); }
+
+/* ---------- Dashboard, Scheduler, Accounts, Settings, ULR board ---------- */
+#view.theme .dash .dash-panel { border-radius: 14px; }
+#view.theme .dash .dash-kpi:not(:first-child) { border-radius: 14px; }
+#view.theme .sch-bk-day.lit { background: #f7f7f8; }
+#view.theme .sch-board { --tile: #fff; --tile-soft: #fafafa; }
+#view.theme .sch-tile { box-shadow: inset 0 0 0 1px var(--t-line); }
+#view.theme .sch-tile.wkend, #view.theme .sch-tile.out { box-shadow: inset 0 0 0 1px var(--t-line-2); }
+#view.theme .sch-tile:hover { background: #f4f4f5; }
+#view.theme .sch-board .sch-week span { background: transparent; }
+#view.theme .sch-tile.now { box-shadow: inset 0 0 0 2px var(--t-ink); }
+#view.theme .board .card { background: var(--t-card); border-color: var(--t-line); border-radius: 12px; }
+
+/* ---------- Equipment Register cards: grey cover with the notch cut out, arrow ink on hover ----------
+   The notch is one SVG shape (94px = 70px block + 24px fillet) cut from the cover, so the page shows through it on any
+   background, with no seams. */
+#view.theme .hcard-cover {
+  --notch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 94 94'%3E%3Cpath d='M94 0A24 24 0 0 1 70 24H66A42 42 0 0 0 24 66V70A24 24 0 0 1 0 94H94Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--notch) right bottom / 94px 94px no-repeat, linear-gradient(#000, #000);
+  -webkit-mask-composite: xor;
+  mask: var(--notch) right bottom / 94px 94px no-repeat, linear-gradient(#000, #000);
+  mask-composite: exclude;
+}
+#view.theme :is(.hcard-notch, .hcard-fillet) { display: none; }
+#view.theme .hcard-cover::before { color: rgb(0 0 0 / 4%); }
+/* On hover the card's buttons turn logo green: the initials and the open arrow. */
+#view.theme .hcard:hover .hcard-mark { background: var(--t-green); color: #fff; box-shadow: none; transform: none; border-radius: 12px; }
+#view.theme .hcard:hover a.hcard-go, #view.theme a.hcard-go:focus-visible { background: var(--t-green); color: #fff; box-shadow: 0 6px 14px -8px rgb(18 133 92 / 60%); transform: none; }
+#view.theme a.hcard-go:hover { background: var(--t-green-dk); }
+#view.theme a.hcard-go:focus-visible { outline-color: var(--t-green); }
+#view.theme a.hchip:hover { border-color: var(--t-green-line); color: var(--t-green); }
+
+/* ---------- Scrollbars: thin and grey, no arrow buttons ---------- */
+.shell.theme-shell ::-webkit-scrollbar { width: 10px; height: 10px; }
+.shell.theme-shell ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.shell.theme-shell ::-webkit-scrollbar-corner, .shell.theme-shell ::-webkit-scrollbar-track { background: transparent; }
+.shell.theme-shell ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; background-color: #d4d4d8; }
+.shell.theme-shell ::-webkit-scrollbar-thumb:hover { background-color: #a1a1aa; }
+.shell.theme-shell .tbl-wrap::-webkit-scrollbar { height: 12px; }
+.shell.theme-shell .tbl-wrap::-webkit-scrollbar-track { margin: 0 14px; }
+@supports not selector(::-webkit-scrollbar) {
+  .shell.theme-shell * { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
+}
+
+/* ---------- Pager: arrows and page numbers centred, Rows per page at the right ---------- */
+#view .pager { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 2px 2px; gap: 12px; font-size: 12.5px; }
+#view .pager-nav { grid-column: 2; display: inline-flex; align-items: center; gap: 3px; }
+#view .pager-size { grid-column: 3; justify-self: end; }
+#view.vx .pager-num, #view .pager-num {
+  min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 12.5px;
+  color: var(--t-ink-2); font-weight: 550; font-variant-numeric: tabular-nums; transition: background-color .15s, color .15s;
+}
+#view.vx .pager-num:hover:not(.on), #view .pager-num:hover:not(.on) { background: #f2f2f4; color: var(--t-ink); }
+#view.vx .pager-num.on, #view .pager-num.on { background: var(--t-ink); border-color: var(--t-ink); color: #fff; }
+#view .pager-gap { color: var(--t-faint); padding: 0 2px; }
+#view .pager-step {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--t-line); border-radius: 8px;
+  background: var(--t-card); color: var(--t-ink); cursor: pointer; box-shadow: var(--t-shadow); transition: background-color .15s, opacity .15s;
+}
+#view .pager-step .ic { width: 14px; height: 14px; }
+#view .pager-step.prev .ic { rotate: 180deg; }
+#view .pager-step:hover:not(:disabled) { background: var(--t-hover); }
+#view .pager-step:disabled { opacity: .4; cursor: default; box-shadow: none; }
+#view :is(.pager-step, .pager-num, .pager-size button):focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+#view .pager-size { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: #f2f2f4; border: 1px solid var(--t-line); }
+#view .pager-size span { padding: 0 6px 0 7px; color: var(--t-mute); font-size: 11.5px; }
+#view .pager-size button {
+  min-width: 32px; height: 24px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; font-size: 12px;
+  color: var(--t-mute); font: inherit; font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, color .15s;
+}
+#view .pager-size button:hover { color: var(--t-ink); }
+#view .pager-size button[aria-pressed=true] { background: var(--t-card); color: var(--t-ink); cursor: default; box-shadow: var(--t-shadow); }
+@media (max-width: 640px) {
+  #view .pager { grid-template-columns: 1fr; justify-items: center; }
+  #view :is(.pager-nav, .pager-size) { grid-column: 1; justify-self: center; }
+}
+
+/* ---------- Full-page forms (New / Edit client, machine, request) ---------- */
+#view.theme > .studio-page { background: var(--t-page); }
+#view.theme .st-top { background: rgb(255 255 255 / 92%); border-bottom: 1px solid var(--t-line); }
+#view.theme .studio.crm-form fieldset, #view.theme .st-card { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 14px; box-shadow: var(--t-shadow); }
+#view.theme .studio :is(input, select, textarea):focus { border-color: var(--t-ink); box-shadow: 0 0 0 3px rgb(24 24 27 / 8%); }
+#view.theme .st-nav button.on { background: var(--t-card); box-shadow: var(--t-shadow); }
+#view.theme .st-nav .on i { background: var(--t-green); color: #fff; }
+#view.theme .st-nav .done i { background: #f2f2f4; color: var(--t-ink); }
+#view.theme .st-nav .done.on i { background: var(--t-green); color: #fff; }
+
+/* ---------- A hospital in the Equipment Register: address, contact and registration cards ---------- */
+#view .hosp-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; margin: 8px 0 10px; }
+#view .hosp-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px 18px; border-radius: 14px; }
+#view .hosp-card > header { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; color: var(--t-mute); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+#view .hc-ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #f2f2f4; color: var(--t-ink-2); }
+#view .hc-ico .ic { width: 16px; height: 16px; }
+#view .hc-big { margin: 0; font-size: 15.5px; font-weight: 600; line-height: 1.4; color: var(--t-ink); overflow-wrap: anywhere; }
+#view .hc-sub { margin: -6px 0 0; color: var(--t-mute); font-size: 13.5px; }
+#view .hc-tag { align-self: flex-start; margin-top: auto; padding: 3px 9px; border-radius: 6px; background: #f4f4f5; border: 1px solid var(--t-line); color: var(--t-ink-2); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+#view .hc-none { color: var(--t-faint); font-weight: 400; }
+#view .hc-person { display: flex; align-items: center; gap: 12px; }
+#view .hc-av { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: #f2f2f4; color: var(--t-ink); font-weight: 650; font-size: 13.5px; box-shadow: inset 0 0 0 1px var(--t-line); }
+#view .hc-person b { display: block; font-size: 15px; color: var(--t-ink); }
+#view .hc-person small { margin-top: 1px; color: var(--t-mute); font-size: 12.5px; }
+#view .hc-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+#view a.hc-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 11px 5px 9px; border-radius: 8px;
+  background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-ink); font-size: 12.5px; font-weight: 550;
+  text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color .15s, border-color .15s;
+}
+#view a.hc-pill .ic { flex: none; width: 14px; height: 14px; color: var(--t-mute); }
+#view a.hc-pill:hover { background: var(--t-hover); border-color: #d4d4d8; }
+#view .hc-list { display: grid; margin: 0; }
+#view .hc-list > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 8px 0; border-top: 1px solid var(--t-line-2); }
+#view .hc-list > div:first-child { border-top: 0; padding-top: 0; }
+#view .hosp-card > .hc-acts + .hc-list { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--t-line-2); }
+#view .hc-list dt { flex: none; color: var(--t-mute); font-size: 12.5px; }
+#view .hc-list dd { margin: 0; min-width: 0; text-align: right; color: var(--t-ink); font-weight: 550; font-size: 13.5px; overflow-wrap: anywhere; }
+#view .hc-list dd.mono { font: 600 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .02em; }
+#view .hc-list dd a { color: var(--t-ink); text-decoration: none; }
+#view .hc-list dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1100px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #view .hosp-card:last-child { grid-column: 1 / -1; } }
+@media (max-width: 640px) { #view .hosp-cards { grid-template-columns: minmax(0, 1fr); } }
