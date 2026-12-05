@@ -19,33 +19,14 @@ const closeMenus = (root = document) => $$('.dt-pop', root).forEach((pop) => {
 // One listener for every list: a click outside an open menu closes it.
 document.addEventListener('click', (e) => { if (!e.target.closest('.dt-menu')) closeMenus(); });
 
-const SWAP_ICON = SVG('<path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5"/>');
-const IN_ICON = SVG('<path d="M8 10V2M5 4.5 8 2l3 2.5"/><path d="M2.5 9.5v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V9.5"/>');
-const SHEET_ICON = SVG('<rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M2.5 6h11M2.5 10h11M6.5 2v12"/>');
-const GO_ICON = SVG('<path d="M6 3.5 10.5 8 6 12.5"/>');
+/** The Export menu, for the end of a list's filter row; nothing for a role that may not export. */
+export const listTools = (canExport) => canExport ? `<div class="dt-tools">
+  <div class="dt-menu"><button type="button" class="btn sm" data-menu aria-haspopup="menu" aria-expanded="false">${DOWNLOAD_ICON}Export${CHEVRON}</button>
+    <div class="dt-pop narrow" role="menu" hidden><button type="button" role="menuitem" data-export="csv">CSV</button><button type="button" role="menuitem" data-export="json">JSON</button></div></div>
+</div>` : '';
 
-const ioItem = (attrs, tone, ic, title, note) => `<${attrs.startsWith('href') ? 'a' : 'button type="button"'} role="menuitem" class="io-item" ${attrs}>
-  <span class="io-ic ${tone}">${ic}</span><span class="io-txt"><b>${title}</b><small>${note}</small></span><span class="io-go">${GO_ICON}</span></${attrs.startsWith('href') ? 'a' : 'button'}>`;
-
-/**
- * One Import / Export menu for the end of a list's filter row: bringing a sheet in and taking the list out sit together.
- * Nothing for a role that may do neither. `importHref` adds the import; without it the button is just Export.
- */
-export const listTools = (canExport, { importHref = '' } = {}) => {
-  if (!canExport && !importHref) return '';
-  const label = importHref && canExport ? 'Import / Export' : importHref ? 'Import' : 'Export';
-  return `<div class="dt-tools">
-  <div class="dt-menu io-menu"><button type="button" class="btn sm io-btn" data-menu aria-haspopup="menu" aria-expanded="false">${importHref && canExport ? SWAP_ICON : importHref ? IN_ICON : DOWNLOAD_ICON}<span>${label}</span>${CHEVRON}</button>
-    <div class="dt-pop io-pop" role="menu" aria-label="${label}" hidden>
-      ${importHref ? `<p class="io-h">Bring in</p>${ioItem(`href="${importHref}" data-import`, 'in', IN_ICON, 'Import from Excel', '.xlsx or .csv · columns matched for you')}` : ''}
-      ${canExport ? `<p class="io-h">Take out <i>with the filters on screen</i></p>
-      ${ioItem('data-export="csv"', 'xl', SHEET_ICON, 'Excel (CSV)', 'Opens in Excel or Google Sheets')}` : ''}
-    </div></div>
-</div>`;
-};
-
-/** Opens and closes the menu (arrow keys move through it); `exportAs()` writes the CSV. */
-export function wireListTools(box, { exportAs = async () => {} } = {}) {
+/** Opens and closes the menu; `exportAs(kind)` writes the file. */
+export function wireListTools(box, { exportAs }) {
   const close = () => closeMenus(box);
   $$('[data-menu]', box).forEach((button) => button.addEventListener('click', () => {
     const pop = button.nextElementSibling;
@@ -53,23 +34,9 @@ export function wireListTools(box, { exportAs = async () => {} } = {}) {
     close();
     pop.hidden = !opening;
     button.setAttribute('aria-expanded', String(opening));
-    if (opening) $('[role=menuitem]', pop).focus();
+    if (opening) $('button', pop).focus();
   }));
-  box.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      const open = $('.dt-pop:not([hidden])', box);
-      close();
-      if (open) open.previousElementSibling.focus();
-      return;
-    }
-    const pop = e.target.closest('.dt-pop');
-    if (!pop || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    const items = $$('[role=menuitem]', pop);
-    const at = items.indexOf(e.target.closest('[role=menuitem]'));
-    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
-    items[(next + items.length) % items.length].focus();
-  });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   $$('[data-export]', box).forEach((b) => b.addEventListener('click', async () => {
     close();
     try { await exportAs(b.dataset.export); } catch (error) { toast(error.message, 'bad'); }
@@ -93,12 +60,14 @@ const csvCell = (value) => {
   return '"' + text.replace(/"/g, '""') + '"';
 };
 
-/** Saves rows as a CSV that Excel opens (columns: [label, value(row)]). */
-export function download(name, columns, rows) {
-  const text = '﻿' + [columns.map(([label]) => csvCell(label)).join(','), ...rows.map((row) => columns.map(([, value]) => csvCell(value(row))).join(','))].join('\r\n');
+/** Saves rows as CSV (columns: [label, value(row)]) or as the API's own JSON. */
+export function download(name, kind, columns, rows) {
+  const text = kind === 'json'
+    ? JSON.stringify(rows, null, 2)
+    : '﻿' + [columns.map(([label]) => csvCell(label)).join(','), ...rows.map((row) => columns.map(([, value]) => csvCell(value(row))).join(','))].join('\r\n');
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  link.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.href = URL.createObjectURL(new Blob([text], { type: kind === 'json' ? 'application/json' : 'text/csv;charset=utf-8' }));
+  link.download = `${name}-${new Date().toISOString().slice(0, 10)}.${kind}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

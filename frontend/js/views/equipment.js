@@ -1,6 +1,6 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, PAGE_SIZES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
@@ -51,36 +51,32 @@ function listPage(box, q) {
   const cards = q.get('view') !== 'table';
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
     ${cards ? '' : '<button class="btn" data-print disabled>Print QR stickers (0)</button>'}
-    ${can.editEquipment() ? '<a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
+    ${can.editEquipment() ? '<a class="btn" href="#equipment-register/import">Import</a><a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
-      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}">${icon('cards')}Cards</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}">${icon('table')}Table</button></div>
-      ${listTools(can.exportClients(), { importHref: can.editEquipment() ? '#equipment-register/import' : '' })}
+      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}">Cards</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}">Table</button></div>
+      ${listTools(can.exportClients())}
     </div><div data-list></div>`;
   const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
   onClick(box, '[data-view]', (b) => { if ((b.dataset.view === 'cards') !== cards) go('equipment-register' + query({ ...state, page: '', view: cards ? 'table' : '' })); });
   wireListTools($('.filters', box), {
-    exportAs: async () => download('becq-equipment-register', REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
+    exportAs: async (kind) => download('becq-equipment-register', kind, REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
   });
   const nothing = (list) => {
     list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
   };
   if (cards) {
-    // Every hospital in one continuous list, four to a row, with the row rail beside it: no pages.
-    delete state.page;
     filterList(box, {
       state,
       path: 'equipment-register',
-      address: () => ({ ...state, view: '' }),
-      fetchList: async () => {
-        const items = await fetchAll('/api/equipment/cards', state);
-        return { items, total: items.length };
-      },
+      url: '/api/equipment/cards',
+      address: pageAddress,
+      sizes: PAGE_SIZES.cards,
       draw: (list, r) => {
         if (!r.items.length) return nothing(list);
-        list.innerHTML = `<div class="wide-list"><div class="card-scroll"><div class="hcards">${r.items.map(hospitalCard).join('')}</div></div></div>`;
+        list.innerHTML = `<div class="hcards">${r.items.map(hospitalCard).join('')}</div>` + pager(r, 'hospital', PAGE_SIZES.cards);
         fitChips(list);
         // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
         $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {

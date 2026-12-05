@@ -47,37 +47,29 @@ async function readFile(file) {
 export function importWizard(box, config) {
   const required = config.fields.filter((f) => f.required);
   const byKey = (key) => config.fields.find((f) => f.key === key);
-  const step = (n, title, note) => `<li${n === 1 ? ' class="on now"' : ''}><i>${n}</i><span><b>${title}</b><small>${note}</small></span></li>`;
-  // A small sheet drawn in CSS: a green heading row, rows of cells, and the upload arrow on its corner.
-  const art = `<span class="imp-art" aria-hidden="true"><span class="imp-sheet">${'<i></i>'.repeat(12)}</span><span class="imp-badge">${icon('upload')}</span></span>`;
   box.innerHTML = pageHead(config.title, `<a class="btn" href="${config.back}">Back</a>`) +
-    `<ol class="steps imp-steps">${step(1, 'Upload', 'Excel or CSV')}${step(2, 'Match columns', 'Done for you')}${step(3, 'Check', 'Nothing saved yet')}${step(4, 'Import', 'Added to the list')}</ol>
+    `<ol class="steps"><li class="on">1 Upload</li><li>2 Match columns</li><li>3 Check</li><li>4 Import</li></ol>
     <div class="imp">
-      <div class="imp-start">
-        <label class="imp-drop" data-drop>
-          <input type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden data-file>
-          ${art}
-          <span class="imp-drop-ic">${icon('upload')}</span>
-          <b>Drop your Excel sheet here</b>
-          <span class="imp-drop-sub">any column names, in any order · title rows are skipped</span>
-          <span class="btn pri imp-pick">${icon('upload')}Choose a file</span>
-          <span class="imp-formats"><em>.xlsx</em><em>.xlsm</em><em>.csv</em></span>
-        </label>
+      <label class="imp-drop" data-drop>
+        <input type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden data-file>
+        <span class="imp-drop-ic">${icon('upload')}</span>
+        <b>Drop an Excel or CSV file here</b>
+        <span>or <u>choose a file</u> · .xlsx or .csv · any columns, in any order</span>
+      </label>
+      <div class="imp-alt">
+        <details><summary>Paste cells from Excel instead</summary>
+          <textarea class="paste" data-text rows="6" aria-label="Cells to import" spellcheck="false"></textarea>
+          <div class="actions"><button class="btn" data-paste>Use pasted cells</button></div>
+        </details>
+        <button class="btn ghost sm" data-sample>Try sample rows</button>
       </div>
-      <div class="imp-links">
-        <button type="button" class="imp-link" data-paste-open aria-expanded="false">${icon('copy')}Paste cells instead</button>
-        <button type="button" class="imp-link" data-sample>${icon('file')}Try sample rows</button>
-      </div>
-      <div class="imp-paste" data-paste-box hidden>
-        <textarea class="paste" data-text rows="6" aria-label="Cells to import" spellcheck="false" placeholder="Paste the heading row and the rows under it"></textarea>
-        <div class="actions"><button class="btn pri" data-paste>Use pasted cells</button></div>
-      </div>
+      <p class="sub">${config.hint} Needed: ${required.map((f) => `<b>${esc(f.label)}</b>${f.fallback ? ` (or ${esc(byKey(f.fallback).label)})` : ''}`).join(', ')}.</p>
       <div data-source></div>
       <div data-map></div>
       <div data-result></div>
     </div>`;
 
-  const steps = (n) => $$('.steps li', box).forEach((li, i) => { li.classList.toggle('on', i < n); li.classList.toggle('now', i === n - 1); });
+  const steps = (n) => $$('.steps li', box).forEach((li, i) => li.classList.toggle('on', i < n));
   const source = $('[data-source]', box);
   const mapBox = $('[data-map]', box);
   const result = $('[data-result]', box);
@@ -97,12 +89,8 @@ export function importWizard(box, config) {
 
   function start(next) {
     state = { ...next, at: headingRow(next.sheets[next.sheet].rows) };
-    $('.imp-start', box).classList.add('loaded');
-    $('[data-paste-box]', box).hidden = true;
-    $('.imp-links', box).hidden = true;
     drop.classList.add('compact');
     $('b', drop).textContent = 'Drop another file to replace it';
-    $('.imp-pick', drop).lastChild.textContent = 'Choose another';
     load();
   }
 
@@ -261,12 +249,6 @@ export function importWizard(box, config) {
   ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
   drop.addEventListener('drop', (e) => { e.preventDefault(); const [file] = e.dataTransfer.files; if (file) open(file); });
-  $('[data-paste-open]', box).addEventListener('click', (e) => {
-    const pasteBox = $('[data-paste-box]', box);
-    pasteBox.hidden = !pasteBox.hidden;
-    e.currentTarget.setAttribute('aria-expanded', String(!pasteBox.hidden));
-    if (!pasteBox.hidden) $('[data-text]', box).focus();
-  });
   $('[data-paste]', box).addEventListener('click', () => {
     const grid = parseGrid($('[data-text]', box).value);
     if (!grid.length) { source.innerHTML = `<div class="note amber">${icon('alert')}Paste a heading row and at least one row</div>`; return; }

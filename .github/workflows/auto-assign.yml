@@ -1,12 +1,9 @@
 name: Auto Assign
-# Assigns every new (or reopened) issue and pull request to the team account. Uses GitHub's own github-script action
-# (Node 24) instead of a third-party one, skips items that already have an assignee, and retries a few times, because a
-# one-off GitHub API hiccup used to fail this check.
 on:
   issues:
-    types: [opened, reopened]
+    types: [opened]
   pull_request:
-    types: [opened, reopened]
+    types: [opened]
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -14,31 +11,9 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - name: Assign to the team account
-        uses: actions/github-script@v8
-        env:
-          ASSIGNEE: elzion-technologies-2026
-        with:
-          script: |
-            const item = context.payload.pull_request || context.payload.issue;
-            if (item.assignees && item.assignees.length) {
-              core.info(`#${item.number} already has an assignee.`);
-              return;
-            }
-            const assignee = process.env.ASSIGNEE;
-            for (let attempt = 1; ; attempt++) {
-              try {
-                await github.rest.issues.addAssignees({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: item.number,
-                  assignees: [assignee]
-                });
-                core.info(`Assigned #${item.number} to ${assignee}.`);
-                return;
-              } catch (error) {
-                if (attempt >= 3) throw error;
-                core.warning(`Attempt ${attempt} failed (${error.message}); trying again.`);
-                await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
-              }
-            }
+    - name: 'Auto-assign issue'
+      uses: pozil/auto-assign-issue@v2
+      with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          assignees: elzion-technologies-2026
+          numOfAssignee: 1

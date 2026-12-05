@@ -28,21 +28,10 @@ public class ServiceRequestController {
 	record Note(String body) {
 	}
 
-	record Import(List<Map<String, String>> rows, Boolean dryRun) {
-	}
-
 	private final ServiceRequestService requests;
-	private final ServiceImportService imports;
 
-	public ServiceRequestController(ServiceRequestService requests, ServiceImportService imports) {
+	public ServiceRequestController(ServiceRequestService requests) {
 		this.requests = requests;
-		this.imports = imports;
-	}
-
-	/** The ULR register from Excel. Checks only (nothing saved) unless dryRun is false. */
-	@PostMapping("/import")
-	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {
-		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), user);
 	}
 
 	@GetMapping

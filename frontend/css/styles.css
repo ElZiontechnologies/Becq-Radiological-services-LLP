@@ -16,36 +16,13 @@ button, input { font: inherit; color: inherit; }
 @keyframes login-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 #login .lg-shell { width: 100%; height: 100vh; height: 100dvh; min-height: 600px; display: grid; grid-template-columns: 1fr 1fr; padding: 16px; background: #fff; animation: login-rise .5s cubic-bezier(.2, .8, .2, 1); }
-/* Left (js/login-stage.js): the logo, then a giant geometric "BECQ" wordmark and the company's name under it, all at
-   the top. The letters rise in, swell under the pointer and press flat when clicked. */
-#login .lg-art { position: relative; overflow: hidden; container-type: inline-size; border-radius: 24px; background: radial-gradient(ellipse at 18% 0%, #fff 0%, #f7f7f5 50%, #efefec 100%); }
-#login .lg-glow { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-#login .lg-stage { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: clamp(28px, 6cqw, 56px); }
-#login .lg-name { width: max-content; pointer-events: auto; }
-#login .lg-stage { pointer-events: none; }
-
-/* 26 small QA machines fly out from behind the name towards the viewer (placed every frame by js/login-stage.js).
-   A machine under the pointer lifts. */
-#login .lg-machines { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
-#login .lg-stage { z-index: 1; }
-#login .lg-mc { position: absolute; left: 0; top: 0; width: 8.6cqw; opacity: 0; will-change: transform; }
-#login .lg-mc img { display: block; width: 100%; height: auto; user-select: none; filter: drop-shadow(0 6px 8px rgb(6 22 52 / 10%));
-  transition: transform .3s cubic-bezier(.2, 1.3, .4, 1), opacity .3s; }
-#login .lg-mc img { opacity: .3; }
-#login .lg-mc:hover img { transform: translateY(-4px) scale(1.35); opacity: 1; }
-#login .lg-head { display: flex; align-items: flex-start; gap: clamp(12px, 3cqw, 26px); }
-#login .lg-logo { flex: none; width: 14cqw; height: auto; filter: drop-shadow(0 6px 14px rgb(22 128 92 / 18%)); user-select: none; }
-#login .lg-word { display: block; flex: none; width: 52cqw; height: auto; overflow: hidden; touch-action: pan-y; }
-#login .lg-word path { fill: var(--brand-blue); cursor: pointer; transform-box: fill-box; transform-origin: 50% 100%; }
-#login .lg-l { transform: translateY(118%); transform-box: fill-box; transition: transform 1s cubic-bezier(.16, .9, .18, 1); transition-delay: var(--d, 0ms); }
-#login .lg-shown .lg-l { transform: none; }
-#login .lg-tag { margin: -2.2cqw 0 0; padding-left: 1.6cqw; color: var(--brand-green); font-size: clamp(15px, 2.9cqw, 24px); font-weight: 600; letter-spacing: -.01em; line-height: 1.15;
-  opacity: 0; transform: translateY(10px); transition: opacity .8s ease .55s, transform .8s cubic-bezier(.2, .8, .2, 1) .55s; }
-#login .lg-shown .lg-tag { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) {
-  #login .lg-l, #login .lg-tag { transform: none; opacity: 1; transition: none; }
-  #login .lg-mc img { transition: none; }
-}
+/* Left: empty for now; the illustration goes here later. */
+/* Left: a QA engineer at one machine at a time (js/login-stage.js), drawn big and anchored to the floor. */
+#login .lg-art { position: relative; overflow-x: visible; overflow-y: clip; border-radius: 24px; background: radial-gradient(ellipse at 50% 42%, #fff 0%, #f6f6f4 45%, #efefec 100%); }
+/* The pictures are 640px squares with empty sky on top: scale them past the panel width and
+   sit them on the bottom, so the machine fills the panel. */
+#login .lg-art img { position: absolute; left: 50%; bottom: -4%; width: min(120%, 112vh); max-width: none; height: auto; translate: -50% 0; opacity: 0; transform: scale(.97); transition: opacity .7s ease, transform 1.1s cubic-bezier(.2, .8, .2, 1); pointer-events: none; user-select: none; }
+#login .lg-art img.on { opacity: 1; transform: none; }
 
 /* Right: the form */
 #login .box { align-self: center; justify-self: center; display: flex; flex-direction: column; width: 100%; max-width: 380px; padding: 24px 0; }
@@ -53,8 +30,6 @@ button, input { font: inherit; color: inherit; }
 #login .brand img { width: 80px; height: 80px; flex: none; }
 #login .brand b { display: block; font-size: 42px; font-weight: 700; letter-spacing: .02em; color: var(--brand-blue); line-height: 1; }
 #login .brand span { display: block; margin-top: 4px; font-size: 16px; color: var(--brand-green); font-weight: 600; white-space: nowrap; }
-/* The left panel carries the logo and name on a laptop; the card keeps them only on a phone, where that panel hides. */
-@media (min-width: 901px) { #login .brand { display: none; } }
 #login .box h2 { margin: 0 0 8px; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -.035em; color: var(--fg); }
 #login .box .sub { color: var(--mut); margin-bottom: 28px; font-size: 14px; }
 #login .form { gap: 14px; }
@@ -92,50 +67,6 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   #login .lg-shell, #loginForm.shake { animation: none; }
 }
-
-/* Laptop: the form sits on frosted glass over a soft blue and green halo, with a big faint BECQ mark turning slowly
-   inside the card as a watermark. */
-@keyframes login-mark-turn { to { rotate: 360deg; } }
-@keyframes login-mark-breathe { 50% { scale: 1.06; opacity: .75; } }
-@media (min-width: 901px) {
-  #login .lg-shell::after { content: ""; grid-column: 2; grid-row: 1; place-self: center; pointer-events: none; }
-  /* The halo: BECQ blue at the top left, green at the bottom right. */
-  #login .lg-shell::after {
-    width: min(600px, 40vw); aspect-ratio: 1; border-radius: 50%; filter: blur(50px); opacity: .6;
-    background: radial-gradient(circle at 30% 30%, rgb(2 84 183 / 55%), transparent 60%), radial-gradient(circle at 70% 72%, rgb(31 163 119 / 55%), transparent 60%);
-    animation: login-mark-breathe 9s ease-in-out infinite;
-  }
-  #login .box {
-    grid-column: 2; grid-row: 1; position: relative; z-index: 2; overflow: hidden; max-width: 430px;
-    padding: 42px 40px 30px; border-radius: 28px;
-    background: linear-gradient(145deg, rgb(255 255 255 / 62%), rgb(255 255 255 / 38%));
-    -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
-    border: 1px solid rgb(255 255 255 / 70%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(255 255 255 / 30%),
-      0 2px 6px rgb(6 22 52 / 5%), 0 40px 80px -36px rgb(2 54 120 / 45%);
-  }
-  /* A light sheen across the top left of the glass. */
-  #login .box::before {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(125deg, rgb(255 255 255 / 55%), transparent 38%);
-  }
-  /* The watermark: a big, faint BECQ mark in the card's bottom right corner, cut off by the card's edges and turning
-     slowly behind the form. */
-  #login .box::after {
-    content: ""; position: absolute; right: -26%; bottom: -14%; width: 92%; aspect-ratio: 1; pointer-events: none;
-    background: url("/images/logo-mark-hd.svg") center / contain no-repeat; opacity: .24;
-    animation: login-mark-turn 90s linear infinite;
-  }
-  #login .box > * { position: relative; z-index: 1; }
-  #login .in-ic input { background: rgb(255 255 255 / 55%); border-color: rgb(255 255 255 / 70%); }
-  #login .in-ic input:hover { background: rgb(255 255 255 / 75%); }
-  #login .in-ic input:focus { background: #fff; }
-  #login .g-btn { background: rgb(255 255 255 / 50%); border-color: rgb(255 255 255 / 80%); }
-  #login .g-btn:hover { background: rgb(255 255 255 / 85%); }
-  #login .or:before, #login .or:after { background: rgb(6 22 52 / 10%); }
-  #login .box .sub, #login .box-foot { color: #55606f; }
-}
-@media (min-width: 901px) and (prefers-reduced-motion: reduce) { #login .box::after, #login .lg-shell::after { animation: none; } }
 
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
 .logo .mark { width: 32px; height: 32px; flex: none; }
@@ -189,10 +120,7 @@ button, input { font: inherit; color: inherit; }
 
 @media (max-width: 900px) {
   #login { padding: 0; }
-  #login .lg-shell { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 100%; }
-  #login .brand { gap: 14px; }
-  #login .brand img { width: 64px; height: 64px; }
-  #login .brand span { white-space: normal; font-size: 15px; }
+  #login .lg-shell { grid-template-columns: 1fr; height: auto; min-height: 100%; }
   #login .lg-art { display: none; }
   #login .box { padding: 32px 10px; }
   .shell { grid-template-columns: 1fr; }

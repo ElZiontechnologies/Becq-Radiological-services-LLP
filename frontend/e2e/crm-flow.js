@@ -14,12 +14,9 @@ globalThis.crmFlow = async (page) => {
   const open = async (hash) => { await page.goto(`${base}/#${hash}`); await page.waitForTimeout(700); };
   const text = (selector) => page.locator(selector).first().innerText();
 
-  // Refused saves (4xx) are logged by the browser itself, a dropped live-reload connection by the dev server, and the
-  // headless browser's GPU driver notes about the sign-in page's WebGL glow ("GL Driver Message") by the browser too.
+  // Refused saves (4xx) are logged by the browser itself, and a dropped live-reload connection by the dev server.
   // Everything else in the console is a problem.
-  page.on('console', (m) => {
-    if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d|GL Driver Message/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text());
-  });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message));
   // Leaving a typed form asks with confirm(); the flow says yes unless a check wants to stay. The Playwright MCP tool stops
   // at native dialogs, so confirm() is answered inside the page.
@@ -412,13 +409,11 @@ globalThis.crmFlow = async (page) => {
     check('Client CSV has the clients', csv.includes('KG Hospital') && csv.includes('"Client code"'));
     await open('equipment-register');
     await page.click('.dt-menu:has([data-export]) [data-menu]');
-    check('Export offers Excel (CSV) only, no JSON', await page.locator('[data-export=json]').count() === 0);
-    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-export=csv]')]);
-    let csvFile = '';
-    for await (const chunk of await file.createReadStream()) csvFile += chunk;
-    const lines = csvFile.split('\r\n').filter(Boolean).length - 1;
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-export=json]')]);
+    let json = '';
+    for await (const chunk of await file.createReadStream()) json += chunk;
     const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
-    check('Export holds every machine, not just one page', lines === total && file.suggestedFilename().startsWith('becq-equipment-register-') && file.suggestedFilename().endsWith('.csv'), `${lines} of ${total}`);
+    check('Export holds every machine, not just one page', JSON.parse(json).length === total && file.suggestedFilename().startsWith('becq-equipment-register-'), `${JSON.parse(json).length} of ${total}`);
   });
 
   await attempt('roles', async () => {
@@ -514,13 +509,11 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('client import and delete', async () => {
     await open('client-dashboard');
-    check('Client Dashboard: no top tiles, no QA health or Active filter, an Import item', await page.locator('#view .strip, #view .stat').count() === 0
+    check('Client Dashboard: no top tiles, no QA health or Active filter, an Import button', await page.locator('#view .strip, #view .stat').count() === 0
       && await page.locator('[data-f=health], [data-f=active]').count() === 0 && await page.locator('[data-import]').count() === 1);
     const total = (await page.evaluate(async () => (await (await fetch('/api/clients?active=&page=1')).json()).total));
     check('The list shows active and inactive clients together', await page.locator('.tbl tbody tr').count() === total, `${total}`);
-    await page.click('.io-menu [data-menu]');
-    check('Import / Export menu: Import and Excel (CSV) together', await page.locator('.io-pop:not([hidden]) [role=menuitem]').count() === 2);
-    await page.click('.io-pop [data-import]');
+    await page.click('[data-import]');
     await page.waitForURL(/client-dashboard\/import$/);
     await page.click('[data-sample]');
     await page.click('[data-check]');
@@ -715,8 +708,8 @@ globalThis.crmFlow = async (page) => {
   });
 
   await attempt('pages of 10 rows', async () => {
+    await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
     await open('equipment-register?view=table');
-    check('No Rows per page switch under the list', await page.locator('.pager-size, [data-size]').count() === 0);
     const total = await page.evaluate(async () => (await (await fetch('/api/equipment?page=1')).json()).total);
     const seen = new Set();
     // The serial number tells the machines apart; its column is found by its heading.
@@ -724,15 +717,18 @@ globalThis.crmFlow = async (page) => {
     const pages = Math.ceil(total / 10);
     for (let n = 1; n <= pages; n++) {
       if (n > 1) { await page.click(`.pager-num[data-go="${n}"]`); await page.waitForTimeout(900); }
-      if (pages > 1) {
-        const nums = await page.$$eval('.pager-num', (all) => all.map((b) => Number(b.textContent)));
-        check(`Page ${n} shows just two page numbers`, JSON.stringify(nums) === JSON.stringify(n < pages ? [n, n + 1] : [n - 1, n]), JSON.stringify(nums));
-      }
       const rows = await page.$$eval('.tbl tbody tr', (all, col) => all.map((r) => r.cells[col].innerText.trim().split('\n')[0]), serialCol);
       check(`Page ${n} shows at most 10 rows`, rows.length <= 10 && rows.length > 0, rows.length);
       rows.forEach((s) => seen.add(s));
     }
     check('Paging through shows every machine once', seen.size === total, `${seen.size} of ${total}`);
+    if (total > 10) {
+      await page.click('[data-size="25"]');
+      await page.waitForTimeout(900);
+      check('Rows per page 25 shows up to 25 and is remembered', await page.locator('.tbl tbody tr').count() === Math.min(25, total)
+        && await page.evaluate(() => localStorage.getItem('becq.pageSize.10')) === '25');
+      await page.evaluate(() => localStorage.removeItem('becq.pageSize.10'));
+    }
   });
 
   await attempt('ULR register', async () => {
@@ -757,32 +753,10 @@ globalThis.crmFlow = async (page) => {
     check('Searching a ULR finds its row', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(issued.requestNo));
   });
 
-  await attempt('ULR import', async () => {
-    await open('service');
-    await page.click('.io-menu [data-menu]');
-    await page.click('.io-pop [data-import]');
-    await page.waitForURL(/service\/import$/);
-    await page.click('[data-sample]');
-    await page.click('[data-check]');
-    await page.locator('.imp-check').waitFor();
-    check('ULR import check: both sample rows ready', (await text('[data-result]')).includes('2 new ULR rows'), (await text('[data-result]')).replace(/\s+/g, ' ').slice(0, 160));
-    await page.click('[data-import]');
-    await page.waitForTimeout(1500);
-    check('ULR import saves both rows', (await text('[data-result]')).includes('2 ULR rows added'));
-    const rows = await page.evaluate(async () => (await (await fetch('/api/requests/items?q=SRF-SAMPLE-01')).json()).items);
-    const issued = rows.find((x) => x.serialNo === 'SN-SAMPLE-01');
-    const pending = rows.find((x) => x.serialNo === 'SN-SAMPLE-02');
-    check('Imported ULR rows land in the register: one SRF, a report issued with its dates, a machine waiting',
-      rows.length === 2 && issued?.ulrNo === 'TC0000-25-SAMPLE1' && issued.testDate === '2025-10-05' && issued.recalibrationDate === '2027-10-04'
-      && issued.clientName === 'Sample ULR Hospital' && pending?.itemStatus === 'PENDING', JSON.stringify(rows.map((x) => [x.serialNo, x.ulrNo, x.itemStatus, x.testDate, x.recalibrationDate])));
-  });
-
   await attempt('register cards', async () => {
     await open('equipment-register');
     await page.locator('.hcard').first().waitFor();
-    const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1&size=100')).json());
-    check('Cards come as one continuous list: every hospital, no pages', await page.locator('.pager').count() === 0
-      && await page.locator('.hcard').count() === api.total);
+    const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1')).json());
     const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => {
       const box = c.getBoundingClientRect();
       const chips = c.querySelector('.hchips').getBoundingClientRect();

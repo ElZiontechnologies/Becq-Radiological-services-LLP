@@ -19,21 +19,6 @@
 .scrub-row.seen i { background: #12855c; }
 .scrub-row:focus-visible { outline: 2px solid #12855c; outline-offset: 1px; }
 
-/* While the rail shows, the table drops its plain up-and-down scrollbar (the sideways one stays) */
-.shell :is(.tbl-wrap, .card-scroll).scrub-on::-webkit-scrollbar:vertical { width: 0; display: none; }
-@supports not selector(::-webkit-scrollbar) {
-  .shell :is(.tbl-wrap, .card-scroll).scrub-on { scrollbar-width: none; }
-}
-
-/* A card list that scrolls in its own box (the Equipment Register's hospital cards), so the rail can sit beside it.
-   The padding keeps the cards' shadows and hover lift from being clipped. Only on a laptop with a mouse, where the
-   rail shows; on a phone the cards simply follow the page. */
-@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
-  .card-scroll { max-height: max(320px, calc(100dvh - 228px)); margin: -8px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
-}
-.hcard.scrub-flash { animation: scrub-card-flash 1.4s ease-out; }
-@keyframes scrub-card-flash { 0%, 30% { box-shadow: 0 0 0 3px #12855c55; } }
-
 /* The preview card */
 .scrub-card {
   position: absolute; right: var(--right, 60px); top: 0; width: 240px; padding: 11px 14px 12px; opacity: 0;

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { readXlsx } from '../js/xlsx.js';
 import { bodyRows, guess, headingRow, missingFields, score, toRecord } from '../js/import-match.js';
 import { parseGrid } from '../js/cells.js';
-import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIELDS as ULR } from '../js/import-fields.js';
+import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS } from '../js/import-fields.js';
 
 const field = (key) => CLIENT.find((f) => f.key === key);
 
@@ -143,34 +143,4 @@ test('cells that mean nothing are left blank', () => {
 test('pasted cells become the same grid', () => {
   const grid = parseGrid('Name\tTown\nA Clinic\tSalem\n\n');
   assert.deepEqual(grid, [['Name', 'Town'], ['A Clinic', 'Salem']]);
-});
-
-const ulrMapped = (headers) => Object.fromEntries(headers.map((h, i) => [h, guess(headers, ULR)[i].field]));
-
-test('the ULR sheet goes into the ULR register, column by column', () => {
-  assert.deepEqual(ulrMapped(['SRF NO', 'REQUEST DATE', 'INSTITUTE NAME', 'ADRESS', 'DISTRICT', 'STATE', 'PIN CODE', 'ULR NO',
-    'QA REPORT DONE', 'EQUIPMENT DETAILS', 'MODEL', 'SERIAL NUMBER', 'QA TEST DONE DATE', 'RECALIBRATION DATE', 'DAY LEFT', 'REMINDER']), {
-    'SRF NO': 'srf', 'REQUEST DATE': 'requestDate', 'INSTITUTE NAME': 'client', ADRESS: 'address', DISTRICT: 'district', STATE: 'state',
-    'PIN CODE': 'pin', 'ULR NO': 'ulrNo', 'QA REPORT DONE': 'reportDate', 'EQUIPMENT DETAILS': 'modality', MODEL: 'model',
-    'SERIAL NUMBER': 'serial', 'QA TEST DONE DATE': 'testDate', 'RECALIBRATION DATE': 'recalibration', 'DAY LEFT': '', REMINDER: ''
-  });
-});
-
-test('our own ULR export comes back in', () => {
-  assert.deepEqual(ulrMapped(['SRF no.', 'Request date', 'Institute name', 'City', 'State', 'ULR no.', 'QA report', 'QA report date',
-    'Equipment', 'Make / model', 'Serial no.', 'QA test done date', 'QA result', 'Recalibration date', 'Days left', 'Reminder']), {
-    'SRF no.': 'srf', 'Request date': 'requestDate', 'Institute name': 'client', City: 'city', State: 'state', 'ULR no.': 'ulrNo',
-    'QA report': 'reportDate', 'QA report date': '', Equipment: 'modality', 'Make / model': 'model', 'Serial no.': 'serial',
-    'QA test done date': 'testDate', 'QA result': 'qaResult', 'Recalibration date': 'recalibration', 'Days left': '', Reminder: ''
-  });
-});
-
-test('other ULR spellings', () => {
-  assert.deepEqual(ulrMapped(['Job Card No', 'Date of Request', 'Hospital Name', 'Report No', 'Machine Type', 'Manufacturer', 'Model No',
-    'Equip. Serial No', 'Date of Test', 'Result', 'Next QA Due']), {
-    'Job Card No': 'srf', 'Date of Request': 'requestDate', 'Hospital Name': 'client', 'Report No': 'ulrNo', 'Machine Type': 'modality',
-    Manufacturer: 'make', 'Model No': 'model', 'Equip. Serial No': 'serial', 'Date of Test': 'testDate', Result: 'qaResult',
-    'Next QA Due': 'recalibration'
-  });
-  assert.equal(ulrMapped(['Valid Upto'])['Valid Upto'], 'recalibration');
 });

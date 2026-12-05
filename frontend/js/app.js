@@ -1,7 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
-import { startLoginStage } from './login-stage.js';
+import { startMachineShow } from './login-stage.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
@@ -190,7 +190,7 @@ import { settingsPage } from './vault/settings.js';
     closePalette();
     setError(message);
     $('#greet').textContent = greeting();
-    startLoginStage();
+    startMachineShow();
     $('#lu').focus();
   }
 

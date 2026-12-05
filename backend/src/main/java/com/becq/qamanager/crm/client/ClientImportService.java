@@ -143,7 +143,7 @@ public class ClientImportService {
 	 * District, "600 001" is a PIN, the first of two phone numbers or emails, "TN" is Tamil Nadu, and a contact's
 	 * number with no contact name is the hospital's.
 	 */
-	public static void tidy(Map<String, String> f) {
+	static void tidy(Map<String, String> f) {
 		if (f.get("city") == null && f.get("district") != null) {
 			f.put("city", f.get("district"));
 		}
