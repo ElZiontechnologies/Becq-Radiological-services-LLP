@@ -51,7 +51,7 @@ export function bars(items, { total, max = Math.max(...items.map((item) => item.
   }).join('')}</div>`;
 }
 
-export const shiftDay = (day, count) => {
+const shiftDay = (day, count) => {
   const date = new Date(day + 'T00:00:00Z');
   date.setUTCDate(date.getUTCDate() + count);
   return date.toISOString().slice(0, 10);
