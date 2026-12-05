@@ -81,6 +81,3 @@
 
 /* Under a table that grows: how many are shown, and Show more in the middle */
 .list-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 4px; color: var(--mut); font-size: 12.5px; }
-
-/* A second list on the same page, such as SRF under AERB */
-.co-section + .co-section { margin-top: 40px; }

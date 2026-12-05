@@ -1,6 +1,4 @@
--- SRF certificates are kept beside the AERB ones, in the same table.
-ALTER TABLE becq_authorisation
-    ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'AERB',
-    ADD CONSTRAINT becq_authorisation_kind_valid CHECK (kind IN ('AERB', 'SRF'));
+-- Each AERB certificate can also hold an SRF certificate file.
+ALTER TABLE becq_authorisation ADD COLUMN srf_file_id BIGINT REFERENCES stored_file (id);
 
-CREATE INDEX becq_authorisation_kind_idx ON becq_authorisation (kind, valid_until);
+CREATE INDEX becq_authorisation_srf_file_id_idx ON becq_authorisation (srf_file_id);

@@ -47,14 +47,18 @@ export async function viewFile(host, x, title, esc) {
   }
 }
 
-/** The uploaded file in a table cell: View, download and delete; or a plus button when there is no file. */
-export const fileCell = (x, esc, canEdit) => {
+/**
+ * The uploaded file in a table cell: View, download and delete; or a plus button when there is no file.
+ * A row with a second file gives each cell its own slot (such as "srf"), which the buttons carry.
+ */
+export const fileCell = (x, esc, canEdit, slot = '') => {
+  const mark = slot ? ` data-slot="${slot}"` : '';
   if (!x.fileId) {
-    return canEdit ? `<button class="btn sm co-add-file" data-attach="${x.id}" title="Add file" aria-label="Add file">${PLUS}</button>` : '<span class="co-sub">No file</span>';
+    return canEdit ? `<button class="btn sm co-add-file" data-attach="${x.id}"${mark} title="Add file" aria-label="Add file">${PLUS}</button>` : '<span class="co-sub">No file</span>';
   }
   const kind = /\.pdf$/i.test(x.fileName) ? 'PDF' : 'image';
-  return `<div class="co-file-actions"><button class="btn sm" data-view="${x.id}">View ${kind}</button>${downloadButton(x, esc)}
-    ${canEdit ? `<button class="btn sm co-unfile" data-unfile="${x.id}" title="Delete file" aria-label="Delete file ${esc(x.fileName)}">${TRASH}</button>` : ''}</div>`;
+  return `<div class="co-file-actions"><button class="btn sm" data-view="${x.id}"${mark}>View ${kind}</button>${downloadButton(x, esc)}
+    ${canEdit ? `<button class="btn sm co-unfile" data-unfile="${x.id}"${mark} title="Delete file" aria-label="Delete file ${esc(x.fileName)}">${TRASH}</button>` : ''}</div>`;
 };
 
 /** Popup with a drop area: drop a file on it or click to choose one. upload(file) returns { ok, data }. */
@@ -99,17 +103,22 @@ function openUpload(host, upload, done) {
   });
 }
 
-/** Connects the plus and delete-file buttons of a table. o = { rows, base, host, api, sendForm, reload } */
+/**
+ * Connects the plus and delete-file buttons of a table. o = { rows, base, host, api, sendForm, reload }.
+ * A button with a slot (such as "srf") works on the row's second file: row.srfFileName, /{id}/srf-file.
+ */
 export function wireFiles(table, o) {
+  const path = (id, slot) => `${o.base}/${id}/${slot ? `${slot}-file` : 'file'}`;
   table.querySelectorAll('[data-attach]').forEach((b) => b.addEventListener('click', () => openUpload(o.host(), (file) => {
     const fd = new FormData();
     fd.append('file', file);
-    return o.sendForm(`${o.base}/${b.dataset.attach}/file`, 'PUT', fd);
+    return o.sendForm(path(b.dataset.attach, b.dataset.slot), 'PUT', fd);
   }, o.reload)));
   table.querySelectorAll('[data-unfile]').forEach((b) => b.addEventListener('click', async () => {
     const row = o.rows.find((x) => x.id === Number(b.dataset.unfile));
-    if (!confirm(`Delete the file ${row.fileName}? The record stays.`)) return;
-    const r = await o.api(`${o.base}/${row.id}/file`, { method: 'DELETE' });
+    const name = b.dataset.slot ? row[`${b.dataset.slot}FileName`] : row.fileName;
+    if (!confirm(`Delete the file ${name}? The record stays.`)) return;
+    const r = await o.api(path(row.id, b.dataset.slot), { method: 'DELETE' });
     if (!r.ok) alert((r.data && r.data.error) || 'Could not delete the file.');
     o.reload();
   }));

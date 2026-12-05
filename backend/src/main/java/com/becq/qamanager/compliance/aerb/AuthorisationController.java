@@ -1,7 +1,5 @@
 package com.becq.qamanager.compliance.aerb;
 
-import java.util.Locale;
-
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAccess;
 import com.becq.qamanager.compliance.common.Paged;
@@ -22,8 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-/** The same endpoints serve the AERB and the SRF certificates; the section in the path says which. */
-@RequestMapping("/api/compliance/{section:aerb|srf}/authorisations")
+@RequestMapping("/api/compliance/aerb/authorisations")
 public class AuthorisationController {
 
 	private final AuthorisationService service;
@@ -32,51 +29,62 @@ public class AuthorisationController {
 		this.service = service;
 	}
 
-	private static String kind(String section) {
-		return section.toUpperCase(Locale.ROOT);
-	}
-
 	@GetMapping
-	public Paged<Authorisation> list(@PathVariable String section, @RequestParam(defaultValue = "1") int page,
+	public Paged<Authorisation> list(@RequestParam(defaultValue = "1") int page,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.READ);
-		return service.list(kind(section), page);
+		return service.list(page);
 	}
 
 	@PostMapping(consumes = "multipart/form-data")
 	@ResponseStatus(HttpStatus.CREATED)
-	public Authorisation create(@PathVariable String section, @ModelAttribute AuthorisationForm form,
+	public Authorisation create(@ModelAttribute AuthorisationForm form,
 			@RequestPart(name = "file", required = false) MultipartFile file,
+			@RequestPart(name = "srfFile", required = false) MultipartFile srfFile,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.create(kind(section), form, file, user);
+		return service.create(form, file, srfFile, user);
 	}
 
 	@PutMapping(path = "/{id}", consumes = "multipart/form-data")
-	public Authorisation update(@PathVariable String section, @PathVariable long id, @ModelAttribute AuthorisationForm form,
+	public Authorisation update(@PathVariable long id, @ModelAttribute AuthorisationForm form,
 			@RequestPart(name = "file", required = false) MultipartFile file,
+			@RequestPart(name = "srfFile", required = false) MultipartFile srfFile,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.update(kind(section), id, form, file, user);
+		return service.update(id, form, file, srfFile, user);
 	}
 
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void delete(@PathVariable String section, @PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+	public void delete(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		service.delete(kind(section), id, user);
+		service.delete(id, user);
 	}
 
 	@PutMapping(path = "/{id}/file", consumes = "multipart/form-data")
-	public Authorisation attachFile(@PathVariable String section, @PathVariable long id, @RequestPart("file") MultipartFile file,
+	public Authorisation attachFile(@PathVariable long id, @RequestPart("file") MultipartFile file,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.attachFile(kind(section), id, file, user);
+		return service.attachFile(id, AuthorisationService.Slot.AERB, file, user);
 	}
 
 	@DeleteMapping("/{id}/file")
-	public Authorisation removeFile(@PathVariable String section, @PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+	public Authorisation removeFile(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.removeFile(kind(section), id, user);
+		return service.removeFile(id, AuthorisationService.Slot.AERB, user);
+	}
+
+	@PutMapping(path = "/{id}/srf-file", consumes = "multipart/form-data")
+	public Authorisation attachSrfFile(@PathVariable long id, @RequestPart("file") MultipartFile file,
+			@AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.attachFile(id, AuthorisationService.Slot.SRF, file, user);
+	}
+
+	@DeleteMapping("/{id}/srf-file")
+	public Authorisation removeSrfFile(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.removeFile(id, AuthorisationService.Slot.SRF, user);
 	}
 }
