@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.CrmLookupService;
 import com.becq.qamanager.crm.service.QaReportHook;
+import com.becq.qamanager.crm.service.ServiceImportService;
 import com.becq.qamanager.crm.service.ServiceRequestForm;
 import org.junit.jupiter.api.Test;
 
@@ -31,29 +32,72 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	@Autowired
 	QaReportHook qaReports;
 
+	@Autowired
+	ServiceImportService ulrImport;
+
 	@Test
-	void numbersCarryTheYearAndCountUp() {
-		long client = client("KG Hospital");
-		Map<String, Object> first = requests.create(requestForm(client, machine(client, "A1", null)), admin);
+	void eachHospitalKeepsOneSrfNumber() {
+		long kg = client("KG Hospital");
+		Map<String, Object> first = requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
 		assertThat(first).containsEntry("requestNo", "BRS/26/RN/0001");
-		ServiceRequestForm lastYear = new ServiceRequestForm(client, LocalDate.of(2025, 12, 31), "URGENT", null,
-				List.of(new ServiceRequestForm.Item(machine(client, "A2", null), "QA_TEST")));
+		long other = client("Other Hospital");
+		ServiceRequestForm lastYear = new ServiceRequestForm(other, LocalDate.of(2025, 12, 31), "URGENT", null,
+				List.of(new ServiceRequestForm.Item(machine(other, "B1", null), "QA_TEST")));
 		assertThat(requests.create(lastYear, admin)).containsEntry("requestNo", "BRS/25/RN/0002");
+		// Another machine, another year: the same hospital, the same SRF.
+		ServiceRequestForm anotherYear = new ServiceRequestForm(kg, LocalDate.of(2025, 6, 1), "NORMAL", null,
+				List.of(new ServiceRequestForm.Item(machine(kg, "A2", null), "QA_TEST")));
+		assertThat(requests.create(anotherYear, admin)).containsEntry("requestNo", "BRS/26/RN/0001");
+		assertThat(requests.createBulk(List.of(machine(kg, "A3", null), machine(other, "B2", null)), null, admin))
+			.extracting(r -> r.get("requestNo"))
+			.containsExactlyInAnyOrder("BRS/26/RN/0001", "BRS/25/RN/0002");
+		assertThat(jdbc.sql("SELECT srf_no FROM client WHERE id = :id").param("id", kg).query(String.class).single())
+			.isEqualTo("BRS/26/RN/0001");
 	}
 
 	@Test
-	void concurrentSavesGetDifferentNumbers() throws Exception {
+	void concurrentSavesForOneHospitalShareItsSrf() throws Exception {
 		long client = client("KG Hospital");
+		long other = client("Other Hospital");
 		List<Callable<String>> saves = new ArrayList<>();
 		for (int i = 0; i < 8; i++) {
 			long machine = machine(client, "A" + i, null);
 			saves.add(() -> (String) requests.create(requestForm(client, machine), admin).get("requestNo"));
 		}
+		long otherMachine = machine(other, "B1", null);
+		saves.add(() -> (String) requests.create(requestForm(other, otherMachine), admin).get("requestNo"));
 		List<String> numbers = new ArrayList<>();
 		for (Future<String> save : together(saves)) {
 			numbers.add(save.get());
 		}
-		assertThat(numbers).doesNotHaveDuplicates().hasSize(8).contains("BRS/26/RN/0001", "BRS/26/RN/0008");
+		assertThat(numbers).hasSize(9).containsOnly("BRS/26/RN/0001", "BRS/26/RN/0002");
+		assertThat(numbers.stream().distinct().count()).isEqualTo(2);
+	}
+
+	@Test
+	void importedRowsTakeTheHospitalsSrf() {
+		long kg = client("KG Hospital");
+		requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
+		Map<String, Object> imported = ulrImport.importRows(List.of(
+				Map.of("srf", "OLD-77", "requestDate", "01/10/2025", "client", "KG Hospital", "modality", "C-Arm",
+						"serial", "SN-NEW-1", "ulrNo", "TC9-25-1", "testDate", "05/10/2025"),
+				Map.of("srf", "SRF-NEW-9", "requestDate", "01/10/2025", "client", "New Scan Centre", "city", "Madurai", "state", "Tamil Nadu",
+						"modality", "OPG", "serial", "SN-NEW-2"),
+				Map.of("srf", "SRF-NEW-10", "requestDate", "02/10/2025", "client", "New Scan Centre", "city", "Madurai", "state", "Tamil Nadu",
+						"modality", "OPG", "serial", "SN-NEW-3")),
+				false, admin);
+		assertThat(imported).containsEntry("imported", 3);
+		assertThat(jdbc.sql("SELECT DISTINCT request_no FROM service_request WHERE client_id = :id").param("id", kg)
+			.query(String.class).list()).containsExactly("BRS/26/RN/0001");
+		assertThat(jdbc.sql("""
+				SELECT DISTINCT r.request_no FROM service_request r JOIN client c ON c.id = r.client_id
+				WHERE c.name = 'New Scan Centre'""").query(String.class).list()).containsExactly("SRF-NEW-9");
+		assertThat(jdbc.sql("SELECT count(*) FROM service_request r JOIN client c ON c.id = r.client_id WHERE c.name = 'New Scan Centre'")
+			.query(Long.class).single()).isEqualTo(2);
+		// A sheet SRF that another hospital holds is refused.
+		Map<String, Object> clash = ulrImport.importRows(List.of(Map.of("srf", "SRF-NEW-9", "client", "Third Hospital",
+				"city", "Salem", "state", "Tamil Nadu", "modality", "OPG", "serial", "SN-NEW-4")), true, admin);
+		assertThat(clash).containsEntry("valid", 0);
 	}
 
 	@Test

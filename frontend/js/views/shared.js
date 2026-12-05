@@ -1,6 +1,6 @@
 /* Pieces used by more than one CRM page. */
 import {
-  $, $$, ApiError, MODALITIES, PAGE_SIZES, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
+  $, $$, ApiError, MODALITIES, PAGE_SIZE, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
   skeleton, table, toast
 } from '../core.js';
 import { hospitalLink, makeModel } from '../domain.js';
@@ -28,24 +28,14 @@ export function allowed(box, may, what) {
 }
 
 /**
- * Loads a list into [data-list] and again after every change of the search box or a [data-f] filter.
- * `address()` says which filters to keep in the address, so Back and reload return to the same list.
- * Returns a function that loads it again.
+ * Loads a list into [data-list] and again after every change of the search box or a [data-f] filter. A paged list
+ * (`page` in state) shows PAGE_SIZE rows a page. `address()` says which filters to keep in the address, so Back and
+ * reload return to the same list. Returns a function that loads it again.
  */
-/** The rows per page last chosen for this kind of list (tables or cards), kept in the browser. */
-function savedSize(sizes) {
-  let saved = null;
-  try { saved = Number(localStorage.getItem('becq.pageSize.' + sizes[0])); } catch { /* storage blocked: use the default */ }
-  return sizes.includes(saved) ? saved : sizes[0];
-}
-
-/**
- * A filtered list that reloads as its filters change. A paged list (`page` in state) shows `sizes[0]` rows a page
- * unless Rows per page was changed; pass `sizes` (PAGE_SIZES.cards) for cards.
- */
-export function filterList(box, { state, path, url, address = () => state, changed = () => {}, draw, sizes = PAGE_SIZES.rows }) {
+export function filterList(box, { state, path, url, address = () => state, changed = () => {}, draw,
+  fetchList = () => get(url + query(state)) }) {
   const list = $('[data-list]', box);
-  if ('page' in state) state.size = savedSize(sizes);
+  if ('page' in state) state.size = PAGE_SIZE;
   let asked = 0;
   const refresh = () => {
     // A late keystroke must not change the address of the page opened after this one.
@@ -54,7 +44,7 @@ export function filterList(box, { state, path, url, address = () => state, chang
     if (path) history.replaceState(null, '', '#' + path + query({ ...address(), size: '' }));
     changed();
     load(list, async () => {
-      const r = await get(url + query(state));
+      const r = await fetchList();
       // A slower answer to an earlier filter must not replace a newer one.
       if (mine !== asked) return;
       // Rows were removed since this page was opened: show the last page there is.
@@ -65,13 +55,6 @@ export function filterList(box, { state, path, url, address = () => state, chang
       }
       draw(list, r);
       onClick(list, '[data-go]', (b) => { state.page = Number(b.dataset.go); refresh(); toTop(); });
-      onClick(list, '[data-size]', (b) => {
-        if (b.getAttribute('aria-pressed') === 'true') return;
-        state.size = Number(b.dataset.size);
-        try { localStorage.setItem('becq.pageSize.' + sizes[0], b.dataset.size); } catch { /* not kept: still used now */ }
-        state.page = 1;
-        refresh();
-      });
     });
   };
   // A new page starts at its first row, not where the pager was.

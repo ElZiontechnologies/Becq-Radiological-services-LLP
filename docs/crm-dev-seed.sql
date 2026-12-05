@@ -76,6 +76,9 @@ FROM (VALUES ('0001', 'SEL3301',  'REPORT_ISSUED', 'TC000000000000001F', -3),
 JOIN service_request r ON r.request_no LIKE 'BRS/%/RN/' || v.num
 JOIN equipment e ON e.serial_norm = v.serial;
 
+-- Each hospital keeps its first request's number as its one SRF number.
+UPDATE client c SET srf_no = r.request_no FROM service_request r WHERE r.client_id = c.id;
+
 UPDATE number_series SET next_number = 7 WHERE series = 'CLIENT';
 UPDATE number_series SET next_number = 6 WHERE series = 'REQUEST';
 

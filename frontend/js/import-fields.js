@@ -157,3 +157,73 @@ export const EQUIPMENT_IMPORT_FIELDS = [
   { key: 'frequency', label: 'QA frequency (months)', aliases: ['qafrequency', 'frequencymonths', 'qafrequencymonths', 'qacycle'] },
   { key: 'status', label: 'Status', aliases: ['condition', 'workingstatus', 'machinestatus'] }
 ];
+
+const clientField = (key) => CLIENT_IMPORT_FIELDS.find((f) => f.key === key);
+
+/** The ULR register's fields: one row per machine on a request, as BECQ's ULR sheet and its export. */
+export const ULR_IMPORT_FIELDS = [
+  {
+    key: 'srf', label: 'SRF no.',
+    aliases: ['srf', 'srfno', 'srfnumber', 'srfnum', 'requestno', 'requestnumber', 'jobno', 'jobcardno', 'servicerequestno'],
+    has: [[['srf', 'jobcard'], ['no$', 'number', 'num', 'srf']], [['request'], ['no$', 'number']]],
+    not: ['date', 'ulr', 'serial']
+  },
+  {
+    key: 'requestDate', label: 'Request date',
+    aliases: ['requestdate', 'srfdate', 'dateofrequest', 'receiveddate', 'requestedon', 'date'],
+    has: [[['request', 'srf', 'received'], ['date', 'on$']]],
+    not: ['test', 'report', 'recal', 'due', 'next']
+  },
+  {
+    ...clientField('name'), key: 'client', label: 'Institute name',
+    aliases: [...clientField('name').aliases, 'institutename', 'instname', 'clientname'],
+    not: [...clientField('name').not, 'date', 'srf', 'ulr']
+  },
+  clientField('address'),
+  // Needed only for an institute that is not registered yet; the server says so for that row.
+  { ...clientField('city'), required: false },
+  clientField('district'),
+  { ...clientField('state'), required: false },
+  clientField('pin'),
+  {
+    key: 'ulrNo', label: 'ULR no.',
+    aliases: ['ulr', 'ulrno', 'ulrnumber', 'reportno', 'reportnumber', 'certificateno', 'certificatenumber'],
+    has: [[['ulr']]],
+    not: ['date']
+  },
+  {
+    key: 'reportDate', label: 'QA report date',
+    aliases: ['qareportdate', 'reportdate', 'reportdonedate', 'qareportdone', 'qareport', 'reportissuedon', 'dateofreport', 'reportissued'],
+    has: [[['report'], ['date', 'done', 'issued', 'on$']]],
+    not: ['test', 'recal', 'no$', 'number', 'ulr']
+  },
+  {
+    key: 'modality', label: 'Equipment', required: true,
+    aliases: ['equipment', 'equipmentdetails', 'equipmenttype', 'equipmentname', 'modality', 'machine', 'machinetype',
+      'typeofequipment', 'unit', 'unittype'],
+    has: [[['equip', 'modality', 'machine']]],
+    not: ['serial', 'model', 'make', 'no$', 'number', 'date', 'id$']
+  },
+  { key: 'make', label: 'Make', aliases: ['manufacturer', 'brand', 'company', 'oem', 'makename'], has: [[['make', 'manufactur', 'brand']]], not: ['date'] },
+  { key: 'model', label: 'Model', aliases: ['modelno', 'modelname', 'makemodel', 'makeandmodel'], has: [[['model']]], not: ['date'] },
+  {
+    key: 'serial', label: 'Serial no.', required: true,
+    aliases: ['serialno', 'serialnumber', 'equipmentserialno', 'machineserialno', 'machineserial', 'equipmentserial', 'slnoofequipment'],
+    has: [[['serial']]],
+    not: ['tube', 'date']
+  },
+  {
+    key: 'testDate', label: 'QA test done date',
+    aliases: ['qatestdonedate', 'qatestdate', 'testdate', 'qadate', 'qadonedate', 'testdonedate', 'dateoftest', 'dateofqa', 'lastqadate', 'qadoneon', 'testedon'],
+    has: [[['test', 'qa'], ['date', 'done', 'on$']]],
+    not: ['report', 'recal', 'next', 'due', 'request', 'result']
+  },
+  { key: 'qaResult', label: 'QA result', aliases: ['qaresult', 'result', 'testresult', 'passfail', 'overallresult'], has: [[['result', 'passfail']]] },
+  {
+    key: 'recalibration', label: 'Recalibration date',
+    aliases: ['recalibrationdate', 'recalibration', 'recaldate', 'recalibrationdue', 'nextqadate', 'nextqa', 'nextduedate', 'duedate',
+      'validupto', 'validtill', 'validity', 'nextcalibration'],
+    has: [[['recal', 'nextdue', 'nextqa', 'validupto', 'validtill', 'validity', 'nextcalib']]],
+    not: ['days', 'left']
+  }
+];

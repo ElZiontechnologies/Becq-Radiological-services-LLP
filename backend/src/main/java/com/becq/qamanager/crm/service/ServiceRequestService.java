@@ -20,7 +20,6 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
-import com.becq.qamanager.crm.common.NumberSeriesService;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
@@ -52,15 +51,15 @@ public class ServiceRequestService {
 			""";
 
 	private final JdbcClient jdbc;
-	private final NumberSeriesService numbers;
+	private final ClientSrf srf;
 	private final CrmAudit audit;
 	private final QaDates dates;
 	private final ClientService clients;
 
-	public ServiceRequestService(JdbcClient jdbc, NumberSeriesService numbers, CrmAudit audit, QaDates dates,
+	public ServiceRequestService(JdbcClient jdbc, ClientSrf srf, CrmAudit audit, QaDates dates,
 			ClientService clients) {
 		this.jdbc = jdbc;
-		this.numbers = numbers;
+		this.srf = srf;
 		this.audit = audit;
 		this.dates = dates;
 		this.clients = clients;
@@ -579,9 +578,11 @@ public class ServiceRequestService {
 	/** The machines must already be locked. */
 	private Map<String, Object> insert(long clientId, LocalDate date, String priority, String notes,
 			List<ServiceRequestForm.Item> items, Map<Long, Machine> machines, SessionUser user) {
+		// The hospital's one SRF number: every request of the same hospital carries it. Taken before the client's
+		// share lock below, as giving a first SRF locks the client row for update.
+		String number = srf.forClient(clientId, date);
 		clients.requireActive(clientId);
 		refuseOpenElsewhere(items, machines);
-		String number = numbers.next("REQUEST", date);
 		long id = jdbc.sql("""
 				INSERT INTO service_request (request_no, request_date, client_id, priority, notes, created_by)
 				VALUES (:number, :date, :clientId, :priority, :notes, :userId)
