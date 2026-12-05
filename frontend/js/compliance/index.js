@@ -3,6 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
+import { renderTestReports } from './testReports.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
 import { growingList } from './list.js';
 import { pageHead, skeleton } from '../core.js';
@@ -80,8 +81,10 @@ const SECTIONS = [
 const base = (s) => `/api/compliance/${s.kind}/authorisations`;
 
 function renderAerb(body) {
-  body.innerHTML = SECTIONS.map((s) => `<section class="co-section" data-section="${s.kind}"></section>`).join('');
+  body.innerHTML = SECTIONS.map((s) => `<section class="co-section" data-section="${s.kind}"></section>`).join('') +
+    '<section class="co-section" data-section="test-report"></section>';
   SECTIONS.forEach((s) => renderSection(body.querySelector(`[data-section="${s.kind}"]`), s));
+  renderTestReports(body.querySelector('[data-section="test-report"]'), { ctx, fmtDate });
 }
 
 function renderSection(host, s) {
