@@ -2,7 +2,7 @@
 
 Owner: sasidharan-G-R · Branch: `feature/sasiT1`
 
-**Scope (client decision, 2026-12-02):** only **AERB** and **Testing Equipments**. NABL and NABH are not built and no code for them is kept.
+**Scope (client decision, 2026-12-02):** only **AERB** and **NABL** (the testing equipments). NABL and NABH are not built and no code for them is kept.
 
 ## 1. Context
 BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Compliance tracks BECQ's AERB standing and the test instruments used for QA. Our scope is **Module 10 only**; no features beyond the PRD and BECQ's current reports.
@@ -15,13 +15,13 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 | Migrations | Compliance uses V20 and up; CRM uses the numbers below V20 |
 | Files | Saved in PostgreSQL (`stored_file.content`), PDF/JPG/PNG up to 2 MB, type checked from the bytes |
 | Roles | `ComplianceAccess`: ADMIN edits; ADMIN and VIEWER read (Quality / Technical Manager roles don't exist yet) |
-| Frontend | Plain JS; Compliance is a dropdown in the sidebar (`#compliance/aerb`, `#compliance/instruments` (Testing Equipments)) |
+| Frontend | Plain JS; Compliance is a dropdown in the sidebar (`#compliance/aerb`, `#compliance/instruments` (shown as NABL)) |
 | Tests | JUnit; DB tests (`*IT`) run against `becq_test` only |
 
 ## 3. Built
 All Compliance tables are created by one migration, `V20__compliance_foundation.sql`.
 - **Foundation:** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}` (Compliance readers only).
-- **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, file, remarks. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
+- **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, the AERB certificate file, the SRF certificate file (`/{id}/srf-file`), remarks. The row also shows the test report, read from QA & Reports by certificate number (`GET /api/qa-reports/test-reports?certificateNo=...`, shape in `testReports.js`); nothing is uploaded for it and the page works without that module. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
 
 ## 4. AERB: still to build (needs the CRM tables on `main`)
 | ID | Feature | Source | Key rule |
@@ -32,7 +32,7 @@ All Compliance tables are created by one migration, `V20__compliance_foundation.
 | CO-05 | RSO register | CRM `client.rso_*` | Missing RSO details highlighted |
 | CO-06 | Unusual findings | `unusual_finding` | Can't close without `action_taken` |
 
-## 5. Testing Equipments: built
+## 5. NABL (testing equipments): built
 - `instrument`: name, type, make, model, serial number, range, remarks, valid until, certificate file.
 - Status Valid / Due soon (45 days) / Expired.
 - Calibration history, intermediate checks and usage history were removed on the client's instruction (2026-12-03). Blocking expired equipment in QA & Reports is not built.

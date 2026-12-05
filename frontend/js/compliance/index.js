@@ -96,7 +96,10 @@ function loadList(body) {
     fetch: async (page) => {
       const r = await api(`${BASE}?page=${page}`);
       if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
-      (await findTestReports(api, r.data.items.map((a) => a.certificateNo))).forEach((x, no) => reports.set(no, x));
+      // What QA & Reports knows now replaces what was read before, so a removed test report disappears.
+      const numbers = r.data.items.map((a) => a.certificateNo);
+      numbers.forEach((no) => reports.delete(no));
+      (await findTestReports(api, numbers)).forEach((x, no) => reports.set(no, x));
       return r.data;
     },
     row: (a, no) => {
@@ -110,7 +113,7 @@ function loadList(body) {
       <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
       <td>${fileCell(srfOf(a), esc, canEdit(), 'srf')}</td>
-      <td>${report && report.fileId ? fileCell({ id: a.id, fileId: report.fileId, fileName: report.fileName }, esc, false, 'report') : '<span class="co-sub">–</span>'}</td>
+      <td>${report && report.fileId ? fileCell({ id: a.id, fileId: Number(report.fileId), fileName: String(report.fileName || '') }, esc, false, 'report') : '<span class="co-sub">–</span>'}</td>
       ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
     </tr>`;
     },
@@ -156,7 +159,7 @@ function openForm(body, a) {
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
       ${fileField('cfFile', 'file', 'AERB certificate', a && a.fileName)}
       ${fileField('cfSrf', 'srfFile', 'SRF certificate', a && a.srfFileName)}
-      <div class="co-span"><label>Test report</label><div class="co-sub">Comes from QA &amp; Reports by the certificate number. Nothing to upload.</div></div>
+      <div class="co-span"><label for="cfReport">Test report</label><input id="cfReport" value="Comes from QA &amp; Reports by the certificate number" disabled></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
@@ -170,13 +173,15 @@ function openForm(body, a) {
     form.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });
     const fd = new FormData(form);
     // Only a file that was chosen is sent; the others stay as saved.
+    const sent = [];
     for (const name of ['file', 'srfFile']) {
       const file = form.querySelector(`[name=${name}]`).files[0];
       if (file && file.size > MAX_FILE_BYTES) {
         form.querySelector(`[data-err="${name}"]`).textContent = TOO_LARGE;
         return;
       }
-      if (!file) fd.delete(name);
+      if (file) sent.push(name);
+      else fd.delete(name);
     }
     const btn = form.querySelector('[data-save]');
     btn.disabled = true;
@@ -189,7 +194,9 @@ function openForm(body, a) {
         return;
       }
       const msg = (r.data && r.data.error) || 'Could not save. Try again.';
-      const slot = form.querySelector(`[data-err="${r.data && r.data.field}"]`) || form.querySelector('[data-err="_"]');
+      // The server names a rejected file "file" whichever it was; with two files chosen it cannot be told apart.
+      const field = r.data && r.data.field === 'file' && sent.length === 1 ? sent[0] : r.data && r.data.field;
+      const slot = form.querySelector(`[data-err="${field}"]`) || form.querySelector('[data-err="_"]');
       slot.textContent = msg;
     } catch (_) {
       form.querySelector('[data-err="_"]').textContent = "Can't reach the server. Try again.";
