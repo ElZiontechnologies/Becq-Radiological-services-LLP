@@ -12,7 +12,10 @@ class ClientImportTidyTest {
 
 	private static Map<String, String> row(String... pairs) {
 		Map<String, String> row = new HashMap<>();
-		for (int i = 0; i < pairs.length; i += 2) {
+		if (pairs.length % 2 != 0) {
+			throw new IllegalArgumentException("row() takes heading, value pairs");
+		}
+		for (int i = 0; i + 1 < pairs.length; i += 2) {
 			row.put(pairs[i], pairs[i + 1]);
 		}
 		return row;
