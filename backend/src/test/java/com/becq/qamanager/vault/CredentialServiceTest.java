@@ -44,7 +44,7 @@ class CredentialServiceTest extends VaultTestSupport {
 	}
 
 	private static CredentialForm form(Long clientId, Long equipmentId, String password) {
-		return new CredentialForm(clientId, equipmentId, "AERB_ELORA", "https://elora.aerb.gov.in", " user ", password, null);
+		return new CredentialForm(clientId, equipmentId, " user ", password);
 	}
 
 	private String saved(long id) {
@@ -65,24 +65,23 @@ class CredentialServiceTest extends VaultTestSupport {
 		long id = credentials.create(admin, form(clientId, machineId, password), HERE);
 		assertThat(saved(id)).isEqualTo(password);
 
-		credentials.update(admin, id, form(null, null, ""), HERE);
-		assertThat(saved(id)).isEqualTo(password);
 		String changed = UUID.randomUUID().toString();
-		credentials.update(admin, id, form(null, null, changed), HERE);
+		credentials.updatePassword(admin, id, changed, HERE);
 		assertThat(saved(id)).isEqualTo(changed);
+		credentials.updateUsername(admin, id, " new.user ", HERE);
 
-		assertThat(credentials.logins(tag, 1).items()).singleElement()
-			.satisfies(c -> assertThat(c.username()).isEqualTo("user"));
+		assertThat(credentials.logins(tag, 1).items()).singleElement().satisfies(c -> {
+			assertThat(c.username()).isEqualTo("new.user");
+			assertThat(c.portal()).isEqualTo("AERB_ELORA");
+			assertThat(c.loginUrl()).isEqualTo("https://elora.aerb.gov.in/ELORA/populateLoginAction.htm");
+		});
 		assertThat(credentials.client(clientId).machines()).singleElement()
 			.satisfies(m -> assertThat(m.aerbEquipmentId()).isEqualTo("AERB-" + tag));
-
-		credentials.delete(admin, id, HERE);
-		assertThat(credentials.logins(tag, 1).items()).isEmpty();
 		assertThat(jdbc.sql("SELECT count(*) FROM vault_audit WHERE credential_id = :id AND client_id = :client")
 			.param("id", id)
 			.param("client", clientId)
 			.query(Long.class)
-			.single()).isEqualTo(4);
+			.single()).isEqualTo(3);
 	}
 
 	@Test
@@ -113,19 +112,22 @@ class CredentialServiceTest extends VaultTestSupport {
 	}
 
 	@Test
-	void onlyAnAdminChangesLoginsAndLinksMustBeWebAddresses() {
+	void onlyAnAdminChangesLoginsAndNothingBlankIsSaved() {
 		SessionUser admin = user("ADMIN");
 		SessionUser viewer = user("VIEWER");
 		long clientId = client();
 		String password = UUID.randomUUID().toString();
 		assertThat(refused(() -> credentials.create(viewer, form(clientId, null, password), HERE)))
 			.isEqualTo(HttpStatus.FORBIDDEN);
-		assertThat(refused(() -> credentials.create(admin,
-				new CredentialForm(clientId, null, "PACS_RIS", "javascript:alert(1)", "u", password, null), HERE)))
-			.isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(refused(() -> credentials.create(admin, form(clientId, null, ""), HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(refused(() -> credentials.create(admin,
-				new CredentialForm(clientId, null, "EMAIL", null, "u", password, null), HERE)))
+		assertThat(refused(() -> credentials.create(admin, new CredentialForm(clientId, null, "  ", password), HERE)))
 			.isEqualTo(HttpStatus.BAD_REQUEST);
+
+		long id = credentials.create(admin, form(clientId, null, password), HERE);
+		assertThat(refused(() -> credentials.updatePassword(viewer, id, "x", HERE))).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> credentials.updateUsername(viewer, id, "x", HERE))).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(refused(() -> credentials.updatePassword(admin, id, "", HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(refused(() -> credentials.updateUsername(admin, id, " ", HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(saved(id)).isEqualTo(password);
 	}
 }

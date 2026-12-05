@@ -3,6 +3,7 @@
 
 import { renderInstruments } from './instruments.js';
 import { rowMenu } from './menu.js';
+import { findTestReports } from './testReports.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
 import { growingList } from './list.js';
 import { pageHead, skeleton } from '../core.js';
@@ -18,6 +19,7 @@ const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expi
 
 let ctx = null;       // { api, esc, me }
 let pages = 1;       // how many pages of certificates are open
+const reports = new Map();   // test reports by certificate number, from QA & Reports
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -71,26 +73,38 @@ export function renderCompliance(view, context, sub) {
 
 /* ---------------- AERB ---------------- */
 
+const BASE = '/api/compliance/aerb/authorisations';
+const FILE_TYPES = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
+
 async function renderAerb(body) {
-  body.innerHTML = pageHead('AERB Certificates', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
+  body.innerHTML = pageHead('AERB', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
     `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
   loadList(body);
 }
 
+/** The file of a row's second place, shaped like the first so the same buttons and viewer work. */
+const srfOf = (a) => ({ id: a.id, fileId: a.srfFileId, fileName: a.srfFileName });
+
 function loadList(body) {
   const { esc, api } = ctx;
   const preview = body.querySelector('[data-preview]');
   growingList(body.querySelector('#coList'), {
     word: 'certificate', none: 'No certificates yet.', pages, keep: (n) => { pages = n; },
-    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'Certificate', ...(canEdit() ? [''] : [])],
+    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'AERB certificate', 'SRF certificate', 'Test report', ...(canEdit() ? [''] : [])],
     fetch: async (page) => {
-      const r = await api(`/api/compliance/aerb/authorisations?page=${page}`);
+      const r = await api(`${BASE}?page=${page}`);
       if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
+      // What QA & Reports knows now replaces what was read before, so a removed test report disappears.
+      const numbers = r.data.items.map((a) => a.certificateNo);
+      numbers.forEach((no) => reports.delete(no));
+      (await findTestReports(api, numbers)).forEach((x, no) => reports.set(no, x));
       return r.data;
     },
-    row: (a, no) => `<tr>
+    row: (a, no) => {
+      const report = reports.get(a.certificateNo);
+      return `<tr>
       <td class="num">${no}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="nw">${esc(a.certificateNo)}</td>
@@ -98,14 +112,19 @@ function loadList(body) {
       <td class="nw">${fmtDate(a.validUntil)}<div class="co-sub">${esc(daysText(a))}</div></td>
       <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
+      <td>${fileCell(srfOf(a), esc, canEdit(), 'srf')}</td>
+      <td>${report && report.fileId ? fileCell({ id: a.id, fileId: Number(report.fileId), fileName: String(report.fileName || '') }, esc, false, 'report') : '<span class="co-sub">–</span>'}</td>
       ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
-    </tr>`,
+    </tr>`;
+    },
     wire: (box, rows, reload) => {
       const find = (id) => rows.find((a) => a.id === Number(id));
-      wireFiles(box, { rows, base: '/api/compliance/aerb/authorisations', host: () => preview, api, sendForm, reload });
+      wireFiles(box, { rows, base: BASE, host: () => preview, api, sendForm, reload });
       box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
         const row = find(b.dataset.view);
-        viewFile(preview, row, row.certificateNo, esc);
+        const slot = b.dataset.slot;
+        const file = slot === 'srf' ? srfOf(row) : slot === 'report' ? reports.get(row.certificateNo) : row;
+        viewFile(preview, file, row.certificateNo, esc);
       }));
       box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(body, find(b.dataset.edit))));
       box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(body, find(b.dataset.delete))));
@@ -114,10 +133,16 @@ function loadList(body) {
 }
 
 async function remove(body, a) {
-  if (!confirm(`Delete certificate ${a.certificateNo}? Its file is deleted too. This can't be undone.`)) return;
-  const r = await ctx.api(`/api/compliance/aerb/authorisations/${a.id}`, { method: 'DELETE' });
+  if (!confirm(`Delete certificate ${a.certificateNo}? Its files are deleted too. This can't be undone.`)) return;
+  const r = await ctx.api(`${BASE}/${a.id}`, { method: 'DELETE' });
   if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
   loadList(body);
+}
+
+/** A file field of the card; name is the form part the server reads. */
+function fileField(id, name, label, current) {
+  const { esc } = ctx;
+  return `<div class="co-span"><label for="${id}">${label} (PDF, JPG or PNG, up to 2 MB)${current ? ` · current: ${esc(current)}` : ''}</label><input id="${id}" name="${name}" type="file" accept="${FILE_TYPES}"><div class="err" data-err="${name}"></div></div>`;
 }
 
 function openForm(body, a) {
@@ -132,7 +157,9 @@ function openForm(body, a) {
       <div><label for="cfNo">Certificate number</label><input id="cfNo" name="certificateNo" maxlength="20" value="${v(a && a.certificateNo)}" required><div class="err" data-err="certificateNo"></div></div>
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
-      <div class="co-span"><label for="cfFile">Certificate (PDF, JPG or PNG, up to 2 MB)${a && a.fileName ? ` · current: ${esc(a.fileName)}` : ''}</label><input id="cfFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><div class="err" data-err="file"></div></div>
+      ${fileField('cfFile', 'file', 'AERB certificate', a && a.fileName)}
+      ${fileField('cfSrf', 'srfFile', 'SRF certificate', a && a.srfFileName)}
+      <div class="co-span"><label for="cfReport">Test report</label><input id="cfReport" value="Comes from QA &amp; Reports by the certificate number" disabled></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
@@ -144,25 +171,32 @@ function openForm(body, a) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     form.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });
-    const file = form.querySelector('#cfFile').files[0];
-    if (file && file.size > MAX_FILE_BYTES) {
-      form.querySelector('[data-err="file"]').textContent = TOO_LARGE;
-      return;
-    }
     const fd = new FormData(form);
-    if (!file) fd.delete('file');
+    // Only a file that was chosen is sent; the others stay as saved.
+    const sent = [];
+    for (const name of ['file', 'srfFile']) {
+      const file = form.querySelector(`[name=${name}]`).files[0];
+      if (file && file.size > MAX_FILE_BYTES) {
+        form.querySelector(`[data-err="${name}"]`).textContent = TOO_LARGE;
+        return;
+      }
+      if (file) sent.push(name);
+      else fd.delete(name);
+    }
     const btn = form.querySelector('[data-save]');
     btn.disabled = true;
     btn.textContent = 'Saving…';
     try {
-      const r = await sendForm('/api/compliance/aerb/authorisations' + (a ? `/${a.id}` : ''), a ? 'PUT' : 'POST', fd);
+      const r = await sendForm(BASE + (a ? `/${a.id}` : ''), a ? 'PUT' : 'POST', fd);
       if (r.ok) {
         box.innerHTML = '';
         loadList(body);
         return;
       }
       const msg = (r.data && r.data.error) || 'Could not save. Try again.';
-      const slot = form.querySelector(`[data-err="${r.data && r.data.field}"]`) || form.querySelector('[data-err="_"]');
+      // The server names a rejected file "file" whichever it was; with two files chosen it cannot be told apart.
+      const field = r.data && r.data.field === 'file' && sent.length === 1 ? sent[0] : r.data && r.data.field;
+      const slot = form.querySelector(`[data-err="${field}"]`) || form.querySelector('[data-err="_"]');
       slot.textContent = msg;
     } catch (_) {
       form.querySelector('[data-err="_"]').textContent = "Can't reach the server. Try again.";

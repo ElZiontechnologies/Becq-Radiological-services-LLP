@@ -40,17 +40,19 @@ public class AuthorisationController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public Authorisation create(@ModelAttribute AuthorisationForm form,
 			@RequestPart(name = "file", required = false) MultipartFile file,
+			@RequestPart(name = "srfFile", required = false) MultipartFile srfFile,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.create(form, file, user);
+		return service.create(form, file, srfFile, user);
 	}
 
 	@PutMapping(path = "/{id}", consumes = "multipart/form-data")
 	public Authorisation update(@PathVariable long id, @ModelAttribute AuthorisationForm form,
 			@RequestPart(name = "file", required = false) MultipartFile file,
+			@RequestPart(name = "srfFile", required = false) MultipartFile srfFile,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.update(id, form, file, user);
+		return service.update(id, form, file, srfFile, user);
 	}
 
 	@DeleteMapping("/{id}")
@@ -64,12 +66,25 @@ public class AuthorisationController {
 	public Authorisation attachFile(@PathVariable long id, @RequestPart("file") MultipartFile file,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.attachFile(id, file, user);
+		return service.attachFile(id, AuthorisationService.Slot.AERB, file, user);
 	}
 
 	@DeleteMapping("/{id}/file")
 	public Authorisation removeFile(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.removeFile(id, user);
+		return service.removeFile(id, AuthorisationService.Slot.AERB, user);
+	}
+
+	@PutMapping(path = "/{id}/srf-file", consumes = "multipart/form-data")
+	public Authorisation attachSrfFile(@PathVariable long id, @RequestPart("file") MultipartFile file,
+			@AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.attachFile(id, AuthorisationService.Slot.SRF, file, user);
+	}
+
+	@DeleteMapping("/{id}/srf-file")
+	public Authorisation removeSrfFile(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return service.removeFile(id, AuthorisationService.Slot.SRF, user);
 	}
 }
