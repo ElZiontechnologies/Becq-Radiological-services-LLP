@@ -58,11 +58,11 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		jdbc.sql("TRUNCATE accounts_number").update();
 		jdbc.sql("UPDATE accounts_profile SET gst_rate = 18, sac_code = '998346', invoice_prefix = 'INV', payment_days = 30")
 			.update();
-		client = client("KG Hospital");
+		client = invoiceClient("KG Hospital");
 	}
 
 	private static List<InvoiceForm.Line> items(String price) {
-		return List.of(new InvoiceForm.Line("QA test of C-Arm", null, null, BigDecimal.ONE, new BigDecimal(price),
+		return List.of(new InvoiceForm.Line("QA test of C-Arm", "998346", null, BigDecimal.ONE, new BigDecimal(price),
 				BigDecimal.ZERO));
 	}
 
