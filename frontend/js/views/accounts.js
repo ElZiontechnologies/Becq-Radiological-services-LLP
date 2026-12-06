@@ -353,7 +353,7 @@ async function docForm(box, kind, id, q) {
         ${field('clientId', 'Customer', '<div data-client></div>')}
         <div class="acc-sw-who" data-who></div>
         ${quote || !withGst ? '' : `<div class="acc-sw-gstin">${field('clientGstin', 'Client GSTIN', input('clientGstin', existing ? existing.billGstin || '' : client ? client.gstin || '' : '', 'maxlength="15" autocapitalize="characters" placeholder="33AABCB1234F1Z5"'), { required: true })}</div>`}
-        ${quote ? '' : field('requestId', 'Bill a completed request', select('requestId', options({}, '', 'No request: a manual invoice')))}
+        ${quote ? '' : field('requestId', 'Service request', select('requestId', options({}, '', 'Choose a client first')), { required: true })}
       </section>
       <section class="acc-sw-card acc-sw-dates">
         ${field(dateName, quote ? 'Quotation Date' : 'Invoice Date', input(dateName, existing ? existing[dateName] : today(), `type="date" max="${today()}"`), { required: true })}
@@ -457,11 +457,11 @@ async function docForm(box, kind, id, q) {
 
   const loadRequests = async (selected) => {
     if (!requestSelect) return;
-    if (!client) { requestSelect.innerHTML = options({}, '', 'No request: a manual invoice'); return; }
+    if (!client) { requestSelect.innerHTML = options({}, '', 'Choose a client first'); return; }
     const billable = await get('/api/accounts/billable' + query({ clientId: client.id }));
     // A draft's own request is billable to itself.
     if (existing && existing.requestId && !billable.some((r) => r.id === existing.requestId)) billable.unshift({ id: existing.requestId, requestNo: existing.requestNo, reports: '' });
-    requestSelect.innerHTML = options(Object.fromEntries(billable.map((r) => [' ' + r.id, `${r.requestNo}${r.reports !== '' ? ` · ${r.reports} report${r.reports === 1 ? '' : 's'}` : ''}`])), selected ? ' ' + selected : '', billable.length ? 'No request: a manual invoice' : 'No completed request to bill');
+    requestSelect.innerHTML = options(Object.fromEntries(billable.map((r) => [' ' + r.id, `${r.requestNo}${r.reports !== '' ? ` · ${r.reports} report${r.reports === 1 ? '' : 's'}` : ''}`])), selected ? ' ' + selected : '', billable.length ? 'Choose a request' : 'No completed request to bill');
   };
   const pickClient = async (c) => {
     client = c ? await get(`/api/clients/${c.id}`) : null;
@@ -517,6 +517,10 @@ async function docForm(box, kind, id, q) {
     const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null, gstRate: withGst ? num(form.elements.gstRate.value) : null, igst: withGst ? igst : null };
     const paid = !quote && how !== 'draft' && ((Number(form.elements.amount.value) || 0) + (Number(form.elements.tds.value) || 0)) > 0;
     const payment = paid ? { receiptDate: form.elements.receiptDate.value || null, amount: num(form.elements.amount.value) || 0, tds: num(form.elements.tds.value) || 0, mode: form.elements.mode.value, reference: form.elements.payReference.value.trim() || null } : null;
+    if (!quote && !requestSelect.value.trim()) {
+      $('[data-field="requestId"] .err', form).textContent = 'Choose the service request to bill';
+      return;
+    }
     const body = quote ? common : { ...common, requestId: num(requestSelect.value.trim()), issue: how !== 'draft', payment, withGst, clientGstin: withGst ? form.elements.clientGstin.value.trim().toUpperCase() || null : null };
     busy($(`.acc-sw-bar [data-save="${how}"]`, form), async () => {
       const r = existing ? await put(`${base}/${existing.id}`, body) : await post(base, body);
