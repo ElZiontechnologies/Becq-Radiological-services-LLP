@@ -43,7 +43,6 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-				.requestMatchers("/api/auth/setup").permitAll()
 				.requestMatchers("/error").permitAll()
 				.requestMatchers("/api/**").authenticated()
 				.anyRequest().denyAll())

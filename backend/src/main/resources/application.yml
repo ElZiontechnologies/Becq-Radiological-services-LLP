@@ -12,11 +12,17 @@ spring:
     password: ${DB_PASSWORD}
   flyway:
     locations: classpath:db/migration
+    # Each module has its own number range, so a lower number can arrive after a higher one has run.
+    out-of-order: true
   session:
     timeout: 30m
     jdbc:
       initialize-schema: never
       cleanup-cron: "0 */10 * * * *"
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   web:
     resources:
       # API only. The frontend has its own server (Vite in development, Nginx in production).
@@ -49,3 +55,10 @@ app:
     lock-minutes: 15
     ip-max-failures: 20
     ip-window-minutes: 15
+  vault:
+    # Encrypts the Credential Manager vault. Empty: the vault is unavailable.
+    key: ${VAULT_KEY:}
+  bootstrap-admin:
+    username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
