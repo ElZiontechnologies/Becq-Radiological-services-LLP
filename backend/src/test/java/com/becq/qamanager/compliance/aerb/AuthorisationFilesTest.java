@@ -70,4 +70,19 @@ class AuthorisationFilesTest {
 		assertThat(stored(made.fileId())).isZero();
 		assertThat(stored(edited.srfFileId())).isZero();
 	}
+
+	@Test
+	void searchFindsACertificateByNumberTypeOrRemarks() {
+		SessionUser user = admin();
+		String no = "S" + UUID.randomUUID().toString().substring(0, 10);
+		service.create(new AuthorisationForm("C_ARM", no, LocalDate.of(2025, 1, 1), LocalDate.of(2099, 12, 31), "needle remark"), null, null, user);
+
+		assertThat(service.list(1, no.toLowerCase()).items()).extracting(Authorisation::certificateNo).containsExactly(no);
+		assertThat(service.list(1, "needle remark").items()).extracting(Authorisation::certificateNo).contains(no);
+		assertThat(service.list(1, "c-arm").items()).isEmpty();
+		assertThat(service.list(1, "c arm").items()).extracting(Authorisation::certificateNo).contains(no);
+		assertThat(service.list(1, "%").items()).isEmpty();
+		assertThat(service.list(1, " ").total()).isGreaterThanOrEqualTo(1);
+		assertThat(service.list(1, null).total()).isGreaterThanOrEqualTo(1);
+	}
 }

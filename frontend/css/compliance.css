@@ -14,36 +14,24 @@
 .co-badge.expired { background: #fee2e2; color: #991b1b; }
 
 .co-form { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; background: var(--bg); }
-.co-form h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.co-form h3 { margin: 0 0 14px; font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; }
 .co-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .co-span { grid-column: 1 / -1; }
 .co-form input[type="file"] { box-shadow: none; padding: 6px; background: #fff; }
-.co-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.co-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 @media (max-width: 700px) {
   .co-grid { grid-template-columns: 1fr; }
 }
 
-/* Compliance dropdown in the sidebar */
-.nav .subnav { margin: 2px 0 6px 18px; padding-left: 10px; border-left: 1px solid var(--line); }
-.nav .subnav a { padding: 6px 10px; font-size: 13px; }
-
 .co-preview { padding: 18px; }
 .co-image { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; }
 
-/* Three-dot row menu */
-.co-menu { display: inline-block; vertical-align: middle; margin-left: 4px; text-align: left; }
-.co-menu summary { list-style: none; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; font-size: 18px; line-height: 1; color: var(--fg2); }
-.co-menu summary::-webkit-details-marker { display: none; }
-.co-menu summary:hover, .co-menu[open] summary { background: #f4f4f5; }
-.co-menu-list { position: fixed; z-index: 40; min-width: 140px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .18); }
-.co-menu-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
-.co-menu-list button:hover { background: #f4f4f5; }
-
 /* Popup form */
-.co-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .3); color: var(--fg); }
-.co-dialog::backdrop { background: rgba(9, 9, 11, .45); }
-.co-dialog .co-form { border: 0; margin: 0; padding: 22px; background: #fff; }
+/* Same card as the other modules' popups (#modal .dialog) */
+.co-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 18px; box-shadow: var(--float); color: var(--fg); animation: pop .28s var(--ease); }
+.co-dialog::backdrop { background: rgba(6, 22, 52, .32); backdrop-filter: blur(3px); }
+.co-dialog .co-form { border: 0; margin: 0; padding: 24px; background: #fff; }
 
 .co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; box-shadow: var(--sh); }
 
@@ -53,7 +41,6 @@
 .co-ic { width: 18px; height: 18px; }
 
 .co-dialog.co-viewer { width: min(960px, calc(100vw - 32px)); }
-.co-menu-list button.co-danger { color: var(--bad); }
 
 /* Delete file, add file, and the drop area */
 .co-unfile { color: var(--bad); }
@@ -81,3 +68,6 @@
 
 /* Under a table that grows: how many are shown, and Show more in the middle */
 .list-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 4px; color: var(--mut); font-size: 12.5px; }
+
+/* Four row actions in a login's Actions cell */
+#view .act-cell.wide { width: 150px; min-width: 150px; }

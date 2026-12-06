@@ -18,9 +18,6 @@
 /* The current page: logo-green icon and a short green bar at its left edge */
 .nav a.on::before { content: ''; position: absolute; left: -10px; top: 50%; width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent-fill); translate: 0 -50%; animation: nav-notch .4s cubic-bezier(.34, 1.45, .64, 1); }
 @keyframes nav-notch { from { transform: scaleY(0); } }
-.nav .subnav a { padding: 6px 10px; }
-.nav .subnav a.on { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
-.nav .subnav a.on::before { display: none; }
 /* Menu headings in the logo green (the darker shade, so the small text stays readable) */
 .nav .grp { position: relative; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .nav .logo { position: relative; padding: 6px 8px 16px; }
@@ -51,10 +48,6 @@
     content: ''; position: absolute; left: 6px; top: 50%; width: 24px; height: 2px; border-radius: 2px; background: var(--accent-fill); opacity: .55; transition: opacity .2s;
   }
   .nav:is(.peek, :has(:focus-visible)) .grp::before, .nav-pinned .nav .grp::before { opacity: 0; }
-
-  /* Compliance's sections only show with the labels */
-  .nav .subnav { display: none; }
-  .nav:is(.peek, :has(:focus-visible)) .subnav, .nav-pinned .nav .subnav { display: block; }
 
   /* Pin: top right of the open sidebar */
   .nav-pin {

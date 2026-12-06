@@ -50,7 +50,7 @@ import { settingsPage } from './vault/settings.js';
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))]]);
   addPages([...PAGES.keys()]);
 
-  /** Compliance sections, shown as a dropdown under Compliance in the sidebar. */
+  /** Compliance sections, listed directly under Security & Compliance in the sidebar. */
   const COMPLIANCE_SUBS = [['aerb', 'AERB'], ['instruments', 'NABL']];
   // Returns the key from the list above, never the text typed in the address.
   const complianceSub = (to) => (COMPLIANCE_SUBS.find((x) => x[0] === to.params[0]) || COMPLIANCE_SUBS[0])[0];
@@ -83,18 +83,17 @@ import { settingsPage } from './vault/settings.js';
         if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
         if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}<span class="lbl">${esc(l)}</span></a>`;
-        // Open only while a Compliance page is showing; choosing another module closes it
+        // No Compliance row of its own: AERB and NABL sit directly under Security & Compliance.
         const sub = complianceSub(route());
-        return `<a href="#compliance/${sub}" class="${k === cur ? 'on' : ''}" aria-expanded="${k === cur}">${svg}<span class="lbl">${esc(l)}</span></a>` +
-          (k === cur ? '<div class="subnav">' + COMPLIANCE_SUBS.map(([sk, sl]) =>
-            `<a href="#compliance/${sk}" class="${sk === sub ? 'on' : ''}">${esc(sl)}</a>`).join('') + '</div>' : '');
+        return COMPLIANCE_SUBS.map(([sk, sl]) =>
+          `<a href="#compliance/${sk}" class="${k === cur && sk === sub ? 'on' : ''}">${svg}<span class="lbl">${esc(sl)}</span></a>`).join('');
       }).join('') +
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
   }
 
   function render() {
     const to = route();
-    const l = to.key === 'compliance' ? 'Compliance / ' + COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
+    const l = to.key === 'compliance' ? COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     renderNav();
     $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';

@@ -59,7 +59,7 @@ class InstrumentServiceIT {
 		service.delete(removedId, user);
 		assertThatThrownBy(() -> service.delete(removedId, user)).hasMessageContaining("not found");
 		assertThatThrownBy(() -> service.get(removedId)).hasMessageContaining("not found");
-		assertThat(service.list(9999).items()).isNotNull();
+		assertThat(service.list(9999, null).items()).isNotNull();
 		assertThat(jdbc.sql("SELECT count(*) FROM stored_file WHERE id = :id").param("id", again.fileId())
 			.query(Integer.class).single()).isZero();
 	}

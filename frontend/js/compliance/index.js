@@ -2,11 +2,11 @@
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
 import { renderInstruments } from './instruments.js';
-import { rowMenu } from './menu.js';
 import { findTestReports } from './testReports.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
 import { growingList } from './list.js';
-import { pageHead, skeleton } from '../core.js';
+import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
+import { debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -19,6 +19,7 @@ const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expi
 
 let ctx = null;       // { api, esc, me }
 let pages = 1;       // how many pages of certificates are open
+let search = '';     // what the search box holds
 const reports = new Map();   // test reports by certificate number, from QA & Reports
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
@@ -78,9 +79,13 @@ const FILE_TYPES = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 
 async function renderAerb(body) {
   body.innerHTML = pageHead('AERB', canEdit() ? '<button class="btn pri" id="coAdd">+ Add certificate</button>' : '') +
+    `<div class="filters">${searchBox('Search certificate number, type or remarks', search)}</div>` +
     `<div id="coForm"></div><div id="coList">${skeleton(5)}</div><div data-preview></div>`;
 
   if (canEdit()) body.querySelector('#coAdd').addEventListener('click', () => openForm(body, null));
+  // The search runs on the server over every certificate, not only the rows on screen.
+  const type = debounce(() => loadList(body));
+  body.querySelector('[data-search]').addEventListener('input', (e) => { search = e.target.value.trim(); pages = 1; type(); });
   loadList(body);
 }
 
@@ -91,10 +96,10 @@ function loadList(body) {
   const { esc, api } = ctx;
   const preview = body.querySelector('[data-preview]');
   growingList(body.querySelector('#coList'), {
-    word: 'certificate', none: 'No certificates yet.', pages, keep: (n) => { pages = n; },
-    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'AERB certificate', 'SRF certificate', 'Test report', ...(canEdit() ? [''] : [])],
+    word: 'certificate', none: search ? 'No certificate matches this search.' : 'No certificates yet.', pages, keep: (n) => { pages = n; },
+    heads: ['S.No', 'Type', 'Certificate no.', 'Valid from', 'Valid until', 'Status', 'AERB certificate', 'SRF form', 'Test report', ...(canEdit() ? ['Actions'] : [])],
     fetch: async (page) => {
-      const r = await api(`${BASE}?page=${page}`);
+      const r = await api(`${BASE}${query({ q: search, page })}`);
       if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
       // What QA & Reports knows now replaces what was read before, so a removed test report disappears.
       const numbers = r.data.items.map((a) => a.certificateNo);
@@ -114,7 +119,7 @@ function loadList(body) {
       <td>${fileCell(a, esc, canEdit())}</td>
       <td>${fileCell(srfOf(a), esc, canEdit(), 'srf')}</td>
       <td>${report && report.fileId ? fileCell({ id: a.id, fileId: Number(report.fileId), fileName: String(report.fileName || '') }, esc, false, 'report') : '<span class="co-sub">–</span>'}</td>
-      ${canEdit() ? `<td class="right">${rowMenu(`<button data-edit="${a.id}">Edit</button><button class="co-danger" data-delete="${a.id}">Delete</button>`)}</td>` : ''}
+      ${canEdit() ? `<td class="act-cell">${rowActions(a.certificateNo, a.id, [{ icon: 'edit', label: 'Edit', act: 'edit' }, { icon: 'delete', label: 'Delete' }])}</td>` : ''}
     </tr>`;
     },
     wire: (box, rows, reload) => {
@@ -126,18 +131,16 @@ function loadList(body) {
         const file = slot === 'srf' ? srfOf(row) : slot === 'report' ? reports.get(row.certificateNo) : row;
         viewFile(preview, file, row.certificateNo, esc);
       }));
-      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(body, find(b.dataset.edit))));
-      box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => remove(body, find(b.dataset.delete))));
+      if (canEdit()) wireRowActions(box, (id) => remove(body, find(id)), (act, id) => openForm(body, find(id)));
     }
   });
 }
 
-async function remove(body, a) {
-  if (!confirm(`Delete certificate ${a.certificateNo}? Its files are deleted too. This can't be undone.`)) return;
-  const r = await ctx.api(`${BASE}/${a.id}`, { method: 'DELETE' });
-  if (!r.ok) alert((r.data && r.data.error) || 'Could not delete.');
-  loadList(body);
-}
+/** Delete with the certificate number typed, as the other modules do. */
+const remove = (body, a) => confirmDelete({
+  title: `Delete ${a.certificateNo}`, note: "Its AERB and SRF files are deleted too. This can't be undone.",
+  word: a.certificateNo, what: 'certificate', remove: () => del(`${BASE}/${a.id}`), done: () => loadList(body)
+});
 
 /** A file field of the card; name is the form part the server reads. */
 function fileField(id, name, label, current) {
@@ -150,7 +153,7 @@ function openForm(body, a) {
   const box = body.querySelector('#coForm');
   const v = (x) => esc(x == null ? '' : x);
   const form = openDialog(box, `<form class="form co-form" novalidate>
-    <h4>${a ? 'Edit certificate' : 'Add certificate'}</h4>
+    <h3>${a ? 'Edit certificate' : 'Add certificate'}</h3>
     <div class="co-grid">
       <div><label for="cfType">Type</label><select id="cfType" name="authorisationType" required><option value="">Choose type</option>${Object.entries(TYPE_LABELS)
         .map(([k, l]) => `<option value="${k}"${a && a.authorisationType === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="err" data-err="authorisationType"></div></div>
@@ -158,12 +161,12 @@ function openForm(body, a) {
       <div><label for="cfFrom">Valid from</label><input id="cfFrom" name="validFrom" type="date" value="${v(a && a.validFrom)}" required><div class="err" data-err="validFrom"></div></div>
       <div><label for="cfUntil">Valid until</label><input id="cfUntil" name="validUntil" type="date" value="${v(a && a.validUntil)}" required><div class="err" data-err="validUntil"></div></div>
       ${fileField('cfFile', 'file', 'AERB certificate', a && a.fileName)}
-      ${fileField('cfSrf', 'srfFile', 'SRF certificate', a && a.srfFileName)}
+      ${fileField('cfSrf', 'srfFile', 'SRF form', a && a.srfFileName)}
       <div class="co-span"><label for="cfReport">Test report</label><input id="cfReport" value="Comes from QA &amp; Reports by the certificate number" disabled></div>
       <div class="co-span"><label for="cfRemarks">Remarks</label><input id="cfRemarks" name="remarks" maxlength="500" value="${v(a && a.remarks)}"><div class="err" data-err="remarks"></div></div>
     </div>
     <div class="err" data-err="_"></div>
-    <div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div>
+    <div class="co-form-actions"><button type="button" class="btn" data-cancel>Close</button><button class="btn pri" data-save>Save</button></div>
   </form>`);
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
   form.querySelector('#cfType').focus();

@@ -1,9 +1,9 @@
 // Testing equipments. No inline styles (CSP).
 
-import { rowMenu } from './menu.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
 import { growingList } from './list.js';
-import { pageHead, skeleton } from '../core.js';
+import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
+import { debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -12,22 +12,27 @@ const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
 export function renderInstruments(body, h) {
   const { esc, api } = h.ctx;
   let pages = 1;
+  let search = '';
   body.innerHTML = pageHead('NABL', h.canEdit ? '<button class="btn pri" data-add>+ Add equipment</button>' : '') +
+    `<div class="filters">${searchBox('Search name, type, make or serial number', search)}</div>` +
     `<div data-form></div><div data-list>${skeleton(5)}</div><div data-preview></div>`;
   const list = body.querySelector('[data-list]');
   const formBox = body.querySelector('[data-form]');
   const preview = body.querySelector('[data-preview]');
   if (h.canEdit) body.querySelector('[data-add]').addEventListener('click', () => instrumentForm(null));
+  // The search runs on the server over every record, not only the rows on screen.
+  const type = debounce(() => load());
+  body.querySelector('[data-search]').addEventListener('input', (e) => { search = e.target.value.trim(); pages = 1; type(); });
 
   const badge = (i) => `<span class="co-badge ${i.status.toLowerCase()}">${LABEL[i.status]}</span>`;
   const file = (x) => fileCell(x, esc, h.canEdit);
 
   function load() {
     growingList(list, {
-      word: 'equipment', none: 'No equipment yet.', pages, keep: (n) => { pages = n; },
-      heads: ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ...(h.canEdit ? [''] : [])],
+      word: 'equipment', none: search ? 'No equipment matches this search.' : 'No equipment yet.', pages, keep: (n) => { pages = n; },
+      heads: ['S.No', 'Instrument', 'Make', 'Serial no.', 'Valid until', 'Status', 'Certificate', ...(h.canEdit ? ['Actions'] : [])],
       fetch: async (page) => {
-        const r = await api(`${BASE}?page=${page}`);
+        const r = await api(`${BASE}${query({ q: search, page })}`);
         if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load instruments.');
         return r.data;
       },
@@ -35,7 +40,7 @@ export function renderInstruments(body, h) {
         <td class="num">${no}</td>
         <td>${esc(i.name)}<div class="co-sub">${esc(i.instrumentType)}</div></td><td>${esc(i.make)}</td><td class="nw">${esc(i.serialNo)}</td>
         <td class="nw">${i.validUntil ? `${h.fmtDate(i.validUntil)}<div class="co-sub">${h.daysText(i)}</div>` : '–'}</td><td>${badge(i)}</td><td>${file(i)}</td>
-        ${h.canEdit ? `<td class="right">${rowMenu(`<button data-edit="${i.id}">Edit</button><button class="co-danger" data-delete="${i.id}">Delete</button>`)}</td>` : ''}</tr>`,
+        ${h.canEdit ? `<td class="act-cell">${rowActions(i.serialNo, i.id, [{ icon: 'edit', label: 'Edit', act: 'edit' }, { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`,
       wire: (box, rows, reload) => {
         const find = (id) => rows.find((i) => i.id === Number(id));
         wireFiles(box, { rows, base: BASE, host: () => preview, api, sendForm: h.sendForm, reload });
@@ -43,23 +48,24 @@ export function renderInstruments(body, h) {
           const x = find(b.dataset.view);
           viewFile(preview, x, x.serialNo, esc);
         }));
-        box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => instrumentForm(find(b.dataset.edit))));
-        box.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
-          const i = find(b.dataset.delete);
-          if (!confirm(`Delete ${i.name} (${i.serialNo})? Its certificate is deleted too. This can't be undone.`)) return;
-          const x = await api(`${BASE}/${i.id}`, { method: 'DELETE' });
-          if (!x.ok) alert((x.data && x.data.error) || 'Could not delete.');
-          reload();
-        }));
+        if (h.canEdit) {
+          wireRowActions(box, (id) => {
+            const i = find(id);
+            confirmDelete({
+              title: `Delete ${i.serialNo}`, note: "Its certificate is deleted too. This can't be undone.",
+              word: i.serialNo, what: 'equipment', remove: () => del(`${BASE}/${i.id}`), done: reload
+            });
+          }, (act, id) => instrumentForm(find(id)));
+        }
       }
     });
   }
 
   /** fields: [name, label, type, required, value] */
   function form(box, title, fields, path, method, done) {
-    const f = openDialog(box, `<form class="form co-form" novalidate><h4>${esc(title)}</h4><div class="co-grid">${fields.map(([n, l, t, req, v]) => `<div><label>${esc(l)}${req ? ' *' : ''}</label>${
+    const f = openDialog(box, `<form class="form co-form" novalidate><h3>${esc(title)}</h3><div class="co-grid">${fields.map(([n, l, t, req, v]) => `<div><label>${esc(l)}${req ? ' *' : ''}</label>${
       `<input name="${n}" type="${t}" value="${esc(v || '')}"${t === 'file' ? ' accept=".pdf,.jpg,.jpeg,.png"' : ''}>`}<div class="err" data-err="${n}"></div></div>`).join('')}</div>
-      <div class="err" data-err="_"></div><div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save>Save</button></div></form>`);
+      <div class="err" data-err="_"></div><div class="co-form-actions"><button type="button" class="btn" data-cancel>Close</button><button class="btn pri" data-save>Save</button></div></form>`);
     f.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();

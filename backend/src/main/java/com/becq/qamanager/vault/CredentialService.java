@@ -202,6 +202,14 @@ public class CredentialService {
 		audit.record(user, "PASSWORD_CHANGED", from, id, owner.clientId(), owner.equipmentId(), null);
 	}
 
+	@Transactional
+	public void delete(SessionUser user, long id, ClientInfo from) {
+		access.requireAdmin(user);
+		Owner owner = owner(id);
+		jdbc.sql("DELETE FROM vault_credential WHERE id = :id").param("id", id).update();
+		audit.record(user, "CREDENTIAL_DELETED", from, id, owner.clientId(), owner.equipmentId(), null);
+	}
+
 	/** The encrypted password is tied to its row, so it cannot be moved under another login. */
 	private byte[] seal(String password, long id) {
 		return crypto.encrypt(password.getBytes(StandardCharsets.UTF_8), purpose(id));

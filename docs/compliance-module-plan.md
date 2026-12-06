@@ -21,7 +21,7 @@ BECQ calibrates hospital X-ray, CT and C-Arm machines and issues QA reports. Com
 ## 3. Built
 All Compliance tables are created by one migration, `V20__compliance_foundation.sql`.
 - **Foundation:** `compliance_audit` (append-only), `stored_file`, `FileStorageService`, `GET /api/files/{id}` (Compliance readers only).
-- **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, the AERB certificate file, the SRF certificate file (`/{id}/srf-file`), remarks. The row also shows the test report, read from QA & Reports by certificate number (`GET /api/qa-reports/test-reports?certificateNo=...`, shape in `testReports.js`); nothing is uploaded for it and the page works without that module. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
+- **AERB CO-01:** BECQ's AERB certificate. Type (9 modalities), certificate number, valid from/until, the AERB certificate file, the SRF form file (`/{id}/srf-file`), remarks. The row also shows the test report, read from QA & Reports by certificate number (`GET /api/qa-reports/test-reports?certificateNo=...`, shape in `testReports.js`); nothing is uploaded for it and the page works without that module. Status Valid / Expiring (60 days) / Expired. Add, edit, delete; every change audited.
 
 ## 4. AERB: still to build (needs the CRM tables on `main`)
 | ID | Feature | Source | Key rule |

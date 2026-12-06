@@ -12,6 +12,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAudit;
 import com.becq.qamanager.compliance.common.ComplianceException;
 import com.becq.qamanager.compliance.common.IndiaToday;
+import com.becq.qamanager.compliance.common.Like;
 import com.becq.qamanager.compliance.common.Paged;
 import com.becq.qamanager.compliance.common.ValidityStatus;
 import com.becq.qamanager.compliance.files.FileStorageService;
@@ -62,10 +63,19 @@ public class AuthorisationService {
 		this.today = today;
 	}
 
-	public Paged<Authorisation> list(int wanted) {
-		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation").query(Long.class).single();
+	/** The certificates, or those whose number, type or remarks contain the search text. */
+	public Paged<Authorisation> list(int wanted, String search) {
+		String where = " WHERE (:all OR a.certificate_no ILIKE :like OR replace(a.authorisation_type, '_', ' ') ILIKE :like"
+				+ " OR coalesce(a.remarks, '') ILIKE :like)";
+		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation a" + where)
+			.param("all", Like.blank(search))
+			.param("like", Like.containing(search))
+			.query(Long.class)
+			.single();
 		int page = Paged.clamp(wanted, total);
-		List<Authorisation> items = jdbc.sql(SELECT + " ORDER BY a.valid_until, a.id LIMIT :size OFFSET :skip")
+		List<Authorisation> items = jdbc.sql(SELECT + where + " ORDER BY a.valid_until, a.id LIMIT :size OFFSET :skip")
+			.param("all", Like.blank(search))
+			.param("like", Like.containing(search))
 			.param("size", Paged.SIZE)
 			.param("skip", (long) (page - 1) * Paged.SIZE)
 			.query((rs, n) -> map(rs))

@@ -72,6 +72,7 @@ async function call(path, options) {
 export const get = (path) => call(path);
 export const post = (path, body, options = {}) => call(path, { method: 'POST', body, ...options });
 export const put = (path, body) => call(path, { method: 'PUT', body });
+export const del = (path) => call(path, { method: 'DELETE' });
 
 /** Builds "?a=1&b=2" from the values that are set. */
 export function query(params) {
