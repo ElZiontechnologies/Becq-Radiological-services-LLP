@@ -9,7 +9,7 @@ import java.util.List;
 public record PhantomTest() implements QaTest<PhantomTest.Readings> {
 
 	public record Readings(String kvp, String mas, String fib, String cal, String mass, String na)
-			implements QaTest.Readings {
+			implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "phantom"; }

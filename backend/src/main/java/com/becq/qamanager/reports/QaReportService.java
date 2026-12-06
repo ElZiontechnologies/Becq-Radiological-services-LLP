@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** QA report workflow: draft → submitted → (returned →) issued → superseded by an amendment. */
 @Service
-public class ReportService {
+public class QaReportService {
 
 	/** Which reports each list tab shows. */
 	public enum Tab {
@@ -52,7 +52,7 @@ public class ReportService {
 	private final ReportEvaluator evaluator;
 	private final JsonMapper mapper;
 
-	public ReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
+	public QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
 			JsonMapper mapper) {
 		this.reports = reports;
 		this.settings = settings;

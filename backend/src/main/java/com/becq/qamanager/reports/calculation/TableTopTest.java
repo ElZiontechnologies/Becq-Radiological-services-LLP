@@ -13,7 +13,7 @@ public record TableTopTest() implements QaTest<TableTopTest.Readings> {
 
 	/** {@code dist}: focus to table top (cm); {@code rate}: cGy/min; {@code aec}: {@link #WITH_AEC} or {@link #WITHOUT_AEC}. */
 	public record Readings(String dist, String kvp, String ma, String rate, String aec, String na)
-			implements QaTest.Readings {
+			implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "tabletop"; }

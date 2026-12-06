@@ -28,7 +28,7 @@ public record LeakageTest(int workload, BigDecimal limitMgy, boolean collimator,
 
 	/** {@code tube}/{@code coll}: left, right, front, back and top readings in mR/h. */
 	public record Readings(String ffd, String kvp, String ma, String time, String workload, List<String> tube,
-			List<String> coll, String na) implements QaTest.Readings {
+			List<String> coll, String na) implements QaTest.ReadingSet {
 		public Readings {
 			tube = tube == null ? List.of() : tube;
 			coll = coll == null ? List.of() : coll;

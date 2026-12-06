@@ -9,7 +9,7 @@ import java.util.Map;
 /** CBCT dose index against the manufacturer's stated value. */
 public record CtdiTest() implements QaTest<CtdiTest.Readings> {
 
-	public record Readings(String kvp, String ma, String stated, String measured, String na) implements QaTest.Readings {
+	public record Readings(String kvp, String ma, String stated, String measured, String na) implements QaTest.ReadingSet {
 	}
 
 	private static final BigDecimal LIMIT_PCT = of("20");

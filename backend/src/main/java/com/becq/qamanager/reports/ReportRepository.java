@@ -101,14 +101,14 @@ class ReportRepository {
 	}
 
 	/** Number of tests per modality, in total and still being entered. */
-	Map<Modality, ReportService.ModalityCount> countByModality() {
+	Map<Modality, QaReportService.ModalityCount> countByModality() {
 		return jdbc.sql("""
 				SELECT modality, count(*) AS total, count(*) FILTER (WHERE status IN ('DRAFT', 'RETURNED')) AS in_progress
 				FROM qa_report GROUP BY modality""")
-			.query((rs, n) -> new ReportService.ModalityCount(Modality.valueOf(rs.getString("modality")),
+			.query((rs, n) -> new QaReportService.ModalityCount(Modality.valueOf(rs.getString("modality")),
 					rs.getLong("total"), rs.getLong("in_progress")))
 			.list().stream()
-			.collect(Collectors.toMap(ReportService.ModalityCount::modality, c -> c));
+			.collect(Collectors.toMap(QaReportService.ModalityCount::modality, c -> c));
 	}
 
 	boolean hasOpenAmendment(long id) {

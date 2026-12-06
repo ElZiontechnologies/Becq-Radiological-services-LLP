@@ -33,15 +33,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
 	private final LoginService loginService;
-	private final SetupService setupService;
+	private final FirstAdminService firstAdminService;
 	private final SecurityContextRepository securityContextRepository;
 	private final CsrfTokenRepository csrfTokenRepository;
 	private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
 
-	public AuthController(LoginService loginService, SetupService setupService,
+	public AuthController(LoginService loginService, FirstAdminService firstAdminService,
 			SecurityContextRepository securityContextRepository, CsrfTokenRepository csrfTokenRepository) {
 		this.loginService = loginService;
-		this.setupService = setupService;
+		this.firstAdminService = firstAdminService;
 		this.securityContextRepository = securityContextRepository;
 		this.csrfTokenRepository = csrfTokenRepository;
 	}
@@ -77,7 +77,7 @@ public class AuthController {
 	/** True until the first administrator has been created. */
 	@GetMapping("/setup")
 	public Map<String, Boolean> setupStatus() {
-		return Map.of("required", setupService.isRequired());
+		return Map.of("required", firstAdminService.isRequired());
 	}
 
 	/** Creates the first administrator and signs them in. Refused once any account exists. */
@@ -85,12 +85,12 @@ public class AuthController {
 	public ResponseEntity<Map<String, Object>> setup(@Valid @RequestBody SetupRequest body,
 			HttpServletRequest request, HttpServletResponse response) {
 
-		return switch (setupService.createFirstAdmin(body, ClientInfo.from(request))) {
+		return switch (firstAdminService.createFirstAdmin(body, ClientInfo.from(request))) {
 			case SetupResult.Created created -> {
 				startSession(created.user(), request, response);
 				yield ResponseEntity.ok(Map.of("user", view(created.user())));
 			}
-			case SetupResult.AlreadyDone done ->
+			case SetupResult.AlreadyDone() ->
 				error(HttpStatus.CONFLICT, "An administrator already exists. Sign in instead.");
 			case SetupResult.Rejected rejected -> error(HttpStatus.BAD_REQUEST, rejected.reason());
 		};

@@ -55,9 +55,9 @@ public class ReportController {
 	public record ModalityDefinition(Modality key, String name, String equipmentType, List<TestDefinition> tests) {
 	}
 
-	private final ReportService service;
+	private final QaReportService service;
 
-	public ReportController(ReportService service) {
+	public ReportController(QaReportService service) {
 		this.service = service;
 	}
 
@@ -71,8 +71,8 @@ public class ReportController {
 	}
 
 	@GetMapping
-	public ReportService.Page list(@AuthenticationPrincipal SessionUser user,
-			@RequestParam(defaultValue = "REVIEW") ReportService.Tab tab,
+	public QaReportService.Page list(@AuthenticationPrincipal SessionUser user,
+			@RequestParam(defaultValue = "REVIEW") QaReportService.Tab tab,
 			@RequestParam(required = false) Modality modality,
 			@RequestParam(required = false) @Size(max = 100) String search,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
@@ -81,7 +81,7 @@ public class ReportController {
 	}
 
 	@GetMapping("/modality-counts")
-	public List<ReportService.ModalityCount> modalityCounts(@AuthenticationPrincipal SessionUser user) {
+	public List<QaReportService.ModalityCount> modalityCounts(@AuthenticationPrincipal SessionUser user) {
 		return service.countsByModality(user);
 	}
 

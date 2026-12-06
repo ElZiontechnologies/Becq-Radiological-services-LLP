@@ -27,7 +27,7 @@ public record ConsistencyTest(int readings, String mas, List<String> kvps, Strin
 		this(readings, "", List.of(), "mGy");
 	}
 
-	public record Readings(String ffd, List<Row> rows, String na) implements QaTest.Readings {
+	public record Readings(String ffd, List<Row> rows, String na) implements QaTest.ReadingSet {
 		public Readings {
 			rows = rows == null ? List.of() : rows;
 		}

@@ -11,7 +11,7 @@ public record MammoHvlTest() implements QaTest<MammoHvlTest.Readings> {
 
 	/** {@code comp}: aluminium equivalence of the compression device, for the record only. */
 	public record Readings(String kvp, String mas, String target, String hvl, String comp, String na)
-			implements QaTest.Readings {
+			implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "hvlm"; }

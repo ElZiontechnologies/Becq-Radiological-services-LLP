@@ -9,7 +9,7 @@ import java.util.Map;
 /** Total filtration against the minimum for the kVp it was measured at. */
 public record FiltrationTest(String kvp) implements QaTest<FiltrationTest.Readings> {
 
-	public record Readings(String kvp, String tf, String hvl, String na) implements QaTest.Readings {
+	public record Readings(String kvp, String tf, String hvl, String na) implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "filtration"; }

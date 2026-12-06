@@ -34,7 +34,7 @@ class ReportExceptionHandler {
 
 	/** A ULR already used (the next ULR number was set too low) or a second amendment started at the same moment. */
 	@ExceptionHandler(DuplicateKeyException.class)
-	ResponseEntity<Map<String, Object>> duplicate(DuplicateKeyException e) {
+	ResponseEntity<Map<String, Object>> duplicate() {
 		return error(HttpStatus.CONFLICT, "This conflicts with an existing report. If the ULR is already used, "
 				+ "set the next ULR number in Report settings.");
 	}
@@ -58,7 +58,7 @@ class ReportExceptionHandler {
 	}
 
 	@ExceptionHandler({ HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class })
-	ResponseEntity<Map<String, Object>> unreadable(Exception e) {
+	ResponseEntity<Map<String, Object>> unreadable() {
 		return error(HttpStatus.BAD_REQUEST, "The request could not be read");
 	}
 

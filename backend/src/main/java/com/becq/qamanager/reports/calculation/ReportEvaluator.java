@@ -51,7 +51,7 @@ public class ReportEvaluator {
 		return new Evaluation(overall, sections);
 	}
 
-	private <R extends QaTest.Readings> Evaluation.Section section(QaTest<R> test, JsonNode all) {
+	private <R extends QaTest.ReadingSet> Evaluation.Section section(QaTest<R> test, JsonNode all) {
 		R readings = read(test, all);
 		String reason = readings.na();
 		if (reason != null && !reason.isBlank()) {
@@ -62,7 +62,7 @@ public class ReportEvaluator {
 				test.evaluate(readings), test.calcs(readings));
 	}
 
-	private <R extends QaTest.Readings> R read(QaTest<R> test, JsonNode readings) {
+	private <R extends QaTest.ReadingSet> R read(QaTest<R> test, JsonNode readings) {
 		JsonNode node = readings == null ? null : readings.get(test.key());
 		if (node == null || !node.isObject()) {
 			return test.defaults();

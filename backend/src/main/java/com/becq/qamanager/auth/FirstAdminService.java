@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
  * administrator. Once any account exists, setup is closed for good.
  */
 @Service
-public class SetupService {
+public class FirstAdminService {
 
 	private static final String USERNAME_PATTERN = "[a-z0-9._-]{3,64}";
 
@@ -23,7 +23,7 @@ public class SetupService {
 	private final PasswordEncoder passwordEncoder;
 	private final AuthAuditService audit;
 
-	public SetupService(JdbcClient jdbc, PasswordEncoder passwordEncoder, AuthAuditService audit) {
+	public FirstAdminService(JdbcClient jdbc, PasswordEncoder passwordEncoder, AuthAuditService audit) {
 		this.jdbc = jdbc;
 		this.passwordEncoder = passwordEncoder;
 		this.audit = audit;

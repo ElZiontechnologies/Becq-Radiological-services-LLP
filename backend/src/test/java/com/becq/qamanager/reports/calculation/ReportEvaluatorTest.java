@@ -62,11 +62,11 @@ class ReportEvaluatorTest {
 					section.key(), r.name(), r.status().name(), r.tolerance(), r.specified(), r.measured() }))
 			.toList();
 		JsonNode wanted = expected.get("results");
-		assertThat(actual).hasSize(wanted.size());
+		assertThat(actual).as(name).hasSize(wanted.size());
 		for (int i = 0; i < actual.size(); i++) {
 			String[] a = actual.get(i);
 			JsonNode w = wanted.get(i);
-			assertThat(a).as("result %d", i).startsWith(w.get("key").asString(), w.get("name").asString(),
+			assertThat(a).as("%s: result %d", name, i).startsWith(w.get("key").asString(), w.get("name").asString(),
 					w.get("status").asString(), w.get("tolerance").asString(), w.get("specified").asString());
 			assertSameDisplay(w.get("measured").asString().replaceFirst("^ · ", ""), a[5]);
 		}
@@ -76,7 +76,7 @@ class ReportEvaluatorTest {
 			JsonNode expectedCalcs = calcs.get(section.key());
 			if (expectedCalcs != null) {
 				expectedCalcs.properties().forEach(e -> assertThat(section.calcs().get(e.getKey()))
-					.as("%s %s", section.key(), e.getKey())
+					.as("%s: %s %s", name, section.key(), e.getKey())
 					.satisfies(actualCalc -> assertSameDisplay(e.getValue().asString(), actualCalc)));
 			}
 		}

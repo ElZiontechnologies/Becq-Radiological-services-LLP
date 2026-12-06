@@ -8,7 +8,7 @@ import java.util.List;
 /** Smallest hole clearly resolved on the monitor. */
 public record LowContrastTest() implements QaTest<LowContrastTest.Readings> {
 
-	public record Readings(String kvp, String val, String na) implements QaTest.Readings {
+	public record Readings(String kvp, String val, String na) implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "lowc"; }

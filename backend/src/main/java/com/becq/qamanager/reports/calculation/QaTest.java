@@ -8,9 +8,9 @@ import java.util.Map;
  * modality sets (for example the kVp tolerance), with a nested {@code Readings} record for what the
  * engineer types. Readings are kept as text exactly as typed; empty cells mean "not entered".
  */
-public interface QaTest<R extends QaTest.Readings> {
+public interface QaTest<R extends QaTest.ReadingSet> {
 
-	interface Readings {
+	interface ReadingSet {
 		/** Why the test was not done ("Not applicable", "Not feasible in this machine"), or blank. */
 		String na();
 	}

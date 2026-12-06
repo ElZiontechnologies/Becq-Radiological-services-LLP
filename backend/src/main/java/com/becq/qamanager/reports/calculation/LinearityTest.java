@@ -29,7 +29,7 @@ public record LinearityTest(String unit, String kvp, String readingUnit) impleme
 	}
 
 	/** {@code time}: the fixed time (or mA for the timer test) used for every row. */
-	public record Readings(String ffd, String kvp, String time, List<Row> rows, String na) implements QaTest.Readings {
+	public record Readings(String ffd, String kvp, String time, List<Row> rows, String na) implements QaTest.ReadingSet {
 		public Readings {
 			rows = rows == null ? List.of() : rows;
 		}

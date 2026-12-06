@@ -7,7 +7,7 @@ import java.util.List;
 
 public record BeamAlignmentTest() implements QaTest<BeamAlignmentTest.Readings> {
 
-	public record Readings(String ffd, String kvp, String mas, String tilt, String na) implements QaTest.Readings {
+	public record Readings(String ffd, String kvp, String mas, String tilt, String na) implements QaTest.ReadingSet {
 	}
 
 	private static final BigDecimal LIMIT_DEGREES = of("1.5");

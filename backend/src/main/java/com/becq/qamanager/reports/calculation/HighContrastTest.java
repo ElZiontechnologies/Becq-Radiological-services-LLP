@@ -8,7 +8,7 @@ import java.util.List;
 /** Finest bar pattern resolved on the monitor. */
 public record HighContrastTest() implements QaTest<HighContrastTest.Readings> {
 
-	public record Readings(String kvp, String val, String na) implements QaTest.Readings {
+	public record Readings(String kvp, String val, String na) implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "highc"; }

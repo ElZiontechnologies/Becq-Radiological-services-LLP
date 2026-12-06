@@ -48,7 +48,7 @@ public record SurveyTest(int workload, List<Location> locations) implements QaTe
 
 	/** {@code valid}: "Yes"/"No", the survey meter's calibration is valid; {@code meter}: make and type. */
 	public record Readings(String valid, String meter, String ma, String kvp, String time, String workload,
-			List<Row> rows, String na) implements QaTest.Readings {
+			List<Row> rows, String na) implements QaTest.ReadingSet {
 		public Readings {
 			rows = rows == null ? List.of() : rows.stream().limit(MAX_LOCATIONS).toList();
 		}

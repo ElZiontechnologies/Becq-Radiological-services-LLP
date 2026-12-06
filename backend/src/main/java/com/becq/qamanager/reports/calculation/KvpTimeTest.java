@@ -34,7 +34,7 @@ public record KvpTimeTest(BigDecimal kvpTolerance, List<String> stations, List<S
 
 	/** {@code timeApplies} is {@link #MEASURED} or the reason the time was not measured. */
 	public record Readings(String ffd, String timeApplies, List<String> st, List<Row> rows, String na)
-			implements QaTest.Readings {
+			implements QaTest.ReadingSet {
 		public Readings {
 			st = st == null ? List.of() : st;
 			rows = rows == null ? List.of() : rows;

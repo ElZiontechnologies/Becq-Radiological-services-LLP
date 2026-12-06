@@ -9,7 +9,7 @@ import java.util.Map;
 /** Congruence of the radiation and optical fields, as % of FFD. */
 public record CongruenceTest() implements QaTest<CongruenceTest.Readings> {
 
-	public record Readings(String ffd, String kvp, String mas, String x, String y, String na) implements QaTest.Readings {
+	public record Readings(String ffd, String kvp, String mas, String x, String y, String na) implements QaTest.ReadingSet {
 	}
 
 	private static final BigDecimal LIMIT_PCT = of("2");

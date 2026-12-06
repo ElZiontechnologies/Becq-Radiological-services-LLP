@@ -11,7 +11,7 @@ import java.util.Map;
 public record FocalSpotTest() implements QaTest<FocalSpotTest.Readings> {
 
 	/** {@code ss}/{@code sm}: small focus stated/measured; {@code ls}/{@code lm}: large focus. */
-	public record Readings(String ffd, String ss, String sm, String ls, String lm, String na) implements QaTest.Readings {
+	public record Readings(String ffd, String ss, String sm, String ls, String lm, String na) implements QaTest.ReadingSet {
 	}
 
 	@Override public String key() { return "focal"; }
