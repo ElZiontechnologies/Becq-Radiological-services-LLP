@@ -15,10 +15,10 @@ globalThis.crmFlow = async (page) => {
   const text = (selector) => page.locator(selector).first().innerText();
 
   // Refused saves (4xx) are logged by the browser itself, a dropped live-reload connection by the dev server, and the
-  // headless browser's GPU driver notes about the sign-in page's WebGL glow ("GL Driver Message") by the browser too.
+  // headless browser's GPU driver notes about the sign-in page's WebGL glow ("GL Driver Message", the software-WebGL fallback notice) by the browser too.
   // Everything else in the console is a problem.
   page.on('console', (m) => {
-    if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d|GL Driver Message/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text());
+    if (['error', 'warning'].includes(m.type()) && !/status of 4\d\d|GL Driver Message|GroupMarkerNotSet|fallback to software WebGL/.test(m.text()) && !m.location().url.includes('/@vite/client')) problems.push(m.text());
   });
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message));
   // Leaving a typed form asks with confirm(); the flow says yes unless a check wants to stay. The Playwright MCP tool stops
@@ -194,8 +194,9 @@ globalThis.crmFlow = async (page) => {
   await attempt('import', async () => {
     await open('equipment-register/import');
     await page.click('[data-sample]');
-    await page.click('[data-check]');
+    // Every column matches by itself, so the wizard checks the rows without asking.
     await page.locator('[data-import]').waitFor();
+    check('Import matches the columns by itself', await page.locator('.imp-auto').count() === 1 && await page.locator('.imp-map').count() === 0);
     const table = await text('[data-result]');
     check('Import shows good and bad rows', table.includes('2 new machines') && table.includes('"Ultrasound" is not one of the 9 modalities'));
     await page.click('[data-import]');
@@ -523,7 +524,6 @@ globalThis.crmFlow = async (page) => {
     await page.click('.io-pop [data-import]');
     await page.waitForURL(/client-dashboard\/import$/);
     await page.click('[data-sample]');
-    await page.click('[data-check]');
     await page.locator('[data-import]').waitFor();
     const checked = await text('[data-result]');
     check('Import check: 1 new client, the bad PIN row refused with its reason', checked.includes('1 new client') && /PIN/.test(checked), checked.replace(/\s+/g, ' ').slice(0, 160));
@@ -763,7 +763,6 @@ globalThis.crmFlow = async (page) => {
     await page.click('.io-pop [data-import]');
     await page.waitForURL(/service\/import$/);
     await page.click('[data-sample]');
-    await page.click('[data-check]');
     await page.locator('.imp-check').waitFor();
     check('ULR import check: both sample rows ready', (await text('[data-result]')).includes('2 new ULR rows'), (await text('[data-result]')).replace(/\s+/g, ' ').slice(0, 160));
     await page.click('[data-import]');
