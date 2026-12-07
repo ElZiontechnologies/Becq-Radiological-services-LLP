@@ -1,7 +1,8 @@
 /*
  * The Excel import wizard that Clients and Equipment share: 1 Upload → 2 Match columns → 3 Check → 4 Import.
- * Any sheet works: each of its columns is matched to one of our fields (guessed, remembered from last time, or chosen),
- * Check runs every row through the server's own rules without saving, and rows that are already registered can be
+ * Any sheet works: each of its columns is matched to one of our fields (guessed, remembered from last time, or chosen).
+ * When every needed field is matched the wizard goes straight on to Check, with the matches one click away; the matching
+ * table only shows when a needed column is missing or the user asks for it. Check runs every row through the server's own rules without saving, and rows that are already registered can be
  * skipped or used to update the record.
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
@@ -82,7 +83,8 @@ export function importWizard(box, config) {
   const mapBox = $('[data-map]', box);
   const result = $('[data-result]', box);
   const drop = $('[data-drop]', box);
-  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how }
+  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, manual }
+  let runs = 0;     // counts checks, so only the latest one is drawn
 
   async function open(file) {
     try {
@@ -116,7 +118,26 @@ export function importWizard(box, config) {
     state.mapping = guessed.map((g) => g.field);
     state.how = guessed.map((g) => g.how);
     drawSource();
-    drawMap();
+    // Every needed field found: no questions, straight on to Check. The matches stay one click away.
+    if (!state.manual && state.rows.length && !missingFields(config.fields, state.mapping).length) autoCheck();
+    else drawMap();
+  }
+
+  /** The short line that replaces the matching table when every column was matched for the user. */
+  async function autoCheck() {
+    result.innerHTML = '';
+    const pairs = state.headers.map((h, i) => [h || `Column ${letter(i)}`, byKey(state.mapping[i])]).filter(([, f]) => f);
+    mapBox.innerHTML = `<div class="imp-auto">
+        <span class="imp-auto-ic">${icon('check')}</span>
+        <div><b>${plural(pairs.length, 'column')} matched automatically</b>
+          <div class="imp-auto-list">${pairs.map(([h, f]) => `<span>${esc(h)} ${icon('arrow')} <b>${esc(f.label)}</b></span>`).join('')}</div></div>
+        <button type="button" class="btn sm" data-change>Change matching</button>
+      </div>`;
+    $('[data-change]', mapBox).addEventListener('click', () => { state.manual = true; drawMap(); });
+    steps(2);
+    const ok = await busy(null, check);
+    // The server refused the rows as matched: show the table so the user can fix the matches.
+    if (!ok) { state.manual = true; drawMap(); }
   }
 
   function drawSource() {
@@ -135,6 +156,7 @@ export function importWizard(box, config) {
   }
 
   function drawMap() {
+    runs++; // a check still on its way is no longer wanted
     result.innerHTML = '';
     steps(2);
     const options = (chosen) => `<option value="">— Skip this column —</option>` + config.fields.map((f) =>
@@ -181,7 +203,10 @@ export function importWizard(box, config) {
     const records = state.rows.map((r) => toRecord(r.cells, state.mapping, config.fields));
     if (!records.length) refuse(null, `There are no ${config.noun}s under the heading row`);
     remember(config.kind, state.headers, state.mapping, state.how);
+    const mine = ++runs;
     const checked = await post(config.endpoint, { rows: records, dryRun: true });
+    // Another file, sheet or heading row was chosen meanwhile.
+    if (mine !== runs) return;
     steps(3);
     // What to do with each row: add it, update the registered one, or leave it out.
     const plan = checked.rows.map((r) => (r.ok ? 'add' : r.duplicate && !r.updateError ? 'skip' : 'out'));

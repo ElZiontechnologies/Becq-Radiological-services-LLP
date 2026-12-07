@@ -56,7 +56,7 @@ function listPage(box, q) {
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
-      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}">${icon('cards')}Cards</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}">${icon('table')}Table</button></div>
+      <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}" aria-label="Cards" title="Cards">${icon('cards')}</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}" aria-label="Table" title="Table">${icon('table')}</button></div>
       ${listTools(can.exportClients(), { importHref: can.editEquipment() ? '#equipment-register/import' : '' })}
     </div><div data-list></div>`;
   const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
