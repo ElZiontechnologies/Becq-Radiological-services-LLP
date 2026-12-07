@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -31,6 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class InvoiceService {
 
 	static final String INVOICE = "INVOICE";
+	/** The numbering of invoices made without GST: INVA/26-27/0001, counted apart from the INV/ ones. */
+	static final String INVOICE_NO_GST = "INVOICE_NO_GST";
+	private static final String GST_PREFIX = "INV";
+	private static final String NO_GST_PREFIX = "INVA";
 	static final String RECEIPT = "RECEIPT";
 	private static final Set<String> MODES = Set.of("UPI", "BANK_TRANSFER", "CHEQUE", "CASH");
 	private static final int MAX_ROWS = 500;
@@ -101,7 +106,7 @@ public class InvoiceService {
 				       i.bill_name AS "billName", i.bill_address AS "billAddress", i.bill_gstin AS "billGstin",
 				       i.bill_phone AS "billPhone", i.bill_email AS "billEmail",
 				       i.bill_state AS "billState", i.bill_state_code AS "billStateCode", i.intra_state AS "intraState",
-				       i.gst_rate AS "gstRate", i.taxable, i.cgst, i.sgst, i.igst, i.round_off AS "roundOff", i.total,
+				       i.gst_rate AS "gstRate", i.with_gst AS "withGst", i.taxable, i.cgst, i.sgst, i.igst, i.round_off AS "roundOff", i.total,
 				       i.notes, i.terms, i.cancel_reason AS "cancelReason", i.issued_at AS "issuedAt",
 				       i.cancelled_at AS "cancelledAt", i.version,
 				""" + MONEY_SQL + """
@@ -188,7 +193,6 @@ public class InvoiceService {
 			.query(JsonRow.MAPPER)
 			.optional()
 			.orElseThrow(() -> ApiException.notFound("Service request not found"));
-		Map<String, Object> profile = setup.profile();
 		List<Map<String, Object>> lines = new ArrayList<>();
 		jdbc.sql("""
 				SELECT i.service_type AS "serviceType", e.id AS "equipmentId", e.modality, e.make, e.model,
@@ -206,7 +210,8 @@ public class InvoiceService {
 				line.put("description", SERVICE_LABELS.getOrDefault((String) item.get("serviceType"), "Service") + " of "
 						+ MODALITY_LABELS.getOrDefault((String) item.get("modality"), "machine") + " – "
 						+ (machine.isEmpty() ? "" : machine + ", ") + "Sl. No. " + item.get("serialNo"));
-				line.put("sacCode", profile.get("sacCode"));
+				// The office types the SAC code on the invoice.
+				line.put("sacCode", null);
 				line.put("equipmentId", item.get("equipmentId"));
 				line.put("quantity", BigDecimal.ONE);
 				// The office types the price agreed with the client.
@@ -229,9 +234,9 @@ public class InvoiceService {
 		long id = jdbc.sql("""
 				INSERT INTO invoice (status, client_id, request_id, invoice_date, due_date, reference, bill_name,
 				                     bill_address, bill_gstin, bill_state, bill_state_code, intra_state, gst_rate, notes,
-				                     terms, created_by)
+				                     terms, with_gst, created_by)
 				VALUES ('DRAFT', :clientId, :requestId, :date, :due, :reference, '', NULL, NULL, '', '00', TRUE, 0, :notes,
-				        :terms, :userId)
+				        :terms, :withGst, :userId)
 				RETURNING id""")
 			.param("clientId", checked.clientId())
 			.param("requestId", checked.requestId(), Types.BIGINT)
@@ -240,6 +245,7 @@ public class InvoiceService {
 			.param("reference", checked.reference(), Types.VARCHAR)
 			.param("notes", checked.notes(), Types.VARCHAR)
 			.param("terms", checked.terms(), Types.VARCHAR)
+			.param("withGst", checked.withGst())
 			.param("userId", user.id())
 			.query(Long.class)
 			.single();
@@ -254,7 +260,7 @@ public class InvoiceService {
 		Checked checked = check(form, id);
 		jdbc.sql("""
 				UPDATE invoice SET client_id = :clientId, request_id = :requestId, invoice_date = :date, due_date = :due,
-				    reference = :reference, notes = :notes, terms = :terms, version = version + 1, updated_at = now()
+				    reference = :reference, notes = :notes, terms = :terms, with_gst = :withGst, version = version + 1, updated_at = now()
 				WHERE id = :id""")
 			.param("clientId", checked.clientId())
 			.param("requestId", checked.requestId(), Types.BIGINT)
@@ -263,6 +269,7 @@ public class InvoiceService {
 			.param("reference", checked.reference(), Types.VARCHAR)
 			.param("notes", checked.notes(), Types.VARCHAR)
 			.param("terms", checked.terms(), Types.VARCHAR)
+			.param("withGst", checked.withGst())
 			.param("id", id)
 			.update();
 		jdbc.sql("DELETE FROM invoice_line WHERE invoice_id = :id").param("id", id).update();
@@ -322,7 +329,7 @@ public class InvoiceService {
 	/* ---------- Rules ---------- */
 
 	private record Checked(long clientId, Long requestId, LocalDate date, LocalDate due, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines, boolean issue) {
+			String terms, List<InvoiceForm.Line> lines, boolean issue, boolean withGst, String clientGstin) {
 	}
 
 	private Checked check(InvoiceForm form, Long invoiceId) {
@@ -373,11 +380,27 @@ public class InvoiceService {
 						+ (request.get("billedOn") == null ? " on a draft" : " on " + request.get("billedOn")));
 			}
 		}
-		List<InvoiceForm.Line> clean = books.cleanLines(form.lines(), form.clientId(),
-				(String) setup.profile().get("sacCode"), "invoice");
+		boolean withGst = !Boolean.FALSE.equals(form.withGst());
+		String gstin = null;
+		if (withGst) {
+			gstin = Checks.text(form.clientGstin(), 15, "clientGstin", "Client GSTIN");
+			if (gstin == null) {
+				gstin = jdbc.sql("SELECT gstin FROM client WHERE id = :id").param("id", form.clientId())
+					.query(String.class).optional().orElse(null);
+			}
+			if (gstin == null || gstin.isBlank()) {
+				throw ApiException.invalid("clientGstin", "Enter the client's GSTIN for an invoice with GST");
+			}
+			gstin = gstin.strip().toUpperCase(Locale.ROOT);
+			if (!SetupService.GSTIN.matcher(gstin).matches()) {
+				throw ApiException.invalid("clientGstin", "GSTIN must be 15 characters like 33AABCB1234F1Z5");
+			}
+		}
+		// The SAC code is typed on the invoice itself; with GST every item needs one.
+		List<InvoiceForm.Line> clean = books.cleanLines(form.lines(), form.clientId(), null, "invoice", withGst);
 		return new Checked(form.clientId(), form.requestId(), date, due,
 				Checks.text(form.reference(), 120, "reference", "Reference"), Checks.text(form.notes(), 2000, "notes", "Notes"),
-				Checks.text(form.terms(), 2000, "terms", "Terms"), clean, Boolean.TRUE.equals(form.issue()));
+				Checks.text(form.terms(), 2000, "terms", "Terms"), clean, Boolean.TRUE.equals(form.issue()), withGst, gstin);
 	}
 
 	/** Lines, the buyer as of today, GST and totals; then the number and the payment when issuing. */
@@ -390,11 +413,15 @@ public class InvoiceService {
 			.query(JsonRow.MAPPER)
 			.single();
 		String stateCode = (String) client.get("stateCode");
-		if (stateCode == null || stateCode.isBlank()) {
+		if (checked.withGst() && (stateCode == null || stateCode.isBlank())) {
 			throw ApiException.invalid("clientId", "Set the client's state in Client Dashboard first; GST depends on it");
 		}
-		boolean intra = form.igst() != null ? !form.igst() : stateCode.equals(profile.get("companyStateCode"));
-		BigDecimal rate = Books.gstRate(form.gstRate(), (BigDecimal) profile.get("gstRate"));
+		if (stateCode == null || stateCode.isBlank()) {
+			stateCode = "00";
+		}
+		// Without GST there is no tax at all.
+		boolean intra = !checked.withGst() || (form.igst() != null ? !form.igst() : stateCode.equals(profile.get("companyStateCode")));
+		BigDecimal rate = checked.withGst() ? Books.gstRate(form.gstRate(), (BigDecimal) profile.get("gstRate")) : BigDecimal.ZERO;
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {
 			InvoiceForm.Line line = checked.lines().get(n);
@@ -407,7 +434,7 @@ public class InvoiceService {
 				.param("id", id)
 				.param("position", n + 1)
 				.param("description", line.description())
-				.param("sac", line.sacCode())
+				.param("sac", line.sacCode() == null ? "" : line.sacCode())
 				.param("equipmentId", line.equipmentId(), Types.BIGINT)
 				.param("qty", line.quantity())
 				.param("price", line.unitPrice())
@@ -426,7 +453,7 @@ public class InvoiceService {
 			.param("phone", client.get("phone"), Types.VARCHAR)
 			.param("email", client.get("email"), Types.VARCHAR)
 			.param("address", address(client), Types.VARCHAR)
-			.param("gstin", client.get("gstin"), Types.VARCHAR)
+			.param("gstin", checked.clientGstin(), Types.VARCHAR)
 			.param("state", Objects.toString(client.get("state"), ""))
 			.param("stateCode", stateCode)
 			.param("intra", intra)
@@ -444,7 +471,8 @@ public class InvoiceService {
 			if (totals.total().signum() <= 0) {
 				throw ApiException.invalid("lines", "An invoice must be for more than ₹0");
 			}
-			number = books.nextNumber(INVOICE, (String) profile.get("invoicePrefix"), checked.date());
+			number = checked.withGst() ? books.nextNumber(INVOICE, GST_PREFIX, checked.date())
+					: books.nextNumber(INVOICE_NO_GST, NO_GST_PREFIX, checked.date());
 			jdbc.sql("UPDATE invoice SET status = 'ISSUED', invoice_no = :no, issued_at = now() WHERE id = :id")
 				.param("no", number)
 				.param("id", id)

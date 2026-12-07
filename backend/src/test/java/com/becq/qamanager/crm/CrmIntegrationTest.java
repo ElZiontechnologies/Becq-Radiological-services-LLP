@@ -141,6 +141,11 @@ abstract class CrmIntegrationTest {
 		return (long) clients.create(clientForm(name, "Coimbatore", "Tamil Nadu", null), admin).get("id");
 	}
 
+	/** A client with a GSTIN, which an invoice with GST needs. */
+	long invoiceClient(String name) {
+		return (long) clients.create(clientForm(name, "Coimbatore", "Tamil Nadu", "33AABCK1234F1Z6"), admin).get("id");
+	}
+
 	static EquipmentForm machineForm(long clientId, String modality, String serial, String lastQa) {
 		return machineForm(clientId, modality, serial, lastQa, null, "IN_SERVICE");
 	}

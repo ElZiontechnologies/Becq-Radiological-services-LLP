@@ -160,3 +160,18 @@
 .sch-remind .wa:hover { background: #1ebe5b; }
 .sch-remind .mail { color: #fff; background: var(--blue); border-color: var(--blue); }
 .sch-remind .mail:hover { filter: brightness(1.1); }
+
+/* Engineers tab */
+.sch-engs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.sch-eng { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.sch-eng-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sch-eng-visit { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--soft, #f3f4f6); color: inherit; text-decoration: none; }
+.sch-eng-visit span { font-size: 12px; color: var(--mute); }
+.sch-eng-visit small { color: var(--mute); }
+
+.sch-assign { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 16px 8px; margin-bottom: 22px; }
+.sch-assign header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sch-assign h3 { margin: 0; }
+.sch-assign-n { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 12px; background: #fef3c7; color: #b45309; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.sch-assign-n.none { background: #dcfce7; color: #15803d; }
+.sch-assign select { min-width: 190px; }
