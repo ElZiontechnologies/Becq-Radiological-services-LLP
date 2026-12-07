@@ -31,9 +31,9 @@ public class AuthorisationController {
 
 	@GetMapping
 	public Paged<Authorisation> list(@RequestParam(defaultValue = "1") int page,
-			@AuthenticationPrincipal SessionUser user) {
+			@RequestParam(name = "q", required = false) String search, @AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.READ);
-		return service.list(page);
+		return service.list(page, search);
 	}
 
 	@PostMapping(consumes = "multipart/form-data")

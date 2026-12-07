@@ -11,6 +11,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.common.ComplianceAudit;
 import com.becq.qamanager.compliance.common.ComplianceException;
 import com.becq.qamanager.compliance.common.IndiaToday;
+import com.becq.qamanager.compliance.common.Like;
 import com.becq.qamanager.compliance.common.Paged;
 import com.becq.qamanager.compliance.files.FileStorageService;
 import com.becq.qamanager.compliance.instruments.InstrumentRecords.Instrument;
@@ -43,10 +44,19 @@ public class InstrumentService {
 		this.today = today;
 	}
 
-	public Paged<Instrument> list(int wanted) {
-		long total = jdbc.sql("SELECT count(*) FROM instrument").query(Long.class).single();
+	/** The equipment, or that whose name, type, make, model, serial number or remarks contain the search text. */
+	public Paged<Instrument> list(int wanted, String search) {
+		String where = " WHERE (:all OR i.name ILIKE :like OR i.instrument_type ILIKE :like OR i.make ILIKE :like"
+				+ " OR coalesce(i.model, '') ILIKE :like OR i.serial_no ILIKE :like OR coalesce(i.remarks, '') ILIKE :like)";
+		long total = jdbc.sql("SELECT count(*) FROM instrument i" + where)
+			.param("all", Like.blank(search))
+			.param("like", Like.containing(search))
+			.query(Long.class)
+			.single();
 		int page = Paged.clamp(wanted, total);
-		List<Instrument> items = jdbc.sql(SELECT + " ORDER BY i.valid_until NULLS FIRST, i.name, i.id LIMIT :size OFFSET :skip")
+		List<Instrument> items = jdbc.sql(SELECT + where + " ORDER BY i.valid_until NULLS FIRST, i.name, i.id LIMIT :size OFFSET :skip")
+			.param("all", Like.blank(search))
+			.param("like", Like.containing(search))
 			.param("size", Paged.SIZE)
 			.param("skip", (long) (page - 1) * Paged.SIZE)
 			.query((rs, n) -> map(rs))

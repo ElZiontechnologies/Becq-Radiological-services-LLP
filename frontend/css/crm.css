@@ -332,6 +332,7 @@
 .row-act.open .ra-btn { animation: ra-pop .45s cubic-bezier(.34, 1.56, .64, 1) forwards; }
 .row-act.open .ra-btn:nth-child(2) { animation-delay: .06s; }
 .row-act.open .ra-btn:nth-child(3) { animation-delay: .12s; }
+.row-act.open .ra-btn:nth-child(4) { animation-delay: .18s; }
 @keyframes ra-pop { 0% { opacity: 0; transform: translateY(6px) scale(.3) rotate(-30deg); } 60% { opacity: 1; transform: translateY(-2px) scale(1.12) rotate(4deg); } 100% { opacity: 1; transform: none; } }
 .dt-pen:hover { color: var(--blue); border-color: var(--blue-soft); }
 @media (hover: none) { .dt-pen { opacity: .75; transform: none; } }

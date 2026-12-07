@@ -1,6 +1,7 @@
 // Popup forms and file cells shared by the Compliance tables.
 
 import { drawPdf } from './pdf.js';
+import { del, modal, warning } from '../core.js';
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
 function openPopup(host, html, className = '') {
@@ -117,9 +118,9 @@ export function wireFiles(table, o) {
   table.querySelectorAll('[data-unfile]').forEach((b) => b.addEventListener('click', async () => {
     const row = o.rows.find((x) => x.id === Number(b.dataset.unfile));
     const name = b.dataset.slot ? row[`${b.dataset.slot}FileName`] : row.fileName;
-    if (!confirm(`Delete the file ${name}? The record stays.`)) return;
-    const r = await o.api(path(row.id, b.dataset.slot), { method: 'DELETE' });
-    if (!r.ok) alert((r.data && r.data.error) || 'Could not delete the file.');
-    o.reload();
+    modal({
+      title: 'Delete this file', submit: 'Delete this file', danger: true, body: warning(`The file ${name} will be deleted. The record stays.`),
+      onSubmit: async () => { await del(path(row.id, b.dataset.slot)); o.reload(); }
+    });
   }));
 }

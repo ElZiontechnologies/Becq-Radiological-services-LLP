@@ -196,6 +196,8 @@ export async function saveMachine(id, change) {
 const ACTION_ICONS = {
   edit: '<path d="M11 2.5 13.5 5 6 12.5 3 13l.5-3z"/><path d="m9.5 4 2.5 2.5"/>',
   login: '<circle cx="5.5" cy="10.5" r="3"/><path d="m7.6 8.4 6-6M11 5l2 2M12.5 3.5l1.5 1.5"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/>',
+  user: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5a5 5 0 0 1 10 0"/>',
   delete: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4"/>',
   more: '<circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/>'
 };
@@ -203,17 +205,20 @@ const actionIcon = (name) => SVG(ACTION_ICONS[name]);
 
 /**
  * The Actions cell of a row: "⋯" springs out its icons one after another. items: [{ icon, label, href }] for a link,
- * or { icon: 'delete', label } for the row's delete. `row` is the row's index, handed to onDelete.
+ * a button { icon, label, act } that calls onAct(act, row), or { icon: 'delete', label } for the row's delete.
+ * `row` is the row's index (or id), handed back to onDelete / onAct.
  */
 export const rowActions = (name, row, items) => `<div class="row-act">
   <button type="button" class="ra-more" data-more aria-expanded="false" aria-label="Actions for ${esc(name)}" title="Actions">${actionIcon('more')}</button>
   <div class="ra-icons" role="group" aria-label="Actions for ${esc(name)}">${items.map((it) => it.href
     ? `<a class="ra-btn" href="${esc(it.href)}" title="${esc(it.label)}" aria-label="${esc(it.label)} – ${esc(name)}">${actionIcon(it.icon)}</a>`
-    : `<button type="button" class="ra-btn bad" data-delete="${row}" title="${esc(it.label)}" aria-label="${esc(it.label)} – ${esc(name)}">${actionIcon(it.icon)}</button>`).join('')}
+    : it.act
+      ? `<button type="button" class="ra-btn" data-act="${esc(it.act)}" data-row="${row}" title="${esc(it.label)}" aria-label="${esc(it.label)} – ${esc(name)}">${actionIcon(it.icon)}</button>`
+      : `<button type="button" class="ra-btn bad" data-delete="${row}" title="${esc(it.label)}" aria-label="${esc(it.label)} – ${esc(name)}">${actionIcon(it.icon)}</button>`).join('')}
   </div></div>`;
 
-/** Opens and folds the row actions in `list`; Delete calls onDelete(rowIndex). Esc or a click elsewhere folds them. */
-export function wireRowActions(list, onDelete) {
+/** Opens and folds the row actions in `list`; Delete calls onDelete(row), another button onAct(act, row). Esc or a click elsewhere folds them. */
+export function wireRowActions(list, onDelete, onAct = () => {}) {
   const closeAll = (except) => $$('.row-act.open', list).forEach((a) => {
     if (a === except) return;
     a.classList.remove('open');
@@ -228,6 +233,7 @@ export function wireRowActions(list, onDelete) {
     if (opening) $('.ra-btn', box).focus();
   }));
   $$('[data-delete]', list).forEach((b) => b.addEventListener('click', () => { closeAll(); onDelete(Number(b.dataset.delete)); }));
+  $$('[data-act]', list).forEach((b) => b.addEventListener('click', () => { closeAll(); onAct(b.dataset.act, Number(b.dataset.row)); }));
   // The list box can stay across redraws, so these are wired once.
   if (list.dataset.actions) return;
   list.dataset.actions = '1';
@@ -247,15 +253,15 @@ export function wireRowActions(list, onDelete) {
 
 /**
  * Delete as GitHub deletes a repository: the button wakes up only when `word` (a name or serial number) is typed
- * exactly. The server checks again and refuses a record that has history.
+ * exactly. The server checks again and refuses a record that has history. `remove` replaces the POST to `url`.
  */
-export function confirmDelete({ title, note, word, what, url, done }) {
+export function confirmDelete({ title, note, word, what, url, remove, done }) {
   modal({
     title, submit: `Delete this ${what}`, danger: true,
     body: `${warning(note)}${field('confirm', `To confirm, type "${esc(word)}"`, input('confirm', '', 'autocomplete="off" spellcheck="false"'), { required: true })}`,
     onSubmit: async ({ confirm }) => {
       if ((confirm || '') !== word) refuse('confirm', `Type it exactly as shown: ${word}`);
-      await post(url, { confirm });
+      await (remove ? remove() : post(url, { confirm }));
       toast(`${word} deleted`);
       await done();
     }

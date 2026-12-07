@@ -130,4 +130,20 @@ class CredentialServiceTest extends VaultTestSupport {
 		assertThat(refused(() -> credentials.updateUsername(admin, id, " ", HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(saved(id)).isEqualTo(password);
 	}
+
+	@Test
+	void onlyAnAdminDeletesALoginAndItIsAudited() {
+		SessionUser admin = user("ADMIN");
+		long clientId = client();
+		long id = credentials.create(admin, form(clientId, null, UUID.randomUUID().toString()), HERE);
+
+		assertThat(refused(() -> credentials.delete(user("VIEWER"), id, HERE))).isEqualTo(HttpStatus.FORBIDDEN);
+		credentials.delete(admin, id, HERE);
+
+		assertThat(credentials.logins(tag, 1).items()).isEmpty();
+		assertThat(jdbc.sql("SELECT count(*) FROM vault_audit WHERE credential_id = :id AND action = 'CREDENTIAL_DELETED'")
+			.param("id", id)
+			.query(Long.class)
+			.single()).isEqualTo(1);
+	}
 }
