@@ -1,5 +1,6 @@
 package com.becq.qamanager.accounts;
 
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -18,9 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SetupService {
 
-	static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
+	private static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
 	private static final Pattern PAN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]$");
 	private static final Pattern IFSC = Pattern.compile("^[A-Z]{4}0[A-Z0-9]{6}$");
+	private static final Pattern SAC = Pattern.compile("^[0-9]{4,8}$");
 
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
@@ -81,10 +83,27 @@ public class SetupService {
 		if (ifsc != null && !IFSC.matcher(ifsc).matches()) {
 			throw ApiException.invalid("bankIfsc", "IFSC must be 11 characters like SBIN0001234");
 		}
+		String sac = Checks.required(form.sacCode(), 8, "sacCode", "SAC code");
+		if (!SAC.matcher(sac).matches()) {
+			throw ApiException.invalid("sacCode", "SAC code has 4 to 8 digits");
+		}
+		BigDecimal rate = form.gstRate();
+		if (rate == null || rate.signum() < 0 || rate.compareTo(BigDecimal.valueOf(28)) > 0) {
+			throw ApiException.invalid("gstRate", "GST rate must be between 0 and 28");
+		}
+		String prefix = upper(Checks.required(form.invoicePrefix(), 10, "invoicePrefix", "Invoice prefix"));
+		if (!prefix.matches("[A-Z0-9-]+")) {
+			throw ApiException.invalid("invoicePrefix", "Use letters, numbers and - only");
+		}
+		int days = form.paymentDays() == null ? 30 : form.paymentDays();
+		if (days < 0 || days > 365) {
+			throw ApiException.invalid("paymentDays", "Payment days must be between 0 and 365");
+		}
 		jdbc.sql("""
 				UPDATE accounts_profile SET company_name = :name, address = :address, phone = :phone, email = :email,
 				    gstin = :gstin, pan = :pan, bank_name = :bankName, bank_account = :bankAccount, bank_ifsc = :ifsc,
-				    bank_branch = :branch, upi_id = :upi, updated_at = now()
+				    bank_branch = :branch, upi_id = :upi, sac_code = :sac, gst_rate = :rate, invoice_prefix = :prefix,
+				    payment_days = :days, terms = :terms, updated_at = now()
 				WHERE id = 1""")
 			.param("name", orEmpty(Checks.text(form.companyName(), 160, "companyName", "Company name")))
 			.param("address", orEmpty(Checks.text(form.address(), 400, "address", "Address")))
@@ -97,8 +116,13 @@ public class SetupService {
 			.param("ifsc", orEmpty(ifsc))
 			.param("branch", orEmpty(Checks.text(form.bankBranch(), 120, "bankBranch", "Branch")))
 			.param("upi", orEmpty(Checks.text(form.upiId(), 80, "upiId", "UPI ID")))
+			.param("sac", sac)
+			.param("rate", rate)
+			.param("prefix", prefix)
+			.param("days", days)
+			.param("terms", orEmpty(Checks.text(form.terms(), 2000, "terms", "Terms")))
 			.update();
-		audit.record(user, "UPDATE", "ACCOUNTS_PROFILE", 1, Map.of());
+		audit.record(user, "UPDATE", "ACCOUNTS_PROFILE", 1, Map.of("gstRate", rate.toPlainString(), "sacCode", sac));
 		return profile();
 	}
 
