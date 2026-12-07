@@ -30,6 +30,8 @@
    rail shows; on a phone the cards simply follow the page. */
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
   .card-scroll { max-height: max(320px, calc(100dvh - 228px)); margin: -8px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+  /* A paged card list (16 cards) does not scroll in its own box: the page scrolls, and the pager sits under the last row. */
+  .wide-list:has(+ .pager) .card-scroll { max-height: none; overflow: visible; }
 }
 .hcard.scrub-flash { animation: scrub-card-flash 1.4s ease-out; }
 @keyframes scrub-card-flash { 0%, 30% { box-shadow: 0 0 0 3px #12855c55; } }

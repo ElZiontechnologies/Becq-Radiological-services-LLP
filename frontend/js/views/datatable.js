@@ -21,7 +21,6 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.dt-menu')) c
 
 const SWAP_ICON = SVG('<path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5"/>');
 const IN_ICON = SVG('<path d="M8 10V2M5 4.5 8 2l3 2.5"/><path d="M2.5 9.5v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V9.5"/>');
-const SHEET_ICON = SVG('<rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M2.5 6h11M2.5 10h11M6.5 2v12"/>');
 const GO_ICON = SVG('<path d="M6 3.5 10.5 8 6 12.5"/>');
 
 const ioItem = (attrs, tone, ic, title, note) => `<${attrs.startsWith('href') ? 'a' : 'button type="button"'} role="menuitem" class="io-item" ${attrs}>
@@ -37,9 +36,8 @@ export const listTools = (canExport, { importHref = '' } = {}) => {
   return `<div class="dt-tools">
   <div class="dt-menu io-menu"><button type="button" class="btn sm io-btn" data-menu aria-haspopup="menu" aria-expanded="false">${importHref && canExport ? SWAP_ICON : importHref ? IN_ICON : DOWNLOAD_ICON}<span>${label}</span>${CHEVRON}</button>
     <div class="dt-pop io-pop" role="menu" aria-label="${label}" hidden>
-      ${importHref ? `<p class="io-h">Bring in</p>${ioItem(`href="${importHref}" data-import`, 'in', IN_ICON, 'Import from Excel', '.xlsx or .csv · columns matched for you')}` : ''}
-      ${canExport ? `<p class="io-h">Take out <i>with the filters on screen</i></p>
-      ${ioItem('data-export="csv"', 'xl', SHEET_ICON, 'Excel (CSV)', 'Opens in Excel or Google Sheets')}` : ''}
+      ${importHref ? ioItem(`href="${importHref}" data-import`, 'in', IN_ICON, 'Import from Excel', '.xlsx or .csv') : ''}
+      ${canExport ? ioItem('data-export="csv"', 'xl', DOWNLOAD_ICON, 'Export to Excel (CSV)', 'Opens in Excel or Google Sheets') : ''}
     </div></div>
 </div>`;
 };

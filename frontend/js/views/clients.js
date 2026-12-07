@@ -7,11 +7,11 @@ import {
 import { importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { confirmDelete, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
+import { confirmDelete, download, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { clientScan, qrBox } from '../qr.js';
 import { clientScanPage } from './scan.js';
-import { allowed, bundleCards, filterList, load, wireBundles } from './shared.js';
+import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 
 export function clientsPage(box, { params, query: q }) {
@@ -25,6 +25,13 @@ export function clientsPage(box, { params, query: q }) {
 }
 
 /* ---------- List ---------- */
+
+/** The columns of the server's client CSV (ClientCsv), for an export of ticked rows. */
+const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
+  ['State', 'state'], ['PIN', 'pin'], ['Phone', 'phone'], ['Email', 'email'], ['GSTIN', 'gstin'], ['eLORA ID', 'eloraInstituteId'],
+  ['Licensee', 'rsoName'], ['Contact person', 'contactName'], ['Contact mobile', 'contactPhone'], ['Contact email', 'contactEmail'],
+  ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
+  .map(([label, key]) => [label, (c) => c[key]]);
 
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
@@ -44,8 +51,9 @@ function listPage(box, q) {
         !filtered && edit ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table(['Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
       'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
+      ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
@@ -75,18 +83,23 @@ function listPage(box, q) {
     });
     // A click anywhere on a row opens the client, unless it was on a link, a button or a field in it.
     $$('tbody tr[data-client-id]', list).forEach((tr) => tr.addEventListener('click', (e) => {
-      if (!e.target.closest('a, button, input, select, .row-act') && !getSelection().toString()) location.hash = `#client-dashboard/${tr.dataset.clientId}`;
+      if (!e.target.closest('a, button, input, select, .row-act, .pick') && !getSelection().toString()) location.hash = `#client-dashboard/${tr.dataset.clientId}`;
     }));
+    picks.wire(list, r.items);
   };
+  const picks = exportPicks($('.filters', box));
   const refresh = filterList(box, {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
     address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
+    changed: () => picks.clear(),
     draw: drawList
   });
   wireListTools($('.filters', box), {
     exportAs: async () => {
+      // Ticked rows: the same columns as the server's export, from the rows on screen.
+      if (picks.rows.length) return download('becq-clients', CLIENT_CSV, picks.rows);
       // The server writes the client CSV, with its own guard against formulas.
       const link = document.createElement('a');
       link.href = '/api/clients/export.csv' + query({ ...state, page: '' });

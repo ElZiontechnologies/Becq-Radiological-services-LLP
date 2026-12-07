@@ -136,11 +136,15 @@ public class ServiceRequestService {
 				                 AND n.item_status = 'REPORT_ISSUED'
 				                 AND (coalesce(n.test_date, n.report_date), n.id) > (coalesce(i.test_date, i.report_date), i.id)))
 				               AS retested,
-				           i.next_due_date AS own_due, e.next_due_date AS machine_due
+				           i.next_due_date AS own_due, e.next_due_date AS machine_due,
+				           -- Who the reminder goes to: the primary contact, else the client's registered number / mail.
+				           k.name AS contact_name, COALESCE(NULLIF(k.phone, ''), c.phone) AS contact_phone,
+				           COALESCE(NULLIF(k.email, ''), c.email) AS contact_email
 				    FROM service_request_item i
 				    JOIN service_request r ON r.id = i.request_id
 				    JOIN client c ON c.id = r.client_id
 				    JOIN equipment e ON e.id = i.equipment_id
+				    LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 				    WHERE (CAST(:status AS text) IS NULL OR r.status = :status)
 				      AND (CAST(:clientId AS bigint) IS NULL OR r.client_id = :clientId)
 				      AND (CAST(:fromDate AS date) IS NULL OR r.request_date >= :fromDate)
@@ -159,7 +163,8 @@ public class ServiceRequestService {
 				       city AS "clientCity", state AS "clientState", id, service_type AS "serviceType",
 				       item_status AS "itemStatus", ulr_no AS "ulrNo", report_date AS "reportDate", test_date AS "testDate",
 				       qa_result AS "qaResult", equipment_id AS "equipmentId", modality, make, model, serial_no AS "serialNo",
-				       recalibration AS "recalibrationDate",
+				       recalibration AS "recalibrationDate", contact_name AS "contactName", contact_phone AS "contactPhone",
+				       contact_email AS "contactEmail",
 				       CASE WHEN reminder IN ('OVERDUE', 'DUE_SOON', 'VALID') THEN recalibration - CAST(:today AS date) END
 				           AS "daysLeft",
 				       reminder, count(*) OVER () AS total

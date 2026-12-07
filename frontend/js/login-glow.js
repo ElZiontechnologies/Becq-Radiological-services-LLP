@@ -1,7 +1,7 @@
-/* The sign-in panel's moving backdrop, after the "GrainGradient" shader (corners shape) of @paper-design/shaders:
-   soft glows of the BECQ blue and greens drift in from the panel's corners over a pale ground, with a fine animated
-   grain on top. The middle stays pale, so the wordmark reads on it. Plain WebGL, no library. Without WebGL the panel
-   keeps its CSS gradient; with reduced motion one still frame is drawn. */
+/* The sign-in panel's still backdrop, after the "GrainGradient" shader (corners shape) of @paper-design/shaders:
+   soft glows of the BECQ blue and greens in the panel's corners over a pale ground, with a fine grain on top. The
+   top middle stays pale, so the wordmark reads on it. One frame, drawn again only on resize: nothing moves. Plain WebGL,
+   no library. Without WebGL the panel keeps its CSS gradient. */
 
 const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -22,7 +22,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy / res;
   vec2 a = vec2(res.x / res.y, 1.0);
   vec2 q = uv * a;
-  // The four glows circle slowly round the corners.
+  // The four glows near the corners (t is fixed, so they stay put).
   vec2 g0 = vec2(0.02 + 0.10 * sin(t * 0.31), 0.98 + 0.08 * cos(t * 0.27)) * a;
   vec2 g1 = vec2(0.98 + 0.08 * cos(t * 0.23), 0.04 + 0.10 * sin(t * 0.35)) * a;
   vec2 g2 = vec2(0.02 + 0.09 * cos(t * 0.29), 0.06 + 0.10 * sin(t * 0.21)) * a;
@@ -36,9 +36,9 @@ void main() {
   col = mix(col, c1, w1);
   col = mix(col, c2, w2 * 0.9);
   col = mix(col, c3, w3 * 0.9);
-  // A soft pale halo behind the name in the middle, so the wordmark and tagline stay crisp.
-  col = mix(col, ground, glow(q, vec2(0.5, 0.5) * a, 0.42) * 0.55);
-  // A light grain, moving every frame, a touch stronger where the colour is.
+  // A soft pale halo behind the name across the top, so the wordmark and tagline stay crisp.
+  col = mix(col, ground, glow(q, vec2(0.5, 0.8) * a, 0.5) * 0.8);
+  // A light grain, a touch stronger where the colour is.
   float n = hash(gl_FragCoord.xy + fract(t * 7.0) * 113.0) - 0.5;
   float ink = max(max(w0, w1), max(w2, w3));
   col += n * (0.015 + 0.035 * ink);
@@ -49,7 +49,7 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 
 const COLORS = { c0: '#0254b7', c1: '#1fa377', c2: '#46d9a3', c3: '#5b8fe0', ground: '#f6f7f5' };
 
-/** Mounts the backdrop as the first child of the panel. Returns { resume }, or null without WebGL. */
+/** Mounts the backdrop as the first child of the panel; does nothing without WebGL. */
 export function mountGlow(panel) {
   const canvas = document.createElement('canvas');
   canvas.className = 'lg-glow';
@@ -81,13 +81,12 @@ export function mountGlow(panel) {
   const u = (name) => gl.getUniformLocation(prog, name);
   Object.entries(COLORS).forEach(([name, hex]) => gl.uniform3fv(u(name), rgb(hex)));
   const uRes = u('res');
-  const uT = u('t');
 
   panel.prepend(canvas);
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const start = performance.now() - 40000; // start mid-drift, not with every glow at its first position
+  gl.uniform1f(u('t'), 40); // one fixed moment, with the glows spread round the corners
 
-  const fit = () => {
+  // One still frame, drawn again only when the panel changes size.
+  const draw = () => {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -97,23 +96,7 @@ export function mountGlow(panel) {
       gl.viewport(0, 0, w, h);
     }
     gl.uniform2f(uRes, w, h);
-  };
-  const draw = (now) => {
-    fit();
-    gl.uniform1f(uT, (now - start) / 1000);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
-
-  let frame = 0;
-  const loop = (now) => {
-    // Only while the sign-in page is on screen and the tab is visible.
-    if (!canvas.isConnected || !canvas.offsetParent || document.hidden) { frame = 0; return; }
-    draw(now);
-    frame = still.matches ? 0 : requestAnimationFrame(loop);
-  };
-  const resume = () => { if (!frame) frame = requestAnimationFrame(loop); };
-  new ResizeObserver(() => { if (!frame) draw(performance.now()); }).observe(canvas);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
-  resume();
-  return { resume };
+  new ResizeObserver(draw).observe(canvas);
 }
