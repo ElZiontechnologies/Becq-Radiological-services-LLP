@@ -23,6 +23,16 @@
 .nav .logo { position: relative; padding: 6px 8px 16px; }
 .nav .foot { gap: 10px; padding: 8px; border-color: var(--line); border-radius: 12px; }
 .nav .foot .av { background: var(--accent-soft); color: var(--accent); border-color: #bfe6d4; }
+/* Sign out: an icon at the right end of the user's card */
+.nav .foot .t { flex: 1; min-width: 0; }
+.nav .foot-out {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; padding: 0;
+  border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mute); cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s, opacity .18s;
+}
+.nav .foot-out svg { width: 17px; height: 17px; }
+.nav .foot-out:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+.nav .foot-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nav-pin { display: none; }
 
 @media (min-width: 901px) {
@@ -48,6 +58,9 @@
   .nav:is(.peek, :has(:focus-visible)) a .lbl, .nav-pinned .nav a .lbl { transform: none; }
   .nav:is(.peek, :has(:focus-visible)) a:hover .lbl, .nav-pinned .nav a:hover .lbl { transform: translateX(4px); transition-delay: 0s; }
   .nav .foot .t { overflow: hidden; }
+  /* On the folded rail only the avatar shows; Sign out appears with the name. */
+  .nav .foot-out { opacity: 0; pointer-events: none; }
+  .nav:is(.peek, :has(:focus-visible)) .foot-out, .nav-pinned .nav .foot-out { opacity: 1; pointer-events: auto; }
 
   /* Group names fold to a short line on the rail */
   .nav .grp::before {

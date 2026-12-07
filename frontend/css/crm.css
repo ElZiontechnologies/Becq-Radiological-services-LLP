@@ -254,6 +254,15 @@
 .dt-grip:hover::after, .resizing .dt-grip:active::after { background: var(--blue-soft); }
 .tbl th:has([data-all]), .tbl td.pick { width: 44px; padding-right: 0; }
 .tbl th input, .tbl td.pick input { display: block; }
+/* ULR Reminder column: WhatsApp and mail (the status words stay in the CSV only). Greyed out when the client has no number / mail. */
+.ulr-remind { display: inline-flex; gap: 6px; vertical-align: middle; }
+.ulr-rm { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--mut); transition: background .15s, color .15s, border-color .15s; }
+/* The table's link colour (#view.vx .tbl td a) would otherwise paint both icons black. */
+#view .tbl td .ulr-remind .ulr-rm.wa { color: #1da851; }
+#view .tbl td .ulr-remind .ulr-rm.mail { color: var(--blue); }
+#view .tbl td .ulr-remind .ulr-rm.wa:not(.off):hover { background: #25d366; border-color: #25d366; color: #fff; }
+#view .tbl td .ulr-remind .ulr-rm.mail:not(.off):hover { background: var(--blue-bg); border-color: var(--blue-soft); }
+#view .tbl td .ulr-remind .ulr-rm.off { color: var(--mut); opacity: .35; cursor: not-allowed; }
 /* A hospital's "Machines" heading with Export selected at its right. */
 .hosp-mh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hosp-mh h3 { margin-right: auto; }
@@ -294,9 +303,10 @@
 .cd-list .tbl tbody tr:hover td { background: #f8fafd; }
 /* Tighter cells and wrapping names, so all nine columns fit a laptop screen without scrolling sideways. */
 .cd-list .tbl th, .cd-list .tbl td { padding-left: 10px; padding-right: 10px; }
-.cd-list .tbl td:nth-child(-n+3) { white-space: normal; }
+/* Column 1 is the tick box: 2 is the client name, 3 the address and 4 the licensee. */
+.cd-list .tbl td:nth-child(-n+4) { white-space: normal; }
 .cd-list .cd-client { width: 172px; }
-.cd-list .tbl td:nth-child(2), .cd-list .tbl td:nth-child(3) { min-width: 100px; max-width: 130px; }
+.cd-list .tbl td:nth-child(3), .cd-list .tbl td:nth-child(4) { min-width: 100px; max-width: 130px; }
 .cd-mail { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-list .act-cell { width: 108px; min-width: 108px; }
 .cd-list td:has(.cd-copy) { position: relative; }
