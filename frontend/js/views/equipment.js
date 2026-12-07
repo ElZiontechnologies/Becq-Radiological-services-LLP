@@ -14,7 +14,7 @@ import {
   confirmDelete, download, fetchAll, inlineEdit, listTools, resizableColumns, rowActions, saveClient, saveMachine, wireListTools, wireRowActions
 } from './datatable.js';
 import {
-  allowed, bundleCards, clientPicker, countButton, createRequests, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
+  allowed, bundleCards, clientPicker, countButton, createRequests, exportPicks, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
 } from './shared.js';
 import { onSave, previewLines, studio, studioForm } from './studio.js';
 
@@ -61,31 +61,56 @@ function listPage(box, q) {
     </div><div data-list></div>`;
   const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
   onClick(box, '[data-view]', (b) => { if ((b.dataset.view === 'cards') !== cards) go('equipment-register' + query({ ...state, page: '', view: cards ? 'table' : '' })); });
+  // In the table, ticked machines export on their own (the cards have no ticks).
+  const picks = exportPicks($('.filters', box));
   wireListTools($('.filters', box), {
-    exportAs: async () => download('becq-equipment-register', REGISTER_CSV, await fetchAll('/api/equipment', { ...state, page: '' }))
+    exportAs: async () => download('becq-equipment-register', REGISTER_CSV,
+      picks.rows.length ? picks.rows : await fetchAll('/api/equipment', { ...state, page: '' }))
   });
   const nothing = (list) => {
     list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
   };
   if (cards) {
-    // Every hospital in one continuous list, four to a row, with the row rail beside it: no pages.
+    // Hospitals four to a row, CARD_PAGE to a page, with the pager and "shown / all" under them. Every card is
+    // fetched once per filter; turning a page only shows another slice of them.
+    let cardPage = state.page;
     delete state.page;
+    let all = [];
+    let fresh = false;
+    const showPage = (list) => {
+      const pages = Math.max(1, Math.ceil(all.length / CARD_PAGE));
+      cardPage = Math.min(Math.max(1, cardPage), pages);
+      const shown = all.slice((cardPage - 1) * CARD_PAGE, cardPage * CARD_PAGE);
+      list.innerHTML = `<div class="wide-list"><div class="card-scroll"><div class="hcards">${shown.map(hospitalCard).join('')}</div></div></div>`
+        + pager({ total: all.length, pageSize: CARD_PAGE, page: cardPage }, { go: 'data-card-page', count: true });
+      fitChips(list);
+      // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
+      $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {
+        if (!e.target.closest('a')) go($('.hcard-name', card).getAttribute('href').slice(1));
+      }));
+      onClick(list, '[data-card-page]', (b) => {
+        cardPage = Number(b.dataset.cardPage);
+        showPage(list);
+        const top = $('.card-scroll', list);
+        if (top) top.scrollTop = 0;
+        if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: 'start' });
+      });
+      history.replaceState(null, '', '#equipment-register' + query({ ...state, page: cardPage > 1 ? cardPage : '' }));
+    };
     filterList(box, {
       state,
       path: 'equipment-register',
       address: () => ({ ...state, view: '' }),
+      // A new search or filter starts again at the first page; the page in the address counts only when opened.
+      changed: () => { if (fresh) cardPage = 1; fresh = true; },
       fetchList: async () => {
         const items = await fetchAll('/api/equipment/cards', state);
         return { items, total: items.length };
       },
       draw: (list, r) => {
         if (!r.items.length) return nothing(list);
-        list.innerHTML = `<div class="wide-list"><div class="card-scroll"><div class="hcards">${r.items.map(hospitalCard).join('')}</div></div></div>`;
-        fitChips(list);
-        // A click anywhere on a card (not on a machine chip) opens the hospital here in the register.
-        $$('.hcard', list).forEach((card) => card.addEventListener('click', (e) => {
-          if (!e.target.closest('a')) go($('.hcard-name', card).getAttribute('href').slice(1));
-        }));
+        all = r.items;
+        showPage(list);
       }
     });
     const list = $('[data-list]', box);
@@ -102,13 +127,14 @@ function listPage(box, q) {
     path: 'equipment-register',
     url: '/api/equipment',
     address: pageAddress,
-    changed: () => count([]),
+    changed: () => { count([]); picks.clear(); },
     draw: (list, r) => {
       if (!r.items.length) return nothing(list);
       list.innerHTML = `<div class="wide-list">${registerTable(r.items)}</div>` + pager(r, 'machine');
       wirePicks(list, (ids) => {
         chosen = r.items.filter((m) => ids.includes(m.id));
         count(ids);
+        picks.set(chosen);
       });
       resizableColumns(list, 'register');
       // Hospital fields need the client role, the serial number the machine role.
@@ -120,6 +146,9 @@ function listPage(box, q) {
   });
   print.addEventListener('click', () => printStickers(chosen));
 }
+
+/** Hospital cards on one page of the register's card view (four rows of four). */
+const CARD_PAGE = 16;
 
 /** Short machine names that fit a chip; the chip's title has the full name, serial number and next QA. */
 const SHORT_MODALITY = {
@@ -180,16 +209,22 @@ function hospitalCard(h) {
 const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState, m.clientPin], ', ');
 /** The register's columns in a CSV, as the table shows them. */
 const REGISTER_CSV = [
-  ['Hospital name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
+  ['Client name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
   ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
   ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
+];
+/** The columns of a machineTable (due tracking, a hospital's machines) in a CSV. */
+const MACHINE_CSV = [
+  ['Client name', (m) => m.clientName], ['City', (m) => m.clientCity], ['Machine', (m) => MODALITIES[m.modality]],
+  ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)], ['Room', (m) => m.room], ['Next QA', (m) => m.nextDueDate],
+  ['QA status', (m) => m.dueStatus], ['Status', (m) => EQUIPMENT_STATUS[m.status] || m.status]
 ];
 
 const inputOf = (name, label, value, type = 'text', options = null) => ({ name, label, type, value, options });
 /** Hospital fields shown on each machine row. A save changes the hospital, so every row of it shows the change. */
 const CLIENT_EDITS = {
-  hospital: { label: 'Hospital name', inputs: [inputOf('name', 'Hospital name', (m) => m.clientName)], save: (m, v) => saveClient(m.clientId, (b) => { b.name = v.name; }) },
+  hospital: { label: 'Client name', inputs: [inputOf('name', 'Client name', (m) => m.clientName)], save: (m, v) => saveClient(m.clientId, (b) => { b.name = v.name; }) },
   address: {
     label: 'Address',
     inputs: [inputOf('address', 'Address', (m) => m.clientAddress), inputOf('district', 'District', (m) => m.clientDistrict),
@@ -218,7 +253,7 @@ function registerTable(items) {
   // The last column holds Start QA; it is left out while no row has one.
   const qa = items.map(startQa);
   const qaColumn = qa.some(Boolean);
-  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Hospital name', 'Address', 'Licensee', 'Contact',
+  return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client name', 'Address', 'Licensee', 'Contact',
     'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(qaColumn ? [''] : [])], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
@@ -240,7 +275,8 @@ function duePage(box, q) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day')) ? q.get('day') : '';
   const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
   const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '', page: 1 };
-  box.innerHTML = pageHead('Due tracking', can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '') +
+  box.innerHTML = pageHead('Due tracking', (can.exportClients() ? '<button class="btn" data-export-picked disabled>Export selected (0)</button>' : '') +
+    (can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '')) +
     `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
   const bar = $('.tabs', box);
@@ -267,22 +303,35 @@ function duePage(box, q) {
   }).catch((error) => toast(error.message, 'bad'));
 
   const create = $('[data-create]', box);
+  const exporter = $('[data-export-picked]', box);
   const count = create ? countButton(create, 'Create requests') : () => {};
+  const countOut = exporter ? countButton(exporter, 'Export selected') : () => {};
   let chosen = [];
+  let picked = [];
+  // A machine already waiting for QA can still be ticked to export; Create requests leaves it out.
+  const requestable = (m) => !(m.openServices || '').includes('QA_TEST=');
   filterList(box, {
     state,
     url: '/api/equipment/due',
-    changed: () => { count([]); sky(); tabs(); },
+    changed: () => { count([]); countOut([]); sky(); tabs(); },
     draw: (list, r) => {
       if (!r.items.length) {
         list.innerHTML = empty('Nothing due here');
         return;
       }
-      list.innerHTML = machineTable(r.items, { pick: create ? (m) => !(m.openServices || '').includes('QA_TEST=') : null }) + pager(r, 'machine');
-      if (create) wirePicks(list, (ids) => { chosen = ids; count(ids); });
+      list.innerHTML = machineTable(r.items, { pick: create || exporter ? (m) => exporter || requestable(m) : null }) + pager(r, 'machine');
+      if (create || exporter) {
+        wirePicks(list, (ids) => {
+          picked = r.items.filter((m) => ids.includes(m.id));
+          chosen = picked.filter(requestable).map((m) => m.id);
+          count(chosen);
+          countOut(ids);
+        });
+      }
     }
   });
   if (create) create.addEventListener('click', () => createRequests(create, chosen));
+  if (exporter) exporter.addEventListener('click', () => download('becq-due-tracking', MACHINE_CSV, picked));
 }
 
 /** Mounts the skyline on the first call; later calls reload it for the chosen modality and keep its view and angle. */
@@ -471,11 +520,19 @@ async function hospitalPage(box, id) {
     edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
     `${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
     hospitalCards(c, primary) +
-    `<h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
-    ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
+    `<div class="hosp-mh"><h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
+    ${machines.items.length && can.exportClients() ? '<button class="btn sm" data-export-picked disabled>Export selected (0)</button>' : ''}</div>
+    ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, pick: () => true, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
       ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
       { icon: 'delete', label: 'Delete' }]) : null })}</div>` : empty('No machines yet',
       edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+  const exporter = $('[data-export-picked]', box);
+  if (machines.items.length) {
+    const countOut = exporter ? countButton(exporter, 'Export selected') : () => {};
+    let picked = [];
+    wirePicks($('[data-machines]', box), (ids) => { picked = machines.items.filter((m) => ids.includes(m.id)); countOut(ids); });
+    if (exporter) exporter.addEventListener('click', () => download(`becq-machines-${c.clientCode || c.id}`, MACHINE_CSV, picked));
+  }
   if (edit && machines.items.length) {
     wireRowActions($('[data-machines]', box), (i) => {
       const m = machines.items[i];

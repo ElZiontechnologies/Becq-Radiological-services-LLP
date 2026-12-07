@@ -88,6 +88,8 @@ import { settingsPage } from './vault/settings.js';
         return COMPLIANCE_SUBS.map(([sk, sl]) =>
           `<a href="#compliance/${sk}" class="${k === cur && sk === sub ? 'on' : ''}">${svg}<span class="lbl">${esc(sl)}</span></a>`).join('');
       }).join('') +
+      // Sign out sits under Settings, at the end of the list.
+      '<a href="#" class="nav-out" id="logout" role="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg><span class="lbl">Sign out</span></a>' +
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
   }
 
@@ -95,7 +97,6 @@ import { settingsPage } from './vault/settings.js';
     const to = route();
     const l = to.key === 'compliance' ? COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     renderNav();
-    $('#title').textContent = l;
     document.title = l + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
@@ -266,7 +267,10 @@ import { settingsPage } from './vault/settings.js';
     }
   });
 
-  $('#logout').addEventListener('click', async () => {
+  // The sidebar is drawn again on every page, so the click is caught on the sidebar itself.
+  $('#nav').addEventListener('click', async (e) => {
+    if (!e.target.closest('#logout')) return;
+    e.preventDefault();
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* signed out locally anyway */ }
     setMe(null);
     showLogin();

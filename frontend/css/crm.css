@@ -79,31 +79,34 @@
 .toggle { display: inline-flex; background: var(--grey-bg); border-radius: 9px; padding: 3px; gap: 2px; }
 #view .toggle a { padding: 5px 14px; border-radius: 7px; color: var(--grey); font-size: 13px; font-weight: 500; transition: background .2s, color .2s, box-shadow .2s; }
 #view .toggle a.on { background: #fff; color: var(--fg); box-shadow: 0 1px 3px rgba(6, 22, 52, .1); }
+/* A toggle of icons only (the label is in aria-label and the tooltip). */
+#view .toggle.icons a { display: inline-flex; align-items: center; justify-content: center; padding: 5px 11px; }
+#view .toggle.icons .ic { width: 16px; height: 16px; }
 
 /* ---------- Controls ---------- */
-.filters input, .filters select, .paste, .form input, .form select, .form textarea { font: inherit; font-size: 13.5px; color: inherit; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; background-color: #fff; box-shadow: none; min-height: 38px; transition: border-color .18s, box-shadow .18s, background-color .18s; }
+.filters input, .filters select, .sch-tools select, .paste, .form input, .form select, .form textarea { font: inherit; font-size: 13.5px; color: inherit; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; background-color: #fff; box-shadow: none; min-height: 38px; transition: border-color .18s, box-shadow .18s, background-color .18s; }
 .form select, .form textarea, .form input { width: 100%; }
 .form textarea { min-height: 64px; line-height: 1.5; resize: vertical; }
-:is(.filters, .form) :is(input, select, textarea):hover:not(:disabled), .paste:hover { border-color: #cfd3da; }
-:is(.filters, .form) :is(input, select, textarea):focus, .paste:focus { outline: none; border-color: var(--brand-blue); box-shadow: 0 0 0 3.5px rgba(2, 84, 183, .1); }
-:is(.filters, .form) ::placeholder { color: #8b909a; opacity: 1; }
+:is(.filters, .form, .sch-tools) :is(input, select, textarea):hover:not(:disabled), .paste:hover { border-color: #cfd3da; }
+:is(.filters, .form, .sch-tools) :is(input, select, textarea):focus, .paste:focus { outline: none; border-color: var(--brand-blue); box-shadow: 0 0 0 3.5px rgba(2, 84, 183, .1); }
+:is(.filters, .form, .sch-tools) ::placeholder { color: #8b909a; opacity: 1; }
 .form input:disabled, .form select:disabled { background-color: var(--grey-bg); color: var(--mut); cursor: not-allowed; }
 .form :is(input[type=checkbox], input[type=radio]), .tbl input[type=checkbox] { width: 17px; height: 17px; min-height: 0; accent-color: var(--brand-blue); padding: 0; margin: 0; flex: none; cursor: pointer; }
-:is(.filters, .form) select { appearance: none; cursor: pointer; padding-right: 34px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 16px; }
+:is(.filters, .form, .sch-tools) select { appearance: none; cursor: pointer; padding-right: 34px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 16px; }
 /* Browsers with customisable selects get a styled, animated list; others keep their own list. */
 @supports (appearance: base-select) {
-  :is(.filters, .form) select, :is(.filters, .form) select::picker(select) { appearance: base-select; }
-  :is(.filters, .form) select { background-image: none; padding-right: 11px; align-items: center; justify-content: space-between; gap: 8px; }
+  :is(.filters, .form, .sch-tools) select, :is(.filters, .form, .sch-tools) select::picker(select) { appearance: base-select; }
+  :is(.filters, .form, .sch-tools) select { background-image: none; padding-right: 11px; align-items: center; justify-content: space-between; gap: 8px; }
   /* The chevron is drawn centred in its own 16px box, so it sits on the text's middle line and turns in place. */
-  :is(.filters, .form) select::picker-icon { content: ""; flex: none; align-self: center; width: 16px; height: 16px; background: var(--mut);
+  :is(.filters, .form, .sch-tools) select::picker-icon { content: ""; flex: none; align-self: center; width: 16px; height: 16px; background: var(--mut);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") center / 16px no-repeat;
     transition: rotate .25s var(--ease); }
-  :is(.filters, .form) select:open::picker-icon { rotate: 180deg; }
-  :is(.filters, .form) select::picker(select) { border: 1px solid var(--hair); border-radius: 12px; padding: 5px; margin-top: 6px; background: #fff; box-shadow: var(--float); max-height: 320px; transform-origin: top; animation: pop .22s var(--ease); }
-  :is(.filters, .form) option { padding: 8px 11px; min-height: 0; border-radius: 8px; font-size: 13.5px; transition: background .12s; }
-  :is(.filters, .form) option:is(:hover, :focus-visible) { background: var(--blue-bg); outline: none; }
-  :is(.filters, .form) option:checked { color: var(--blue); font-weight: 500; }
-  :is(.filters, .form) option::checkmark { order: 1; margin-left: auto; color: var(--blue); font-size: 12px; }
+  :is(.filters, .form, .sch-tools) select:open::picker-icon { rotate: 180deg; }
+  :is(.filters, .form, .sch-tools) select::picker(select) { border: 1px solid var(--hair); border-radius: 12px; padding: 5px; margin-top: 6px; background: #fff; box-shadow: var(--float); max-height: 320px; transform-origin: top; animation: pop .22s var(--ease); }
+  :is(.filters, .form, .sch-tools) option { padding: 8px 11px; min-height: 0; border-radius: 8px; font-size: 13.5px; transition: background .12s; }
+  :is(.filters, .form, .sch-tools) option:is(:hover, :focus-visible) { background: var(--blue-bg); outline: none; }
+  :is(.filters, .form, .sch-tools) option:checked { color: var(--blue); font-weight: 500; }
+  :is(.filters, .form, .sch-tools) option::checkmark { order: 1; margin-left: auto; color: var(--blue); font-size: 12px; }
 }
 
 /* ---------- Badges, numbers ---------- */
@@ -251,6 +254,9 @@
 .dt-grip:hover::after, .resizing .dt-grip:active::after { background: var(--blue-soft); }
 .tbl th:has([data-all]), .tbl td.pick { width: 44px; padding-right: 0; }
 .tbl th input, .tbl td.pick input { display: block; }
+/* A hospital's "Machines" heading with Export selected at its right. */
+.hosp-mh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hosp-mh h3 { margin-right: auto; }
 .pager { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; color: var(--mut); font-size: 12.5px; padding: 14px 4px; }
 .pager-nav { display: flex; gap: 4px; align-items: center; }
 .pager-num { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s, border-color .15s; }

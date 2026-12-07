@@ -196,9 +196,9 @@ button, input { font: inherit; color: inherit; }
 .main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: #fff; }
 .top { height: 56px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 14px; padding: 0 24px; flex: none; }
 .top .sp { flex: 1; }
-.crumb { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--mut); white-space: nowrap; }
-.crumb h1 { font-size: 13.5px; margin: 0; font-weight: 500; color: var(--fg); }
 .menu-btn { display: none; }
+/* On a laptop the top bar held only Sign out, which is now in the sidebar; a phone keeps it for the menu button. */
+@media (min-width: 901px) { .top { display: none; } }
 .content { flex: 1; overflow: auto; padding: 24px 28px; background: #fff; }
 .ph h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
 .scrim { display: none; }
@@ -217,5 +217,4 @@ button, input { font: inherit; color: inherit; }
   .scrim.on { display: block; position: fixed; inset: 0; background: rgba(9, 9, 11, .4); z-index: 29; }
   .menu-btn { display: inline-flex; }
   .top { padding: 0 16px; }
-  .crumb .bc { display: none; }
 }

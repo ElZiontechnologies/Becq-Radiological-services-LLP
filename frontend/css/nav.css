@@ -26,7 +26,13 @@
 .nav-pin { display: none; }
 
 @media (min-width: 901px) {
-  :root { --rail: 68px; --nav-w: 248px; }
+  /* The sidebar is a panel with soft rounded corners and a light border all round, set 10px in from the screen's
+     edges; its column is 10px wider so the panel itself keeps the 68px rail and 248px open width. */
+  :root { --rail: 78px; --nav-w: 258px; }
+  .shell .nav, .shell.theme-shell .nav {
+    margin: 10px 0 10px 10px; border: 1px solid var(--t-line, #e7e7ea); border-radius: 16px;
+    box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 14px -8px rgb(16 24 40 / 10%);
+  }
   .shell { grid-template-columns: var(--rail) 1fr; transition: grid-template-columns .35s var(--glide, ease); }
   /* Opening the sidebar widens its grid column, so the page beside it narrows to make room (never covered). */
   .shell.nav-pinned, .shell:has(> .nav:is(.peek, :has(:focus-visible))) { grid-template-columns: var(--nav-w) 1fr; }

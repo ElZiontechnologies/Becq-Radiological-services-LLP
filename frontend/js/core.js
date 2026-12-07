@@ -186,6 +186,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   cards: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
+  board: '<rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="13.5" rx="1.5"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>'
 };
 export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -267,18 +268,21 @@ function pageNumbers(page, pages) {
 /**
  * Page numbers between Previous / Next arrows (no rows-per-page switch: a list shows its fixed page size). Always shown
  * under a list that has rows, so every list looks the same; on a single page the arrows are simply greyed out. Nothing
- * for an empty list.
+ * for an empty list. `go` names the buttons' page attribute; `count` adds "shown so far / total" at the right end.
  */
-export function pager(r) {
+export function pager(r, { go = 'data-go', count = false } = {}) {
   if (!r.total) return '';
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
-  const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" data-go="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
+  const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" ${go}="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
   const nav = `<nav class="pager-nav" aria-label="Pages">
       ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
       ${pageNumbers(r.page, pages).map((n) =>
-        `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" data-go="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+        `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" ${go}="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
       ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>`;
-  return `<div class="pager">${nav}</div>`;
+  const first = (r.page - 1) * r.pageSize + 1;
+  const last = Math.min(r.total, r.page * r.pageSize);
+  const shown = count ? `<span class="pager-count" title="${first}–${last} of ${r.total}">${last}/${r.total}</span>` : '';
+  return `<div class="pager">${nav}${shown}</div>`;
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 
