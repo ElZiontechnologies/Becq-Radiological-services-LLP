@@ -60,7 +60,7 @@ class DashboardModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void equipmentBucketsMatchCrmAndQaOutcomesUseTestDates() {
-		long client = invoiceClient("Coimbatore Hospital");
+		long client = client("Coimbatore Hospital");
 		long overdue = machine(client, "DASH-1", "2024-10-01");
 		long dueSoon = machine(client, "DASH-2", "2024-12-01");
 		long valid = machine(client, "DASH-3", "2025-05-01");
@@ -89,7 +89,7 @@ class DashboardModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void engineerOnlyReceivesAssignedWorkAndManagerProfilesDoNotGrantFinancialAccess() {
-		long client = invoiceClient("Operations Hospital");
+		long client = client("Operations Hospital");
 		long ownRequest = request(client, machine(client, "OWN-QA", null));
 		long unassigned = request(client, machine(client, "UNASSIGNED-QA", null));
 		long ownVisit = book(ownRequest);
@@ -118,8 +118,8 @@ class DashboardModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void financeUsesExistingInvoiceBalanceAndCashCollections() {
-		long client = invoiceClient("Accounts Hospital");
-		var line = new InvoiceForm.Line("QA service", "998346", null, BigDecimal.ONE, new BigDecimal("1000"), BigDecimal.ZERO);
+		long client = client("Accounts Hospital");
+		var line = new InvoiceForm.Line("QA service", null, null, BigDecimal.ONE, new BigDecimal("1000"), BigDecimal.ZERO);
 		var payment = new ReceiptForm(TODAY, new BigDecimal("300"), new BigDecimal("20"), "CASH", null, null);
 		var form = new InvoiceForm(client, null, TODAY.minusDays(6), TODAY.minusDays(1), null, null, null,
 			List.of(line), true, null, payment, BigDecimal.ZERO);
