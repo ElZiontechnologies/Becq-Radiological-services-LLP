@@ -88,9 +88,9 @@ import { settingsPage } from './vault/settings.js';
         return COMPLIANCE_SUBS.map(([sk, sl]) =>
           `<a href="#compliance/${sk}" class="${k === cur && sk === sub ? 'on' : ''}">${svg}<span class="lbl">${esc(sl)}</span></a>`).join('');
       }).join('') +
-      // Sign out sits under Settings, at the end of the list.
-      '<a href="#" class="nav-out" id="logout" role="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg><span class="lbl">Sign out</span></a>' +
-      `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div></div>`;
+      // Sign out is the icon at the right end of the signed-in user's card.
+      `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div>` +
+      '<button type="button" class="foot-out" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button></div>';
   }
 
   function render() {

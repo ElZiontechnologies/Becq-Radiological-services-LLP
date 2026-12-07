@@ -738,6 +738,11 @@ globalThis.crmFlow = async (page) => {
   await attempt('ULR register', async () => {
     await open('service');
     const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
+    const rowCount = await page.locator('.tbl tbody tr').count();
+    check('Every ULR row has WhatsApp and mail reminders', await page.locator('.tbl tbody .ulr-remind').count() === rowCount
+      && await page.locator('.tbl tbody .ulr-rm.wa').count() === rowCount && await page.locator('.tbl tbody .ulr-rm.mail').count() === rowCount);
+    const wa = await page.locator('.tbl tbody tr:has-text("KG Hospital") a.ulr-rm.wa').first().getAttribute('href');
+    check('WhatsApp reminder goes to the client contact with the message written', /^https:\/\/wa\.me\/919000000001\?text=Dear%20/.test(wa || ''), wa);
     check('ULR rows can be ticked for export', await page.locator('.tbl thead [data-all]').count() === 1 && await page.locator('.tbl tbody td.pick input').count() > 0);
     const want = ['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'];
     check('ULR list follows BECQ\'s sheet, one row per machine', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
