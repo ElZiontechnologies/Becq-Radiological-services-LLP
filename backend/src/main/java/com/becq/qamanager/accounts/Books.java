@@ -56,12 +56,6 @@ public class Books {
 
 	/** Checked and cleaned items of an invoice or quotation; an empty SAC code takes the company's. */
 	List<InvoiceForm.Line> cleanLines(List<InvoiceForm.Line> given, long clientId, String defaultSac, String document) {
-		return cleanLines(given, clientId, defaultSac, document, false);
-	}
-
-	/** requireSac: every item must carry its own SAC code (an invoice with GST), nothing is filled in for it. */
-	List<InvoiceForm.Line> cleanLines(List<InvoiceForm.Line> given, long clientId, String defaultSac, String document,
-			boolean requireSac) {
 		List<InvoiceForm.Line> lines = given == null ? List.of() : given;
 		if (lines.isEmpty()) {
 			throw ApiException.invalid("lines", "Add at least one item");
@@ -82,9 +76,6 @@ public class Books {
 				throw ApiException.invalid("lines", at + "description is required");
 			}
 			String sac = Checks.text(line.sacCode(), 8, "lines", at + "SAC code");
-			if (sac == null && requireSac) {
-				throw ApiException.invalid("lines", at + "SAC code is required");
-			}
 			if (sac != null && !sac.matches("[0-9]{4,8}")) {
 				throw ApiException.invalid("lines", at + "SAC code has 4 to 8 digits");
 			}
