@@ -293,6 +293,20 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void anEngineerHasOneVisitADay() {
+		long first = book();
+		assign(first, engineer.id(), 1);
+		long second = (long) scheduler.book(new BookingForm(request(client, machine(client, "CF-2", "2024-11-01")), null,
+				null, null, null, null, DAY), accounts).get("id");
+		ApiException busy = refused(() -> assign(second, engineer.id(), 1));
+		assertThat(busy.field()).isEqualTo("engineerId");
+		assertThat(busy.getMessage()).contains("already assigned on " + DAY);
+		// Another day is fine.
+		scheduler.change(second, move(DAY.plusDays(1), 1), accounts);
+		assign(second, engineer.id(), 2);
+	}
+
+	@Test
 	void expiredCertificateWarnsUntilAccepted() {
 		long id = book();
 		staff.warnings = List.of("RSO certificate expired on 1 Nov 2026");
