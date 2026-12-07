@@ -5,7 +5,7 @@ import {
   requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
 } from '../core.js';
 import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
-import { allowed, clientPicker, filterList, load, startQa } from './shared.js';
+import { PICK_ALL, allowed, clientPicker, exportPicks, filterList, load, pickCell, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importWizard } from './importer.js';
@@ -30,22 +30,25 @@ function listPage(box, q) {
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
-  box.innerHTML = pageHead('ULR', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
+  box.innerHTML = pageHead('ULR', `<div class="toggle icons" role="group" aria-label="View"><a class="${board ? '' : 'on'}" href="#service" aria-label="List" title="List" ${board ? '' : 'aria-current="page"'}>${icon('table')}</a><a class="${board ? 'on' : ''}" href="#service?view=board" aria-label="Board" title="Board" ${board ? 'aria-current="page"' : ''}>${icon('board')}</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox(board ? 'Search request no., ULR no. or client  ( / )' : 'Search SRF no., ULR no., client or serial no.  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
       ${listTools(can.exportClients(), { importHref: canImportUlr() ? '#service/import' : '' })}`}</div><div data-list></div>`;
+  const picks = board ? null : exportPicks($('.filters', box));
   filterList(box, {
     state,
     path: 'service',
     url: board ? '/api/requests' : '/api/requests/items',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
-    draw: board ? drawBoard : drawList
+    changed: () => picks?.clear(),
+    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); }
   });
   if (!board) {
     wireListTools($('.filters', box), {
-      exportAs: async () => download('becq-ulr-register', ULR_CSV, await fetchAll('/api/requests/items', { ...state, page: '' }))
+      exportAs: async () => download('becq-ulr-register', ULR_CSV,
+        picks.rows.length ? picks.rows : await fetchAll('/api/requests/items', { ...state, page: '' }))
     });
   }
 }
@@ -98,8 +101,8 @@ const ULR_CSV = [
 /** The ULR register: one row per machine on a request, as BECQ's sheet. Recalibration date = the next QA due. */
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
-  list.innerHTML = '<div class="wide-list">' + table(['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'], r.items.map((x) => `<tr>
-    <td class="nw"><a href="#service/${x.requestId}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
+  list.innerHTML = '<div class="wide-list">' + table([PICK_ALL, 'SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'], r.items.map((x, i) => `<tr>
+    ${pickCell(i, joined([x.requestNo, x.serialNo]))}<td class="nw"><a href="#service/${x.requestId}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
     <td>${clientLink(x)}</td>
     <td>${esc(joined([x.clientCity, x.clientState]) || '–')}</td>
     <td class="nw">${esc(x.ulrNo || '–')}</td>
