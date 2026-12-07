@@ -737,7 +737,13 @@ globalThis.crmFlow = async (page) => {
 
   await attempt('ULR register', async () => {
     await open('service');
-    const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    const heads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()).filter(Boolean));
+    const rowCount = await page.locator('.tbl tbody tr').count();
+    check('Every ULR row has WhatsApp and mail reminders', await page.locator('.tbl tbody .ulr-remind').count() === rowCount
+      && await page.locator('.tbl tbody .ulr-rm.wa').count() === rowCount && await page.locator('.tbl tbody .ulr-rm.mail').count() === rowCount);
+    const wa = await page.locator('.tbl tbody tr:has-text("KG Hospital") a.ulr-rm.wa').first().getAttribute('href');
+    check('WhatsApp reminder goes to the client contact with the message written', /^https:\/\/wa\.me\/919000000001\?text=Dear%20/.test(wa || ''), wa);
+    check('ULR rows can be ticked for export', await page.locator('.tbl thead [data-all]').count() === 1 && await page.locator('.tbl tbody td.pick input').count() > 0);
     const want = ['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'];
     check('ULR list follows BECQ\'s sheet, one row per machine', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
     const { rows, machines } = await page.evaluate(async () => ({
@@ -751,7 +757,7 @@ globalThis.crmFlow = async (page) => {
     const row = page.locator('.tbl tbody tr', { hasText: issued.ulrNo });
     const fmt = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
     check('The row shows the ULR, Done with the report date under it, and the recalibration date', await row.count() === 1
-      && (await row.locator('td').nth(5).innerText()).startsWith('Done') && (await row.innerText()).includes(fmt(issued.recalibrationDate)), await row.innerText());
+      && (await row.locator('td:not(.pick)').nth(5).innerText()).startsWith('Done') && (await row.innerText()).includes(fmt(issued.recalibrationDate)), await row.innerText());
     await page.fill('[data-search]', issued.ulrNo.toLowerCase());
     await page.waitForTimeout(1200);
     check('Searching a ULR finds its row', await page.locator('.tbl tbody tr').count() === 1 && (await text('.tbl tbody tr')).includes(issued.requestNo));
@@ -780,8 +786,9 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register');
     await page.locator('.hcard').first().waitFor();
     const api = await page.evaluate(async () => (await fetch('/api/equipment/cards?page=1&size=100')).json());
-    check('Cards come as one continuous list: every hospital, no pages', await page.locator('.pager').count() === 0
-      && await page.locator('.hcard').count() === api.total);
+    check('Cards come 16 to a page, with the pager and "shown / all" under them', await page.locator('.pager').count() === 1
+      && await page.locator('.hcard').count() === Math.min(16, api.total)
+      && (await text('.pager-count')) === `${Math.min(16, api.total)}/${api.total}`, await text('.pager-count'));
     const shown = await page.$$eval('.hcard', (cards) => cards.map((c) => {
       const box = c.getBoundingClientRect();
       const chips = c.querySelector('.hchips').getBoundingClientRect();
@@ -811,11 +818,14 @@ globalThis.crmFlow = async (page) => {
     await page.waitForTimeout(900);
     const hid = page.url().match(/hospital\/(\d+)$/)[1];
     const mine = await page.evaluate(async (id) => (await (await fetch('/api/equipment?clientId=' + id)).json()).items.map((m) => m.serialNo), hid);
-    const listed = await page.$$eval('.tbl tbody tr', (trs) => trs.map((tr) => tr.cells[1].innerText.trim()));
+    const listed = await page.$$eval('.tbl tbody tr', (trs) => trs.map((tr) => tr.querySelectorAll('td:not(.pick)')[1].innerText.trim()));
     check('Card opens the hospital in the register with all its machines (icons, serials)', JSON.stringify(listed.sort()) === JSON.stringify([...mine].sort())
       && await page.locator('.tbl tbody .modality svg').count() === mine.length && (await text('#view h2')).includes(kgApi.name), listed.join(', '));
     check('Nothing on the hospital view leads to the Client Dashboard', await page.locator('#view a[href^="#client-dashboard"]').count() === 0);
-    const machineHeads = await page.$$eval('.tbl thead th', (all) => all.map((h) => h.innerText.trim()));
+    // The tick column (select all) has a box, not a word.
+    const machineHeads = await page.$$eval('.tbl thead th:not(:has([data-all]))', (all) => all.map((h) => h.innerText.trim()));
+    check('A hospital\'s machines can be ticked for export', await page.locator('.tbl tbody td.pick input').count() === mine.length
+      && await page.locator('[data-export-picked]').count() === 1);
     check('Machines list ends in an Actions column (no empty column), one "⋯" per machine', machineHeads.at(-1) === 'Actions' && machineHeads.every(Boolean)
       && await page.locator('.tbl tbody .act-cell .ra-more').count() === mine.length, machineHeads.join(' | '));
     // A machine that has been in a request is refused; one added by mistake (imported, never used) is deleted.
@@ -871,7 +881,7 @@ globalThis.crmFlow = async (page) => {
     await open('equipment-register/due');
     check('Due list rows show no request numbers either', await page.locator('.tbl tbody a[href^="#service/"]').count() === 0);
     await open('equipment-register?view=table');
-    const want = ['Hospital name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
+    const want = ['Client name', 'Address', 'Licensee', 'Contact', 'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA'];
     check('Register shows the eLORA sheet columns, without the client ID', want.length === heads.length && want.every((h, i) => heads[i] === h), heads.join(' | '));
     const shownCodes = await page.$$eval('.tbl tbody td', (cells) => cells.filter((c) => /^CL-\d+$/.test(c.innerText.trim())).length);
     check('Register rows show no client ID', shownCodes === 0, String(shownCodes));
@@ -887,12 +897,23 @@ globalThis.crmFlow = async (page) => {
     check('Client list has the agreed columns (Units, Actions)', clientWant.every((h, i) => clientHeads[i] === h) && clientHeads.length === clientWant.length, clientHeads.join(' | '));
     const kg = page.locator('.tbl tbody tr:has-text("KG Hospital")').first();
     const api = (await page.evaluate(async () => (await (await fetch('/api/clients?q=KG%20Hospital')).json()).items)).find((c) => c.name === 'KG Hospital');
-    const kgCells = (await kg.locator('td').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    const kgCells = (await kg.locator('td:not(.pick)').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
     check('A client row matches the API', kgCells[0].includes('Hospital') && !kgCells[0].includes(api.clientCode) && kgCells[1] === `${api.city}, ${api.state}`
       && kgCells[2] === (api.rsoName || '–') && kgCells[3].includes(api.contactName) && kgCells[5] === (api.eloraInstituteId || '–')
       && kgCells[6] === String(api.machines) && kgCells.length === 9, kgCells.join(' | '));
     check('Contact mobile and email are linked', await kg.locator('a[href="tel:9000000001"]').count() === 1 && await kg.locator('a[href="mailto:bme@kg.example"]').count() === 1);
     check('The client list has no colour dots or coloured badges', await page.locator('.tbl .dot, .tbl tbody .badge').count() === 0);
+    // Ticked rows: the export says how many and downloads just those; a tick does not open the client.
+    await kg.locator('td.pick input').check();
+    await page.locator('.filters [data-menu]').click();
+    const label = (await page.locator('[data-export] .io-txt b').innerText()).trim();
+    check('Ticking a client offers "Export selected (1)"', label === 'Export selected (1)', label);
+    check('A tick keeps the client list open', /#client-dashboard(\?|$)/.test(page.url()), page.url());
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-export]').click()]);
+    let csv = '';
+    for await (const chunk of await file.createReadStream()) csv += chunk;
+    const lines = csv.split('\r\n').filter(Boolean);
+    check('Export selected writes the header and the one ticked client', lines.length === 2 && lines[0].includes('"Client code"') && lines[1].includes('"KG Hospital"'), lines.join(' / '));
   });
 
   const routes = ['dashboard', 'client-dashboard', 'client-dashboard/new', 'client-dashboard/1', 'client-dashboard/1/edit', 'equipment-register',
@@ -931,7 +952,7 @@ globalThis.crmFlow = async (page) => {
   await page.waitForTimeout(1200);
   check('Second tap opens the day', page.url().includes('day='));
   await open('client-dashboard');
-  check('10 table cells are labelled cards', await page.evaluate(() => getComputedStyle(document.querySelector('.tbl thead')).display === 'none' && !!document.querySelector('.tbl td').dataset.l));
+  check('10 table cells are labelled cards', await page.evaluate(() => getComputedStyle(document.querySelector('.tbl thead')).display === 'none' && !!document.querySelector('.tbl td:not(.pick)').dataset.l));
   await page.setViewportSize({ width: 1280, height: 850 });
   check('Console is clean', problems.length === 0, problems.slice(0, 5).join(' | '));
   return { passed: results.filter((r) => r.startsWith('PASS')).length, failed: results.filter((r) => r.startsWith('FAIL')) };

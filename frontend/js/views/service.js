@@ -5,7 +5,7 @@ import {
   requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
 } from '../core.js';
 import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
-import { allowed, clientPicker, filterList, load, startQa } from './shared.js';
+import { PICK_ALL, allowed, clientPicker, exportPicks, filterList, load, pickCell, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importWizard } from './importer.js';
@@ -30,22 +30,25 @@ function listPage(box, q) {
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
-  box.innerHTML = pageHead('ULR', `<div class="toggle"><a class="${board ? '' : 'on'}" href="#service">List</a><a class="${board ? 'on' : ''}" href="#service?view=board">Board</a></div>
+  box.innerHTML = pageHead('ULR', `<div class="toggle icons" role="group" aria-label="View"><a class="${board ? '' : 'on'}" href="#service" aria-label="List" title="List" ${board ? '' : 'aria-current="page"'}>${icon('table')}</a><a class="${board ? 'on' : ''}" href="#service?view=board" aria-label="Board" title="Board" ${board ? 'aria-current="page"' : ''}>${icon('board')}</a></div>
     ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
     `<div class="filters">${searchBox(board ? 'Search request no., ULR no. or client  ( / )' : 'Search SRF no., ULR no., client or serial no.  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
       ${listTools(can.exportClients(), { importHref: canImportUlr() ? '#service/import' : '' })}`}</div><div data-list></div>`;
+  const picks = board ? null : exportPicks($('.filters', box));
   filterList(box, {
     state,
     path: 'service',
     url: board ? '/api/requests' : '/api/requests/items',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
-    draw: board ? drawBoard : drawList
+    changed: () => picks?.clear(),
+    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); }
   });
   if (!board) {
     wireListTools($('.filters', box), {
-      exportAs: async () => download('becq-ulr-register', ULR_CSV, await fetchAll('/api/requests/items', { ...state, page: '' }))
+      exportAs: async () => download('becq-ulr-register', ULR_CSV,
+        picks.rows.length ? picks.rows : await fetchAll('/api/requests/items', { ...state, page: '' }))
     });
   }
 }
@@ -83,7 +86,41 @@ const REMINDER = {
   PENDING: ['Report pending', 'grey'], NOT_TESTED: ['Not tested', 'grey'], CANCELLED: ['Cancelled', 'grey'], ISSUED: ['Report issued', 'grey'],
   RETESTED: ['Re-tested since', 'grey'], DECOMMISSIONED: ['Decommissioned', 'grey'], NO_DATE: ['No due date', 'grey']
 };
-const reminderBadge = (x) => badge(...REMINDER[x.reminder]);
+
+/* ---------- Reminder by WhatsApp or mail: opens WhatsApp / the mail app with the message written; nothing is sent from here ---------- */
+const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+const MAIL_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
+
+/** An Indian mobile as WhatsApp wants it: country code and digits only (98430 12345 → 919843012345). */
+export const waNumber = (phone) => {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  if (d.length === 10) d = '91' + d;
+  return d.length >= 11 ? d : '';
+};
+
+/** The reminder for one ULR row, in plain words. */
+export function reminderText(x) {
+  const machine = `${MODALITIES[x.modality] || 'machine'} (S/N ${x.serialNo})`;
+  const date = x.recalibrationDate ? fmtDate(x.recalibrationDate) : '';
+  const line = !date ? `This is a reminder about the QA test of your ${machine}, request ${x.requestNo}.`
+    : x.reminder === 'OVERDUE' ? `The QA test of your ${machine} was due on ${date}. Please let us know a convenient date to carry it out.`
+      : `The QA test of your ${machine} is due on ${date}. Please let us know a convenient date to carry it out.`;
+  return [`Dear ${x.contactName || x.clientName},`, '', line, ...(x.ulrNo ? [`Last report: ${x.ulrNo}`] : []), '',
+    'Regards,', 'BECQ Radiological Services LLP'].join('\n');
+}
+
+const remindLinks = (x) => {
+  const wa = waNumber(x.contactPhone);
+  const text = reminderText(x);
+  const subject = `QA test reminder – ${MODALITIES[x.modality] || 'machine'} S/N ${x.serialNo}`;
+  const off = (cls, ic, why) => `<span class="ulr-rm ${cls} off" title="${why}" aria-label="${why}">${ic}</span>`;
+  return `<span class="ulr-remind">${wa
+    ? `<a class="ulr-rm wa" href="https://wa.me/${wa}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" title="WhatsApp reminder to ${esc(x.contactPhone)}" aria-label="WhatsApp reminder for ${esc(x.serialNo)}">${WA_ICON}</a>`
+    : off('wa', WA_ICON, 'No mobile number on record')}${x.contactEmail
+    ? `<a class="ulr-rm mail" href="mailto:${esc(x.contactEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}" title="Mail reminder to ${esc(x.contactEmail)}" aria-label="Mail reminder for ${esc(x.serialNo)}">${MAIL_ICON}</a>`
+    : off('mail', MAIL_ICON, 'No email on record')}</span>`;
+};
 const qaReportText = (x) => x.itemStatus === 'REPORT_ISSUED' ? 'Done' : ITEM_STATUS[x.itemStatus];
 
 /** The register's columns in a CSV, as the table shows them. */
@@ -98,8 +135,8 @@ const ULR_CSV = [
 /** The ULR register: one row per machine on a request, as BECQ's sheet. Recalibration date = the next QA due. */
 function drawList(list, r) {
   if (!r.items.length) { list.innerHTML = empty('No requests here'); return; }
-  list.innerHTML = '<div class="wide-list">' + table(['SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'], r.items.map((x) => `<tr>
-    <td class="nw"><a href="#service/${x.requestId}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
+  list.innerHTML = '<div class="wide-list">' + table([PICK_ALL, 'SRF no.', 'Request date', 'Institute name', 'Address', 'ULR no.', 'QA report', 'Equipment', 'QA test done', 'Recalibration date', 'Days left', 'Reminder'], r.items.map((x, i) => `<tr>
+    ${pickCell(i, joined([x.requestNo, x.serialNo]))}<td class="nw"><a href="#service/${x.requestId}"><b>${esc(x.requestNo)}</b></a></td><td class="nw">${fmtDate(x.requestDate)}</td>
     <td>${clientLink(x)}</td>
     <td>${esc(joined([x.clientCity, x.clientState]) || '–')}</td>
     <td class="nw">${esc(x.ulrNo || '–')}</td>
@@ -108,7 +145,7 @@ function drawList(list, r) {
     <td class="nw">${fmtDate(x.testDate)}${x.qaResult === 'FAIL' ? '<small>Failed</small>' : ''}</td>
     <td class="nw">${fmtDate(x.recalibrationDate)}</td>
     <td class="num">${x.daysLeft ?? '–'}</td>
-    <td>${reminderBadge(x)}</td></tr>`)) + '</div>' + pager(r, 'machine');
+    <td class="nw">${remindLinks(x)}</td></tr>`)) + '</div>' + pager(r, 'machine');
   resizableColumns(list, 'ulr-register');
 }
 

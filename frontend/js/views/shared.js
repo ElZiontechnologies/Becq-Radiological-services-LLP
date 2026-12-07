@@ -184,6 +184,31 @@ export function wirePicks(box, onChange) {
   report();
 }
 
+/* The tick boxes of a list's rows, as in the register: one in the head (all) and one per row. */
+export const PICK_ALL = '<input type="checkbox" data-all aria-label="Select all">';
+export const pickCell = (id, label) => `<td class="pick"><input type="checkbox" data-pick="${id}" aria-label="Select ${esc(label)}"></td>`;
+
+/**
+ * The ticked rows of the page on screen, for the list's export: while any are ticked its Import / Export menu offers
+ * "Export selected (n)" and the export takes just those rows. A new search, filter or page clears the ticks.
+ */
+export function exportPicks(filters) {
+  let rows = [];
+  const title = $('[data-export] .io-txt b', filters);
+  const plain = title ? title.textContent : '';
+  const show = () => { if (title) title.textContent = rows.length ? `Export selected (${rows.length})` : plain; };
+  return {
+    /** Wires the boxes of a freshly drawn page: `items` are its rows, each box's data-pick is the row's place in them. */
+    wire(list, items) {
+      wirePicks(list, (at) => { rows = items.filter((_, i) => at.includes(i)); show(); });
+    },
+    /** For a list whose boxes are wired already (by machine id): the rows now ticked. */
+    set(picked) { rows = picked; show(); },
+    clear() { rows = []; show(); },
+    get rows() { return rows; }
+  };
+}
+
 /** Clients where one visit covers several machines, each with "Create one request". */
 export function bundleCards(bundles) {
   return bundles.map((b) => `<div class="bundle"><div><b>${esc(b.clientName)}</b> <small>${esc(b.clientCity)}</small>

@@ -1,9 +1,9 @@
 /*
- * The Excel import wizard that Clients and Equipment share: 1 Upload → 2 Match columns → 3 Check → 4 Import.
+ * The Excel import that Clients, Equipment and ULR share: upload a sheet, check its rows, import them.
  * Any sheet works: each of its columns is matched to one of our fields (guessed, remembered from last time, or chosen).
- * When every needed field is matched the wizard goes straight on to Check, with the matches one click away; the matching
- * table only shows when a needed column is missing or the user asks for it. Check runs every row through the server's own rules without saving, and rows that are already registered can be
- * skipped or used to update the record.
+ * When every needed field is matched the import goes straight on to Check, with the matches one click away; the
+ * matching table only shows when a needed column is missing or the user asks for it. Check runs every row through the
+ * server's own rules without saving, and rows that are already registered can be skipped or used to update the record.
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
@@ -48,12 +48,10 @@ async function readFile(file) {
 export function importWizard(box, config) {
   const required = config.fields.filter((f) => f.required);
   const byKey = (key) => config.fields.find((f) => f.key === key);
-  const step = (n, title, note) => `<li${n === 1 ? ' class="on now"' : ''}><i>${n}</i><span><b>${title}</b><small>${note}</small></span></li>`;
   // A small sheet drawn in CSS: a green heading row, rows of cells, and the upload arrow on its corner.
   const art = `<span class="imp-art" aria-hidden="true"><span class="imp-sheet">${'<i></i>'.repeat(12)}</span><span class="imp-badge">${icon('upload')}</span></span>`;
   box.innerHTML = pageHead(config.title, `<a class="btn" href="${config.back}">Back</a>`) +
-    `<ol class="steps imp-steps">${step(1, 'Upload', 'Excel or CSV')}${step(2, 'Match columns', 'Done for you')}${step(3, 'Check', 'Nothing saved yet')}${step(4, 'Import', 'Added to the list')}</ol>
-    <div class="imp">
+    `<div class="imp">
       <div class="imp-start">
         <label class="imp-drop" data-drop>
           <input type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden data-file>
@@ -78,7 +76,6 @@ export function importWizard(box, config) {
       <div data-result></div>
     </div>`;
 
-  const steps = (n) => $$('.steps li', box).forEach((li, i) => { li.classList.toggle('on', i < n); li.classList.toggle('now', i === n - 1); });
   const source = $('[data-source]', box);
   const mapBox = $('[data-map]', box);
   const result = $('[data-result]', box);
@@ -134,7 +131,6 @@ export function importWizard(box, config) {
         <button type="button" class="btn sm" data-change>Change matching</button>
       </div>`;
     $('[data-change]', mapBox).addEventListener('click', () => { state.manual = true; drawMap(); });
-    steps(2);
     const ok = await busy(null, check);
     // The server refused the rows as matched: show the table so the user can fix the matches.
     if (!ok) { state.manual = true; drawMap(); }
@@ -158,7 +154,6 @@ export function importWizard(box, config) {
   function drawMap() {
     runs++; // a check still on its way is no longer wanted
     result.innerHTML = '';
-    steps(2);
     const options = (chosen) => `<option value="">— Skip this column —</option>` + config.fields.map((f) =>
       `<option value="${f.key}" ${f.key === chosen ? 'selected' : ''}>${esc(f.label)}${f.required ? ' *' : ''}</option>`).join('');
     const uses = new Map();
@@ -207,7 +202,6 @@ export function importWizard(box, config) {
     const checked = await post(config.endpoint, { rows: records, dryRun: true });
     // Another file, sheet or heading row was chosen meanwhile.
     if (mine !== runs) return;
-    steps(3);
     // What to do with each row: add it, update the registered one, or leave it out.
     const plan = checked.rows.map((r) => (r.ok ? 'add' : r.duplicate && !r.updateError ? 'skip' : 'out'));
     drawResult(checked, records, plan);
@@ -265,7 +259,6 @@ export function importWizard(box, config) {
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
     });
     const saved = await post(config.endpoint, { rows: send, dryRun: false });
-    steps(4);
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);
     const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`, saved.updated && `${saved.updated} updated`,
