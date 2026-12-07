@@ -274,6 +274,7 @@ public class SchedulerService {
 		String reason = Checks.text(form.reason(), 500, "reason", "Reason");
 		String warnings = null;
 		if (old.engineerId() != null) {
+			requireFree(old.engineerId(), old.engineer(), form.visitDate(), id);
 			warnings = checkWarnings(old.engineerId(), old.engineer(), form.visitDate(), form.acknowledge());
 			requests.markRescheduled(old.requestId(), form.visitDate(), old.engineer(), user);
 		}
@@ -299,6 +300,7 @@ public class SchedulerService {
 		if (Objects.equals(engineer.id(), old.engineerId())) {
 			throw ApiException.invalid("engineerId", "This engineer is already assigned");
 		}
+		requireFree(engineer.id(), engineer.name(), old.date(), id);
 		String reason = Checks.text(form.reason(), 500, "reason", "Reason");
 		String warnings = checkWarnings(engineer.id(), engineer.name(), old.date(), form.acknowledge());
 		if (old.engineerId() == null) {
@@ -392,6 +394,25 @@ public class SchedulerService {
 			.query((rs, n) -> new Engineer(rs.getLong("id"), rs.getString("full_name")))
 			.optional()
 			.orElseThrow(() -> ApiException.invalid("engineerId", "Choose an active engineer"));
+	}
+
+	/** One engineer, one visit a day: refuses when the engineer already has another open visit on that date. */
+	private void requireFree(long engineerId, String name, LocalDate date, long visitId) {
+		jdbc.sql("""
+				SELECT c.name || ' (' || r.request_no || ')' FROM visit v
+				JOIN service_request r ON r.id = v.request_id
+				JOIN client c ON c.id = r.client_id
+				WHERE v.engineer_id = :engineer AND v.visit_date = :date AND v.cancelled_at IS NULL AND v.id <> :id
+				ORDER BY v.id LIMIT 1""")
+			.param("engineer", engineerId)
+			.param("date", date)
+			.param("id", visitId)
+			.query(String.class)
+			.optional()
+			.ifPresent((where) -> {
+				throw ApiException.invalid("engineerId",
+						name + " is already assigned on " + date + " at " + where + ". Choose another engineer");
+			});
 	}
 
 	/** Refuses until the user has seen the certificate warning; returns what they accepted. */
