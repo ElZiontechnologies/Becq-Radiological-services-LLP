@@ -1,21 +1,22 @@
 // What is inside the open vault: the table of saved logins, and adding or changing one.
 
-import { MODALITIES, debounce, esc, facts, field, get, input, modal, onClick, post, put, query, refuse, searchBox, select, skeleton, toast } from '../core.js';
+import { MODALITIES, debounce, del, esc, facts, field, get, input, modal, onClick, post, put, query, refuse, searchBox, select, skeleton, toast } from '../core.js';
 import { growingList } from '../compliance/list.js';
-import { rowMenu } from '../compliance/menu.js';
+import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
 
 const SHOWN_FOR_MS = 10000;
 const HIDDEN = '••••••••';
-const HEADS = ['S.No', 'Client', 'Machine', 'Registration IDs', 'Portal', 'Username', 'Password', ''];
+const HEADS = ['S.No', 'Client', 'Machine', 'Registration IDs', 'Portal', 'Username', 'Password', 'Actions'];
 
 const machineName = (m) => [MODALITIES[m.modality] || m.modality, [m.make, m.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 const ids = (pairs) => pairs.filter(([, v]) => v).map(([k, v]) => `<small>${k}: ${esc(v)}</small>`).join('') || '–';
 const portal = (c) => `${esc(c.portal === 'AERB_ELORA' ? 'AERB eLORA' : c.portal)}${/^https?:\/\//i.test(c.loginUrl || '') ? `<small><a href="${esc(c.loginUrl)}" target="_blank" rel="noopener noreferrer">Open site</a></small>` : ''}`;
 const secret = (c) => `<span class="vault-secret"><code data-secret="${c.id}">${HIDDEN}</code>
   <button class="btn sm" data-show="${c.id}">Show</button></span>`;
-/** The three-dot menu of a login. Everyone with the vault open may copy; only an Admin changes anything. */
-const manage = (c, vault) => rowMenu(`<button data-copy="${c.id}">Copy password</button>${vault.canEdit
-  ? `<button data-username="${c.id}">Update username</button><button data-password="${c.id}">Update password</button>` : ''}`);
+/** The actions of a login. Everyone with the vault open may copy; only an Admin changes anything. */
+const manage = (c, vault) => rowActions(c.username, c.id, [{ icon: 'copy', label: 'Copy password', act: 'copy' },
+  ...(vault.canEdit ? [{ icon: 'user', label: 'Update username', act: 'username' }, { icon: 'login', label: 'Update password', act: 'password' },
+    { icon: 'delete', label: 'Delete' }] : [])]);
 
 const row = (c, vault, no) => `<tr>
   <td class="num">${no}</td>
@@ -25,7 +26,7 @@ const row = (c, vault, no) => `<tr>
   <td>${portal(c)}</td>
   <td>${esc(c.username)}</td>
   <td>${secret(c)}</td>
-  <td>${manage(c, vault)}</td></tr>`;
+  <td class="act-cell wide">${manage(c, vault)}</td></tr>`;
 
 /** The searchable table of saved logins. vault = { guard, canEdit } */
 export function showList(host, vault, view = { q: '', pages: 1 }) {
@@ -46,6 +47,7 @@ export function showList(host, vault, view = { q: '', pages: 1 }) {
 }
 
 async function attempt(button, work) {
+  if (!button) button = {};
   button.disabled = true;
   try {
     await work();
@@ -67,8 +69,8 @@ function wireLogins(root, vault, logins, reload) {
     clearTimeout(cell.hideTimer);
     cell.hideTimer = setTimeout(() => { cell.textContent = HIDDEN; }, SHOWN_FOR_MS);
   }));
-  onClick(root, '[data-copy]', (b) => attempt(b, async () => {
-    const password = await reveal(b.dataset.copy, 'COPY');
+  const copy = (id) => attempt(null, async () => {
+    const password = await reveal(id, 'COPY');
     try {
       await navigator.clipboard.writeText(password);
     } catch (_) {
@@ -76,9 +78,18 @@ function wireLogins(root, vault, logins, reload) {
       return;
     }
     toast('Password copied');
-  }));
-  onClick(root, '[data-username]', (b) => openUsername(vault, find(b.dataset.username), reload));
-  onClick(root, '[data-password]', (b) => openPassword(vault, find(b.dataset.password), reload));
+  });
+  wireRowActions(root, (id) => {
+    const c = find(id);
+    confirmDelete({
+      title: `Delete ${c.username}`, note: "Its saved password is deleted too. This can't be undone.",
+      word: c.username, what: 'login', remove: () => vault.guard(del(`/api/vault/credentials/${c.id}`)), done: reload
+    });
+  }, (act, id) => {
+    if (act === 'copy') copy(id);
+    else if (act === 'username') openUsername(vault, find(id), reload);
+    else openPassword(vault, find(id), reload);
+  });
 }
 
 const passwordField = (label) => field('password', label, input('password', '', 'type="password" maxlength="200" autocomplete="new-password"'), { required: true, wide: true });
