@@ -25,14 +25,19 @@
 .nav .foot .av { background: var(--accent-soft); color: var(--accent); border-color: #bfe6d4; }
 /* Sign out: an icon at the right end of the user's card */
 .nav .foot .t { flex: 1; min-width: 0; }
-.nav .foot-out {
+.nav :is(.foot-out, .foot-theme) {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; padding: 0;
   border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mute); cursor: pointer;
   transition: background .15s, color .15s, border-color .15s, opacity .18s;
 }
-.nav .foot-out svg { width: 17px; height: 17px; }
+.nav :is(.foot-out, .foot-theme) svg { width: 17px; height: 17px; }
 .nav .foot-out:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
-.nav .foot-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nav .foot-theme { margin-left: 0; }
+.nav .foot-theme + .foot-out { margin-left: 0; }
+.nav .foot-theme:hover { background: var(--accent-soft); border-color: #bfe6d4; color: var(--accent); }
+.nav .foot-theme svg { transition: transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.nav .foot-theme:hover svg { transform: rotate(-20deg); }
+.nav :is(.foot-out, .foot-theme):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nav-pin { display: none; }
 
 @media (min-width: 901px) {
@@ -59,8 +64,8 @@
   .nav:is(.peek, :has(:focus-visible)) a:hover .lbl, .nav-pinned .nav a:hover .lbl { transform: translateX(4px); transition-delay: 0s; }
   .nav .foot .t { overflow: hidden; }
   /* On the folded rail only the avatar shows; Sign out appears with the name. */
-  .nav .foot-out { opacity: 0; pointer-events: none; }
-  .nav:is(.peek, :has(:focus-visible)) .foot-out, .nav-pinned .nav .foot-out { opacity: 1; pointer-events: auto; }
+  .nav :is(.foot-out, .foot-theme) { opacity: 0; pointer-events: none; }
+  .nav:is(.peek, :has(:focus-visible)) :is(.foot-out, .foot-theme), .nav-pinned .nav :is(.foot-out, .foot-theme) { opacity: 1; pointer-events: auto; }
 
   /* Group names fold to a short line on the rail */
   .nav .grp::before {

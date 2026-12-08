@@ -139,6 +139,8 @@
   /* Numbers and dates line up: every digit the same width, number columns and their headings at the right. */
   #view.theme .tbl { font-variant-numeric: tabular-nums; }
   #view.theme .tbl :is(th, td).num { text-align: right; }
+  /* The Actions heading sits centred over the "⋯" button below it. */
+  #view.theme .tbl:has(tbody td.act-cell) thead th:last-child { text-align: center; }
 
   /* The big lists scroll inside their card, so the column names stay in view at the top. The card reaches down to
      the page's bottom margin (206px above it: top bar, title and filters), leaving room for the pager when there is one. */

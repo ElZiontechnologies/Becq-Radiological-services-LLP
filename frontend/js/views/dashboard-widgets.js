@@ -90,7 +90,7 @@ const shortDue = (now, day) => {
  * Compact alerts: a count for each kind on top, then one small card per alert with the client, what it is about and
  * how late it is. Worst first; six show and the rest fold away.
  */
-function alertCards(items, now, empty) {
+function alertCards(items, now, empty, totals = {}) {
   if (!items.length) return EMPTY(empty, 'check');
   const kinds = new Map();
   items.forEach((a) => {
@@ -99,6 +99,8 @@ function alertCards(items, now, empty) {
     if (a.tone === 'red') k.tone = 'red';
     kinds.set(a.kind, k);
   });
+  // The server sends only the first few of some kinds; their chip shows the full count, so it matches the cards above.
+  kinds.forEach((k, kind) => { if (totals[kind] > k.n) k.n = totals[kind]; });
   const chips = `<div class="att-sum">${[...kinds].map(([kind, k]) =>
     `<span class="att-chip dash-${k.tone}"><b>${k.n}</b>${esc(kind)}</span>`).join('')}</div>`;
   const card = (a, i) => {
@@ -114,11 +116,13 @@ function alertCards(items, now, empty) {
 }
 
 export function attention(data, role) {
-  const { today: now, finance, failedQa, compliance, workQueue, equipmentAlerts } = data;
+  const { today: now, finance, failedQa, compliance, workQueue, equipmentAlerts, summary } = data;
+  // Only overdue machines need attention. Machines merely due soon (next 60 days) are counted on the QA overdue card
+  // and in Equipment QA validity; the server's short list would otherwise show just the first one or two of them.
   const items = [
-    ...(equipmentAlerts || []).map((m) => ({
-      kind: m.dueStatus === 'OVERDUE' ? 'QA overdue' : 'QA due', who: m.clientName, what: equipmentName(m), date: m.nextDueDate,
-      tone: QA_BUCKETS[m.dueStatus]?.[1] || 'amber', href: linkTo('#equipment-register', m.id)
+    ...(equipmentAlerts || []).filter((m) => m.dueStatus === 'OVERDUE').map((m) => ({
+      kind: 'QA overdue', who: m.clientName, what: equipmentName(m), date: m.nextDueDate,
+      tone: QA_BUCKETS[m.dueStatus]?.[1] || 'red', href: linkTo('#equipment-register', m.id)
     })),
     ...(failedQa?.items || []).map((m) => ({
       kind: 'QA failed', who: m.clientName, what: equipmentName(m), date: m.day, tone: 'red', href: linkTo('#equipment-register', m.id)
@@ -143,7 +147,7 @@ export function attention(data, role) {
   const href = { engineer: SCHEDULE + '/history', quality: '#client-dashboard', accounts: OUTSTANDING }[role] || DUE;
   const empty = role === 'quality' ? 'No overdue or upcoming NABH deadlines recorded.' : finance && !finance.complete
     ? 'No critical alerts in the invoices available here.' : 'No critical alerts. Everything is up to date.';
-  return panel(title, alertCards(items, now, empty), { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
+  return panel(title, alertCards(items, now, empty, { 'QA overdue': summary?.overdue }), { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
     engineer: 'View visit history', quality: 'View clients', accounts: 'View outstanding'
   }[role] || 'View due tracking' });
 }
@@ -157,8 +161,9 @@ const modalityNames = (v) => (v.modalities || '').split(',').filter(Boolean).map
  * itself downward as the rows appear one after another. A row opens in place to show the request, machines and city,
  * with a link to the visit. Without motion when the user asks for less.
  */
-function visitTimeline(all, personal) {
-  const day = `<div class="dtl-day" role="heading" aria-level="4"><span>Today</span><span class="dtl-count">${esc(plural(all.length, 'visit'))}</span></div>`;
+function visitTimeline(all, personal, total = all.length) {
+  // total is the day's full count (the list itself stops at 12), so it matches the Today's visits card.
+  const day = `<div class="dtl-day" role="heading" aria-level="4"><span>Today</span><span class="dtl-count">${esc(plural(Math.max(total, all.length), 'visit'))}</span></div>`;
   const rows = all.map((v, i) => {
     const tone = REQUEST_TONES[v.status] || 'blue';
     const who = personal ? '' : v.engineer;
@@ -181,7 +186,7 @@ function visitTimeline(all, personal) {
 
 export function schedule(data, personal, span = 'small') {
   const all = data.visits.today;
-  const content = all.length ? visitTimeline(all, personal) : EMPTY('No visits scheduled for today.');
+  const content = all.length ? visitTimeline(all, personal, data.visitCounts?.today) : EMPTY('No visits scheduled for today.');
   return panel(personal ? 'My schedule today' : 'Today’s schedule', content, {
     span, href: SCHEDULE + query({ view: 'day', date: data.today }), action: 'View schedule', sub: dateLabel(data.today),
     className: 'dash-today'

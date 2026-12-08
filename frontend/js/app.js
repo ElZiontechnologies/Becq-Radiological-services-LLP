@@ -1,7 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
-import { startLoginStage } from './login-stage.js';
+import { startLoginScene } from './login-scene.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
@@ -13,6 +13,7 @@ import { dateFields } from './datefield.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
+import { themeButton, toggleTheme } from './theme-mode.js';
 import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
 import { mayUseVault, passwordsPage } from './vault/index.js';
@@ -88,8 +89,9 @@ import { settingsPage } from './vault/settings.js';
         return COMPLIANCE_SUBS.map(([sk, sl]) =>
           `<a href="#compliance/${sk}" class="${k === cur && sk === sub ? 'on' : ''}">${svg}<span class="lbl">${esc(sl)}</span></a>`).join('');
       }).join('') +
-      // Sign out is the icon at the right end of the signed-in user's card.
+      // Light / dark and Sign out are the icons at the right end of the signed-in user's card.
       `<div class="foot"><div class="av">${esc((ME.name || '?')[0])}</div><div class="t"><b>${esc(ME.name)}</b><span>${esc(ROLE_LABELS[ME.role] || ME.role)}</span></div>` +
+      themeButton() +
       '<button type="button" class="foot-out" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button></div>';
   }
 
@@ -190,7 +192,7 @@ import { settingsPage } from './vault/settings.js';
     closePalette();
     setError(message);
     $('#greet').textContent = greeting();
-    startLoginStage();
+    startLoginScene();
     $('#lu').focus();
   }
 
@@ -269,10 +271,21 @@ import { settingsPage } from './vault/settings.js';
 
   // The sidebar is drawn again on every page, so the click is caught on the sidebar itself.
   $('#nav').addEventListener('click', async (e) => {
+    const flip = e.target.closest('#themeToggle');
+    if (flip) {
+      toggleTheme();
+      // Redraw the card so the icon and its label match the new theme; keep keyboard focus on the button.
+      renderNav();
+      $('#themeToggle').focus();
+      return;
+    }
     if (!e.target.closest('#logout')) return;
     e.preventDefault();
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* signed out locally anyway */ }
     setMe(null);
+    // Signing out forgets the page: the next sign in (maybe someone else) starts on the Dashboard. replaceState does not
+    // fire hashchange, so nothing is drawn behind the sign-in page. (A session that only timed out keeps its page.)
+    history.replaceState(null, '', location.pathname + location.search);
     showLogin();
   });
 
