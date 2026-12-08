@@ -3,11 +3,12 @@ import { $, MODALITIES, REQUEST_STATUS, can, esc, get, icon, options, plural, qu
 import { joined } from '../domain.js';
 import { clientPicker, load } from './shared.js';
 import { rangeFor, validDay } from './dashboard-charts.js';
-import { enhance, interactive, startClock } from './dashboard-fx.js';
+import { enhance, interactive } from './dashboard-fx.js';
 import { requestQueue } from './dashboard-queue.js';
+import { niceSelect } from './dash-select.js';
 import {
-  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, activity, attention, complianceTracker, equipment, financeChart,
-  financeTotals, financeWidgets, linkTo, modalities, panel, qaFollowup, qaPerformance, requests, rowList, schedule, summaryCard,
+  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, attention, complianceTracker, equipment, financeChart,
+  financeTotals, financeWidgets, linkTo, panel, qaFollowup, rowList, schedule, summaryCard,
   upcoming, workload, workQueue
 } from './dashboard-widgets.js';
 
@@ -30,7 +31,8 @@ export function dashboardPage(box, user) {
   const role = profile.key;
   const preset = role === 'engineer' ? 'week' : 'half';
   const scope = { ...rangeFor(preset, today()), clientId: '', modality: '' };
-  const hasPeriod = ['admin', 'technical', 'engineer', 'accounts', 'viewer'].includes(role);
+  // Admin's panels are all 'now' views and ignore the period, client and modality filters, so Admin gets no filter bar.
+  const hasPeriod = ['technical', 'engineer', 'accounts', 'viewer'].includes(role);
   const canFilterWork = ['admin', 'technical', 'viewer'].includes(role);
   box.innerHTML = `<div class="dash">
     ${header(user, profile, canFilterWork, hasPeriod, preset, scope)}
@@ -52,7 +54,6 @@ export function dashboardPage(box, user) {
   let detailRevision = 0;
   let drawn = false;
   let queue;
-  startClock(root);
   interactive(root);
 
   const draw = () => {
@@ -61,6 +62,12 @@ export function dashboardPage(box, user) {
     host.innerHTML = drawDashboard(data, period, loadedScope, role, periodError);
     enhance(host, { first: !drawn });
     drawn = true;
+    // The four BECQ cards sit beside the greeting, in the top row.
+    const top = $('[data-dash-top]', root);
+    $('.dash-becq', top)?.remove();
+    const becq = $('.dash-becq', host);
+    if (becq) top.append(becq);
+    top.classList.toggle('with-kpis', Boolean(becq));
     const slot = $('[data-request-queue]', host);
     if (slot) {
       queue ??= requestQueue();
@@ -94,6 +101,7 @@ export function dashboardPage(box, user) {
   };
 
   if (filters) {
+    filters.querySelectorAll('select').forEach(niceSelect);
     const presetInput = $('[name="range"]', filters);
     const custom = $('[data-custom]', filters);
     const from = $('[name="from"]', filters);
@@ -217,7 +225,6 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const name = (user?.name || '').trim().split(/\s+/)[0];
-  const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
   const actions = [];
   if (['admin', 'technical', 'accounts'].includes(profile.key)) actions.push(['Schedule visit', SCHEDULE + '/new']);
   if (can.editRequests() && profile.key === 'admin') actions.push(['New service request', '#service/new']);
@@ -226,13 +233,12 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
   if (profile.key === 'quality') actions.push(['View client records', '#client-dashboard']);
   if (profile.key === 'viewer') actions.push(['Due tracking', DUE]);
   return `<header class="dash-header">
-    <div class="dash-hero">
+    <div class="dash-top" data-dash-top><div class="dash-hero">
       <div class="dash-fx" aria-hidden="true"><i class="dash-blob b1"></i><i class="dash-blob b2"></i><i class="dash-blob b3"></i><i class="dash-scan"></i></div>
-      <div><div class="dash-context"><span>${esc(profile.label || 'Dashboard')}</span><time datetime="${today()}">${esc(date)}</time>
-        <span class="dash-live"><i></i>Live · <time data-clock></time></span></div>
-      <h2>${esc(name ? `${greeting}, ${name}` : greeting)}</h2><p>${esc(profile.description)}</p></div>
+      <span class="dash-logo" aria-hidden="true"><img src="/images/logo-mark-hd.svg" alt=""></span>
+      <div><h2>${esc(name ? `${greeting}, ${name}` : greeting)}</h2></div>
       <div class="dash-quick">${actions.map(([label, href], index) => `<a class="btn${index === 0 ? ' pri' : ''}" href="${esc(href)}">${esc(label)} ${icon('arrow')}</a>`).join('')}</div>
-    </div>
+    </div></div>
     ${hasPeriod ? `<form class="dash-filters" aria-label="Dashboard analytics filters" novalidate>
       <label class="dash-filter"><span>Analytics period</span><select name="range" aria-label="Analytics period">${options(PRESETS, preset)}</select></label>
       <div class="dash-custom" data-custom hidden>
@@ -263,7 +269,9 @@ function kpis(data, period, role) {
     'blue', 'shield', '#client-dashboard');
   const failed = () => card('Failed QA tests', failedQa.count, 'Machines with a latest failed outcome', 'red', 'alert', '#dashboard/failed-qa');
   const owed = () => balance('Outstanding amount', finance.outstanding, plural(finance.unpaidCount, 'unpaid invoice'), OUTSTANDING);
-  if (role === 'admin') return [clients(), overdue(), visit(), reviewUnavailable(), failed(), owed()];
+  // Four that need acting on, one for each letter of BECQ (see .dash-becq); total clients rarely changes and review is not built yet.
+  if (role === 'admin') return [overdue(), visit(),
+    card('Open requests', summary.openRequests, plural(summary.stuckRequests, 'stuck request'), 'blue', 'clock', '#service?view=board'), owed()];
   if (role === 'technical') return [overdue(), failed(), reviewUnavailable(), visit(),
     card('Active QA tests', data.activeQa, 'QA service items in progress', 'blue', 'spark', '#service?status=IN_PROGRESS'),
     card('Returned QA reports', null, 'Report workflow unavailable', 'amber', 'clock')];
@@ -309,24 +317,22 @@ function drawDashboard(data, period, range, role, periodError) {
     return panel(title, periodError ? EMPTY(periodError, 'alert') + '<button class="btn sm" type="button" data-period-retry>Retry analytics</button>' :
       EMPTY('Loading period data…'));
   };
-  const requestChart = () => chart('Service request status', () => requests(period, range), period?.requests);
-  const qaChart = () => chart('QA performance', () => qaPerformance(period, range), period?.qa);
   const team = (own = false) => chart(own ? 'My visit progress' : 'Engineer workload', () => workload(period, range, own), period?.workload);
   const finances = () => chart('Financial overview', () => financeChart(data, period, range), period?.finance);
-  const review = () => panel('Reports awaiting review', EMPTY('The QA report review queue is unavailable in this version.'), { span: 'small' });
   const widgets = {
-    admin: () => [attention(data, role), schedule(data), equipment(data), review(), workQueue(data), qaChart(), requestChart(), team(),
-      qaFollowup(data), complianceTracker(data), finances(), upcoming(data), modalities(data), activity(data)],
-    technical: () => [attention(data, role), review(), qaFollowup(data), schedule(data), equipment(data), qaChart(),
-      requestChart(), team(), upcoming(data), workQueue(data), activity(data)],
+    // Today over QA validity on the left, the week beside both on the right, so the two columns end level.
+    admin: () => [attention(data, role), schedule(data, false, 'large'), upcoming(data, false, 'week'), equipment(data, 'large'), workQueue(data)],
+    technical: () => [attention(data, role), qaFollowup(data), schedule(data), equipment(data),
+      team(), upcoming(data), workQueue(data)],
     engineer: () => [attention(data, role), schedule(data, true), workQueue(data, true), team(true),
-      upcoming(data, true), activity(data, true)],
+      upcoming(data, true)],
     quality: () => [attention(data, role), complianceTracker(data)],
-    accounts: () => [attention(data, role), finances(), financeWidgets(data), activity(data)],
-    viewer: () => [attention(data, role), equipment(data), requestChart(), modalities(data)],
+    accounts: () => [attention(data, role), finances(), financeWidgets(data)],
+    viewer: () => [attention(data, role), equipment(data)],
     unknown: () => [panel('Dashboard', EMPTY('No dashboard data is available for this role.'))]
   };
   const error = periodError && period ? `<div class="dash-period-error" role="status">Showing the last loaded period. <button class="btn sm" type="button" data-period-retry>Retry analytics</button></div>` : '';
-  return `${cards.length ? `<section class="dash-kpis" aria-label="Key performance indicators">${cards.join('')}</section>` : ''}
+  // Exactly four cards spell BECQ, one letter-shaped card each.
+  return `${cards.length ? `<section class="dash-kpis${cards.length === 4 ? ' dash-becq' : ''}" aria-label="Key performance indicators">${cards.join('')}</section>` : ''}
     ${error}<div class="dash-grid">${widgets[role]().join('')}</div>`;
 }

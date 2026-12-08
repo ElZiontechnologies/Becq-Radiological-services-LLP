@@ -106,15 +106,3 @@ function heroWords(root) {
   }));
 }
 
-/** Ticks the hero clock every second (Indian time) until the page is left. */
-export function startClock(root) {
-  const clock = root.querySelector('[data-clock]');
-  if (!clock) return;
-  const format = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-  const tick = () => {
-    if (!clock.isConnected) { clearInterval(timer); return; }
-    clock.textContent = format.format(new Date());
-  };
-  const timer = setInterval(tick, 1000);
-  tick();
-}

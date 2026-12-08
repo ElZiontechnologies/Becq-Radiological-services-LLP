@@ -36,11 +36,11 @@ export function summaryCard(label, value, note, { tone = 'blue', glyph = 'spark'
 
 export function rowList(rows, { empty = 'No records to display.', timeline = false } = {}) {
   if (!rows.length) return EMPTY(empty);
-  return `<ul class="dash-rows${timeline ? ' dash-timeline' : ''}">${rows.map(({ title, detail, meta, date, tag, tone = 'blue', glyph, href }) => {
+  return `<ul class="dash-rows${timeline ? ' dash-timeline' : ''}">${rows.map(({ title, detail, meta, date, tag, tone = 'blue', glyph, href, near }) => {
     const marker = glyph ? `<span class="dash-icon dash-${tone}">${icon(glyph)}</span>` : `<span class="dash-dot dash-${tone}" aria-hidden="true"></span>`;
     const content = `${marker}<span class="dash-row-copy"><b>${esc(title)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</span>
       ${meta || tag || date ? `<span class="dash-row-meta">${tag ? badge(tag, tone === 'purple' ? 'blue' : tone) : ''}
-        ${date ? `<time datetime="${esc(date)}">${esc(meta || dateLabel(date))}</time>` : meta ? `<small>${esc(meta)}</small>` : ''}</span>` : ''}`;
+        ${date ? `<time${near ? ' class="dash-near"' : ''} datetime="${esc(date)}">${esc(meta || dateLabel(date))}</time>` : meta ? `<small>${esc(meta)}</small>` : ''}</span>` : ''}`;
     return `<li>${href ? `<a href="${esc(href)}">${content}</a>` : `<div>${content}</div>`}</li>`;
   }).join('')}</ul>`;
 }
@@ -54,16 +54,12 @@ const deadline = (now, day) => {
 
 const equipmentName = (m) => joined([MODALITIES[m.modality] || m.modality, m.serialNo]);
 const requestName = (r) => joined([r.requestNo, REQUEST_STATUS[r.status] || r.status]);
-const visitStatus = (v) => v.status === 'NEW' ? 'Engineer to assign' : REQUEST_STATUS[v.status] || v.status;
+// NEW means no engineer yet; that is left unsaid rather than shown as a tag.
+const visitStatus = (v) => v.status === 'NEW' ? '' : REQUEST_STATUS[v.status] || v.status;
 const visitRow = (v, personal) => ({
   title: v.clientName,
-  detail: joined([v.requestNo, v.modalities?.split(',').map((code) => MODALITIES[code] || code).join(', '), v.city, !personal && (v.engineer || 'To be assigned')]),
+  detail: joined([v.requestNo, v.modalities?.split(',').map((code) => MODALITIES[code] || code).join(', '), v.city, !personal && v.engineer]),
   date: v.date, tag: visitStatus(v), tone: REQUEST_TONES[v.status], href: linkTo('#scheduler/visit', v.id)
-});
-const renewalRow = (m, now) => ({
-  title: m.dueStatus === 'OVERDUE' ? 'Equipment QA overdue' : 'Equipment QA due',
-  detail: joined([m.clientName, equipmentName(m)]), date: m.nextDueDate, tag: deadline(now, m.nextDueDate),
-  tone: QA_BUCKETS[m.dueStatus]?.[1], href: linkTo('#equipment-register', m.id)
 });
 const failedRow = (m) => ({
   title: 'Latest QA failed', detail: joined([m.clientName, equipmentName(m)]), date: m.day,
@@ -83,53 +79,122 @@ const billRow = (i, now) => ({
   tag: deadline(now, i.dueDate), tone: i.overdue ? 'red' : 'amber', href: linkTo('#accounts/invoice', i.id)
 });
 
+/** "44d late", "Today", "3d left": the short form of a deadline for a compact alert. */
+const shortDue = (now, day) => {
+  if (!validDay(day)) return '';
+  const days = daysBetween(now, day);
+  return days < 0 ? `${-days}d late` : days ? `${days}d left` : 'Today';
+};
+
+/**
+ * Compact alerts: a count for each kind on top, then one small card per alert with the client, what it is about and
+ * how late it is. Worst first; six show and the rest fold away.
+ */
+function alertCards(items, now, empty) {
+  if (!items.length) return EMPTY(empty, 'check');
+  const kinds = new Map();
+  items.forEach((a) => {
+    const k = kinds.get(a.kind) || { n: 0, tone: a.tone };
+    k.n += 1;
+    if (a.tone === 'red') k.tone = 'red';
+    kinds.set(a.kind, k);
+  });
+  const chips = `<div class="att-sum">${[...kinds].map(([kind, k]) =>
+    `<span class="att-chip dash-${k.tone}"><b>${k.n}</b>${esc(kind)}</span>`).join('')}</div>`;
+  const card = (a, i) => {
+    const due = shortDue(now, a.date);
+    const body = `<span class="att-bar" aria-hidden="true"></span>
+      <span class="att-copy"><b>${esc(a.who || a.kind)}</b><small>${esc(joined([a.kind, a.what]))}</small></span>
+      ${due ? `<span class="att-due"${a.date ? ` title="${esc(dateLabel(a.date))}"` : ''}>${esc(due)}</span>` : ''}`;
+    return `<li style="--i:${i}">${a.href ? `<a class="att-card dash-${a.tone}" href="${esc(a.href)}">${body}</a>` : `<div class="att-card dash-${a.tone}">${body}</div>`}</li>`;
+  };
+  const shown = `<ul class="att-list">${items.slice(0, 6).map(card).join('')}</ul>`;
+  const more = items.length > 6 ? `<details class="dash-more att-more"><summary>Show ${esc(plural(items.length - 6, 'more alert'))}</summary><ul class="att-list">${items.slice(6).map(card).join('')}</ul></details>` : '';
+  return chips + shown + more;
+}
+
 export function attention(data, role) {
   const { today: now, finance, failedQa, compliance, workQueue, equipmentAlerts } = data;
   const items = [
-    ...(equipmentAlerts || []).map((m) => renewalRow(m, now)),
-    ...(failedQa?.items || []).map(failedRow),
-    ...(compliance?.nabh || []).slice(0, 7).map((item) => complianceRow(item, now)),
+    ...(equipmentAlerts || []).map((m) => ({
+      kind: m.dueStatus === 'OVERDUE' ? 'QA overdue' : 'QA due', who: m.clientName, what: equipmentName(m), date: m.nextDueDate,
+      tone: QA_BUCKETS[m.dueStatus]?.[1] || 'amber', href: linkTo('#equipment-register', m.id)
+    })),
+    ...(failedQa?.items || []).map((m) => ({
+      kind: 'QA failed', who: m.clientName, what: equipmentName(m), date: m.day, tone: 'red', href: linkTo('#equipment-register', m.id)
+    })),
+    ...(compliance?.nabh || []).slice(0, 7).map((item) => ({
+      kind: item.kind, who: item.clientName, what: '', date: item.day, tone: item.day < now ? 'red' : 'amber', href: linkTo('#client-dashboard', item.id)
+    })),
     ...(workQueue || []).filter((r) => r.stuck || r.priority === 'URGENT').map((r) => {
-      const row = requestRow(r);
-      const overdue = r.stuck && r.status === 'SCHEDULED' && validDay(row.date) && row.date < now;
-      return { ...row, title: overdue ? 'Overdue visit' : 'Service request needs attention',
-        detail: joined([r.clientName, row.detail]), tag: overdue ? deadline(now, row.date) : row.tag };
+      const date = r.visitDate || r.requestDate;
+      const overdue = r.stuck && r.status === 'SCHEDULED' && validDay(date) && date < now;
+      return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request stuck' : 'Urgent request', who: r.clientName, what: requestName(r),
+        date: overdue ? date : '', tone: r.stuck ? 'red' : 'amber', href: linkTo('#service', r.id) };
     }),
-    ...(finance?.overdueInvoices || []).map((i) => {
-      const row = billRow(i, now);
-      return { ...row, title: 'Invoice overdue', detail: joined([i.clientName, row.detail]) };
-    })
+    ...(finance?.overdueInvoices || []).map((i) => ({
+      kind: 'Invoice overdue', who: i.clientName, what: joined([i.invoiceNo, rupees(i.balance)]), date: i.dueDate, tone: 'red',
+      href: linkTo('#accounts/invoice', i.id)
+    }))
   ].sort((a, b) => Number(b.tone === 'red') - Number(a.tone === 'red') || (a.date || '').localeCompare(b.date || ''));
   const title = {
     engineer: 'My urgent work', quality: 'Critical compliance alerts', accounts: 'Payment and outstanding alerts'
-  }[role] || 'Requires immediate attention';
+  }[role] || 'Needs attention';
   const href = { engineer: SCHEDULE + '/history', quality: '#client-dashboard', accounts: OUTSTANDING }[role] || DUE;
   const empty = role === 'quality' ? 'No overdue or upcoming NABH deadlines recorded.' : finance && !finance.complete
     ? 'No critical alerts in the invoices available here.' : 'No critical alerts. Everything is up to date.';
-  const content = rowList(items.slice(0, 6), { empty });
-  const more = items.length > 6 ? `<details class="dash-more"><summary>Show more alerts</summary>${rowList(items.slice(6))}</details>` : '';
-  return panel(title, content + more, { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
+  return panel(title, alertCards(items, now, empty), { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
     engineer: 'View visit history', quality: 'View clients', accounts: 'View outstanding'
   }[role] || 'View due tracking' });
 }
 
-export function schedule(data, personal) {
+const CHEVRON = '<svg class="dtl-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
+const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+const modalityNames = (v) => (v.modalities || '').split(',').filter(Boolean).map((code) => MODALITIES[code] || code).join(', ');
+
+/**
+ * Today's visits as a timeline: the engineer's initials (or a clock while no one is assigned) on a line that draws
+ * itself downward as the rows appear one after another. A row opens in place to show the request, machines and city,
+ * with a link to the visit. Without motion when the user asks for less.
+ */
+function visitTimeline(all, personal) {
+  const day = `<div class="dtl-day" role="heading" aria-level="4"><span>Today</span><span class="dtl-count">${esc(plural(all.length, 'visit'))}</span></div>`;
+  const rows = all.map((v, i) => {
+    const tone = REQUEST_TONES[v.status] || 'blue';
+    const who = personal ? '' : v.engineer;
+    const mark = who ? esc(initialsOf(who)) : icon('clock');
+    const title = personal ? `Visit at <b>${esc(v.clientName)}</b>`
+      : who ? `<b>${esc(who)}</b> visits ${esc(v.clientName)}` : `<b>${esc(v.clientName)}</b>`;
+    const machines = modalityNames(v);
+    const facts = [['Request', v.requestNo], ['Machines', machines], ['City', v.city], ...(personal ? [] : [['Engineer', v.engineer]])]
+      .filter(([, value]) => value).map(([k, value]) => `<div><dt>${esc(k)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    return `<li class="dtl-item" style="--i:${i}">
+      <span class="dtl-mark dash-${tone}" aria-hidden="true">${mark}</span>${i < all.length - 1 ? '<span class="dtl-seg" aria-hidden="true"></span>' : ''}
+      <details class="dtl-row"><summary>
+        <span class="dtl-text"><span class="dtl-title">${title}</span><span class="dtl-meta">${esc(joined([v.requestNo, machines]))}</span></span>
+        ${visitStatus(v) ? `<span class="dtl-tag dash-${tone}">${esc(visitStatus(v))}</span>` : ''}${CHEVRON}
+      </summary><div class="dtl-detail"><dl>${facts}</dl><a class="dtl-open" href="${esc(linkTo('#scheduler/visit', v.id))}">Open visit ${icon('arrow')}</a></div></details>
+    </li>`;
+  }).join('');
+  return `<div class="dtl">${day}<ol class="dtl-list">${rows}</ol></div>`;
+}
+
+export function schedule(data, personal, span = 'small') {
   const all = data.visits.today;
-  const empty = 'No visits scheduled for today.';
-  const rows = rowList(all.slice(0, 5).map((v) => visitRow(v, personal)), { timeline: true, empty });
-  const more = all.length > 5 ? `<details class="dash-more"><summary>Show more visits</summary>${rowList(all.slice(5).map((v) => visitRow(v, personal)), { timeline: true })}</details>` : '';
-  return panel(personal ? 'My schedule today' : 'Today’s schedule', rows + more, {
-    span: 'small', href: SCHEDULE + query({ view: 'day', date: data.today }), action: 'View schedule', sub: dateLabel(data.today)
+  const content = all.length ? visitTimeline(all, personal) : EMPTY('No visits scheduled for today.');
+  return panel(personal ? 'My schedule today' : 'Today’s schedule', content, {
+    span, href: SCHEDULE + query({ view: 'day', date: data.today }), action: 'View schedule', sub: dateLabel(data.today),
+    className: 'dash-today'
   });
 }
 
-export function equipment(data) {
+export function equipment(data, span = 'large') {
   const items = Object.entries(QA_BUCKETS).map(([status, [label, tone]]) => ({
     label, tone, value: data.equipment.filter((row) => row.dueStatus === status).reduce((sum, row) => sum + row.count, 0),
     detail: 'equipment:' + status
   }));
   return panel('Equipment QA validity', data.equipment.length ? donut(items, 'equipment') : EMPTY('No equipment records available.'), {
-    span: 'large', sub: 'Machines at active clients', href: DUE, action: 'Due tracking'
+    span, sub: 'Machines at active clients', href: DUE, className: 'dash-validity', action: 'Due tracking'
   });
 }
 
@@ -179,16 +244,31 @@ export function workload(period, range, personal) {
     EMPTY('No engineer assignments in this period.'), { span: 'large', sub: periodLabel(range), href: SCHEDULE, action: 'View schedule' });
 }
 
-export function upcoming(data, personal) {
-  const { visits, renewals, compliance, today: now } = data;
-  const rows = [
-    ...(visits?.upcoming || []).map((v) => visitRow(v, personal)),
-    ...(renewals || []).map((m) => renewalRow(m, now)),
-    ...(compliance?.nabh || []).filter((item) => item.day >= now).map((item) => complianceRow(item, now))
-  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7);
-  return panel(personal ? 'My upcoming visits' : 'Upcoming visits and renewals', rowList(rows, {
-    timeline: true, empty: 'No upcoming events in the next 30 days.'
-  }), { span: personal ? 'full' : 'small', sub: 'Next 30 days', href: SCHEDULE, action: 'View schedule' });
+/** Monday to Sunday of the week that holds day (YYYY-MM-DD). Worked out from today, so it moves on by itself each Monday. */
+export function weekOf(day) {
+  const date = new Date(`${day}T00:00:00Z`);
+  const monday = new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * 86400000);
+  const sunday = new Date(monday.getTime() + 6 * 86400000);
+  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
+}
+
+// Today's and tomorrow's visits say so in words.
+const nearDay = (day, now) => {
+  const next = new Date(Date.parse(`${now}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  return day === now ? { meta: 'Today', near: true } : day === next ? { meta: 'Tomorrow', near: true } : {};
+};
+
+// This week's visits only, today to Sunday.
+export function upcoming(data, personal, span = 'full') {
+  const { visits, today: now } = data;
+  const week = weekOf(now);
+  const rows = [...(visits?.today || []), ...(visits?.upcoming || [])]
+    .filter((v) => v.date >= now && v.date <= week.to)
+    .map((v) => ({ ...visitRow(v, personal), ...nearDay(v.date, now) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return panel(personal ? 'My visits this week' : 'This week’s schedule', rowList(rows, {
+    timeline: true, empty: 'No visits scheduled for the rest of this week.'
+  }), { span, sub: periodLabel(week), href: SCHEDULE + query({ view: 'week', date: now }), action: 'View week' });
 }
 
 export function complianceTracker(data) {
@@ -217,7 +297,7 @@ export function workQueue(data, personal) {
   // The office sees the review queue (dashboard-queue.js, mounted after drawing); engineers keep their own list.
   const work = personal ? panel('My assigned requests', rowList(data.workQueue.map(requestRow), { empty: 'No open requests assigned to you.' }),
     { span: 'large', href: SCHEDULE, action: 'View schedule' })
-    : panel('Open service requests', '<div data-request-queue></div>', { span: 'large', href: '#service?view=board', action: 'View board', className: 'dash-queue' });
+    : panel('Open service requests', '<div data-request-queue></div>', { span: 'full', href: '#service?view=board', action: 'View board', className: 'dash-queue' });
   return work + (personal ? panel('My pending QA tests', rowList(pending, { empty: 'No pending QA tests assigned to you.' }), {
     span: 'small', sub: plural(data.assignedQa.count, 'open QA item'), focusKey: 'my-qa'
   }) : '');
