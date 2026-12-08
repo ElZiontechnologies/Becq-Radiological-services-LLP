@@ -1,0 +1,212 @@
+/* ---------- Sign in ----------
+   In the app's own colours: the light grey page and BECQ green of the normal mode, and the dark green of dark mode.
+   js/login-scene.js draws a detector's dot grid on the page; a scan line sweeps across again and again and lights up a
+   QA test phantom (rings and contrast discs) round the sign-in card. On the left, the product line; on the right, the
+   card, with a big faint BECQ mark turning slowly in its corner. */
+
+
+
+#login {
+  /* Page (normal mode: the app's --t-* colours from css/theme.css) */
+  --lx-ink: #18181b; --lx-ink-2: #3f3f46; --lx-mute: #6b6b74; --lx-green: #12855c; --lx-green-dk: #0f6f4d; --lx-green-2: #22b07f;
+  --lx-soft: #edf8f3; --lx-soft-line: #bfe6d4; --lx-chip: #fff; --lx-chip-line: #d7eee3;
+  --lx-glow-1: #e3f6ec; --lx-glow-2: #eaf8f1; --lx-blob: rgb(34 176 127 / 24%); --lx-page: #fff; --lx-veil: rgb(255 255 255 / 60%);
+  /* The canvas reads these: dot colour (r g b) and its strongest alpha */
+  --lx-dot: 18 133 92; --lx-dot-max: .62; --lx-dot-hot: 11 92 63;
+  /* Card */
+  --lc-bg: #fff; --lc-ink: #18181b; --lc-ink-2: #3f3f46; --lc-mut: #6b6b74; --lc-field: rgb(255 255 255 / 55%); --lc-field-hover: rgb(255 255 255 / 75%); --lc-field-line: rgb(18 133 92 / 14%); --lc-field-focus: rgb(255 255 255 / 92%);
+  --lc-glass-1: rgb(255 255 255 / 66%); --lc-glass-2: rgb(255 255 255 / 34%); --lc-glass-edge: rgb(255 255 255 / 80%); --lc-sheen: rgb(255 255 255 / 55%);
+  --lc-line: #d7eee3; --lc-focus: #12855c; --lc-ring: rgb(18 133 92 / 14%);
+  position: fixed; inset: 0; display: none; z-index: 50; overflow: auto; color: var(--lx-ink); color-scheme: light;
+  background:
+    radial-gradient(460px 460px at 74% 52%, var(--lx-blob) 0%, transparent 70%),
+    radial-gradient(1000px 700px at 78% 46%, var(--lx-glow-1) 0%, transparent 62%),
+    radial-gradient(800px 560px at 0% 104%, var(--lx-glow-2) 0%, transparent 60%),
+    var(--lx-page);
+}
+#login .lx-film { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+/* A soft vignette, like the edge of a lightbox. */
+#login .lx-veil { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, var(--lx-veil) 100%); }
+
+#login .lx-shell {
+  position: relative; z-index: 1; width: 100%; min-height: 100vh; min-height: 100dvh;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); grid-template-rows: auto 1fr;
+  column-gap: clamp(32px, 7vw, 120px); padding: clamp(18px, 2.6vw, 34px) clamp(24px, 5.5vw, 84px) clamp(40px, 5vw, 72px);
+}
+
+/* Top: the mark and name, and the theme switch */
+#login .lx-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#login .lx-mark { display: flex; align-items: center; gap: 16px; }
+#login .lx-mark img { width: 60px; height: 60px; filter: drop-shadow(0 4px 12px rgb(18 133 92 / 22%)); }
+#login .lx-mark b { display: block; font-size: 30px; font-weight: 700; letter-spacing: .06em; color: var(--lx-ink); line-height: 1.05; }
+#login .lx-mark span { display: block; margin-top: 3px; font-size: 15px; color: var(--lx-mute); letter-spacing: .01em; }
+#login .lx-theme {
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--lx-chip-line); background: var(--lx-chip); color: var(--lx-ink-2); box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background .2s, border-color .2s, transform .2s;
+}
+#login .lx-theme:hover { color: var(--lx-green); border-color: var(--lx-soft-line); }
+#login .lx-theme:active { transform: scale(.94); }
+#login .lx-theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: rotate .5s cubic-bezier(.2, .8, .2, 1); }
+#login .lx-theme:hover svg { rotate: 25deg; }
+
+/* Left: the product line */
+#login .lx-hero { align-self: center; padding: 16px 0; }
+/* The headline: three plain lines, each rising out of its own line when the page shows. */
+#login .lx-title {
+  margin: 0; font-size: clamp(52px, min(7vw, 13vh), 124px); line-height: 1.04; font-weight: 700; letter-spacing: -.045em;
+  color: var(--lx-ink);
+}
+#login .lx-title .ln { display: block; overflow: hidden; padding-bottom: .06em; }
+#login .lx-title .ln > span { display: inline-block; }
+#login .lx-title .lx-hot { color: var(--lx-green); }#login .lx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Right: the card */
+#login .lx-card {
+  align-self: center; position: relative; isolation: isolate; display: flex; flex-direction: column;
+  padding: 48px 30px 34px; border-radius: 26px; color: var(--lc-ink);
+  /* Glass: a see-through white with the page blurred behind it, a light edge and a sheen across the top left. */
+  background: linear-gradient(145deg, var(--lc-glass-1), var(--lc-glass-2));
+  -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid var(--lc-glass-edge);
+}
+#login .lx-card { overflow: hidden; box-shadow: inset 0 1px 0 var(--lc-glass-edge), 0 1px 2px rgb(0 0 0 / 4%), 0 40px 80px -36px rgb(15 111 77 / 35%); }
+#login .lx-card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(125deg, var(--lc-sheen), transparent 42%);
+}
+/* The watermark: a big, faint BECQ mark in the card's bottom right corner, cut off by the card's edges and turning
+   slowly behind the form. */
+#login .lx-card::after {
+  content: ""; position: absolute; right: -26%; bottom: -14%; width: 92%; aspect-ratio: 1; z-index: 0; pointer-events: none;
+  background: url("/images/logo-mark-hd.svg") center / contain no-repeat; opacity: var(--lx-mark, .34);
+  animation: lx-mark-turn 90s linear infinite;
+}
+#login .lx-card > * { position: relative; z-index: 1; }
+/* Laptop: the card sits a little in from the right edge. */
+@media (min-width: 901px) { #login .lx-card { translate: calc(-1 * clamp(24px, 6vw, 110px)) 0; } }
+
+#login .lx-card h2 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; font-weight: 650; letter-spacing: -.035em; color: var(--lc-ink); }
+#login .lx-card .sub { color: var(--lc-mut); margin-bottom: 34px; font-size: 14px; line-height: 1.5; }
+#login .form { display: grid; gap: 20px; }
+#login .form label { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 550; color: var(--lc-ink-2); }
+#login .in-ic { position: relative; }
+#login .in-ic > svg {
+  position: absolute; left: 15px; top: 50%; translate: 0 -50%; width: 17px; height: 17px; fill: none; stroke: #9a9aa3;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: stroke .15s;
+}
+#login .in-ic:focus-within > svg { stroke: var(--lc-focus); }
+#login .in-ic input {
+  width: 100%; height: 50px; padding: 0 14px 0 44px; border: 1px solid transparent; border-radius: 13px;
+  background: var(--lc-field); border-color: var(--lc-field-line); color: var(--lc-ink); font-size: 14.5px; box-shadow: none;
+  transition: background .15s, border-color .15s, box-shadow .2s;
+}
+#login .in-ic input::placeholder { color: #a1a1aa; }
+#login .in-ic input:hover { background: var(--lc-field-hover); }
+#login .in-ic input:focus { outline: none; background: var(--lc-field-focus); border-color: var(--lc-focus); box-shadow: 0 0 0 4px var(--lc-ring); }
+#login #lp { padding-right: 48px; }
+#login .eye {
+  position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 34px; height: 34px; display: grid; place-items: center;
+  border: 0; border-radius: 9px; background: none; color: #9a9aa3; cursor: pointer;
+}
+#login .eye:hover { background: var(--lc-line); color: var(--lc-ink); }
+#login .eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#login .eye .slash { display: none; }
+#login .eye[aria-pressed="true"] .slash { display: inline; }
+#login .caps { margin-top: 7px; font-size: 12px; color: #b45309; display: flex; align-items: center; gap: 6px; }
+#login .caps::before { content: "⇪"; font-weight: 700; }
+#login .caps[hidden] { display: none; }
+
+#loginBtn {
+  position: relative; overflow: hidden; height: 50px; margin-top: 4px; border: 0; border-radius: 13px; gap: 10px;
+  font-size: 15px; font-weight: 600; color: #fff;
+  background: linear-gradient(100deg, var(--lx-green-dk) 0%, var(--lx-green) 50%, var(--lx-green-2) 100%); background-size: 160% 100%; background-position: 0 0;
+  box-shadow: 0 14px 30px -14px rgb(15 111 77 / 60%);
+  transition: background-position .5s ease, box-shadow .25s, transform .15s;
+}
+/* A light sweeps across the button on hover. */
+#loginBtn::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 35%), transparent); transform: skewX(-18deg);
+}
+#loginBtn:hover:not([disabled]) { background-position: 100% 0; box-shadow: 0 18px 34px -14px rgb(15 111 77 / 70%); transform: translateY(-1px); }
+#loginBtn:hover:not([disabled])::after { animation: lx-sweep .8s ease; }
+#loginBtn:active:not([disabled]) { transform: translateY(0) scale(.99); }
+#loginBtn .lx-arrow { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+#loginBtn:hover:not([disabled]) .lx-arrow { transform: translateX(4px); }
+#loginBtn .spin { display: none; width: 16px; height: 16px; border: 2px solid rgb(255 255 255 / 35%); border-top-color: #fff; border-radius: 50%; animation: lx-spin .7s linear infinite; }
+#loginBtn.busy .spin { display: inline-block; }
+#loginBtn.busy .lx-arrow { display: none; }
+#loginBtn.busy[disabled] { opacity: .9; cursor: progress; }
+
+#login .or { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--lc-mut); font-size: 12px; }
+#login .or::before, #login .or::after { content: ""; flex: 1; height: 1px; background: var(--lc-line); }
+#login .g-btn { height: 48px; border-radius: 13px; border-color: var(--lc-line); background: var(--lc-bg); color: var(--lc-ink); font-weight: 500; gap: 10px; box-shadow: none; }
+#login .g-btn svg { width: 18px; height: 18px; }
+#login :is(.or, .g-btn)[hidden] { display: none; }
+#login .box-foot { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--lc-line); font-size: 12.5px; color: var(--lc-mut); text-align: center; }
+#login .err { font-size: 13px; color: #dc2626; }
+#login .err:empty { display: none; }
+
+
+/* A wrong password shakes the form once. */
+#loginForm.shake { animation: lx-shake .4s cubic-bezier(.36, .07, .19, .97); }
+
+/* ---- Entrance, played each time the page shows (js/login-scene.js adds .lx-in) ---- */
+#login .lx-top, #login .lx-card { opacity: 0; }
+#login .lx-title .ln > span { transform: translateY(110%); }
+#login.lx-in .lx-top { animation: lx-fade .7s ease forwards; }
+#login.lx-in .lx-title .ln > span { animation: lx-rise 1s cubic-bezier(.16, .9, .18, 1) forwards; }
+#login.lx-in .lx-title .ln:nth-child(1) > span { animation-delay: .2s; }
+#login.lx-in .lx-title .ln:nth-child(2) > span { animation-delay: .32s; }
+#login.lx-in .lx-title .ln:nth-child(3) > span { animation-delay: .44s; }
+#login.lx-in .lx-card { animation: lx-card .9s cubic-bezier(.16, .9, .18, 1) .3s forwards; }
+
+@keyframes lx-fade { to { opacity: 1; } }
+@keyframes lx-rise { to { transform: none; } }
+@keyframes lx-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes lx-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes lx-card { from { opacity: 0; transform: translateY(28px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes lx-mark-turn { to { rotate: 360deg; } }
+@keyframes lx-sweep { from { left: -60%; } to { left: 130%; } }
+@keyframes lx-spin { to { transform: rotate(360deg); } }
+@keyframes lx-shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #login *, #login *::before, #login *::after { animation: none !important; }
+  #login .lx-top, #login .lx-card { opacity: 1; }
+  #login .lx-title .ln > span { transform: none; }
+}
+
+/* ---- Dark theme: the app's dark green colours (css/dark.css) ---- */
+html[data-theme="dark"] #login {
+  --lx-ink: #e6efe9; --lx-ink-2: #c2d1c9; --lx-mute: #8fa59b; --lx-green: #3ccf93; --lx-green-dk: #17936a; --lx-green-2: #5ee0a8;
+  --lx-soft: #163a2c; --lx-soft-line: #255c45; --lx-chip: #141f1a; --lx-chip-line: #24342d;
+  --lx-glow-1: #10291f; --lx-glow-2: #0f241b; --lx-page: #0d1512; --lx-veil: rgb(8 13 11 / 70%);
+  --lx-dot: 60 207 147; --lx-dot-max: .8; --lx-dot-hot: 110 240 186;
+  --lc-bg: #141f1a; --lc-ink: #e6efe9; --lc-ink-2: #c2d1c9; --lc-mut: #8fa59b; --lc-field: rgb(255 255 255 / 5%); --lc-field-hover: rgb(255 255 255 / 8%);
+  --lc-field-line: rgb(255 255 255 / 8%); --lc-field-focus: rgb(8 14 11 / 70%); --lx-blob: rgb(60 207 147 / 16%);
+  --lc-glass-1: rgb(24 38 32 / 62%); --lc-glass-2: rgb(16 26 22 / 42%); --lc-glass-edge: rgb(255 255 255 / 9%); --lc-sheen: rgb(255 255 255 / 6%);
+  --lc-line: #24342d; --lc-focus: #3ccf93; --lc-ring: rgb(60 207 147 / 18%);
+  color-scheme: dark;
+}
+html[data-theme="dark"] #login .lx-card { --lx-mark: .2; box-shadow: inset 0 1px 0 var(--lc-glass-edge), 0 40px 90px -30px rgb(0 0 0 / 80%); }
+html[data-theme="dark"] #loginBtn { background: linear-gradient(100deg, #127a57 0%, #17936a 50%, #1fae7e 100%); background-size: 160% 100%; }
+html[data-theme="dark"] #login .in-ic > svg, html[data-theme="dark"] #login .eye { color: #7b9187; stroke: #7b9187; }
+html[data-theme="dark"] #login .eye svg { stroke: currentColor; }
+html[data-theme="dark"] #login .in-ic input::placeholder { color: #5f736a; }
+html[data-theme="dark"] #login .caps { color: #f5b759; }
+html[data-theme="dark"] #login .err { color: #f87171; }
+html[data-theme="dark"] #login .in-ic input:-webkit-autofill { -webkit-text-fill-color: var(--lc-ink); -webkit-box-shadow: 0 0 0 40px var(--lc-field) inset; caret-color: var(--lc-ink); }
+
+/* ---- Phone and tablet: one column, a short headline above the card ---- */
+@media (max-width: 900px) {
+  #login .lx-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; padding: 18px 18px 28px; }
+  #login .lx-hero { padding: 34px 2px 26px; }
+  #login .lx-title { font-size: clamp(38px, 11.5vw, 56px); }
+  #login .lx-card { align-self: start; width: 100%; max-width: 460px; justify-self: center; padding: 28px 22px 22px; }
+  #login .lx-card h2 { font-size: 27px; }
+  #login .lx-mark img { width: 46px; height: 46px; }
+  #login .lx-mark b { font-size: 23px; }
+  #login .lx-mark span { font-size: 12.5px; }
+}

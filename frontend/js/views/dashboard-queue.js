@@ -25,7 +25,6 @@ export function requestQueue() {
     <div class="rq-bulk" aria-hidden="true"><div><span data-selected aria-live="polite"></span>
       <button type="button" class="rq-btn" data-bulk-cancel>${icon('close')}Cancel</button></div></div>
     <div class="rq-list" data-list></div>
-    <p class="rq-keys"><span><kbd>J</kbd><kbd>K</kbd> move</span>${edit ? '<span><kbd>X</kbd> select</span><span><kbd>B</kbd> book visit</span><span><kbd>C</kbd> cancel</span>' : ''}</p>
     <dialog class="rq-dialog" aria-labelledby="rq-dialog-title">
       <form method="dialog">
         <h3 id="rq-dialog-title">Cancel request</h3>
