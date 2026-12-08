@@ -1,0 +1,312 @@
+package com.becq.qamanager.reports;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.reports.calculation.Evaluation;
+import com.becq.qamanager.reports.calculation.Modality;
+import com.becq.qamanager.reports.calculation.Overall;
+import com.becq.qamanager.reports.calculation.ReportEvaluator;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** QA report workflow: draft → submitted → (returned →) issued → superseded by an amendment. */
+@Service
+public class QaReportService {
+
+	/** Which reports each list tab shows. */
+	public enum Tab {
+		ALL(EnumSet.allOf(ReportStatus.class)),
+		REVIEW(EnumSet.of(ReportStatus.SUBMITTED)),
+		ISSUED(EnumSet.copyOf(ReportStatus.ISSUED_OR_SUPERSEDED)),
+		DRAFTS(EnumSet.copyOf(ReportStatus.EDITABLE));
+
+		private final Set<ReportStatus> statuses;
+
+		Tab(Set<ReportStatus> statuses) {
+			this.statuses = statuses;
+		}
+	}
+
+	/** Tests of one modality: all of them, and those still being entered (draft or returned). */
+	public record ModalityCount(Modality modality, long total, long inProgress) {
+	}
+
+	public record Page(List<ReportRepository.Summary> items, long total, int page, int size, Map<Tab, Long> counts) {
+	}
+
+	/** Issue dates and QA numbers follow the date in India, wherever the server runs. */
+	private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+	private static final int MAX_READINGS_CHARS = 100_000;
+
+	private final ReportRepository reports;
+	private final ReportSettingsRepository settings;
+	private final ReportEvaluator evaluator;
+	private final JsonMapper mapper;
+
+	public QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
+			JsonMapper mapper) {
+		this.reports = reports;
+		this.settings = settings;
+		this.evaluator = evaluator;
+		this.mapper = mapper;
+	}
+
+	@Transactional(readOnly = true)
+	public Page list(SessionUser user, Tab tab, Modality modality, String search, int page, int size) {
+		boolean tester = ReportAccess.canTest(user);
+		if (!tester && tab != Tab.ISSUED) {
+			return new Page(List.of(), 0, page, size, Map.of());
+		}
+		Map<ReportStatus, Long> byStatus = reports.countByStatus();
+		Map<Tab, Long> counts = new java.util.EnumMap<>(Tab.class);
+		for (Tab t : Tab.values()) {
+			if (tester || t == Tab.ISSUED) {
+				counts.put(t, t.statuses.stream().mapToLong(s -> byStatus.getOrDefault(s, 0L)).sum());
+			}
+		}
+		return new Page(reports.search(tab.statuses, modality, search, page, size),
+				reports.count(tab.statuses, modality, search), page, size, counts);
+	}
+
+	@Transactional(readOnly = true)
+	public List<ModalityCount> countsByModality(SessionUser user) {
+		if (!ReportAccess.canTest(user)) {
+			throw new ReportExceptions.Forbidden("Only testers can see QA test counts.");
+		}
+		Map<Modality, ModalityCount> found = reports.countByModality();
+		return java.util.Arrays.stream(Modality.values())
+			.map(m -> found.getOrDefault(m, new ModalityCount(m, 0, 0)))
+			.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public ReportView get(SessionUser user, long id) {
+		ReportRecord report = reports.find(id).orElseThrow(ReportExceptions.NotFound::new);
+		if (!ReportAccess.canView(user, report)) {
+			throw new ReportExceptions.NotFound();
+		}
+		return view(user, report);
+	}
+
+	public Evaluation calculate(SessionUser user, Modality modality, JsonNode readings) {
+		requireTester(user);
+		return evaluator.evaluate(modality, readings);
+	}
+
+	@Transactional
+	public ReportView create(SessionUser user, Modality modality) {
+		requireTester(user);
+		JsonNode readings = evaluator.defaults(modality);
+		long id = reports.insert(nextQaNo(), modality, ReportDetails.empty(), readings,
+				evaluator.evaluate(modality, readings).overall(), null, null, user.id(), user.name());
+		return get(user, id);
+	}
+
+	@Transactional
+	public ReportView save(SessionUser user, long id, int rowVersion, ReportDetails details, JsonNode readings) {
+		ReportRecord report = editable(user, id);
+		JsonNode normalised = evaluator.normalise(report.modality(), readings);
+		if (mapper.writeValueAsString(normalised).length() > MAX_READINGS_CHARS) {
+			throw new ReportExceptions.BadRequest("The readings are too large to save");
+		}
+		Overall overall = evaluator.evaluate(report.modality(), normalised).overall();
+		if (!reports.saveDraft(id, rowVersion, details, normalised, overall)) {
+			throw new ReportExceptions.Conflict("This report was changed by someone else. Reload it to see the changes.");
+		}
+		return get(user, id);
+	}
+
+	@Transactional
+	public void delete(SessionUser user, long id) {
+		editable(user, id);
+		reports.delete(id);
+	}
+
+	@Transactional
+	public ReportView submit(SessionUser user, long id) {
+		ReportRecord report = editable(user, id);
+		requireReady(report);
+		reports.submit(id);
+		return get(user, id);
+	}
+
+	@Transactional
+	public ReportView returnToEngineer(SessionUser user, long id, String note) {
+		reviewable(user, id);
+		reports.returnToEngineer(id, note.trim());
+		return get(user, id);
+	}
+
+	/** Authorises a submitted report: assigns the ULR (or the next version of the amended ULR) and locks it. */
+	@Transactional
+	public ReportView authorise(SessionUser user, long id) {
+		ReportRecord report = reviewable(user, id);
+		Evaluation evaluation = requireReady(report);
+		ReportSettings current = settings.get();
+
+		String ulr;
+		int version;
+		if (report.isAmendment()) {
+			ReportRecord original = reports.findForUpdate(report.amendOf()).orElseThrow(ReportExceptions.NotFound::new);
+			if (original.status() != ReportStatus.ISSUED) {
+				throw new ReportExceptions.Conflict("The report being amended is no longer the current issue");
+			}
+			ulr = original.ulr();
+			version = original.version() + 1;
+			reports.supersede(original.id());
+		}
+		else {
+			if (current.ulrPrefix().isBlank()) {
+				throw new ReportExceptions.NotReady(List.of("Set the ULR prefix in Report settings before issuing reports"));
+			}
+			ulr = settings.takeUlr();
+			version = 1;
+		}
+		reports.issue(id, ulr, version, LocalDate.now(INDIA), evaluation.overall(), mapper.valueToTree(evaluation),
+				current, user.id(), user.name());
+		return get(user, id);
+	}
+
+	/** Starts a draft that will replace an issued report under the same ULR. */
+	@Transactional
+	public ReportView amend(SessionUser user, long id, String reason) {
+		ReportRecord report = visible(user, id);
+		if (!ReportAccess.canAmend(user, report)) {
+			throw new ReportExceptions.Forbidden("Only an administrator or technical manager can amend an issued report");
+		}
+		if (reports.hasOpenAmendment(id)) {
+			throw new ReportExceptions.Conflict("An amendment of this report is already in progress");
+		}
+		String qaNo = report.qaNo().replaceFirst("-A\\d+$", "") + "-A" + report.version();
+		long amendmentId = reports.insert(qaNo, report.modality(), report.details(), report.readings(),
+				evaluator.evaluate(report.modality(), report.readings()).overall(), report.id(), reason.trim(),
+				user.id(), user.name());
+		return get(user, amendmentId);
+	}
+
+	@Transactional
+	public ReportView setEloraUploaded(SessionUser user, long id, boolean uploaded) {
+		ReportRecord report = visible(user, id);
+		if (!ReportAccess.canRecordElora(user, report)) {
+			throw new ReportExceptions.Forbidden("You cannot change the eLORA status of this report");
+		}
+		reports.setEloraUploaded(id, uploaded ? LocalDate.now(INDIA) : null);
+		return get(user, id);
+	}
+
+	/** Problems that stop a report from being submitted or issued; empty when it is ready. */
+	static List<String> problems(ReportDetails d, Overall overall) {
+		List<String> problems = new ArrayList<>();
+		if (blank(d.customerName())) {
+			problems.add("Enter the client name");
+		}
+		if (blank(d.make()) || blank(d.model()) || blank(d.serialNo())) {
+			problems.add("Enter the equipment make, model and serial no.");
+		}
+		if (d.testDate() == null) {
+			problems.add("Enter the QA test date");
+		}
+		if (blank(d.engineerName())) {
+			problems.add("Enter who tested the equipment");
+		}
+		if (d.instruments().isEmpty()) {
+			problems.add("Add the instruments used");
+		}
+		for (ReportDetails.Instrument instrument : d.instruments()) {
+			String name = blank(instrument.name()) ? "An instrument" : instrument.name().trim();
+			if (blank(instrument.name())) {
+				problems.add("Enter the name of every instrument");
+			}
+			if (instrument.validUntil() == null) {
+				problems.add("Enter the calibration validity of " + name);
+			}
+			else if (d.testDate() != null && instrument.validUntil().isBefore(d.testDate())) {
+				problems.add(name + " was out of calibration on the test date");
+			}
+		}
+		if (overall == Overall.INCOMPLETE) {
+			problems.add("Some tests have no readings. Enter them, or mark the test Not applicable or Not feasible");
+		}
+		return problems;
+	}
+
+	private Evaluation requireReady(ReportRecord report) {
+		Evaluation evaluation = evaluator.evaluate(report.modality(), report.readings());
+		List<String> problems = problems(report.details(), evaluation.overall());
+		if (!problems.isEmpty()) {
+			throw new ReportExceptions.NotReady(problems);
+		}
+		return evaluation;
+	}
+
+	private String nextQaNo() {
+		String year = String.valueOf(LocalDate.now(INDIA).getYear()).substring(2);
+		long number = reports.nextNumber("qa-" + year);
+		return settings.get().qaPrefix() + "/" + year + "/" + String.format("%04d", number);
+	}
+
+	/** Loads a report the user may see and locks it until the transaction ends. */
+	private ReportRecord visible(SessionUser user, long id) {
+		ReportRecord report = reports.findForUpdate(id).orElseThrow(ReportExceptions.NotFound::new);
+		if (!ReportAccess.canView(user, report)) {
+			throw new ReportExceptions.NotFound();
+		}
+		return report;
+	}
+
+	private ReportRecord editable(SessionUser user, long id) {
+		ReportRecord report = visible(user, id);
+		if (!ReportAccess.canEdit(user, report)) {
+			throw ReportStatus.EDITABLE.contains(report.status())
+					? new ReportExceptions.Forbidden("Only the engineer who created this report or a reviewer can change it")
+					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
+		}
+		return report;
+	}
+
+	private ReportRecord reviewable(SessionUser user, long id) {
+		ReportRecord report = visible(user, id);
+		if (!ReportAccess.canAuthorise(user)) {
+			throw new ReportExceptions.Forbidden("Only an administrator or technical manager can review reports");
+		}
+		if (!ReportAccess.canReview(user, report)) {
+			throw new ReportExceptions.Conflict("This report is not waiting for review");
+		}
+		return report;
+	}
+
+	private static void requireTester(SessionUser user) {
+		if (!ReportAccess.canTest(user)) {
+			throw new ReportExceptions.Forbidden("Your role can view issued reports only");
+		}
+	}
+
+	private ReportView view(SessionUser user, ReportRecord r) {
+		boolean issued = ReportStatus.ISSUED_OR_SUPERSEDED.contains(r.status());
+		Evaluation evaluation = issued ? mapper.treeToValue(r.evaluation(), Evaluation.class)
+				: evaluator.evaluate(r.modality(), r.readings());
+		ReportSettings shownSettings = issued ? mapper.treeToValue(r.issuedSettings(), ReportSettings.class) : settings.get();
+		LocalDate nextDue = r.details().testDate() == null ? null
+				: r.details().testDate().plusMonths(shownSettings.qaFrequencyMonths()).minusDays(1);
+		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canReview(user, r),
+				ReportAccess.canAmend(user, r), ReportAccess.canRecordElora(user, r));
+		return new ReportView(r.id(), r.qaNo(), r.modality(), r.modality().displayName(), r.modality().equipmentType(),
+				r.status(), r.isAmendment() ? "Amendment" : "Original", r.details(), r.readings(), evaluation,
+				r.ulr(), r.version(), r.amendOf(), r.amendOfUlr(), r.amendReason(), r.reviewNote(), r.issuedOn(),
+				nextDue, r.authorisedByName(), r.eloraUploadedOn(), r.createdByName(), r.createdAt(), r.updatedAt(),
+				r.rowVersion(), shownSettings, actions);
+	}
+
+	private static boolean blank(String value) {
+		return value == null || value.isBlank();
+	}
+}
