@@ -1,7 +1,7 @@
 import { $, addPages, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
-import { startLoginScene } from './login-scene.js';
+import { flyMarkHome, startLoginScene } from './login-scene.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
@@ -258,7 +258,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
         await loadForUser();
         $('#lp').value = '';
         setError('');
-        showApp();
+        // The card's watermark flies over to the Dashboard's greeting card as the app opens.
+        flyMarkHome(showApp);
       } else if (r.status === 400 || r.status === 401) {
         setError('Invalid username or password');
         shake();

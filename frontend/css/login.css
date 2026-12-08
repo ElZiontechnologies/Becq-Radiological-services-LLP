@@ -57,8 +57,11 @@
   margin: 0; font-size: clamp(52px, min(7vw, 13vh), 124px); line-height: 1.04; font-weight: 700; letter-spacing: -.045em;
   color: var(--lx-ink);
 }
-#login .lx-title .ln { display: block; overflow: hidden; padding-bottom: .06em; }
+#login .lx-title .ln { display: block; padding-bottom: .06em; }
 #login .lx-title .ln > span { display: inline-block; }
+/* js/login-scene.js splits each line into words (kept whole) and letters, for the entrance. */
+#login .lx-title .w { display: inline-block; white-space: nowrap; }
+#login .lx-title .ch { display: inline-block; }
 #login .lx-title .lx-hot { color: var(--lx-green); }#login .lx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Right: the card */
@@ -83,6 +86,9 @@
   animation: lx-mark-turn 90s linear infinite;
 }
 #login .lx-card > * { position: relative; z-index: 1; }
+/* After a sign in the watermark lifts off the card (js/login-scene.js flyMarkHome) and flies to the Dashboard. */
+#login .lx-card.lx-lift::after { visibility: hidden; }
+.lx-flyer { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; transform-origin: center; will-change: transform, opacity, filter; }
 /* Laptop: the card sits a little in from the right edge. */
 @media (min-width: 901px) { #login .lx-card { translate: calc(-1 * clamp(24px, 6vw, 110px)) 0; } }
 
@@ -152,21 +158,41 @@
 /* A wrong password shakes the form once. */
 #loginForm.shake { animation: lx-shake .4s cubic-bezier(.36, .07, .19, .97); }
 
-/* ---- Entrance, played each time the page shows (js/login-scene.js adds .lx-in) ---- */
-#login .lx-top, #login .lx-card { opacity: 0; }
-#login .lx-title .ln > span { transform: translateY(110%); }
-#login.lx-in .lx-top { animation: lx-fade .7s ease forwards; }
-#login.lx-in .lx-title .ln > span { animation: lx-rise 1s cubic-bezier(.16, .9, .18, 1) forwards; }
-#login.lx-in .lx-title .ln:nth-child(1) > span { animation-delay: .2s; }
-#login.lx-in .lx-title .ln:nth-child(2) > span { animation-delay: .32s; }
-#login.lx-in .lx-title .ln:nth-child(3) > span { animation-delay: .44s; }
-#login.lx-in .lx-card { animation: lx-card .9s cubic-bezier(.16, .9, .18, 1) .3s forwards; }
+/* ---- Entrance, played each time the page shows ----
+   js/login-scene.js adds .lx-in, splits the headline into letters (--i counts them) and numbers the card's rows
+   (.lx-st, --i). The logo spins in, the name slides in, the letters tumble up out of a blur one after another and a
+   green glow runs along "On time.", then the card rises out of a blur and its rows follow one by one. */
+#login :is(.lx-mark img, .lx-mark b, .lx-mark span, .lx-theme, .lx-title .ch, .lx-card, .lx-st) { opacity: 0; }
+#login.lx-in .lx-mark img { animation: lx-logo 1.2s cubic-bezier(.2, .9, .2, 1) .05s forwards; }
+#login.lx-in .lx-mark b { animation: lx-slide .8s cubic-bezier(.2, .9, .2, 1) .3s forwards; }
+#login.lx-in .lx-mark span { animation: lx-slide .8s cubic-bezier(.2, .9, .2, 1) .42s forwards; }
+#login.lx-in .lx-theme { animation: lx-pop .6s cubic-bezier(.3, 1.6, .5, 1) .55s forwards; }
+#login.lx-in .lx-title .ch { animation: lx-letter .9s cubic-bezier(.2, .9, .2, 1) calc(.35s + var(--i) * 32ms) forwards; }
+#login.lx-in .lx-title .lx-hot .ch {
+  animation: lx-letter .9s cubic-bezier(.2, .9, .2, 1) calc(.35s + var(--i) * 32ms) forwards,
+    lx-glow 1.4s ease-in-out calc(1.55s + var(--i) * 45ms);
+}
+#login.lx-in .lx-card { animation: lx-card 1.1s cubic-bezier(.16, .9, .18, 1) .45s forwards; }
+#login.lx-in .lx-card::after { animation: lx-mark-in 1.8s cubic-bezier(.2, .9, .2, 1) .8s both, lx-mark-turn 90s linear infinite; }
+#login.lx-in .lx-st { animation: lx-row .7s cubic-bezier(.2, .9, .2, 1) calc(.8s + var(--i) * 80ms) forwards; }
 
-@keyframes lx-fade { to { opacity: 1; } }
-@keyframes lx-rise { to { transform: none; } }
-@keyframes lx-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes lx-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
-@keyframes lx-card { from { opacity: 0; transform: translateY(28px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes lx-logo { from { opacity: 0; transform: rotate(-220deg) scale(.3); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes lx-slide { from { opacity: 0; transform: translateX(-18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+/* The theme switch scales with `scale`, so its own :active press (transform) still works afterwards. */
+@keyframes lx-pop { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+@keyframes lx-letter {
+  from { opacity: 0; transform: translateY(.55em) rotate(12deg) scale(.8); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes lx-glow { 0%, 100% { text-shadow: none; } 45% { text-shadow: 0 0 .32em rgb(34 176 127 / 60%); translate: 0 -.05em; } }
+@keyframes lx-card {
+  from { opacity: 0; transform: perspective(1000px) translateY(48px) rotateX(10deg) scale(.95); filter: blur(12px); }
+  /* Ends on no transform at all, so the card's text is drawn sharp once it lands. */
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes lx-mark-in { from { opacity: 0; scale: .55; } }
+/* Rows move with `translate`, so the button's own hover lift (transform) still works afterwards. */
+@keyframes lx-row { from { opacity: 0; translate: 0 14px; filter: blur(4px); } to { opacity: 1; translate: none; filter: none; } }
 @keyframes lx-mark-turn { to { rotate: 360deg; } }
 @keyframes lx-sweep { from { left: -60%; } to { left: 130%; } }
 @keyframes lx-spin { to { transform: rotate(360deg); } }
@@ -174,8 +200,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #login *, #login *::before, #login *::after { animation: none !important; }
-  #login .lx-top, #login .lx-card { opacity: 1; }
-  #login .lx-title .ln > span { transform: none; }
+  #login :is(.lx-mark img, .lx-mark b, .lx-mark span, .lx-theme, .lx-title .ch, .lx-card, .lx-st) { opacity: 1; }
 }
 
 /* ---- Dark theme: the app's dark green colours (css/dark.css) ---- */

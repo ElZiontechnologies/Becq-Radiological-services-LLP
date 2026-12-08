@@ -28,6 +28,7 @@ export function startLoginScene() {
   const cv = document.getElementById('loginFilm');
   if (!login || !cv) return;
   wireTheme();
+  prepareEntrance(login);
   // Play the entrance again.
   login.classList.remove('lx-in');
   void login.offsetWidth;
@@ -56,6 +57,153 @@ function wireTheme() {
   themeWired = true;
   btn.addEventListener('click', () => { toggleTheme(); paint(); });
   document.addEventListener('themechange', paint);
+}
+
+/* ---- After a sign in: the watermark flies to the Dashboard ---- */
+
+const MARK_SRC = '/images/logo-mark-hd.svg';
+const FLY_MS = 1400;
+
+/**
+ * Called by js/app.js once a sign in succeeds, with `open` showing the app. The card's turning watermark lifts off,
+ * opens the app, and flies across to the Dashboard's greeting card, where the same mark sits as a faint white
+ * watermark: it turns upright on the way, glows, turns white and fades into that one. If the Dashboard does not
+ * show (another page opens), the mark just fades out; with reduced motion the app simply opens.
+ */
+export async function flyMarkHome(open) {
+  const card = document.querySelector('#login .lx-card');
+  if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) { open(); return; }
+
+  // Where the watermark is now: css/login.css puts it at right -26%, bottom -14%, 92% of the card's width, square.
+  const c = card.getBoundingClientRect();
+  const mark = getComputedStyle(card, '::after');
+  const size = c.width * 0.92;
+  const fromX = c.right + c.width * 0.26 - size / 2;
+  const fromY = c.bottom + c.height * 0.14 - size / 2;
+  const turn = parseFloat(mark.rotate) || 0;
+  const startOpacity = parseFloat(mark.opacity) || 0.3;
+
+  const flyer = document.createElement('img');
+  flyer.src = MARK_SRC;
+  flyer.alt = '';
+  flyer.className = 'lx-flyer';
+  flyer.setAttribute('aria-hidden', 'true');
+  flyer.style.setProperty('width', `${size}px`);
+  flyer.style.setProperty('height', `${size}px`);
+  const at = (x, y, deg, scale) => `translate(${x - size / 2}px, ${y - size / 2}px) rotate(${deg}deg) scale(${scale})`;
+  flyer.style.setProperty('transform', at(fromX, fromY, turn, 1));
+  flyer.style.setProperty('opacity', String(startOpacity));
+  document.body.append(flyer);
+  card.classList.add('lx-lift');
+
+  open();
+  const target = await waitFor('#view .dash-logo', 2000);
+  card.classList.remove('lx-lift');
+
+  if (!target) {
+    const out = flyer.animate([{ opacity: startOpacity }, { opacity: 0, transform: at(fromX, fromY, turn + 90, 0.6) }],
+      { duration: 500, easing: 'ease-in', fill: 'forwards' });
+    out.onfinish = () => flyer.remove();
+    return;
+  }
+
+  // The Dashboard settles as its numbers load (the greeting card narrows when the BECQ cards arrive, and parts are
+  // drawn again), so the flight looks the Dashboard's mark up afresh every frame and steers to wherever it is now.
+  const baseOpacity = parseFloat(getComputedStyle(target).opacity) || 0.14;
+  // Keep turning the way it turned on the card, and land upright, one extra turn on the way.
+  const end = Math.ceil(turn / 360) * 360 + 360;
+  const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const start = performance.now();
+  let landed = target;
+
+  const frame = (now) => {
+    const u = clamp01((now - start) / FLY_MS);
+    const p = ease(u);
+    const goal = document.querySelector('#view .dash-logo');
+    if (goal) landed = goal;
+    // Someone left the Dashboard mid-flight: nowhere to land, so the mark just goes.
+    if (!landed.isConnected) { flyer.remove(); return; }
+    const t = landed.getBoundingClientRect();
+    const toX = t.left + t.width / 2;
+    const toY = t.top + t.height / 2;
+    const toScale = (t.width || size * 0.6) / size;
+    // A gentle arc: a curve through a point above the straight line between the two marks.
+    const cx = (fromX + toX) / 2;
+    const cy = Math.min(fromY, toY) - 80;
+    const x = (1 - p) ** 2 * fromX + 2 * (1 - p) * p * cx + p * p * toX;
+    const y = (1 - p) ** 2 * fromY + 2 * (1 - p) * p * cy + p * p * toY;
+    const scale = (1 + (toScale - 1) * p) * (1 + 0.08 * Math.sin(Math.PI * p));
+    // Brighter in flight, then fades into the Dashboard's own mark; green turning white on the way in.
+    const opacity = u < 0.2 ? startOpacity + (0.9 - startOpacity) * (u / 0.2) : u < 0.7 ? 0.9 : 0.9 * (1 - (u - 0.7) / 0.3);
+    const white = clamp01((p - 0.5) / 0.4);
+    const glow = 26 * Math.sin(Math.PI * u);
+    flyer.style.setProperty('transform', at(x, y, turn + (end - turn) * p, scale));
+    flyer.style.setProperty('opacity', String(opacity));
+    flyer.style.setProperty('filter',
+      `brightness(${1 - white}) invert(${white}) drop-shadow(0 0 ${glow}px rgb(34 176 127 / ${0.6 * (1 - white)}))`);
+    // The Dashboard's mark waits hidden, then fades in under the arriving one.
+    landed.style.setProperty('opacity', String(u < 0.72 ? 0 : baseOpacity * ((u - 0.72) / 0.28)));
+    if (u < 1) { requestAnimationFrame(frame); return; }
+    flyer.remove();
+    landed.style.removeProperty('opacity');
+  };
+  requestAnimationFrame(frame);
+}
+
+/** The first element matching `selector`, checked every frame for up to `ms`; null if it never shows. */
+function waitFor(selector, ms) {
+  const until = performance.now() + ms;
+  return new Promise((resolve) => {
+    const look = () => {
+      const el = document.querySelector(selector);
+      if (el && el.getBoundingClientRect().width) resolve(el);
+      else if (performance.now() > until) resolve(null);
+      else setTimeout(look, 16);
+    };
+    look();
+  });
+}
+
+/* ---- The entrance (css/login.css) ---- */
+
+/**
+ * Once: split the headline into letters, kept in whole-word groups so a word never breaks across lines, each letter
+ * numbered (--i) for its delay; screen readers get the headline as one label. Number the card's rows (.lx-st, --i).
+ */
+function prepareEntrance(login) {
+  if (login.dataset.lxReady) return;
+  login.dataset.lxReady = '1';
+  const title = login.querySelector('.lx-title');
+  if (title) {
+    const lines = [...title.querySelectorAll('.ln > span')].map((s) => s.textContent.trim());
+    title.setAttribute('aria-label', lines.join(' '));
+    let i = 0;
+    for (const line of title.querySelectorAll('.ln > span')) {
+      const words = line.textContent.split(' ');
+      line.textContent = '';
+      line.setAttribute('aria-hidden', 'true');
+      words.forEach((word, n) => {
+        if (n) line.append(' ');
+        const w = document.createElement('span');
+        w.className = 'w';
+        for (const c of word) {
+          const ch = document.createElement('span');
+          ch.className = 'ch';
+          ch.textContent = c;
+          ch.style.setProperty('--i', String(i++));
+          w.append(ch);
+        }
+        line.append(w);
+      });
+    }
+  }
+  // Not the error line: it is hidden while empty, so an entrance would never run and leave it invisible.
+  const rows = login.querySelectorAll('.lx-card > h2, .lx-card > .sub, #loginForm > :not(.err), .lx-card > .box-foot');
+  rows.forEach((row, n) => {
+    row.classList.add('lx-st');
+    row.style.setProperty('--i', String(n));
+  });
 }
 
 /* ---- The film ---- */
