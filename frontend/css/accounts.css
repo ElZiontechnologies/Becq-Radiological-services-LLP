@@ -208,7 +208,18 @@
 .acc-sw-no { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; }
 .acc-sw-no span { padding: 7px 10px; background: var(--bg); border-right: 1px solid var(--line); color: var(--fg2); }
 .acc-sw-no b { padding: 7px 12px; font-weight: 500; }
-.acc-sw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+/* With or without GST, asked before a new invoice */
+.acc-choose-row { display: grid; gap: 10px; }
+.acc-choice { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .18s, background .18s; }
+.acc-choice:hover { border-color: var(--blue-soft); }
+.acc-choice:has(:checked) { border-color: var(--blue-soft); background: #fafcff; }
+.acc-choice b { font-size: 14.5px; }
+/* Without GST the Tax column has nothing to show */
+.acc-nogst .acc-lines :is(th, td):nth-child(7) { display: none; }
+.acc-sw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.acc-sw-bottom { align-items: stretch; }
+/* The left column ends on the same line as the right one; the Terms card takes the spare height */
+.acc-sw-left { grid-template-rows: auto 1fr; }
 .acc-sw-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; display: grid; gap: 12px; min-width: 0; }
 .acc-sw-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .acc-sw-cardhead > b i { color: var(--red); font-style: normal; }
@@ -219,7 +230,9 @@
 .acc-sw-who:empty { display: none; }
 .acc-sw-who .acc-avatar { width: 38px; height: 38px; font-size: 13px; }
 .acc-sw-who small { display: block; color: var(--mut); }
-.acc-sw-dates { grid-template-columns: 1fr 1fr; }
+.acc-sw-dates { grid-template-columns: 1fr 1fr; align-content: start; }
+/* The date box already shows the date; no second copy beside the label */
+.acc-sw .f label[data-read]::after { content: none; }
 .acc-sw-wide { grid-column: 1 / -1; }
 .acc-sw-items { background: #f5f8fe; border-color: #dbe5f6; }
 .acc-sw-tools { display: flex; align-items: center; gap: 16px; }
@@ -235,12 +248,17 @@
 .acc-switch input:checked + span::after { transform: translateX(18px); }
 .acc-switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--blue-soft); }
 .acc-sw-items .acc-lines { background: #fff; margin: 0; }
-.acc-sw-items .acc-lines table { min-width: 980px; }
-.acc-sw-items .acc-lines td:first-child { width: 30%; }
-.acc-sw-items .acc-lines td:nth-child(2) { width: 100px; }
-.acc-sw-items .acc-lines td:nth-child(3), .acc-sw-items .acc-lines td:nth-child(5) { width: 90px; }
-.acc-sw-items .acc-lines td:nth-child(4) { width: 120px; }
-.acc-sw-items .acc-lines th.num { text-align: right; }
+.acc-sw-items .acc-lines table { min-width: 980px; table-layout: fixed; }
+/* One width per column, so the headings, inputs and amounts sit on the same lines in every row */
+.acc-sw-items .acc-lines :is(th, td):nth-child(1) { width: auto; }
+.acc-sw-items .acc-lines :is(th, td):nth-child(2) { width: 110px; }
+.acc-sw-items .acc-lines :is(th, td):nth-child(3), .acc-sw-items .acc-lines :is(th, td):nth-child(5) { width: 96px; }
+.acc-sw-items .acc-lines :is(th, td):nth-child(4) { width: 120px; }
+.acc-sw-items .acc-lines :is(th, td):nth-child(n+6):nth-child(-n+8) { width: 116px; }
+.acc-sw-items .acc-lines :is(th, td):nth-child(9) { width: 52px; }
+.acc-sw-items .acc-lines th.num, .acc-sw-items .acc-lines th:nth-child(n+3):nth-child(-n+5) { text-align: right; }
+.acc-sw-items .acc-lines td:nth-child(n+3):nth-child(-n+5) input { text-align: right; }
+.acc-sw-items .hint:empty, .acc-sw-items [data-field]:has(> .err:empty) { display: none; }
 .form .acc-lines input { min-height: 34px; padding: 6px 9px; }
 .acc-sw-itemfoot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .form .acc-sw-alldisc { font-size: 12.5px; color: var(--fg2); }
@@ -257,7 +275,7 @@
 .acc-sw-bankbox { border: 1px solid #e3dcf6; background: #f7f4fe; border-radius: 9px; padding: 9px 12px; }
 .acc-sw-bankbox i { color: var(--mut); font-style: normal; }
 .acc-sw-pay { background: #f2faf6; border-color: #cde8d9; }
-.acc-sw-paygrid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px 12px; }
+.acc-sw-paygrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
 .acc-sw-paygrid > .f:first-child { grid-column: 1 / -1; }
 .acc-sw-pay .hint { margin: 0; font-size: 12px; color: var(--mut); }
 .acc-sw-sign { background: #fdf3fa; border-color: #f1d6ea; }
