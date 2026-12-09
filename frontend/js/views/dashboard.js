@@ -229,7 +229,7 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
   return `<header class="dash-header">
     <div class="dash-top" data-dash-top><div class="dash-hero">
       <div class="dash-fx" aria-hidden="true"><i class="dash-blob b1"></i><i class="dash-blob b2"></i><i class="dash-blob b3"></i><i class="dash-scan"></i></div>
-      <span class="dash-logo" aria-hidden="true"><img src="/images/logo-mark-hd.svg" alt=""></span>
+      <span class="dash-logo" aria-hidden="true"><img src="/images/logo-mark.png" alt=""></span>
       <div><h2>${esc(name ? `${greeting}, ${name}` : greeting)}</h2></div>
     </div></div>
     ${hasPeriod ? `<form class="dash-filters" aria-label="Dashboard analytics filters" novalidate>
