@@ -52,7 +52,7 @@ function listPage(box, q) {
       return;
     }
     list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
-      'Units', 'Valid upto', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
+      'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
@@ -62,7 +62,8 @@ function listPage(box, q) {
       <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       <td class="num"><span class="cd-units">${c.machines}</span></td>
-      <td class="num">${validUpto(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+      <td class="num">${validUpto(c)}</td>
+      <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
@@ -109,14 +110,17 @@ function listPage(box, q) {
   });
 }
 
-/** The earliest date a machine's QA runs out: the hospital is covered until then, with how long that is from today. */
-const validUpto = (c) => {
+/** The earliest date a machine's QA runs out: the hospital is covered until then. */
+const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
+/** How that date stands, as in the Equipment Register: overdue, due within 30 days, valid, or no QA yet. */
+const DUE_SOON_DAYS = 30;
+const overdue = (c) => {
   if (!c.machines) return '–';
-  if (!c.earliestDue) return 'No QA on record';
+  if (!c.earliestDue) return badge('No QA on record');
   const days = daysBetween(today(), c.earliestDue);
-  const left = days < 0 ? `<small class="cd-over">Overdue ${plural(-days, 'day')}</small>`
-    : `<small>${days === 0 ? 'Runs out today' : days < 60 ? `in ${plural(days, 'day')}` : `in ${plural(Math.round(days / 30.4), 'month')}`}</small>`;
-  return fmtDate(c.earliestDue) + left;
+  if (days < 0) return badge(`Overdue ${plural(-days, 'day')}`, 'red');
+  if (days <= DUE_SOON_DAYS) return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
+  return badge('Valid', 'green');
 };
 
 /** Copies a value and says so. True when it was copied. */

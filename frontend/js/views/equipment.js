@@ -1,6 +1,6 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
-  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, STATES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
+  $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
@@ -11,7 +11,7 @@ import { machineScan, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineScanPage } from './scan.js';
 import {
-  confirmDelete, download, fetchAll, inlineEdit, listTools, resizableColumns, rowActions, saveClient, saveMachine, wireListTools, wireRowActions
+  confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions
 } from './datatable.js';
 import {
   allowed, bundleCards, clientPicker, countButton, createRequests, exportPicks, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
@@ -137,11 +137,6 @@ function listPage(box, q) {
         picks.set(chosen);
       });
       resizableColumns(list, 'register');
-      // Hospital fields need the client role, the serial number the machine role.
-      inlineEdit(list, r.items, {
-        ...(can.editClients() ? CLIENT_EDITS : {}),
-        ...(can.editEquipment() ? MACHINE_EDITS : {})
-      }, refresh);
       if (can.editEquipment()) wireRowActions(list, (i) => deleteMachine(r.items[i], refresh));
     }
   });
@@ -222,33 +217,10 @@ const MACHINE_CSV = [
   ['QA status', (m) => m.dueStatus], ['Status', (m) => EQUIPMENT_STATUS[m.status] || m.status]
 ];
 
-const inputOf = (name, label, value, type = 'text', options = null) => ({ name, label, type, value, options });
-/** Hospital fields shown on each machine row. A save changes the hospital, so every row of it shows the change. */
-const CLIENT_EDITS = {
-  hospital: { label: 'Client name', inputs: [inputOf('name', 'Client name', (m) => m.clientName)], save: (m, v) => saveClient(m.clientId, (b) => { b.name = v.name; }) },
-  address: {
-    label: 'Address',
-    inputs: [inputOf('address', 'Address', (m) => m.clientAddress), inputOf('district', 'District', (m) => m.clientDistrict),
-      inputOf('state', 'State', (m) => m.clientState, 'text', Object.fromEntries(Object.values(STATES).map((s) => [s, s]))),
-      inputOf('pin', 'Pincode', (m) => m.clientPin)],
-    save: (m, v) => saveClient(m.clientId, (b) => { b.address = v.address || null; b.district = v.district || null; b.state = v.state; b.pin = v.pin || null; })
-  },
-  licensee: { label: 'Licensee', inputs: [inputOf('v', 'Licensee', (m) => m.rsoName)], save: (m, v) => saveClient(m.clientId, (b) => { b.rsoName = v.v || null; }) },
-  contact: {
-    label: 'Contact',
-    inputs: [inputOf('phone', 'Reg. mobile no.', (m) => m.clientPhone, 'tel'), inputOf('email', 'Reg. mail ID', (m) => m.clientEmail, 'email')],
-    save: (m, v) => saveClient(m.clientId, (b) => { b.phone = v.phone || null; b.email = v.email || null; })
-  },
-  elora: { label: 'Ins. eLORA no.', inputs: [inputOf('v', 'Ins. eLORA no.', (m) => m.eloraInstituteId)], save: (m, v) => saveClient(m.clientId, (b) => { b.eloraInstituteId = v.v || null; }) }
-};
-/** Machine fields shown in the register. */
-const MACHINE_EDITS = {
-  serial: { label: 'Serial no.', inputs: [inputOf('v', 'Serial no.', (m) => m.serialNo)], save: (m, v) => saveMachine(m.id, (b) => { b.serialNo = v.v; }) }
-};
-
 /**
  * The register: one row per machine, in client ID order, with its hospital's columns from the eLORA sheet, then the machine.
- * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
+ * The hospital opens the client page, the serial number the machine page. Next QA holds the date alone; Overdue
+ * says how it stands (overdue, due soon, valid, no QA, under repair). Changes go through the row's Actions.
  */
 function registerTable(items) {
   // The last column holds the row's Actions (edit, delete) for those who may change machines. Start QA is on the
@@ -258,15 +230,17 @@ function registerTable(items) {
     ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
     { icon: 'delete', label: 'Delete' }]);
   return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client name', 'Address', 'Licensee', 'Contact',
-    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(edit ? ['Actions'] : [])], items.map((m, i) => `<tr>
-    <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
-    <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
-    <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
-    <td class="nw" data-edit="contact" data-row="${i}">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
-    <td class="nw" data-edit="elora" data-row="${i}">${esc(m.eloraInstituteId || '–')}</td>
+    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', 'Overdue', ...(edit ? ['Actions'] : [])], items.map((m, i) => `<tr>
+    <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
+    <td>${hospitalLink(m)}</td>
+    <td class="addr">${esc(address(m) || '–')}</td>
+    <td>${esc(m.rsoName || '–')}</td>
+    <td class="nw">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
+    <td class="nw">${esc(m.eloraInstituteId || '–')}</td>
     <td>${modality(m.modality)}</td>
-    <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
-    <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
+    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
+    <td class="nw">${fmtDate(m.nextDueDate)}</td>
+    <td class="nw">${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     ${edit ? `<td class="act-cell">${actions(m, i)}</td>` : ''}</tr>`));
 }
 

@@ -36,7 +36,7 @@ export const listTools = (canExport, { importHref = '' } = {}) => {
   return `<div class="dt-tools">
   <div class="dt-menu io-menu"><button type="button" class="btn sm io-btn" data-menu aria-haspopup="menu" aria-expanded="false">${importHref && canExport ? SWAP_ICON : importHref ? IN_ICON : DOWNLOAD_ICON}<span>${label}</span>${CHEVRON}</button>
     <div class="dt-pop io-pop" role="menu" aria-label="${label}" hidden>
-      ${importHref ? ioItem(`href="${importHref}" data-import`, 'in', IN_ICON, 'Import from Excel', '.xlsx or .csv') : ''}
+      ${importHref ? ioItem(`href="${importHref}" data-import`, 'in', IN_ICON, 'Upload from Excel', '.xlsx or .csv') : ''}
       ${canExport ? ioItem('data-export="csv"', 'xl', DOWNLOAD_ICON, 'Export to Excel (CSV)', 'Opens in Excel or Google Sheets') : ''}
     </div></div>
 </div>`;

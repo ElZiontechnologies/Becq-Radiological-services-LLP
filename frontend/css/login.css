@@ -71,7 +71,7 @@
    slowly behind the form. */
 #login .lx-card::after {
   content: ""; position: absolute; right: -26%; bottom: -14%; width: 92%; aspect-ratio: 1; z-index: 0; pointer-events: none;
-  background: url("/images/logo-mark-hd.svg") center / contain no-repeat; opacity: var(--lx-mark, .34);
+  background: url("/images/logo-mark.png") center / contain no-repeat; opacity: var(--lx-mark, .34);
   animation: lx-mark-turn 90s linear infinite;
 }
 #login .lx-card > * { position: relative; z-index: 1; }
