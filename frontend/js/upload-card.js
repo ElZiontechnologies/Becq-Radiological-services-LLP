@@ -30,13 +30,31 @@ export const uploadCard = ({ id, name, accept, title = 'Upload file', hint = '',
     <ul class="upc-list" aria-live="polite"></ul>
   </div>`;
 
+/** A small picture of an image file, drawn on a canvas (no URL is made, so nothing is read as markup). */
+function thumbnail(file) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'upc-thumb';
+  canvas.width = 80;
+  canvas.height = 80;
+  const paint = canvas.getContext('2d');
+  paint.fillStyle = '#fff';
+  paint.fillRect(0, 0, 80, 80);
+  createImageBitmap(file).then((bitmap) => {
+    const scale = Math.min(76 / bitmap.width, 76 / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    paint.drawImage(bitmap, (80 - w) / 2, (80 - h) / 2, w, h);
+    bitmap.close();
+  }).catch(() => { /* an unreadable picture just stays blank */ });
+  return canvas;
+}
+
 /** Makes every card under root work. Dropping or choosing a file fires the input's own change event. */
 export function wireUploadCards(root) {
   root.querySelectorAll('[data-upc]').forEach((card) => {
     const input = card.querySelector('input[type=file]');
     const zone = card.querySelector('.upc-drop');
     const list = card.querySelector('.upc-list');
-    let preview = '';
 
     const el = (tag, className, text) => {
       const node = document.createElement(tag);
@@ -53,11 +71,7 @@ export function wireUploadCards(root) {
     const item = (file, kept) => {
       const li = el('li', `upc-item${kept ? ' kept' : ''}`);
       if (!kept && /^image\//.test(file.type)) {
-        preview = URL.createObjectURL(file);
-        const img = el('img', 'upc-thumb');
-        img.src = preview;
-        img.alt = '';
-        li.append(img);
+        li.append(thumbnail(file));
       } else {
         li.append(el('span', 'upc-type', (file.name.split('.').pop() || 'file').slice(0, 4).toUpperCase()));
       }
@@ -75,7 +89,6 @@ export function wireUploadCards(root) {
       return li;
     };
     const draw = () => {
-      if (preview) { URL.revokeObjectURL(preview); preview = ''; }
       const chosen = input.files && input.files[0];
       const kept = card.dataset.current;
       list.replaceChildren(...(chosen ? [item(chosen, false)] : kept ? [item({ name: kept, size: 0, type: '' }, true)] : []));
