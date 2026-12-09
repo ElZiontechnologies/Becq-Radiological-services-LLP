@@ -6,7 +6,7 @@
 import {
   $, $$, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
   modal, onClick, options, pageHead, plural, post, put, query, reasonField, requireReason, select, statusBadge, table, textarea,
-  toast, today, debounce
+  toast, today, debounce, warning
 } from '../core.js';
 import { makeModel, needsQa } from '../domain.js';
 import { clientPicker, go, load } from './shared.js';
@@ -16,15 +16,14 @@ export function schedulerPage(box, { params, query: q }) {
   if (page === 'new') return load(box, () => bookPage(box, q));
   if (page === 'visit' && id) return load(box, () => visitPage(box, id));
   if (page === 'renewals') return load(box, () => renewalsPage(box, q));
+  if (page === 'engineers') return load(box, () => engineersPage(box, q));
   if (page === 'history') return load(box, () => historyPage(box));
   return load(box, () => calendarPage(box, q));
 }
 
 function tabs(current, canBook) {
-  const all = [['', 'Calendar', true], ['renewals', 'Renewal Reminder', canBook], ['history', 'Scheduling History', true]];
+  const all = [['', 'Calendar', true], ['renewals', 'Renewal Reminder', canBook], ['engineers', 'Engineers', canBook], ['history', 'Scheduling History', true]];
   const links = all.filter((t) => t[2]).map(([key, label]) => `<a class="${key === current ? 'on' : ''}" href="#scheduler${key ? '/' + key : ''}">${label}</a>`);
-  // The workload board is Staff Management's own screen, never a copy of it.
-  if (canBook) links.push('<a href="#staff-management?tasks=VISIT">Engineer workload ↗</a>');
   return `<div class="tabs sch-tabs">${links.join('')}</div>`;
 }
 
@@ -397,6 +396,72 @@ function engineerNote(v) {
     return `<div class="note amber">No engineer yet. ${v.canAssign ? `<a href="#staff-management?visit=${v.id}">Assign one in Staff Management</a>` : 'Admin or the Technical Manager assign one in Staff Management.'}</div>`;
   }
   return v.canAssign ? `<p class="sub"><a href="#staff-management?visit=${v.id}">Change the engineer in Staff Management</a></p>` : '';
+}
+
+/* ---------- Engineers: who is where, and assigning ---------- */
+
+/** One week, Monday to Sunday: each engineer's visits, and the booked visits still waiting for an engineer. */
+async function engineersPage(box, q) {
+  const anchor = isDate(q.get('date')) ? q.get('date') : today();
+  const start = addDays(anchor, -weekday(anchor));
+  const end = addDays(start, 6);
+  const [data, people] = await Promise.all([
+    get('/api/scheduler/visits' + query({ from: start, to: end })),
+    get('/api/scheduler/engineers').catch(() => null)
+  ]);
+  const link = (date) => '#scheduler/engineers' + query({ date });
+  const head = pageHead('Scheduler', bookButton(data.canBook)) + tabs('engineers', data.canBook) +
+    `<div class="sch-bar"><a class="btn sm" href="${link(addDays(start, -7))}" aria-label="Previous week">‹</a><h3>${fmtDate(start)} – ${fmtDate(end)}</h3>
+      <a class="btn sm" href="${link(addDays(start, 7))}" aria-label="Next week">›</a><a class="btn sm" href="${link('')}">This week</a></div>`;
+  if (!people) { box.innerHTML = head + warning('Only Admin or the Technical Manager can assign engineers.'); return; }
+
+  const visits = data.items.filter((v) => !v.cancelledAt);
+  const open = visits.filter((v) => ['NEW', 'SCHEDULED'].includes(v.status));
+  const waiting = open.filter((v) => !v.engineer);
+  const busyOn = (date, except) => new Set(visits.filter((v) => v.visitDate === date && v.engineerId && v.id !== except).map((v) => v.engineerId));
+  const place = (v) => [v.clientCity, plural(v.machines, 'machine')].filter(Boolean).join(' · ');
+
+  const waitingRows = waiting.map((v) => {
+    const busy = busyOn(v.visitDate, v.id);
+    const choices = Object.fromEntries(people.map((e) => [' ' + e.id, e.name + (busy.has(e.id) ? ' (busy that day)' : '')]));
+    return `<tr><td>${fmtDate(v.visitDate)}</td><td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(place(v))}</small></td>
+      <td>${esc(v.requestNo)}${v.priority === 'URGENT' ? ' ' + badge('Urgent', 'red') : ''}</td>
+      <td><select data-pick="${v.id}" aria-label="Engineer for ${esc(v.requestNo)}">${options(choices, '', 'Choose engineer')}</select></td>
+      <td><button class="btn pri sm" data-assign="${v.id}">Assign</button></td></tr>`;
+  });
+  const cards = people.map((e) => {
+    const mine = visits.filter((v) => v.engineerId === e.id).sort((a, b) => a.visitDate.localeCompare(b.visitDate));
+    return `<div class="sch-eng"><div class="sch-eng-top"><b>${esc(e.name)}</b><span class="sub">${mine.length ? plural(mine.length, 'visit') : 'Free this week'}</span></div>
+      ${mine.map((v) => `<a class="sch-eng-visit" href="#scheduler/visit/${v.id}"><span>${esc(longDate(v.visitDate, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>
+        <b>${esc(v.clientName)}</b><small>${esc(place(v))} · ${esc(v.requestNo)}</small></a>`).join('')}</div>`;
+  }).join('');
+
+  box.innerHTML = head + '<div data-caution></div>' +
+    `<section class="sch-assign"><header><h3>Pending Assignment</h3><span class="sch-assign-n${waiting.length ? '' : ' none'}">${waiting.length}</span></header>` +
+    (waiting.length ? table(['Visit Date', 'Client Name', 'Request ID', 'Engineer', 'Action'], waitingRows) : empty('Every booked visit this week has an engineer')) +
+    `</section><h3>Engineers</h3><div class="sch-engs">${cards || empty('No active engineers')}</div>`;
+
+  const caution = (text) => { $('[data-caution]', box).innerHTML = text ? warning(text) : ''; };
+  const send = (v, engineerId, acknowledge) => put(`/api/scheduler/visits/${v.id}/engineer`,
+    { engineerId, version: v.version, reason: 'Assigned from Scheduler', acknowledge });
+  onClick(box, '[data-assign]', async (button) => {
+    const v = waiting.find((x) => x.id === Number(button.dataset.assign));
+    const engineerId = numberOf($(`[data-pick="${v.id}"]`, box).value.trim());
+    if (!engineerId) { caution('Choose an engineer first.'); return; }
+    caution('');
+    try {
+      const r = await send(v, engineerId, false);
+      done('assigned', r);
+      load(box, () => engineersPage(box, q));
+    } catch (err) {
+      if (err.field === 'acknowledge') {
+        modal({ title: 'Certificate warning', submit: 'Assign anyway', body: warning(err.message),
+          onSubmit: async () => { const r = await send(v, engineerId, true); done('assigned', r); load(box, () => engineersPage(box, q)); } });
+      } else {
+        caution(err.message);
+      }
+    }
+  });
 }
 
 /* ---------- Renewal reminder ---------- */

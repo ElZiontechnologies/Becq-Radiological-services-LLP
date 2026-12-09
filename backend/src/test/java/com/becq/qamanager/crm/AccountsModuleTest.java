@@ -43,17 +43,22 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		jdbc.sql("TRUNCATE accounts_number").update();
 		jdbc.sql("UPDATE accounts_profile SET gst_rate = 18, sac_code = '998346', invoice_prefix = 'INV', payment_days = 30")
 			.update();
-		client = client("KG Hospital");
+		client = invoiceClient("KG Hospital");
 		machine = machine(client, "CF-1", "2024-11-01");
 	}
 
 	private static InvoiceForm.Line line(String description, String price) {
+		return new InvoiceForm.Line(description, "998346", null, BigDecimal.ONE, new BigDecimal(price), BigDecimal.ZERO);
+	}
+
+	private static InvoiceForm.Line noSac(String description, String price) {
 		return new InvoiceForm.Line(description, null, null, BigDecimal.ONE, new BigDecimal(price), BigDecimal.ZERO);
 	}
 
 	private static InvoiceForm form(long clientId, Long requestId, LocalDate date, boolean issue, Integer version,
 			ReceiptForm payment, InvoiceForm.Line... lines) {
-		return new InvoiceForm(clientId, requestId, date, null, null, null, null, List.of(lines), issue, version, payment);
+		return new InvoiceForm(clientId, requestId, date, null, null, null, null, List.of(lines), issue, version, payment, null,
+				null, true, "33AABCK1234F1Z6");
 	}
 
 	private Map<String, Object> issue(long clientId, String price) {
@@ -80,16 +85,15 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	@Test
 	void companyDetailsAreChecked() {
 		ProfileForm good = new ProfileForm("BECQ Radiological Service Provider LLP", "Coimbatore", null, null,
-				"33AABCB1234F1Z5", "AABCB1234F", "State Bank of India", "1234567890", "SBIN0001234", "RS Puram", null,
-				"998346", new BigDecimal("18"), "INV", 30, "Payment within 30 days");
+				"33AABCB1234F1Z5", "AABCB1234F", "State Bank of India", "1234567890", "SBIN0001234", "RS Puram", null);
 		assertThat(setup.saveProfile(good, accounts)).containsEntry("gstin", "33AABCB1234F1Z5");
 		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "32AABCB1234F1Z5", null, null,
-				null, null, null, null, "998346", new BigDecimal("18"), "INV", 30, null), accounts)).field()).isEqualTo("gstin");
+				null, null, null, null), accounts)).field()).isEqualTo("gstin");
 		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "33AABCB1234F1Z5", "AABCX1234F",
-				null, null, null, null, null, "998346", new BigDecimal("18"), "INV", 30, null), accounts)).field())
+				null, null, null, null, null), accounts)).field())
 			.isEqualTo("pan");
 		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, null, null, null, null, "SBIN123",
-				null, null, "998346", new BigDecimal("18"), "INV", 30, null), accounts)).field()).isEqualTo("bankIfsc");
+				null, null), accounts)).field()).isEqualTo("bankIfsc");
 		assertThat(refused(() -> setup.saveProfile(good, engineer)).status().value()).isEqualTo(403);
 	}
 
@@ -106,12 +110,12 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		List<Map<String, Object>> lines = (List<Map<String, Object>>) draft.get("lines");
 		// One item per machine with a report, described for the invoice; the office enters the price.
 		assertThat(lines).singleElement().satisfies(l -> assertThat(l).containsEntry("equipmentId", machine)
-			.containsEntry("sacCode", "998346")
+			.containsEntry("sacCode", null)
 			.containsEntry("unitPrice", null)
 			.satisfies(x -> assertThat((String) x.get("description")).isEqualTo("QA test of C-Arm – Siemens Cios, Sl. No. CF-1")));
 
 		Map<String, Object> saved = invoices.create(form(client, request, TODAY, true, null, null,
-				new InvoiceForm.Line((String) lines.getFirst().get("description"), null, machine, BigDecimal.ONE,
+				new InvoiceForm.Line((String) lines.getFirst().get("description"), "998346", machine, BigDecimal.ONE,
 						new BigDecimal("6000"), BigDecimal.ZERO)), accounts);
 		assertThat(saved).containsEntry("invoiceNo", "INV/26-27/0001");
 		Map<String, Object> invoice = invoice((long) saved.get("id"));
@@ -145,7 +149,7 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> invoices.create(form(client, open, TODAY, false, null, null, line("QA", "1")), accounts))
 			.getMessage()).contains("completed");
 		long done = completedRequest();
-		long other = client("Erode Scans");
+		long other = invoiceClient("Erode Scans");
 		assertThat(refused(() -> invoices.create(form(other, done, TODAY, false, null, null, line("QA", "1")), accounts))
 			.getMessage()).contains("another client");
 	}
@@ -188,15 +192,48 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> invoices.create(form(client, null, TODAY, true, null, null), accounts)).field())
 			.isEqualTo("lines");
 		assertThat(refused(() -> invoices.create(form(client, null, TODAY, true, null, null,
-				new InvoiceForm.Line("QA", null, null, BigDecimal.ONE, new BigDecimal("1"), new BigDecimal("101"))), accounts))
+				new InvoiceForm.Line("QA", "998346", null, BigDecimal.ONE, new BigDecimal("1"), new BigDecimal("101"))), accounts))
 			.getMessage()).contains("discount");
-		long other = client("Erode Scans");
+		long other = invoiceClient("Erode Scans");
 		assertThat(refused(() -> invoices.create(form(other, null, TODAY, true, null, null,
-				new InvoiceForm.Line("QA", null, machine, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO)), accounts))
+				new InvoiceForm.Line("QA", "998346", machine, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO)), accounts))
 			.getMessage()).contains("another client");
 		// The due date follows the payment days when left empty.
 		long id = (long) issue(client, "100").get("id");
 		assertThat(invoice(id)).containsEntry("dueDate", TODAY.plusDays(30).toString());
+	}
+
+	@Test
+	void withGstIsNumberedInvAndWithoutGstInvaEachFromOne() {
+		InvoiceForm with = new InvoiceForm(client, null, TODAY, null, null, null, null, List.of(line("QA test", "100")),
+				true, null, null, null, null, true, null);
+		assertThat((String) invoices.create(with, accounts).get("invoiceNo")).startsWith("INV/");
+
+		InvoiceForm without = new InvoiceForm(client, null, TODAY, null, null, null, null, List.of(noSac("QA test", "100")),
+				true, null, null, null, null, false, null);
+		Map<String, Object> made = invoices.create(without, accounts);
+		assertThat((String) made.get("invoiceNo")).startsWith("INVA/").endsWith("/0001");
+		Map<String, Object> bill = invoices.get((long) made.get("id"), accounts);
+		assertThat((BigDecimal) bill.get("total")).isEqualByComparingTo("100");
+		assertThat((BigDecimal) bill.get("cgst")).isZero();
+		assertThat(bill).containsEntry("withGst", false);
+	}
+
+	@Test
+	void anInvoiceWithGstNeedsTheClientGstinAndASacCode() {
+		long noGstin = client("No GSTIN Clinic");
+		InvoiceForm untyped = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
+				null, null, null, null, true, null);
+		assertThat(refused(() -> invoices.create(untyped, accounts)).field()).isEqualTo("clientGstin");
+		InvoiceForm typed = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
+				null, null, null, null, true, "33AABCB1234F1Z5");
+		long typedId = (long) invoices.create(typed, accounts).get("id");
+		assertThat(invoices.get(typedId, accounts)).containsEntry("billGstin", "33AABCB1234F1Z5");
+		InvoiceForm badGstin = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
+				null, null, null, null, true, "123");
+		assertThat(refused(() -> invoices.create(badGstin, accounts)).field()).isEqualTo("clientGstin");
+		assertThat(refused(() -> invoices.create(form(client, null, TODAY, true, null, null, noSac("QA", "1")), accounts))
+			.getMessage()).contains("SAC");
 	}
 
 	/* ---------- Receipts ---------- */
@@ -265,7 +302,7 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		long old = (long) invoices.create(form(client, null, TODAY.minusDays(45), true, null, null, line("QA", "2000")),
 				accounts).get("id"); // 2360, 45 days old, overdue
 		invoices.receive(recent, paid("180", "0", "CASH", null), accounts);
-		long paidOff = (long) issue(client("Erode Scans"), "100").get("id");
+		long paidOff = (long) issue(invoiceClient("Erode Scans"), "100").get("id");
 		invoices.receive(paidOff, paid("118", "0", "CASH", null), accounts);
 
 		Map<String, Object> report = reports.outstanding(accounts);
