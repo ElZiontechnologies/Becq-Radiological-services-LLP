@@ -21,7 +21,7 @@ export function settingsPage(box, me) {
 
 /* ---------- Google Authenticator ---------- */
 
-async function drawAuthenticator(host) {
+export async function drawAuthenticator(host) {
   let status;
   try {
     status = await get(API);
@@ -86,7 +86,7 @@ function showScan(box, setup, done) {
 
 /* ---------- Vault access ---------- */
 
-async function drawAccess(host) {
+export async function drawAccess(host) {
   let members;
   try {
     members = await get('/api/vault/access');

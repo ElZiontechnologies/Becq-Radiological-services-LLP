@@ -1,0 +1,46 @@
+package com.becq.qamanager.settings;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.becq.qamanager.crm.common.ApiException;
+
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+/** Same {"error", "field"} shape as the other modules, for the Settings package only. */
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@RestControllerAdvice(basePackages = "com.becq.qamanager.settings")
+class SettingsExceptionHandler {
+
+	@ExceptionHandler
+	ResponseEntity<Map<String, Object>> refused(ApiException ex) {
+		return body(ex.status(), ex.getMessage(), ex.field());
+	}
+
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	ResponseEntity<Map<String, Object>> unreadable() {
+		return body(HttpStatus.BAD_REQUEST, "Some values could not be read. Check the numbers.", null);
+	}
+
+	@ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class })
+	ResponseEntity<Map<String, Object>> badParameter() {
+		return body(HttpStatus.BAD_REQUEST, "The link or filter is not valid.", null);
+	}
+
+	private static ResponseEntity<Map<String, Object>> body(HttpStatus status, String message, String field) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("error", message);
+		if (field != null) {
+			body.put("field", field);
+		}
+		return ResponseEntity.status(status).body(body);
+	}
+}
