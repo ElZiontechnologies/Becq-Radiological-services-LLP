@@ -33,7 +33,7 @@ html[data-theme="dark"] #view.vx {
   --text: #f4f4f5; --text-2: #d4d4d8; --mute: #a1a1aa; --line: #27272a; --line-2: #1f1f22; --paper: #141416; --canvas: #18181b;
   --accent: #f4f4f5; --accent-soft: #232326; --accent-line: #2e2e32;
 }
-html[data-theme="dark"] #view.vx .hcard { --hc-page: var(--t-page); --hc-cover: #1c1c1f; }
+html[data-theme="dark"] #view.vx .hcard { --hc-page: var(--t-page); --hc-cover: #1c1c1f; --hc-shine: rgb(255 255 255 / 9%); }
 html[data-theme="dark"] .sch-board, html[data-theme="dark"] #view.theme .sch-board {
   --tile: #18181b; --tile-soft: #141416; --ink: #f4f4f5; --mute: #a1a1aa; --line: #27272a; --green: #fafafa; --green-dk: #fafafa;
 }

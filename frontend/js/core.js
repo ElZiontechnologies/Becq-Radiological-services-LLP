@@ -1,4 +1,5 @@
 /* Helpers shared by the app shell and the CRM pages. */
+import { pageNumbers } from './pages.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -259,13 +260,6 @@ export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(
 /** Rows a paged list shows on one page. */
 export const PAGE_SIZE = 10;
 
-/** Up to five page numbers: this one and the four after it (3 4 5 6 7); near the end, the last five. */
-const PAGE_LINKS = 5;
-function pageNumbers(page, pages) {
-  const start = Math.max(1, Math.min(page, pages - PAGE_LINKS + 1));
-  const end = Math.min(pages, start + PAGE_LINKS - 1);
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-}
 
 /**
  * Page numbers between Previous / Next arrows (no rows-per-page switch: a list shows its fixed page size). Always shown
@@ -278,7 +272,7 @@ export function pager(r, { go = 'data-go', count = false } = {}) {
   const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" ${go}="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
   const nav = `<nav class="pager-nav" aria-label="Pages">
       ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
-      ${pageNumbers(r.page, pages).map((n) =>
+      ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap" aria-hidden="true">…</span>' :
         `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" ${go}="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
       ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>`;
   const first = (r.page - 1) * r.pageSize + 1;

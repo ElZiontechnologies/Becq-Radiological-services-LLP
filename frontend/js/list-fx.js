@@ -22,12 +22,15 @@ function tidy(root) {
   root.querySelectorAll('.tbl td, .tbl td small, .facts dd').forEach((el) => {
     el.classList.toggle('nil', el.childElementCount === 0 && el.textContent.trim() === EMPTY);
   });
-  // A column of numbers (td.num) gets a right-aligned heading, so the heading sits over its numbers.
+  // A column of numbers (td.num) gets a right-aligned heading, a centred column (td.center) a centred one, so the
+  // heading sits over its cells.
   root.querySelectorAll('.tbl').forEach((table) => {
     const first = table.tBodies[0] && table.tBodies[0].rows[0];
     const heads = table.tHead && table.tHead.rows[0];
     if (!first || !heads) return;
-    [...heads.cells].forEach((th, i) => { if (first.cells[i] && first.cells[i].classList.contains('num')) th.classList.add('num'); });
+    [...heads.cells].forEach((th, i) => {
+      ['num', 'center'].forEach((cls) => { if (first.cells[i] && first.cells[i].classList.contains(cls)) th.classList.add(cls); });
+    });
   });
 }
 
