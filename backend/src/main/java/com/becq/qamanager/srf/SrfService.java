@@ -23,7 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Send Request Forms: the office fills them; they stay editable while they are drafts. */
+/** Service Requests (SRF): the office fills them; they stay editable while they are drafts. */
 @Service
 public class SrfService {
 

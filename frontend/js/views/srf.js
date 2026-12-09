@@ -1,5 +1,5 @@
 /*
- * Send Request Form (SRF): the list, and the form BECQ fills. Saved clients and their machines are offered as
+ * Service Request (SRF): the list, and the form BECQ fills. Saved clients and their machines are offered as
  * choices; every field can also be typed by hand.
  */
 import {
@@ -30,7 +30,7 @@ export function srfPage(box, { params }) {
 async function listPage(box) {
   const first = await get('/api/srf');
   const add = first.canEdit ? '<a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
-  box.innerHTML = pageHead('Send Request Form', add) +
+  box.innerHTML = pageHead('Service Request', add) +
     `<div class="filters"><input type="search" data-q placeholder="Search SRF no., requester or test site" aria-label="Search">
       <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-list></div>`;
   const list = $('[data-list]', box);
