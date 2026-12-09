@@ -23,9 +23,8 @@ export const uploadCard = ({ id, name, accept, title = 'Upload file', hint = '',
   `<div class="upc${compact ? ' upc-compact' : ''}" data-upc data-current="${esc(current)}">
     <label class="upc-drop" ${id ? `for="${esc(id)}"` : ''}>
       <input ${id ? `id="${esc(id)}"` : ''} name="${esc(name)}" type="file" accept="${esc(accept)}" class="upc-input">
-      ${CLOUD}<b>${esc(title)}: choose a file or drag &amp; drop it here.</b>
+      ${CLOUD}<b>${compact ? 'Choose' : esc(title) + ': choose'} a file or drag &amp; drop it here.</b>
       ${hint ? `<span class="upc-hint">${esc(hint)}</span>` : ''}
-      <span class="upc-browse">Browse File</span>
     </label>
     <ul class="upc-list" aria-live="polite"></ul>
   </div>`;

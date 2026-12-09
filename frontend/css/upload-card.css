@@ -8,6 +8,7 @@
 .upc-drop:hover, .upc-drop.over, .upc-drop:focus-within { border-color: var(--t-green); background: var(--t-green-soft); }
 .upc-drop b { font-size: 14px; font-weight: 600; }
 .upc-hint { font-size: 12px; color: var(--t-mute); }
+.upc-compact .upc-drop { padding: 16px; }
 .upc-ic { width: 34px; height: 34px; color: var(--t-mute); margin-bottom: 2px; transition: color .2s, transform .2s; }
 .upc-drop:hover .upc-ic, .upc-drop.over .upc-ic { color: var(--t-green); transform: translateY(-2px); }
 .upc-browse {
@@ -15,10 +16,6 @@
   font-size: 13px; font-weight: 600; pointer-events: none; box-shadow: var(--t-shadow);
 }
 .upc-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.upc-compact .upc-drop { flex-direction: row; justify-content: flex-start; text-align: left; padding: 10px 14px; gap: 10px; flex-wrap: wrap; }
-.upc-compact .upc-ic { width: 24px; height: 24px; margin: 0; }
-.upc-compact .upc-browse { margin: 0 0 0 auto; }
-.upc-compact .upc-drop b { font-size: 13px; }
 
 .upc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .upc-list:empty { display: none; }
