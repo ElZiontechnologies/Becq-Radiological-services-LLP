@@ -38,19 +38,47 @@ export function wireUploadCards(root) {
     const list = card.querySelector('.upc-list');
     let preview = '';
 
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const icon = (markup) => {
+      const holder = document.createElement('template');
+      holder.innerHTML = markup; // fixed markup of this file, never user text
+      return holder.content.firstElementChild;
+    };
+    /** One file row, built from nodes so a file name can never be read as HTML. */
     const item = (file, kept) => {
-      const ext = (file.name.split('.').pop() || 'file').slice(0, 4).toUpperCase();
-      const thumb = !kept && /^image\//.test(file.type) ? (preview = URL.createObjectURL(file)) : '';
-      return `<li class="upc-item${kept ? ' kept' : ''}">
-        ${thumb ? `<img class="upc-thumb" src="${thumb}" alt="">` : `<span class="upc-type">${esc(ext)}</span>`}
-        <span class="upc-meta"><b>${esc(file.name)}</b><small>${kept ? 'Current file' : `${size(file.size)} · Ready to upload`}</small></span>
-        ${kept ? '' : `${CHECK}<button type="button" class="upc-remove" data-remove aria-label="Remove ${esc(file.name)}">${CROSS}</button>`}</li>`;
+      const li = el('li', `upc-item${kept ? ' kept' : ''}`);
+      if (!kept && /^image\//.test(file.type)) {
+        preview = URL.createObjectURL(file);
+        const img = el('img', 'upc-thumb');
+        img.src = preview;
+        img.alt = '';
+        li.append(img);
+      } else {
+        li.append(el('span', 'upc-type', (file.name.split('.').pop() || 'file').slice(0, 4).toUpperCase()));
+      }
+      const meta = el('span', 'upc-meta');
+      meta.append(el('b', '', file.name), el('small', '', kept ? 'Current file' : `${size(file.size)} · Ready to upload`));
+      li.append(meta);
+      if (!kept) {
+        const remove = el('button', 'upc-remove');
+        remove.type = 'button';
+        remove.dataset.remove = '';
+        remove.setAttribute('aria-label', `Remove ${file.name}`);
+        remove.append(icon(CROSS));
+        li.append(icon(CHECK), remove);
+      }
+      return li;
     };
     const draw = () => {
       if (preview) { URL.revokeObjectURL(preview); preview = ''; }
       const chosen = input.files && input.files[0];
       const kept = card.dataset.current;
-      list.innerHTML = chosen ? item(chosen, false) : kept ? item({ name: kept, size: 0, type: '' }, true) : '';
+      list.replaceChildren(...(chosen ? [item(chosen, false)] : kept ? [item({ name: kept, size: 0, type: '' }, true)] : []));
     };
 
     input.addEventListener('change', draw);
