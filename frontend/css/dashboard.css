@@ -371,27 +371,22 @@
 .dash .dash-kpis > :first-child::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 10%), transparent 65%); }
 .dash .dash-kpis > :first-child .dash-kpi-head > .ic { color: #a1a1aa; }
 
-/* ---- Four KPI cards that spell B · E · C · Q ----
-   Each card is cut to its letter by a stretched SVG mask: B has two bowls on the right, E three arms, C a bite out of its
-   right side, Q a rounded body with a tail. Padding keeps the words clear of the notches. */
-.dash .dash-kpis.dash-becq { grid-template-columns: repeat(4, minmax(0, 230px)); justify-content: start; gap: 16px;
-  /* Masked cards drop their own border and shadow, so the outline is drawn round the shapes from the row. */
-  filter: drop-shadow(0 0 .6px rgb(18 133 92 / 90%)) drop-shadow(0 0 .6px rgb(18 133 92 / 60%)); }
+/* ---- The four KPI cards beside the greeting: plain rounded cards with a hairline border, green on hover ---- */
+.dash .dash-kpis.dash-becq { grid-template-columns: repeat(4, minmax(0, 230px)); justify-content: start; gap: 16px; }
 .dash .dash-becq > .dash-kpi {
-  --becq-bg: #fff; --becq-ink: #12855c; --becq-soft: #3b6b57;
-  min-height: 148px; justify-content: center; gap: 3px; padding: 18px 16% 18px 22px;
-  border: 0; border-radius: 0; background: var(--becq-bg); color: var(--becq-ink); box-shadow: none;
-  -webkit-mask: var(--becq-shape) center / 100% 100% no-repeat; mask: var(--becq-shape) center / 100% 100% no-repeat;
-  transition: transform .35s cubic-bezier(.34, 1.4, .64, 1), filter .3s;
+  --becq-bg: #fff; --becq-ink: #12855c; --becq-soft: #3b6b57; --becq-line: rgb(18 133 92 / 22%);
+  min-height: 148px; justify-content: center; gap: 3px; padding: 18px 22px;
+  border: 1px solid var(--becq-line); border-radius: 16px; background: var(--becq-bg); color: var(--becq-ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  transition: transform .35s cubic-bezier(.34, 1.4, .64, 1), box-shadow .3s;
 }
 #view .dash .dash-becq > a.dash-kpi { color: var(--becq-ink); }
-/* The theme paints every dashboard card white; the letters keep their own colour. */
-#view.theme .dash .dash-becq > .dash-kpi { background: var(--becq-bg) !important; border: 0; box-shadow: none; }
-.dash .dash-becq > a.dash-kpi:hover { background: var(--becq-bg); transform: translateY(-4px) scale(1.015); filter: brightness(1.04); border: 0; box-shadow: none; }
+/* The theme paints every dashboard card white; these keep their own colour. */
+#view.theme .dash .dash-becq > .dash-kpi { background: var(--becq-bg) !important; border: 1px solid var(--becq-line); box-shadow: 0 1px 2px rgb(0 0 0 / 4%); }
+.dash .dash-becq > a.dash-kpi:hover { background: var(--becq-bg); transform: translateY(-4px); border-color: var(--becq-bg); box-shadow: 0 18px 32px -20px rgb(18 133 92 / 55%); }
 #view .dash .dash-becq .dash-kpi-label, #view .dash .dash-becq .dash-kpi small, #view .dash .dash-becq .dash-kpi small * { color: var(--becq-soft) !important; }
 /* One line each, so every card's icon, label and number sit on the same lines as its neighbours'. */
 #view .dash .dash-becq .dash-kpi-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .03em; }
-.dash .dash-becq > .dash-kpi { padding-right: 24px; }
 .dash .dash-becq .dash-kpi-value { color: var(--becq-ink) !important; font-size: clamp(30px, 3.6cqw, 40px); }
 .dash .dash-becq .dash-kpi .dash-icon { background: var(--becq-chip, #edf8f3); color: var(--becq-ink); transition: background .25s, color .25s; }
 /* Touch or point at a letter and it turns green */
@@ -399,29 +394,8 @@
 #view.theme .dash .dash-becq > .dash-kpi { transition: transform .35s cubic-bezier(.34, 1.4, .64, 1), background-color .25s, color .25s; }
 .dash .dash-becq .dash-kpi-head { width: auto; gap: 10px; justify-content: flex-start; }
 #view .dash .dash-becq .dash-kpi-head > .ic { color: var(--becq-soft); }
-/* The letter itself, faint behind the numbers (and no "critical" dot: the colour already says it) */
-.dash .dash-becq > .dash-kpi::after {
-  content: var(--becq-letter); position: absolute; top: 18px; right: 16%; z-index: 1; width: auto; height: auto;
-  border-radius: 0; background: none; animation: none; color: var(--becq-ink); opacity: 1;
-  font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: 0; pointer-events: none;
-}
+/* No glow or "critical" dot on these: the colour already says it. */
 .dash .dash-becq > .dash-kpi::before, .dash .dash-becq > .dash-kpi::after { display: none; }
-.dash .dash-kpis.dash-becq > :nth-child(1) {
-  --becq-letter: 'B';
-  --becq-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M6 0H92Q100 0 100 8V40Q100 46 92 50Q100 54 100 60V92Q100 100 92 100H6Q0 100 0 94V6Q0 0 6 0Z'/%3E%3C/svg%3E");
-}
-.dash .dash-kpis.dash-becq > :nth-child(2) {
-  --becq-letter: 'E';
-  --becq-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M6 0H94Q100 0 100 6V28Q100 32 97 32H93Q90 32 90 35V40Q90 43 93 43H97Q100 43 100 46V54Q100 57 97 57H93Q90 57 90 60V65Q90 68 93 68H97Q100 68 100 72V94Q100 100 94 100H6Q0 100 0 94V6Q0 0 6 0Z'/%3E%3C/svg%3E");
-}
-.dash .dash-kpis.dash-becq > :nth-child(3) {
-  --becq-letter: 'C';
-  --becq-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M12 0H94Q100 0 100 6V34Q100 38 97 38H91Q87 38 87 43V57Q87 62 91 62H97Q100 62 100 66V94Q100 100 94 100H12Q0 100 0 82V18Q0 0 12 0Z'/%3E%3C/svg%3E");
-}
-.dash .dash-kpis.dash-becq > :nth-child(4) {
-  --becq-letter: 'Q';
-  --becq-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M8 0H92Q100 0 100 8V84Q100 89 97 90L99 96Q100 100 96 100H86Q83 100 82 97L81 94H8Q0 94 0 86V8Q0 0 8 0Z'/%3E%3C/svg%3E");
-}
 /* Green hero: brand gradient and a soft glow, the logo as a watermark on the right */
 .dash .dash-hero {
   background:
@@ -438,9 +412,9 @@
 }
 .dash .dash-logo img { display: block; width: 100%; height: 100%; filter: brightness(0) invert(1); }
 @container dashboard (max-width: 520px) { .dash .dash-logo { right: -60px; width: 190px; height: 190px; } }
-/* Top row: the greeting with its quick actions on the left, the BECQ cards on the right, same height. */
+/* Top row: the greeting on the left, the four KPI cards on the right, same height. */
 .dash .dash-top.with-kpis { display: grid; grid-template-columns: minmax(250px, 1fr) auto; gap: 16px; align-items: stretch; }
-.dash .dash-top.with-kpis > .dash-hero { flex-direction: column; align-items: flex-start; justify-content: space-between; flex-wrap: nowrap; }
+.dash .dash-top.with-kpis > .dash-hero { flex-direction: column; align-items: flex-start; justify-content: center; flex-wrap: nowrap; }
 .dash .dash-top.with-kpis > .dash-hero h2 { font-size: clamp(24px, 2.6cqw, 32px); }
 .dash .dash-top.with-kpis > .dash-kpis.dash-becq { grid-template-columns: repeat(4, 196px); margin: 0; }
 @container dashboard (max-width: 1180px) {

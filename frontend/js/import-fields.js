@@ -151,7 +151,7 @@ export const EQUIPMENT_IMPORT_FIELDS = [
   { key: 'tube', label: 'Tube serial', aliases: ['tubeserial', 'tubeserialno', 'tubeno'] },
   { key: 'kvp', label: 'Max kVp', aliases: ['maxkvp'] },
   { key: 'ma', label: 'Max mA', aliases: ['maxma'] },
-  { key: 'room', label: 'Room', aliases: ['roomno', 'location', 'department'] },
+  { key: 'room', label: 'Location', aliases: ['room', 'roomno', 'location', 'department'] },
   { key: 'installationDate', label: 'Installation date', aliases: ['installationdate', 'installedon', 'dateofinstallation', 'installed'] },
   { key: 'lastQa', label: 'Last QA date', aliases: ['lastqa', 'lastqadate', 'qadate', 'dateofqa', 'lastqadone'] },
   { key: 'frequency', label: 'QA frequency (months)', aliases: ['qafrequency', 'frequencymonths', 'qafrequencymonths', 'qacycle'] },

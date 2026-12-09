@@ -1,5 +1,5 @@
 import '../../css/dashboard.css';
-import { $, MODALITIES, REQUEST_STATUS, can, esc, get, icon, options, plural, query, skeleton, today } from '../core.js';
+import { $, MODALITIES, REQUEST_STATUS, esc, get, icon, options, plural, query, skeleton, today } from '../core.js';
 import { joined } from '../domain.js';
 import { clientPicker, load } from './shared.js';
 import { rangeFor, validDay } from './dashboard-charts.js';
@@ -225,19 +225,12 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const name = (user?.name || '').trim().split(/\s+/)[0];
-  const actions = [];
-  if (['admin', 'technical', 'accounts'].includes(profile.key)) actions.push(['Schedule visit', SCHEDULE + '/new']);
-  if (can.editRequests() && profile.key === 'admin') actions.push(['New service request', '#service/new']);
-  if (profile.key === 'accounts') actions.push(['Create invoice', '#accounts/new']);
-  if (profile.key === 'engineer') actions.push(['My schedule', SCHEDULE]);
-  if (profile.key === 'quality') actions.push(['View client records', '#client-dashboard']);
-  if (profile.key === 'viewer') actions.push(['Due tracking', DUE]);
+  // Just the greeting: the quick-action buttons under it were taken out (the sidebar reaches the same pages).
   return `<header class="dash-header">
     <div class="dash-top" data-dash-top><div class="dash-hero">
       <div class="dash-fx" aria-hidden="true"><i class="dash-blob b1"></i><i class="dash-blob b2"></i><i class="dash-blob b3"></i><i class="dash-scan"></i></div>
       <span class="dash-logo" aria-hidden="true"><img src="/images/logo-mark-hd.svg" alt=""></span>
       <div><h2>${esc(name ? `${greeting}, ${name}` : greeting)}</h2></div>
-      <div class="dash-quick">${actions.map(([label, href], index) => `<a class="btn${index === 0 ? ' pri' : ''}" href="${esc(href)}">${esc(label)} ${icon('arrow')}</a>`).join('')}</div>
     </div></div>
     ${hasPeriod ? `<form class="dash-filters" aria-label="Dashboard analytics filters" novalidate>
       <label class="dash-filter"><span>Analytics period</span><select name="range" aria-label="Analytics period">${options(PRESETS, preset)}</select></label>
