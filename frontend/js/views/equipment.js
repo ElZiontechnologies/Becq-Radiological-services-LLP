@@ -142,6 +142,7 @@ function listPage(box, q) {
         ...(can.editClients() ? CLIENT_EDITS : {}),
         ...(can.editEquipment() ? MACHINE_EDITS : {})
       }, refresh);
+      if (can.editEquipment()) wireRowActions(list, (i) => deleteMachine(r.items[i], refresh));
     }
   });
   print.addEventListener('click', () => printStickers(chosen));
@@ -217,7 +218,7 @@ const REGISTER_CSV = [
 /** The columns of a machineTable (due tracking, a hospital's machines) in a CSV. */
 const MACHINE_CSV = [
   ['Client name', (m) => m.clientName], ['City', (m) => m.clientCity], ['Machine', (m) => MODALITIES[m.modality]],
-  ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)], ['Room', (m) => m.room], ['Next QA', (m) => m.nextDueDate],
+  ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)], ['Location', (m) => m.room], ['Next QA', (m) => m.nextDueDate],
   ['QA status', (m) => m.dueStatus], ['Status', (m) => EQUIPMENT_STATUS[m.status] || m.status]
 ];
 
@@ -250,11 +251,14 @@ const MACHINE_EDITS = {
  * The hospital opens the client page, the serial number the machine page. A pen on a cell edits it in place.
  */
 function registerTable(items) {
-  // The last column holds Start QA; it is left out while no row has one.
-  const qa = items.map(startQa);
-  const qaColumn = qa.some(Boolean);
+  // The last column holds the row's Actions (edit, delete) for those who may change machines. Start QA is on the
+  // machine's own page.
+  const edit = can.editEquipment();
+  const actions = (m, i) => rowActions(m.serialNo, i, [
+    ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
+    { icon: 'delete', label: 'Delete' }]);
   return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client name', 'Address', 'Licensee', 'Contact',
-    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(qaColumn ? [''] : [])], items.map((m, i) => `<tr>
+    'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', ...(edit ? ['Actions'] : [])], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>    <td data-edit="hospital" data-row="${i}">${hospitalLink(m)}</td>
     <td class="addr" data-edit="address" data-row="${i}">${esc(address(m) || '–')}</td>
     <td data-edit="licensee" data-row="${i}">${esc(m.rsoName || '–')}</td>
@@ -263,7 +267,15 @@ function registerTable(items) {
     <td>${modality(m.modality)}</td>
     <td class="nw" data-edit="serial" data-row="${i}"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
     <td class="nw">${fmtDate(m.nextDueDate)} ${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
-    ${qaColumn ? `<td class="right">${qa[i]}</td>` : ''}</tr>`));
+    ${edit ? `<td class="act-cell">${actions(m, i)}</td>` : ''}</tr>`));
+}
+
+/** Delete from the register's Actions: typed confirmation, then the list is drawn again. */
+function deleteMachine(m, done) {
+  confirmDelete({
+    title: `Delete ${m.serialNo}`, what: 'machine', word: m.serialNo, url: `/api/equipment/${m.id}/delete`, done,
+    note: 'This deletes a machine added by mistake. It can\'t be undone. A machine that has been in a request or has history can\'t be deleted; decommission it instead.'
+  });
 }
 
 /* ---------- Due tracking ---------- */
@@ -394,7 +406,7 @@ function formPage(box, machine, client, months) {
       ${field('serialNo', 'Serial number', input('serialNo', m.serialNo, 'maxlength="60" autocomplete="off" spellcheck="false"'), { required: true })}
       ${field('make', 'Make', input('make', m.make, 'maxlength="80"'))}
       ${field('model', 'Model', input('model', m.model, 'maxlength="80"'))}
-      ${field('room', 'Room', input('room', m.room, 'maxlength="80"'))}
+      ${field('room', 'Location', input('room', m.room, 'maxlength="80"'))}
       ${field('installationDate', 'Installation date', input('installationDate', m.installationDate, `type="date" max="${today()}"`))}
       ${field('tubeSerial', 'Tube serial', input('tubeSerial', m.tubeSerial, 'maxlength="60"'))}
       ${num('maxKvp', 'Max kVp')}${num('maxMa', 'Max mA')}${num('maxMas', 'Max mAs')}${num('ratedContinuousMa', 'Rated continuous mA')}
@@ -448,7 +460,7 @@ function formPage(box, machine, client, months) {
       return `<div class="pv-head">${el.modality.value ? modality(el.modality.value) : '<span class="pv-sub">Choose a modality</span>'}</div>
         <b class="pv-name">${esc(el.serialNo.value.trim() || 'Serial number')}</b><span class="pv-sub">${esc(joined([el.make.value.trim(), el.model.value.trim()], ' ') || 'Make and model')}</span>
         <div class="pv-track"><div><small>Last QA</small><b>${last ? fmtDate(last) : 'Never'}</b></div><i></i><div><small>Next due</small><b class="${next && next < today() ? 'late' : ''}">${next ? fmtDate(next) : '–'}</b></div></div>
-        ${previewLines([['Client', shown && shown.name], ['Room', el.room.value.trim()], ['AERB', AERB[el.aerbStatus.value]], ['Licence / registration', licenceBox.hidden ? '–' : el.licenceRegNo.value.trim()], ['Tube', el.tubeSerial.value.trim()]])}
+        ${previewLines([['Client', shown && shown.name], ['Location', el.room.value.trim()], ['AERB', AERB[el.aerbStatus.value]], ['Licence / registration', licenceBox.hidden ? '–' : el.licenceRegNo.value.trim()], ['Tube', el.tubeSerial.value.trim()]])}
         ${machine ? `<div class="pv-qr">${qrSvg(machineScan(machine.id))}<small>Its QR shows these details as soon as you save</small></div>` : '<small class="pv-sub">Its QR code is ready as soon as you save</small>'}`;
     }
   });
@@ -534,14 +546,7 @@ async function hospitalPage(box, id) {
     if (exporter) exporter.addEventListener('click', () => download(`becq-machines-${c.clientCode || c.id}`, MACHINE_CSV, picked));
   }
   if (edit && machines.items.length) {
-    wireRowActions($('[data-machines]', box), (i) => {
-      const m = machines.items[i];
-      confirmDelete({
-        title: `Delete ${m.serialNo}`, what: 'machine', word: m.serialNo, url: `/api/equipment/${m.id}/delete`,
-        done: () => load(box, () => hospitalPage(box, id)),
-        note: 'This deletes a machine added by mistake. It can\'t be undone. A machine that has been in a request or has history can\'t be deleted; decommission it instead.'
-      });
-    });
+    wireRowActions($('[data-machines]', box), (i) => deleteMachine(machines.items[i], () => load(box, () => hospitalPage(box, id))));
   }
 }
 
@@ -557,7 +562,7 @@ async function machinePage(box, id) {
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
   ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
     (out ? `<div class="note">Decommissioned on ${fmtDate(m.decommissionedOn)}: ${esc(m.decommissionReason)}</div>` : '') +
-    `<div class="split"><div>${facts([['Make / model', makeModel(m)], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Room', m.room], ['Site', m.siteName],
+    `<div class="split"><div>${facts([['Make / model', makeModel(m)], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Location', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
       ['AERB status', AERB[m.aerbStatus]], ['Licence / registration no.', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
       ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>
@@ -592,7 +597,7 @@ const tubeText = (t) => `${esc(t.oldTubeSerial || 'none')} → <b>${esc(t.newTub
 
 /* ---------- Import ---------- */
 
-const SAMPLE = `Client\tModality\tSerial No\tMake\tModel\tAERB status\tLicence No\tRoom\tLast QA date
+const SAMPLE = `Client\tModality\tSerial No\tMake\tModel\tAERB status\tLicence No\tLocation\tLast QA date
 CL-0001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
 CL-0001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
 CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;

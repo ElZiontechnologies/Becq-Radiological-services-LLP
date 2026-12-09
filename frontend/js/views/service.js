@@ -270,7 +270,7 @@ async function requestPage(box, id) {
     `<a href="#client-dashboard/${r.clientId}">${esc(r.clientName)}</a> · requested ${fmtDate(r.requestDate)}${r.createdBy ? ` by ${esc(r.createdBy)}` : ''} ${age(r)}`) +
     stepper(r) +
     (r.status === 'CANCELLED' ? `<div class="note">Cancelled: ${esc(r.cancelReason)}</div>` : '') +
-    `<h3>Machines</h3>${table(['Modality', 'Serial no.', 'Room', 'Service', 'Status', 'ULR', ''], r.items.map((i) => {
+    `<h3>Machines</h3>${table(['Modality', 'Serial no.', 'Location', 'Service', 'Status', 'ULR', ''], r.items.map((i) => {
       const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
       return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
@@ -343,7 +343,7 @@ function jobCard(r) {
     <table class="job-info">${row('Client', `${r.clientName} (${r.clientCode})`)}${row('Address', addressOf(r))}
       ${row('Contact', joined([r.contactName, r.contactDesignation, r.contactPhone]) || r.clientPhone)}${row('eLORA ID', r.eloraInstituteId)}
       ${row('Request date', fmtDate(r.requestDate))}${row('Visit date', fmtDate(r.visitDate))}${row('Engineer', r.engineer)}</table>
-    <h4>Machines</h4><table class="job-list"><thead><tr><th>Done</th><th>Modality</th><th>Make / model</th><th>Serial no.</th><th>Tube</th><th>kVp / mA</th><th>Room</th><th>Service</th></tr></thead><tbody>
+    <h4>Machines</h4><table class="job-list"><thead><tr><th>Done</th><th>Modality</th><th>Make / model</th><th>Serial no.</th><th>Tube</th><th>kVp / mA</th><th>Location</th><th>Service</th></tr></thead><tbody>
       ${r.items.map((i) => `<tr><td class="box">☐</td><td>${esc(MODALITIES[i.modality])}</td><td>${esc(makeModel(i))}</td><td>${esc(i.serialNo)}</td><td>${esc(i.tubeSerial || '–')}</td><td>${esc(i.maxKvp ?? '–')} / ${esc(i.maxMa ?? '–')}</td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td></tr>`).join('')}</tbody></table>
     <h4>On-site checklist</h4><ul class="job-check">${CHECKLIST.map((c) => `<li>☐ ${esc(c)}</li>`).join('')}</ul>
     <h4>Notes</h4><div class="job-notes">${esc(r.notes || '')}</div>

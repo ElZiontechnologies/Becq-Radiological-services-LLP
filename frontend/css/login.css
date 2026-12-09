@@ -1,8 +1,7 @@
 /* ---------- Sign in ----------
    In the app's own colours: the light grey page and BECQ green of the normal mode, and the dark green of dark mode.
-   js/login-scene.js draws a detector's dot grid on the page; a scan line sweeps across again and again and lights up a
-   QA test phantom (rings and contrast discs) round the sign-in card. On the left, the product line; on the right, the
-   card, with a big faint BECQ mark turning slowly in its corner. */
+   js/login-scene.js draws a faint dot grid and slow green wave lines on the page. In the middle, the logo and company
+   name, and under them the glass sign-in card, with a big faint BECQ mark turning slowly in its corner. */
 
 
 
@@ -19,8 +18,8 @@
   --lc-line: #d7eee3; --lc-focus: #12855c; --lc-ring: rgb(18 133 92 / 14%);
   position: fixed; inset: 0; display: none; z-index: 50; overflow: auto; color: var(--lx-ink); color-scheme: light;
   background:
-    radial-gradient(460px 460px at 74% 52%, var(--lx-blob) 0%, transparent 70%),
-    radial-gradient(1000px 700px at 78% 46%, var(--lx-glow-1) 0%, transparent 62%),
+    radial-gradient(460px 460px at 50% 58%, var(--lx-blob) 0%, transparent 70%),
+    radial-gradient(1000px 700px at 50% 50%, var(--lx-glow-1) 0%, transparent 62%),
     radial-gradient(800px 560px at 0% 104%, var(--lx-glow-2) 0%, transparent 60%),
     var(--lx-page);
 }
@@ -28,19 +27,21 @@
 /* A soft vignette, like the edge of a lightbox. */
 #login .lx-veil { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, var(--lx-veil) 100%); }
 
+/* One centred column: the logo and company name, and under them the card. The theme switch sits in the top right. */
 #login .lx-shell {
   position: relative; z-index: 1; width: 100%; min-height: 100vh; min-height: 100dvh;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); grid-template-rows: auto 1fr;
-  column-gap: clamp(32px, 7vw, 120px); padding: clamp(18px, 2.6vw, 34px) clamp(24px, 5.5vw, 84px) clamp(40px, 5vw, 72px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(22px, 4.5vh, 40px);
+  padding: clamp(56px, 8vh, 80px) 20px clamp(28px, 5vh, 56px);
 }
 
 /* Top: the mark and name, and the theme switch */
-#login .lx-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-#login .lx-mark { display: flex; align-items: center; gap: 16px; }
-#login .lx-mark img { width: 60px; height: 60px; filter: drop-shadow(0 4px 12px rgb(18 133 92 / 22%)); }
-#login .lx-mark b { display: block; font-size: 30px; font-weight: 700; letter-spacing: .06em; color: var(--lx-ink); line-height: 1.05; }
-#login .lx-mark span { display: block; margin-top: 3px; font-size: 15px; color: var(--lx-mute); letter-spacing: .01em; }
+#login .lx-top { display: flex; justify-content: center; }
+#login .lx-mark { display: flex; align-items: center; gap: 18px; }
+#login .lx-mark img { width: 76px; height: 76px; filter: drop-shadow(0 4px 12px rgb(18 133 92 / 22%)); }
+#login .lx-mark h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: .06em; color: var(--lx-ink); line-height: 1.05; }
+#login .lx-mark span { display: block; margin-top: 4px; font-size: 17px; color: var(--lx-mute); letter-spacing: .01em; }
 #login .lx-theme {
+  position: absolute; top: clamp(16px, 2.6vw, 28px); right: clamp(16px, 2.6vw, 28px);
   width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--lx-chip-line); background: var(--lx-chip); color: var(--lx-ink-2); box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background .2s, border-color .2s, transform .2s;
@@ -50,23 +51,11 @@
 #login .lx-theme svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: rotate .5s cubic-bezier(.2, .8, .2, 1); }
 #login .lx-theme:hover svg { rotate: 25deg; }
 
-/* Left: the product line */
-#login .lx-hero { align-self: center; padding: 16px 0; }
-/* The headline: three plain lines, each rising out of its own line when the page shows. */
-#login .lx-title {
-  margin: 0; font-size: clamp(52px, min(7vw, 13vh), 124px); line-height: 1.04; font-weight: 700; letter-spacing: -.045em;
-  color: var(--lx-ink);
-}
-#login .lx-title .ln { display: block; padding-bottom: .06em; }
-#login .lx-title .ln > span { display: inline-block; }
-/* js/login-scene.js splits each line into words (kept whole) and letters, for the entrance. */
-#login .lx-title .w { display: inline-block; white-space: nowrap; }
-#login .lx-title .ch { display: inline-block; }
-#login .lx-title .lx-hot { color: var(--lx-green); }#login .lx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#login .lx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Right: the card */
+/* The card, centred under the name */
 #login .lx-card {
-  align-self: center; position: relative; isolation: isolate; display: flex; flex-direction: column;
+  width: min(400px, 100%); position: relative; isolation: isolate; display: flex; flex-direction: column;
   padding: 48px 30px 34px; border-radius: 26px; color: var(--lc-ink);
   /* Glass: a see-through white with the page blurred behind it, a light edge and a sheen across the top left. */
   background: linear-gradient(145deg, var(--lc-glass-1), var(--lc-glass-2));
@@ -89,8 +78,6 @@
 /* After a sign in the watermark lifts off the card (js/login-scene.js flyMarkHome) and flies to the Dashboard. */
 #login .lx-card.lx-lift::after { visibility: hidden; }
 .lx-flyer { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; transform-origin: center; will-change: transform, opacity, filter; }
-/* Laptop: the card sits a little in from the right edge. */
-@media (min-width: 901px) { #login .lx-card { translate: calc(-1 * clamp(24px, 6vw, 110px)) 0; } }
 
 #login .lx-card h2 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; font-weight: 650; letter-spacing: -.035em; color: var(--lc-ink); }
 #login .lx-card .sub { color: var(--lc-mut); margin-bottom: 34px; font-size: 14px; line-height: 1.5; }
@@ -159,20 +146,14 @@
 #loginForm.shake { animation: lx-shake .4s cubic-bezier(.36, .07, .19, .97); }
 
 /* ---- Entrance, played each time the page shows ----
-   js/login-scene.js adds .lx-in, splits the headline into letters (--i counts them) and numbers the card's rows
-   (.lx-st, --i). The logo spins in, the name slides in, the letters tumble up out of a blur one after another and a
-   green glow runs along "On time.", then the card rises out of a blur and its rows follow one by one. */
-#login :is(.lx-mark img, .lx-mark b, .lx-mark span, .lx-theme, .lx-title .ch, .lx-card, .lx-st) { opacity: 0; }
+   js/login-scene.js adds .lx-in and numbers the card's rows (.lx-st, --i). The logo spins in, the name slides in out
+   of a blur, then the card rises out of a blur and its rows follow one by one. */
+#login :is(.lx-mark img, .lx-mark h1, .lx-mark span, .lx-theme, .lx-card, .lx-st) { opacity: 0; }
 #login.lx-in .lx-mark img { animation: lx-logo 1.2s cubic-bezier(.2, .9, .2, 1) .05s forwards; }
-#login.lx-in .lx-mark b { animation: lx-slide .8s cubic-bezier(.2, .9, .2, 1) .3s forwards; }
+#login.lx-in .lx-mark h1 { animation: lx-slide .8s cubic-bezier(.2, .9, .2, 1) .3s forwards; }
 #login.lx-in .lx-mark span { animation: lx-slide .8s cubic-bezier(.2, .9, .2, 1) .42s forwards; }
 #login.lx-in .lx-theme { animation: lx-pop .6s cubic-bezier(.3, 1.6, .5, 1) .55s forwards; }
-#login.lx-in .lx-title .ch { animation: lx-letter .9s cubic-bezier(.2, .9, .2, 1) calc(.35s + var(--i) * 32ms) forwards; }
-#login.lx-in .lx-title .lx-hot .ch {
-  animation: lx-letter .9s cubic-bezier(.2, .9, .2, 1) calc(.35s + var(--i) * 32ms) forwards,
-    lx-glow 1.4s ease-in-out calc(1.55s + var(--i) * 45ms);
-}
-#login.lx-in .lx-card { animation: lx-card 1.1s cubic-bezier(.16, .9, .18, 1) .45s forwards; }
+#login.lx-in .lx-card { animation: lx-card 1.1s cubic-bezier(.16, .9, .18, 1) .4s forwards; }
 #login.lx-in .lx-card::after { animation: lx-mark-in 1.8s cubic-bezier(.2, .9, .2, 1) .8s both, lx-mark-turn 90s linear infinite; }
 #login.lx-in .lx-st { animation: lx-row .7s cubic-bezier(.2, .9, .2, 1) calc(.8s + var(--i) * 80ms) forwards; }
 
@@ -180,11 +161,6 @@
 @keyframes lx-slide { from { opacity: 0; transform: translateX(-18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 /* The theme switch scales with `scale`, so its own :active press (transform) still works afterwards. */
 @keyframes lx-pop { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
-@keyframes lx-letter {
-  from { opacity: 0; transform: translateY(.55em) rotate(12deg) scale(.8); filter: blur(10px); }
-  to { opacity: 1; transform: none; filter: none; }
-}
-@keyframes lx-glow { 0%, 100% { text-shadow: none; } 45% { text-shadow: 0 0 .32em rgb(34 176 127 / 60%); translate: 0 -.05em; } }
 @keyframes lx-card {
   from { opacity: 0; transform: perspective(1000px) translateY(48px) rotateX(10deg) scale(.95); filter: blur(12px); }
   /* Ends on no transform at all, so the card's text is drawn sharp once it lands. */
@@ -200,7 +176,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #login *, #login *::before, #login *::after { animation: none !important; }
-  #login :is(.lx-mark img, .lx-mark b, .lx-mark span, .lx-theme, .lx-title .ch, .lx-card, .lx-st) { opacity: 1; }
+  #login :is(.lx-mark img, .lx-mark h1, .lx-mark span, .lx-theme, .lx-card, .lx-st) { opacity: 1; }
 }
 
 /* ---- Dark theme: the app's dark green colours (css/dark.css) ---- */
@@ -224,14 +200,13 @@ html[data-theme="dark"] #login .caps { color: #f5b759; }
 html[data-theme="dark"] #login .err { color: #f87171; }
 html[data-theme="dark"] #login .in-ic input:-webkit-autofill { -webkit-text-fill-color: var(--lc-ink); -webkit-box-shadow: 0 0 0 40px var(--lc-field) inset; caret-color: var(--lc-ink); }
 
-/* ---- Phone and tablet: one column, a short headline above the card ---- */
-@media (max-width: 900px) {
-  #login .lx-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; padding: 18px 18px 28px; }
-  #login .lx-hero { padding: 34px 2px 26px; }
-  #login .lx-title { font-size: clamp(38px, 11.5vw, 56px); }
-  #login .lx-card { align-self: start; width: 100%; max-width: 460px; justify-self: center; padding: 28px 22px 22px; }
+/* ---- Phone: a smaller name, the card the full width ---- */
+@media (max-width: 600px) {
+  #login .lx-shell { padding: 64px 16px 24px; gap: 26px; }
+  #login .lx-card { padding: 28px 22px 22px; }
   #login .lx-card h2 { font-size: 27px; }
-  #login .lx-mark img { width: 46px; height: 46px; }
-  #login .lx-mark b { font-size: 23px; }
-  #login .lx-mark span { font-size: 12.5px; }
+  #login .lx-mark { gap: 14px; }
+  #login .lx-mark img { width: 56px; height: 56px; }
+  #login .lx-mark h1 { font-size: 30px; }
+  #login .lx-mark span { font-size: 13px; }
 }
