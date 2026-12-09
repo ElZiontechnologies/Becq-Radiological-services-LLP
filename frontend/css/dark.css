@@ -54,7 +54,6 @@ html[data-theme="dark"] #view.vx a.hchip.more { border-color: rgb(255 255 255 / 
 html[data-theme="dark"] #view.vx .hcard:hover .hcard-cover { background: #213129; }
 html[data-theme="dark"] #view.vx .hcard:hover a.hchip:not(:hover) { background: rgb(255 255 255 / 9%); }
 html[data-theme="dark"] .hcard:hover { border-color: #33473e; }
-html[data-theme="dark"] :is(.co-drop:hover, .co-drop.over) { background: #142029; }
 html[data-theme="dark"] #view.vx .tbl th:hover .dt-grip::after { background: #3d5348; }
 html[data-theme="dark"] .dash .dash-filter :where(select, input):hover { background: #18241f; }
 html[data-theme="dark"] #view.vx .hcard-mark { background: #141f1a; box-shadow: 0 0 0 1px rgb(255 255 255 / 6%); }

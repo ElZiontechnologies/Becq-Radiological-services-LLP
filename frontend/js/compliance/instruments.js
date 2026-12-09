@@ -4,6 +4,7 @@ import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } 
 import { growingList } from './list.js';
 import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
 import { debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
+import { uploadCard, wireUploadCards } from '../upload-card.js';
 
 const BASE = '/api/compliance/instruments';
 const LABEL = { VALID: 'Valid', EXPIRING: 'Due soon', EXPIRED: 'Expired' };
@@ -64,9 +65,10 @@ export function renderInstruments(body, h) {
   /** fields: [name, label, type, required, value] */
   function form(box, title, fields, path, method, done) {
     const f = openDialog(box, `<form class="form co-form" novalidate><h3>${esc(title)}</h3><div class="co-grid">${fields.map(([n, l, t, req, v]) => `<div><label>${esc(l)}${req ? ' *' : ''}</label>${
-      `<input name="${n}" type="${t}" value="${esc(v || '')}"${t === 'file' ? ' accept=".pdf,.jpg,.jpeg,.png"' : ''}>`}<div class="err" data-err="${n}"></div></div>`).join('')}</div>
+      t === 'file' ? uploadCard({ name: n, accept: '.pdf,.jpg,.jpeg,.png', title: l, hint: 'PDF, JPG or PNG, up to 2 MB', compact: true }) : `<input name="${n}" type="${t}" value="${esc(v || '')}">`}<div class="err" data-err="${n}"></div></div>`).join('')}</div>
       <div class="err" data-err="_"></div><div class="co-form-actions"><button type="button" class="btn" data-cancel>Close</button><button class="btn pri" data-save>Save</button></div></form>`);
     f.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+    wireUploadCards(f);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       f.querySelectorAll('[data-err]').forEach((x) => { x.textContent = ''; });

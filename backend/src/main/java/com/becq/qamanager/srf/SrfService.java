@@ -102,6 +102,39 @@ public class SrfService {
 		return srf;
 	}
 
+	/**
+	 * What the client's signing page will produce: the SRF with the signature placed in its box. Nothing is saved and
+	 * nothing is sent; it is how the page is shown before signing is built.
+	 */
+	public byte[] signingPreview(long id, SigningPreview form, SessionUser user) {
+		Map<String, Object> srf = get(id, user);
+		String name = Checks.required(form.name(), 120, "name", "Name");
+		String designation = Checks.required(form.designation(), 120, "designation", "Designation");
+		String data = form.image() == null ? "" : form.image();
+		int comma = data.indexOf(',');
+		if (!data.startsWith("data:image/png") && !data.startsWith("data:image/jpeg") || comma < 0) {
+			throw ApiException.invalid("image", "Upload the signature and seal as a PNG or JPG image");
+		}
+		byte[] image;
+		try {
+			image = java.util.Base64.getDecoder().decode(data.substring(comma + 1));
+		}
+		catch (IllegalArgumentException ex) {
+			throw ApiException.invalid("image", "That image could not be read");
+		}
+		if (image.length > 2 * 1024 * 1024) {
+			throw ApiException.invalid("image", "The image is larger than 2 MB");
+		}
+		String when = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))
+			.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm 'IST'"));
+		try {
+			return SrfPdf.write(srf, new SrfPdf.Signed(image, name, designation, when));
+		}
+		catch (IllegalArgumentException ex) {
+			throw ApiException.invalid("image", "That image could not be read");
+		}
+	}
+
 	@Transactional
 	public Map<String, Object> create(SrfForm form, SessionUser user) {
 		require(user, EDIT);

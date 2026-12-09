@@ -47,11 +47,6 @@
 .co-add-file { color: var(--pri); }
 .co-file-actions { align-items: center; }
 .co-file-actions .btn, .co-add-file { height: 32px; }
-.co-form .co-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0; padding: 28px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; cursor: pointer; background: var(--bg); }
-.co-drop:hover, .co-drop.over { border-color: var(--pri); background: #eff6ff; }
-.co-drop .co-ic { width: 28px; height: 28px; color: var(--pri); }
-.co-drop > * { pointer-events: none; }
-.co-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 /* PDF pages inside the popup */
 .co-pdf { max-height: calc(100vh - 160px); overflow-y: auto; display: grid; gap: 12px; justify-items: center; padding: 12px; background: #f4f4f5; border-radius: 8px; }

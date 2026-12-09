@@ -62,6 +62,17 @@ class SrfModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void theClientsSignatureLandsInTheSignBox() throws Exception {
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+		byte[] pdf = java.util.Base64.getDecoder()
+			.decode((String) controller.signingPreview(id, new com.becq.qamanager.srf.SigningPreview("Dr Rao", "Administrator", png), accounts).get("pdf"));
+		assertThat(new PdfTextExtractor(new PdfReader(pdf)).getTextFromPage(1)).contains("Dr Rao", "Administrator", "Electronically signed");
+		assertThatThrownBy(() -> controller.signingPreview(id, new com.becq.qamanager.srf.SigningPreview("Dr Rao", "Admin", "data:text/html;base64,AAAA"), accounts))
+			.isInstanceOf(ApiException.class);
+	}
+
+	@Test
 	void badInputAndTheWrongRoleAreRefused() {
 		assertThatThrownBy(() -> srfs.create(form("nope", "S1"), accounts)).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> srfs.create(form("a@example.com", "S-1", "s 1"), accounts))

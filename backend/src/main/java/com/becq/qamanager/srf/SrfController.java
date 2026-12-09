@@ -55,6 +55,13 @@ public class SrfController {
 			.body(SrfPdf.write(srf));
 	}
 
+	/** The signed form as the client would send it, as base64 PDF. Nothing is saved. */
+	@PostMapping("/{id}/signing-preview")
+	public Map<String, Object> signingPreview(@PathVariable long id, @RequestBody SigningPreview form,
+			@AuthenticationPrincipal SessionUser user) {
+		return Map.of("pdf", java.util.Base64.getEncoder().encodeToString(srfs.signingPreview(id, form, user)));
+	}
+
 	@PostMapping
 	public Map<String, Object> create(@RequestBody SrfForm form, @AuthenticationPrincipal SessionUser user) {
 		return srfs.create(form, user);

@@ -7,6 +7,7 @@ import {
   table, textarea, toast, warning, MODALITIES
 } from '../core.js';
 import { clientPicker, go, load } from './shared.js';
+import { signPreviewPage } from './srf-sign.js';
 
 const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', SIGNED: 'Signed', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statement of conformity.';
@@ -19,7 +20,8 @@ const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Mod
 const pdfLink = (id, label) => `<a class="btn sm" href="/api/srf/${Number(id)}/pdf" target="_blank" rel="noopener">${label}</a>`;
 
 export function srfPage(box, { params }) {
-  const [page] = params;
+  const [page, sub] = params;
+  if (/^\d+$/.test(page || '') && sub === 'sign') return load(box, () => signPreviewPage(box, page));
   if (page === 'new') return load(box, () => formPage(box, null));
   if (/^\d+$/.test(page || '')) return load(box, () => formPage(box, page));
   return load(box, () => listPage(box));
@@ -61,7 +63,7 @@ async function formPage(box, id) {
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true })}</section>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="#srf/${Number(id)}/sign">Client view</a>` : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) +
     `<form class="srf-form" novalidate>
       <section class="srf-card srf-two">

@@ -2,6 +2,7 @@
 
 import { drawPdf } from './pdf.js';
 import { del, modal, warning } from '../core.js';
+import { uploadCard, wireUploadCards } from '../upload-card.js';
 
 /** Shows content in a popup. host is emptied to close it; Esc closes it too. */
 function openPopup(host, html, className = '') {
@@ -65,11 +66,9 @@ export const fileCell = (x, esc, canEdit, slot = '') => {
 /** Popup with a drop area: drop a file on it or click to choose one. upload(file) returns { ok, data }. */
 function openUpload(host, upload, done) {
   const dialog = openPopup(host, `<form class="form co-form" novalidate><h4>Add file</h4>
-    <label class="co-drop">${PLUS}<b data-name>Drag and drop a file here</b><span class="co-sub">or click to choose · PDF, JPG, PNG up to 2 MB</span>
-    <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" class="co-drop-input"></label>
+    ${uploadCard({ name: 'file', accept: '.pdf,.jpg,.jpeg,.png', title: 'Add file', hint: 'PDF, JPG or PNG, up to 2 MB' })}
     <div class="err" data-err></div><div class="co-form-actions"><button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn pri sm" data-save disabled>Upload</button></div></form>`);
   const form = dialog.querySelector('form');
-  const zone = form.querySelector('.co-drop');
   const input = form.querySelector('input');
   const error = form.querySelector('[data-err]');
   const save = form.querySelector('[data-save]');
@@ -78,16 +77,13 @@ function openUpload(host, upload, done) {
   const pick = (f) => {
     file = f && f.size <= MAX_FILE_BYTES ? f : null;
     error.textContent = f && !file ? TOO_LARGE : '';
-    form.querySelector('[data-name]').textContent = file ? file.name : 'Drag and drop a file here';
     save.disabled = !file;
   };
   input.addEventListener('change', () => pick(input.files[0]));
   // A file dropped anywhere on the popup must not make the browser open it and leave the app
   dialog.addEventListener('dragover', (e) => e.preventDefault());
   dialog.addEventListener('drop', (e) => e.preventDefault());
-  zone.addEventListener('dragover', () => zone.classList.add('over'));
-  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
-  zone.addEventListener('drop', (e) => { zone.classList.remove('over'); pick(e.dataTransfer.files[0]); });
+  wireUploadCards(form);
   form.querySelector('[data-cancel]').addEventListener('click', () => dialog.close());
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
