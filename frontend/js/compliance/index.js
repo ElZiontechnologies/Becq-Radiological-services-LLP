@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } 
 import { growingList } from './list.js';
 import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
 import { debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
+import { uploadCard, wireUploadCards } from '../upload-card.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
 const TYPE_LABELS = {
@@ -145,7 +146,7 @@ const remove = (body, a) => confirmDelete({
 /** A file field of the card; name is the form part the server reads. */
 function fileField(id, name, label, current) {
   const { esc } = ctx;
-  return `<div class="co-span"><label for="${id}">${label} (PDF, JPG or PNG, up to 2 MB)${current ? ` · current: ${esc(current)}` : ''}</label><input id="${id}" name="${name}" type="file" accept="${FILE_TYPES}"><div class="err" data-err="${name}"></div></div>`;
+  return `<div class="co-span"><label for="${id}">${label}</label>${uploadCard({ id, name, accept: FILE_TYPES, title: label, hint: 'PDF, JPG or PNG, up to 2 MB', current: current || '', compact: true })}<div class="err" data-err="${name}"></div></div>`;
 }
 
 function openForm(body, a) {
@@ -169,6 +170,7 @@ function openForm(body, a) {
     <div class="co-form-actions"><button type="button" class="btn" data-cancel>Close</button><button class="btn pri" data-save>Save</button></div>
   </form>`);
   form.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+  wireUploadCards(form);
   form.querySelector('#cfType').focus();
 
   form.addEventListener('submit', async (e) => {
