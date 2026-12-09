@@ -4,7 +4,8 @@ import '../css/lists.css';
 import '../css/theme.css';
 
 /** Pages, by route key, that use the shared list look. */
-const LIST_PAGES = new Set(['client-dashboard', 'equipment-register', 'service']);
+// Compliance (AERB and NABL) uses the same table look as the other lists.
+const LIST_PAGES = new Set(['client-dashboard', 'equipment-register', 'service', 'compliance']);
 
 /** Called on every route change: every page gets the clean white theme; the list pages also get the list look. */
 export const markListPage = (view, key) => {

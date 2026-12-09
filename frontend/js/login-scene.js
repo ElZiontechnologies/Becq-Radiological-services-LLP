@@ -167,37 +167,10 @@ function waitFor(selector, ms) {
 
 /* ---- The entrance (css/login.css) ---- */
 
-/**
- * Once: split the headline into letters, kept in whole-word groups so a word never breaks across lines, each letter
- * numbered (--i) for its delay; screen readers get the headline as one label. Number the card's rows (.lx-st, --i).
- */
+/** Once: number the card's rows (.lx-st, --i), so they come in one after another. */
 function prepareEntrance(login) {
   if (login.dataset.lxReady) return;
   login.dataset.lxReady = '1';
-  const title = login.querySelector('.lx-title');
-  if (title) {
-    const lines = [...title.querySelectorAll('.ln > span')].map((s) => s.textContent.trim());
-    title.setAttribute('aria-label', lines.join(' '));
-    let i = 0;
-    for (const line of title.querySelectorAll('.ln > span')) {
-      const words = line.textContent.split(' ');
-      line.textContent = '';
-      line.setAttribute('aria-hidden', 'true');
-      words.forEach((word, n) => {
-        if (n) line.append(' ');
-        const w = document.createElement('span');
-        w.className = 'w';
-        for (const c of word) {
-          const ch = document.createElement('span');
-          ch.className = 'ch';
-          ch.textContent = c;
-          ch.style.setProperty('--i', String(i++));
-          w.append(ch);
-        }
-        line.append(w);
-      });
-    }
-  }
   // Not the error line: it is hidden while empty, so an entrance would never run and leave it invisible.
   const rows = login.querySelectorAll('.lx-card > h2, .lx-card > .sub, #loginForm > :not(.err), .lx-card > .box-foot');
   rows.forEach((row, n) => {

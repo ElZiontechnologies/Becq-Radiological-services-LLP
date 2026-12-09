@@ -272,9 +272,8 @@ html[data-theme="dark"] .dash .dash-hero {
   box-shadow: 0 24px 48px -28px rgb(0 0 0 / 80%);
 }
 
-/* B E C Q cards: dark card, bright green text, green outline; full green on hover */
-html[data-theme="dark"] .dash .dash-becq > .dash-kpi { --becq-bg: #141f1a; --becq-ink: #3ccf93; --becq-soft: #9fc7b4; --becq-chip: #163a2c; }
-html[data-theme="dark"] .dash .dash-kpis.dash-becq { filter: drop-shadow(0 0 .6px rgb(60 207 147 / 85%)) drop-shadow(0 0 .6px rgb(60 207 147 / 50%)); }
+/* The four KPI cards: dark card, bright green text, green outline; full green on hover */
+html[data-theme="dark"] .dash .dash-becq > .dash-kpi { --becq-bg: #141f1a; --becq-ink: #3ccf93; --becq-soft: #9fc7b4; --becq-chip: #163a2c; --becq-line: rgb(60 207 147 / 30%); }
 html[data-theme="dark"] #view .dash .dash-becq > .dash-kpi:is(:hover, :focus-visible, :active) { --becq-bg: #17936a; --becq-ink: #fff; --becq-soft: rgb(255 255 255 / 85%); --becq-chip: rgb(255 255 255 / 18%); }
 
 /* Hero buttons: the white one gets dark text */

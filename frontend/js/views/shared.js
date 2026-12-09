@@ -148,7 +148,7 @@ export function machineTable(rows, { client = true, pick = null, actions = null 
   const lastColumn = actions || last.some(Boolean);
   const heads = [
     ...(pick ? ['<input type="checkbox" data-all aria-label="Select all">'] : []),
-    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Room', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
+    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Location', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
   ];
   return table(heads, rows.map((m, i) => `<tr>
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
