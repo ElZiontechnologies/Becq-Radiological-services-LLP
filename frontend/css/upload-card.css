@@ -11,10 +11,6 @@
 .upc-compact .upc-drop { padding: 16px; }
 .upc-ic { width: 34px; height: 34px; color: var(--t-mute); margin-bottom: 2px; transition: color .2s, transform .2s; }
 .upc-drop:hover .upc-ic, .upc-drop.over .upc-ic { color: var(--t-green); transform: translateY(-2px); }
-.upc-browse {
-  margin-top: 6px; padding: 6px 14px; border: 1px solid var(--t-line); border-radius: 10px; background: var(--t-card); color: var(--t-ink);
-  font-size: 13px; font-weight: 600; pointer-events: none; box-shadow: var(--t-shadow);
-}
 .upc-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .upc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
