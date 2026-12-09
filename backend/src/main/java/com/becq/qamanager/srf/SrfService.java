@@ -1,0 +1,267 @@
+package com.becq.qamanager.srf;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.Access;
+import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Checks;
+import com.becq.qamanager.crm.common.CrmAudit;
+import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.Paging;
+import com.becq.qamanager.crm.common.Today;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Send Request Forms: the office fills them; they stay editable while they are drafts. */
+@Service
+public class SrfService {
+
+	private static final Set<String> EDIT = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS");
+	private static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS", "VIEWER");
+	private static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
+			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
+
+	private final JdbcClient jdbc;
+	private final CrmAudit audit;
+	private final Today today;
+
+	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today) {
+		this.jdbc = jdbc;
+		this.audit = audit;
+		this.today = today;
+	}
+
+	public Map<String, Object> list(String q, String status, int page, SessionUser user) {
+		require(user, READ);
+		Map<String, Object> result = Paging.of(page, 500).run((p) -> jdbc.sql("""
+				SELECT id, srf_no AS "srfNo", srf_date AS "srfDate", requester_name AS "requesterName",
+				       site_name AS "siteName", status, count(*) OVER () AS total
+				FROM srf
+				WHERE (CAST(:status AS text) IS NULL OR status = :status)
+				  AND (CAST(:q AS text) IS NULL OR lower(srf_no) LIKE :q OR lower(requester_name) LIKE :q
+				       OR lower(site_name) LIKE :q)
+				ORDER BY srf_date DESC, id DESC LIMIT :limit OFFSET :offset""")
+			.param("status", Checks.blankToNull(status))
+			.param("q", Checks.like(q))
+			.param("limit", p.limit())
+			.param("offset", p.offset())
+			.query(JsonRow.MAPPER)
+			.list());
+		result.put("canEdit", Access.has(user, EDIT));
+		return result;
+	}
+
+	public Map<String, Object> defaults(SessionUser user) {
+		require(user, EDIT);
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("srfNo", nextNumber());
+		result.put("srfDate", today.date().toString());
+		result.put("canNumber", "ADMIN".equals(user.role()));
+		jdbc.sql("SELECT id, conformity_text, decision_rule FROM srf ORDER BY id DESC LIMIT 1")
+			.query((rs, n) -> {
+				result.put("conformityText", rs.getString("conformity_text"));
+				result.put("decisionRule", rs.getString("decision_rule"));
+				result.put("capability", capabilities(rs.getLong("id")));
+				return true;
+			})
+			.optional();
+		return result;
+	}
+
+	public Map<String, Object> get(long id, SessionUser user) {
+		require(user, READ);
+		Map<String, Object> srf = jdbc.sql("""
+				SELECT id, srf_no AS "srfNo", srf_date AS "srfDate", requester_name AS "requesterName",
+				       requester_address AS "requesterAddress", site_name AS "siteName", site_address AS "siteAddress",
+				       emails, conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
+				FROM srf WHERE id = :id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElseThrow(() -> ApiException.notFound("SRF not found"));
+		srf.put("equipment", jdbc.sql("""
+				SELECT type, make, model, serial_no AS "serialNo", qa_frequency AS "qaFrequency", remarks
+				FROM srf_equipment WHERE srf_id = :id ORDER BY sort_order""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		srf.put("capability", capabilities(id));
+		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
+		return srf;
+	}
+
+	@Transactional
+	public Map<String, Object> create(SrfForm form, SessionUser user) {
+		require(user, EDIT);
+		Checked c = check(form);
+		// Two forms saved at once must not take the same number.
+		jdbc.sql("LOCK TABLE srf IN EXCLUSIVE MODE").update();
+		String chosen = "ADMIN".equals(user.role()) ? Checks.text(form.srfNo(), 30, "srfNo", "SRF No.") : null;
+		String number = chosen != null ? chosen : nextNumber();
+		requireFreeNumber(number);
+		long id = c.bind(jdbc.sql("""
+				INSERT INTO srf (srf_no, srf_date, requester_name, requester_address, site_name, site_address, emails,
+				                 conformity_text, decision_rule, created_by)
+				VALUES (:no, :date, :requesterName, :requesterAddress, :siteName, :siteAddress, :emails,
+				        :conformity, :rule, :by)
+				RETURNING id"""))
+			.param("no", number)
+			.param("by", user.id())
+			.query(Long.class)
+			.single();
+		writeRows(id, c);
+		audit.record(user, "CREATE", "SRF", id, Map.of("srfNo", number));
+		return Map.of("id", id, "srfNo", number);
+	}
+
+	@Transactional
+	public Map<String, Object> update(long id, SrfForm form, SessionUser user) {
+		require(user, EDIT);
+		Checked c = check(form);
+		int changed = c.bind(jdbc.sql("""
+				UPDATE srf SET srf_date = :date, requester_name = :requesterName,
+				       requester_address = :requesterAddress, site_name = :siteName, site_address = :siteAddress,
+				       emails = :emails, conformity_text = :conformity, decision_rule = :rule,
+				       version = version + 1, updated_at = now()
+				WHERE id = :id AND version = :version AND status = 'DRAFT'"""))
+			.param("id", id)
+			.param("version", form.version() == null ? 0 : form.version())
+			.update();
+		if (changed == 0) {
+			throw ApiException.conflict(null, "This SRF changed or is no longer a draft. Open it again");
+		}
+		jdbc.sql("DELETE FROM srf_equipment WHERE srf_id = :id").param("id", id).update();
+		jdbc.sql("DELETE FROM srf_capability WHERE srf_id = :id").param("id", id).update();
+		writeRows(id, c);
+		String number = jdbc.sql("SELECT srf_no FROM srf WHERE id = :id").param("id", id).query(String.class).single();
+		audit.record(user, "UPDATE", "SRF", id, Map.of("srfNo", number));
+		return Map.of("id", id, "srfNo", number);
+	}
+
+	private record Checked(LocalDate date, String requesterName, String requesterAddress, String siteName,
+			String siteAddress, String emails, String conformity, String rule, List<SrfForm.Equipment> equipment,
+			List<SrfForm.Capability> capability) {
+
+		JdbcClient.StatementSpec bind(JdbcClient.StatementSpec sql) {
+			return sql.param("date", date)
+				.param("requesterName", requesterName)
+				.param("requesterAddress", requesterAddress)
+				.param("siteName", siteName)
+				.param("siteAddress", siteAddress)
+				.param("emails", emails)
+				.param("conformity", conformity)
+				.param("rule", rule);
+		}
+	}
+
+	private static Checked check(SrfForm f) {
+		if (f.srfDate() == null) {
+			throw ApiException.invalid("srfDate", "SRF date is required");
+		}
+		String emails = Checks.required(f.emails(), 600, "emails", "Client email");
+		List<String> addresses = new ArrayList<>();
+		for (String part : emails.split("[,;\\s]+")) {
+			if (!EMAIL.matcher(part).matches()) {
+				throw ApiException.invalid("emails", part + " is not an email address");
+			}
+			addresses.add(part);
+		}
+		if (f.equipment() == null || f.equipment().isEmpty() || f.equipment().size() > 50) {
+			throw ApiException.invalid("equipment", "Add between 1 and 50 machines");
+		}
+		Set<String> serials = new HashSet<>();
+		List<SrfForm.Equipment> equipment = f.equipment().stream().map((e) -> {
+			String serial = Checks.required(e.serialNo(), 80, "equipment", "Serial no.");
+			if (!serials.add(Checks.normSerial(serial))) {
+				throw ApiException.invalid("equipment", "Serial no. " + serial + " is entered twice");
+			}
+			String remarks = Checks.text(e.remarks(), 300, "equipment", "Remarks");
+			return new SrfForm.Equipment(Checks.required(e.type(), 80, "equipment", "Type of equipment"),
+					Checks.required(e.make(), 120, "equipment", "Make"),
+					Checks.required(e.model(), 120, "equipment", "Model"), serial,
+					Checks.required(e.qaFrequency(), 40, "equipment", "QA frequency"),
+					remarks == null ? "NIL" : remarks);
+		}).toList();
+		Set<String> items = new HashSet<>();
+		List<SrfForm.Capability> capability = f.capability() == null ? List.of() : f.capability().stream()
+			.filter((c) -> c.item() != null && CAPABILITIES.contains(c.item()) && items.add(c.item()))
+			.map((c) -> new SrfForm.Capability(c.item(), Boolean.TRUE.equals(c.yes()),
+					Checks.text(c.remark(), 120, "capability", "Remark")))
+			.toList();
+		return new Checked(f.srfDate(),
+				Checks.required(f.requesterName(), 200, "requesterName", "Requester name"),
+				Checks.required(f.requesterAddress(), 600, "requesterAddress", "Requester address"),
+				Checks.required(f.siteName(), 200, "siteName", "Test site name"),
+				Checks.required(f.siteAddress(), 600, "siteAddress", "Test site address"),
+				String.join(", ", addresses), Checks.text(f.conformityText(), 1000, "conformityText", "Statement"),
+				Checks.text(f.decisionRule(), 1000, "decisionRule", "Decision rule"), equipment, capability);
+	}
+
+	private void writeRows(long id, Checked c) {
+		int order = 0;
+		for (SrfForm.Equipment e : c.equipment()) {
+			jdbc.sql("""
+					INSERT INTO srf_equipment (srf_id, sort_order, type, make, model, serial_no, qa_frequency, remarks)
+					VALUES (:id, :order, :type, :make, :model, :serial, :frequency, :remarks)""")
+				.param("id", id)
+				.param("order", order++)
+				.param("type", e.type())
+				.param("make", e.make())
+				.param("model", e.model())
+				.param("serial", e.serialNo())
+				.param("frequency", e.qaFrequency())
+				.param("remarks", e.remarks())
+				.update();
+		}
+		for (SrfForm.Capability item : c.capability()) {
+			jdbc.sql("INSERT INTO srf_capability (srf_id, item, yes, remark) VALUES (:id, :item, :yes, :remark)")
+				.param("id", id)
+				.param("item", item.item())
+				.param("yes", item.yes())
+				.param("remark", item.remark())
+				.update();
+		}
+	}
+
+	private List<Map<String, Object>> capabilities(long id) {
+		return jdbc.sql("SELECT item, yes, remark FROM srf_capability WHERE srf_id = :id")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	private String nextNumber() {
+		int last = jdbc.sql("""
+				SELECT coalesce(max(CAST(substring(upper(srf_no) FROM '^BRS/RN/([0-9]{1,8})$') AS int)), 0) FROM srf""")
+			.query(Integer.class)
+			.single();
+		return String.format("BRS/RN/%04d", last + 1);
+	}
+
+	private void requireFreeNumber(String number) {
+		if (jdbc.sql("SELECT count(*) FROM srf WHERE upper(srf_no) = upper(:no)")
+			.param("no", number)
+			.query(Integer.class)
+			.single() > 0) {
+			throw ApiException.invalid("srfNo", number + " is already used");
+		}
+	}
+
+	private static void require(SessionUser user, Set<String> roles) {
+		if (!Access.has(user, roles)) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Your role is not allowed to do this", null);
+		}
+	}
+}

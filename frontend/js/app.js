@@ -7,6 +7,7 @@ import { equipmentPage } from './views/equipment.js';
 import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
+import { srfPage } from './views/srf.js';
 import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
@@ -31,6 +32,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     'equipment-register': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="3"/>',
     'service': '<path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l5 5v3"/><path d="M14 3v5h5M8 9h3M8 13h5M8 17h2"/><circle cx="17.5" cy="16.5" r="3"/><path d="m16 19.2-.8 2.8 2.3-1 2.3 1-.8-2.8"/>',
     'client-feedback': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+    'srf': '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
     'scheduler': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     'credential-manager': '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
     'compliance': '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
@@ -43,14 +45,14 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   const ROUTES = [
     ['grp', 'Overview'], ['dashboard', 'Dashboard'],
-    ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['service', 'ULR'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
+    ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['service', 'ULR'], ['srf', 'Send Request Form'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
     ['grp', 'QA & Reports'], ['qa', 'QA Testing'], ['reports', 'Reports'],
     ['grp', 'Security & Compliance'], ['credential-manager', 'Credential Manager'], ['compliance', 'Compliance'],
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['accounts', accountsPage],
+  const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['accounts', accountsPage],
     ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box) => settingsPage(box, ME)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],

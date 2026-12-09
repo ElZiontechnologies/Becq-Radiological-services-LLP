@@ -1,0 +1,68 @@
+package com.becq.qamanager.srf;
+
+import java.util.Map;
+
+import com.becq.qamanager.auth.SessionUser;
+
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/srf")
+public class SrfController {
+
+	private final SrfService srfs;
+
+	public SrfController(SrfService srfs) {
+		this.srfs = srfs;
+	}
+
+	@GetMapping
+	public Map<String, Object> list(@RequestParam(required = false) String q,
+			@RequestParam(required = false) String status, @RequestParam(defaultValue = "1") int page,
+			@AuthenticationPrincipal SessionUser user) {
+		return srfs.list(q, status, page, user);
+	}
+
+	/** What a new form starts with: the next number and the wording used last. */
+	@GetMapping("/defaults")
+	public Map<String, Object> defaults(@AuthenticationPrincipal SessionUser user) {
+		return srfs.defaults(user);
+	}
+
+	@GetMapping("/{id}")
+	public Map<String, Object> get(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return srfs.get(id, user);
+	}
+
+	@GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+	public ResponseEntity<byte[]> pdf(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		Map<String, Object> srf = srfs.get(id, user);
+		String name = srf.get("srfNo").toString().replaceAll("[^A-Za-z0-9-]", "-") + ".pdf";
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(name).build().toString())
+			.body(SrfPdf.write(srf));
+	}
+
+	@PostMapping
+	public Map<String, Object> create(@RequestBody SrfForm form, @AuthenticationPrincipal SessionUser user) {
+		return srfs.create(form, user);
+	}
+
+	@PutMapping("/{id}")
+	public Map<String, Object> update(@PathVariable long id, @RequestBody SrfForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		return srfs.update(id, form, user);
+	}
+}

@@ -1,0 +1,8 @@
+.srf-form { display: flex; flex-direction: column; gap: 16px; }
+.srf-card { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.srf-card h3 { margin: 0; }
+.srf-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.srf-eq input { width: 100%; min-width: 120px; }
+.srf-card > .btn { align-self: flex-start; }
+.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.srf-cap > div { display: grid; gap: 6px; }
