@@ -53,12 +53,13 @@ html[data-theme="dark"] #view.vx a.hchip:hover { background: rgb(255 255 255 / 1
 html[data-theme="dark"] #view.vx a.hchip.more { border-color: rgb(255 255 255 / 10%); }
 html[data-theme="dark"] #view.vx .hcard:hover .hcard-cover { background: #26262a; }
 html[data-theme="dark"] #view.vx .hcard:hover a.hchip:not(:hover) { background: rgb(255 255 255 / 9%); }
+
 html[data-theme="dark"] .hcard:hover { border-color: #3f3f46; }
-html[data-theme="dark"] :is(.co-drop:hover, .co-drop.over) { background: #17171a; }
 html[data-theme="dark"] #view.vx .tbl th:hover .dt-grip::after { background: #52525b; }
 html[data-theme="dark"] .dash .dash-filter :where(select, input):hover { background: #18181b; }
 html[data-theme="dark"] #view.vx .hcard-mark { background: #141416; box-shadow: 0 0 0 1px rgb(255 255 255 / 6%); }
 html[data-theme="dark"] #view.vx .hcard.off .hcard-mark { color: #63636b; }
+
 html[data-theme="dark"] #view.theme .hcard:hover .hcard-mark,
 html[data-theme="dark"] #view.theme .hcard:hover a.hcard-go, html[data-theme="dark"] #view.theme a.hcard-go:focus-visible { background: #fafafa; color: #0a0a0a; }
 
