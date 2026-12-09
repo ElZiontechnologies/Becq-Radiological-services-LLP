@@ -61,7 +61,7 @@ function wireTheme() {
 
 /* ---- After a sign in: the watermark flies to the Dashboard ---- */
 
-const MARK_SRC = '/images/logo-mark-hd.svg';
+const MARK_SRC = '/images/logo-mark.png';
 const FLY_MS = 1400;
 
 /**

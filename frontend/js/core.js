@@ -259,10 +259,12 @@ export const warning = (text) => `<div class="note amber">${icon('alert')}${esc(
 /** Rows a paged list shows on one page. */
 export const PAGE_SIZE = 10;
 
-/** Just two page numbers: this one and the next (1 2, then 2 3…); on the last page, the one before and this one. */
+/** Up to five page numbers: this one and the four after it (3 4 5 6 7); near the end, the last five. */
+const PAGE_LINKS = 5;
 function pageNumbers(page, pages) {
-  if (pages <= 1) return [1];
-  return page < pages ? [page, page + 1] : [page - 1, page];
+  const start = Math.max(1, Math.min(page, pages - PAGE_LINKS + 1));
+  const end = Math.min(pages, start + PAGE_LINKS - 1);
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }
 
 /**
