@@ -240,7 +240,7 @@ function registerTable(items) {
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
-    <td class="nw">${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
+    <td class="nw center">${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     ${edit ? `<td class="act-cell">${actions(m, i)}</td>` : ''}</tr>`));
 }
 

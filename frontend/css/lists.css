@@ -98,6 +98,21 @@
   color: rgb(0 0 0 / 5%); pointer-events: none;
 }
 #view.vx .hcard:hover .hcard-cover { background: #e9e9ec; }
+/* Hover shine: a soft diagonal band of light sweeps once from the top-left corner to the bottom-right.
+   The band sits in the middle of an oversized gradient; moving its position from 100% to 0% carries it across. */
+#view.vx .hcard-cover::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(125deg, transparent 38%, var(--hc-shine, rgb(255 255 255 / 75%)) 50%, transparent 62%) no-repeat 100% 100% / 260% 260%;
+  opacity: 0;
+}
+#view.vx .hcard:hover .hcard-cover::after { animation: hc-shine 1.1s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes hc-shine {
+  0% { background-position: 100% 100%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { background-position: 0% 0%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { #view.vx .hcard:hover .hcard-cover::after { animation: none; } }
 
 #view.vx .hcard-head { position: relative; min-height: 0; padding: 0; gap: 11px; }
 #view.vx .hcard-mark { width: 40px; height: 40px; border-radius: 12px; background: #fff; color: var(--text-2); box-shadow: 0 0 0 1px rgb(0 0 0 / 5%); transition: background-color .2s, color .2s; }

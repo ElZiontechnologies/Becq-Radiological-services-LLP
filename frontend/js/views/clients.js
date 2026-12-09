@@ -62,8 +62,8 @@ function listPage(box, q) {
       <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       <td class="num"><span class="cd-units">${c.machines}</span></td>
-      <td class="num">${validUpto(c)}</td>
-      <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+      <td class="nw center">${validUpto(c)}</td>
+      <td class="nw center">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
