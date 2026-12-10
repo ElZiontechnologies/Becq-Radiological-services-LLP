@@ -85,15 +85,14 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	@Test
 	void companyDetailsAreChecked() {
 		ProfileForm good = new ProfileForm("BECQ Radiological Service Provider LLP", "Coimbatore", null, null,
-				"33AABCB1234F1Z5", "AABCB1234F", "State Bank of India", "1234567890", "SBIN0001234", "RS Puram", null);
-		assertThat(setup.saveProfile(good, accounts)).containsEntry("gstin", "33AABCB1234F1Z5");
-		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "32AABCB1234F1Z5", null, null,
-				null, null, null, null), accounts)).field()).isEqualTo("gstin");
-		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "33AABCB1234F1Z5", "AABCX1234F",
-				null, null, null, null, null), accounts)).field())
-			.isEqualTo("pan");
-		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, null, null, null, null, "SBIN123",
-				null, null), accounts)).field()).isEqualTo("bankIfsc");
+				"33AABCB1234F1Z5", "AABCB1234F");
+		jdbc.sql("UPDATE accounts_profile SET bank_name = 'State Bank of India' WHERE id = 1").update();
+		assertThat(setup.saveProfile(good, accounts)).containsEntry("gstin", "33AABCB1234F1Z5")
+			.containsEntry("bankName", "State Bank of India");
+		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "32AABCB1234F1Z5", null),
+				accounts)).field()).isEqualTo("gstin");
+		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "33AABCB1234F1Z5", "AABCX1234F"),
+				accounts)).field()).isEqualTo("pan");
 		assertThat(refused(() -> setup.saveProfile(good, engineer)).status().value()).isEqualTo(403);
 	}
 

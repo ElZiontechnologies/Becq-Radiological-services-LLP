@@ -7,8 +7,9 @@ For developers of the other BECQ QA Manager modules: what Accounts does and how 
 One **Accounts** page: the title, "Quotations, GST invoices, receipts and outstanding.", and the tabs **Invoices** (count),
 **Quotations** (count), **Receipts**, **Outstanding** (count of invoices with money owed), **Credit / debit notes**, **Expenses**,
 **GST summary**. Each list has a search box with "x of y"; an empty list shows a ₹ mark, what belongs there and its add button.
-BECQ's own details (name, address, GSTIN, PAN, bank, SAC code, GST rate, invoice prefix, payment days, terms) are not edited
-in Accounts: they belong to Settings, which reads and writes `PUT /api/accounts/profile` until it has its own store.
+BECQ's name, address, phone, email, GSTIN and PAN are edited in **Business details** (`PUT /api/accounts/profile`).
+The bank (bank name, account number, IFSC, branch, UPI ID) is not edited in Accounts: it belongs to Settings.
+`PUT /api/accounts/profile` leaves the bank columns as they are; `GET /api/accounts/profile` still returns them for invoices.
 
 ## What is built
 
