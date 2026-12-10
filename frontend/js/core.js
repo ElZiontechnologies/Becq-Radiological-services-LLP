@@ -273,7 +273,7 @@ export const PAGE_SIZE = 10;
 
 /**
  * Page numbers in blocks of seven (1–7, 8–14 …) with the first and last page beside them and a '…' button for each
- * run skipped; '…' shows the block before or after without changing page (see pages.js). No Previous / Next arrows,
+ * run skipped; '…' shows the block before or after without changing page (see pages.js). Previous / Next arrows at either end step one page;
  * no rows-per-page switch. Every number is rendered once, and '…' only hides and shows them, so the click handlers a
  * view puts on its page buttons keep working. Nothing for an empty list. `go` names the buttons' page attribute;
  * `count` adds "shown so far / total" at the right end.
@@ -294,7 +294,10 @@ export function pager(r, { go = 'data-go', count = false } = {}) {
     numbers.push(num(n));
     if (n === 1 && pages > 1) numbers.push(gap('before'));
   }
-  const nav = `<nav class="pager-nav" aria-label="Pages" data-pager-pages="${pages}">${numbers.join('')}</nav>`;
+  // Arrows either side step one page back or on (greyed out at the ends). They carry the same page attribute as the
+  // numbers, so each view's own page handler moves them; the new page's block of seven is then shown.
+  const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" ${go}="${to}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${icon('arrow')}</button>`;
+  const nav = `<nav class="pager-nav" aria-label="Pages" data-pager-pages="${pages}">${step(page - 1, 'Previous page', page <= 1, 'prev')}${numbers.join('')}${step(page + 1, 'Next page', page >= pages, 'next')}</nav>`;
   const first = (r.page - 1) * r.pageSize + 1;
   const last = Math.min(r.total, r.page * r.pageSize);
   const shown = count ? `<span class="pager-count" title="${first}–${last} of ${r.total}">${last}/${r.total}</span>` : '';

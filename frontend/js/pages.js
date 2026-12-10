@@ -1,7 +1,7 @@
 /**
  * Which page numbers a pager shows. Pages come in blocks of BLOCK (1–7, 8–14, 15–21 …); the pager shows one block,
  * plus the first and the last page, with a '…' button for each run it skips (1 … 8 9 10 11 12 13 14 … 20). Pressing
- * a '…' shows the block before or after, without leaving the page you are on. No Previous / Next arrows.
+ * a '…' shows the block before or after, without leaving the page you are on. (The arrows either side of the row step one page: core.js.)
  * Kept apart from core.js, which needs a page, so the tests can load it.
  */
 export const BLOCK = 7;

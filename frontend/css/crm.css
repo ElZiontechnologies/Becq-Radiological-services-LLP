@@ -277,6 +277,10 @@
 .pager-gap { min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mut); font: inherit; font-size: 13px; cursor: pointer; }
 .pager-gap:hover { background: var(--blue-bg); }
 :is(.pager-num, .pager-gap)[hidden] { display: none; }
+.pager-step { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+.pager-step .ic { width: 14px; height: 14px; }
+.pager-step.prev .ic { rotate: 180deg; }
+.pager-step:disabled { opacity: .4; cursor: default; }
 
 /* Export menu. */
 .dt-tools { display: flex; gap: 8px; margin-left: auto; }
