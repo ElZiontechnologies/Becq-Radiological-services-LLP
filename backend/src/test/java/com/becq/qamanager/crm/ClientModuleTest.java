@@ -167,7 +167,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long request = request(id, machine(id, "A1", null));
 		ApiException ex = refused(() -> clients.deactivate(id, "Hospital closed", admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessageContaining("BRS/RN/0001");
+		assertThat(ex).hasMessageContaining("BRS/26/RN/0001");
 		requests.cancel(request, "Client asked to postpone", admin);
 		clients.deactivate(id, "Hospital closed", admin);
 		assertThat(clients.get(id, admin)).containsEntry("active", false);

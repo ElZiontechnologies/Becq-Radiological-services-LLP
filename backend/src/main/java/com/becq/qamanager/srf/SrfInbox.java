@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -30,6 +31,7 @@ import jakarta.mail.Store;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.search.AndTerm;
+import jakarta.mail.search.OrTerm;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
 import jakarta.mail.search.SubjectTerm;
@@ -130,7 +132,7 @@ public class SrfInbox {
 				inbox.open(Folder.READ_ONLY);
 				for (Waiting srf : waiting) {
 					Date since = Date.from(srf.sentAt().minus(1, ChronoUnit.DAYS));
-					for (Message message : inbox.search(new AndTerm(new SubjectTerm(srf.srfNo()),
+					for (Message message : inbox.search(new AndTerm(new OrTerm(new SubjectTerm(srf.srfNo()), new SubjectTerm(withoutYear(srf.srfNo()))),
 							new ReceivedDateTerm(ComparisonTerm.GE, since)))) {
 						found += take(message);
 					}
@@ -166,7 +168,8 @@ public class SrfInbox {
 			return 0;
 		}
 		Waiting srf = waiting().stream()
-			.filter((w) -> subject.toUpperCase(Locale.ROOT).contains(w.srfNo().toUpperCase(Locale.ROOT)))
+			.filter((w) -> Stream.of(w.srfNo(), withoutYear(w.srfNo()))
+				.anyMatch((no) -> subject.toUpperCase(Locale.ROOT).contains(no.toUpperCase(Locale.ROOT))))
 			.filter((w) -> Arrays.stream(w.sentTo().split("[,;\\s]+")).anyMatch(sender::equalsIgnoreCase))
 			.findFirst()
 			.orElse(null);
@@ -205,6 +208,11 @@ public class SrfInbox {
 					WHERE id = :id AND status = 'SENT'""").param("id", srf.id()).update();
 		});
 		return files.size();
+	}
+
+	/** Forms mailed while the number had no year are answered with that number in the subject. */
+	private static String withoutYear(String number) {
+		return number.replaceFirst("^BRS/[0-9]{2}/RN/", "BRS/RN/");
 	}
 
 	/** The signed copy is a Word, PDF or photo attachment; pictures inside a mail signature are not. */

@@ -39,20 +39,20 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	void eachHospitalKeepsOneSrfNumber() {
 		long kg = client("KG Hospital");
 		Map<String, Object> first = requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
-		assertThat(first).containsEntry("requestNo", "BRS/RN/0001");
+		assertThat(first).containsEntry("requestNo", "BRS/26/RN/0001");
 		long other = client("Other Hospital");
 		ServiceRequestForm lastYear = new ServiceRequestForm(other, LocalDate.of(2025, 12, 31), "URGENT", null,
 				List.of(new ServiceRequestForm.Item(machine(other, "B1", null), "QA_TEST")));
-		assertThat(requests.create(lastYear, admin)).containsEntry("requestNo", "BRS/RN/0002");
+		assertThat(requests.create(lastYear, admin)).containsEntry("requestNo", "BRS/25/RN/0002");
 		// Another machine, another year: the same hospital, the same SRF.
 		ServiceRequestForm anotherYear = new ServiceRequestForm(kg, LocalDate.of(2025, 6, 1), "NORMAL", null,
 				List.of(new ServiceRequestForm.Item(machine(kg, "A2", null), "QA_TEST")));
-		assertThat(requests.create(anotherYear, admin)).containsEntry("requestNo", "BRS/RN/0001");
+		assertThat(requests.create(anotherYear, admin)).containsEntry("requestNo", "BRS/26/RN/0001");
 		assertThat(requests.createBulk(List.of(machine(kg, "A3", null), machine(other, "B2", null)), null, admin))
 			.extracting(r -> r.get("requestNo"))
-			.containsExactlyInAnyOrder("BRS/RN/0001", "BRS/RN/0002");
+			.containsExactlyInAnyOrder("BRS/26/RN/0001", "BRS/25/RN/0002");
 		assertThat(jdbc.sql("SELECT srf_no FROM client WHERE id = :id").param("id", kg).query(String.class).single())
-			.isEqualTo("BRS/RN/0001");
+			.isEqualTo("BRS/26/RN/0001");
 	}
 
 	@Test
@@ -70,7 +70,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		for (Future<String> save : together(saves)) {
 			numbers.add(save.get());
 		}
-		assertThat(numbers).hasSize(9).containsOnly("BRS/RN/0001", "BRS/RN/0002");
+		assertThat(numbers).hasSize(9).containsOnly("BRS/26/RN/0001", "BRS/26/RN/0002");
 		assertThat(numbers.stream().distinct().count()).isEqualTo(2);
 	}
 
@@ -88,7 +88,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 				false, admin);
 		assertThat(imported).containsEntry("imported", 3);
 		assertThat(jdbc.sql("SELECT DISTINCT request_no FROM service_request WHERE client_id = :id").param("id", kg)
-			.query(String.class).list()).containsExactly("BRS/RN/0001");
+			.query(String.class).list()).containsExactly("BRS/26/RN/0001");
 		assertThat(jdbc.sql("""
 				SELECT DISTINCT r.request_no FROM service_request r JOIN client c ON c.id = r.client_id
 				WHERE c.name = 'New Scan Centre'""").query(String.class).list()).containsExactly("SRF-NEW-9");
@@ -144,7 +144,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		long id = request(client, machine);
 		ApiException ex = refused(() -> request(client, machine));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessageContaining("A1").hasMessageContaining("BRS/RN/0001");
+		assertThat(ex).hasMessageContaining("A1").hasMessageContaining("BRS/26/RN/0001");
 		requests.create(new ServiceRequestForm(client, TODAY, null, null,
 				List.of(new ServiceRequestForm.Item(machine, "RADIATION_SURVEY"))), admin);
 		requests.cancel(id, "Client asked to postpone", admin);
@@ -351,7 +351,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		requests.markItemReportIssued(one, first, "TC1", TODAY, engineer);
 		ApiException ex = refused(() -> requests.markItemReportIssued(two, second, "TC1", TODAY, engineer));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessage("This ULR number is already used on BRS/RN/0001");
+		assertThat(ex).hasMessage("This ULR number is already used on BRS/26/RN/0001");
 		assertThat(refused(() -> requests.markItemReportIssued(one, first, "TC1", TODAY, engineer))).hasMessageContaining("already");
 		requests.markItemReportIssued(two, second, "TC2", TODAY, engineer);
 	}
@@ -521,7 +521,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> requests.createBulk(List.of(free, taken), null, admin)).status())
 			.isEqualTo(HttpStatus.CONFLICT);
 		assertThat(count("service_request")).isEqualTo(1);
-		assertThat(requests.create(requestForm(kg, free), admin)).containsEntry("requestNo", "BRS/RN/0002");
+		assertThat(requests.create(requestForm(kg, free), admin)).containsEntry("requestNo", "BRS/26/RN/0002");
 	}
 
 	@Test

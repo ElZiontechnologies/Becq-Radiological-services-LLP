@@ -77,23 +77,30 @@ const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.i
 
 const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
   ${srf.replies.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
-    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span><a class="btn sm" href="${replyUrl(id, r)}" download="${esc(r.fileName)}">Download</a></div>`).join('')}
-  <div data-viewer hidden></div>
+    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span></div>`).join('')}
   ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
 
-/** Shows a received file inside the card: a photo as it is, a PDF drawn on canvases, a Word file as its text and tables. */
-async function showReply(viewer, url, name) {
-  viewer.hidden = false;
-  viewer.className = 'srf-viewer';
-  viewer.textContent = 'Opening…';
+/** Opens a received file in a popup: a photo as it is, a PDF drawn on canvases, a Word file as its text and tables. */
+async function showReply(url, name) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'co-dialog co-viewer';
+  dialog.innerHTML = `<div class="co-preview"><div class="co-card-head"><h3>${esc(name)}</h3>
+    <div class="co-actions"><a class="btn sm pri" href="${url}" download="${esc(name)}">Download</a><button type="button" class="btn sm" data-close autofocus>Close</button></div></div>
+    <div data-file>Opening…</div></div>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove());
+  $('[data-close]', dialog).addEventListener('click', () => dialog.close());
+  // Leaving the page must not leave the popup open over the next one.
+  window.addEventListener('hashchange', () => dialog.close(), { once: true });
+  dialog.showModal();
+  const viewer = $('[data-file]', dialog);
   try {
     if (/\.(png|jpe?g)$/i.test(name)) {
-      const image = document.createElement('img');
-      image.src = url;
-      image.alt = name;
-      viewer.replaceChildren(image);
+      viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
     } else if (/\.pdf$/i.test(name)) {
-      (await drawPdf(viewer, url))();
+      const free = await drawPdf(viewer, url);
+      if (dialog.isConnected) dialog.addEventListener('close', free);
+      else free();
     } else {
       // The Word library is large, so it is loaded only when a Word file is opened.
       const { default: mammoth } = await import('mammoth');
@@ -103,13 +110,11 @@ async function showReply(viewer, url, name) {
       const page = new DOMParser().parseFromString(value, 'text/html').body;
       // The file comes from outside, so its links are shown as text only.
       page.querySelectorAll('a').forEach((link) => link.removeAttribute('href'));
-      const sheet = document.createElement('div');
-      sheet.className = 'srf-doc';
-      sheet.append(...page.childNodes);
-      viewer.replaceChildren(sheet);
+      viewer.className = 'srf-doc';
+      viewer.replaceChildren(...page.childNodes);
     }
   } catch {
-    viewer.textContent = 'This file cannot be shown here. Download it to see it.';
+    viewer.textContent = 'This file cannot be shown here. Use the download button.';
   }
 }
 
@@ -178,7 +183,7 @@ async function formPage(box, id) {
 
   $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
     const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));
-    return showReply($('[data-viewer]', box), replyUrl(id, reply), reply.fileName);
+    return showReply(replyUrl(id, reply), reply.fileName);
   })));
 
   const verify = $('[data-verify]', box);

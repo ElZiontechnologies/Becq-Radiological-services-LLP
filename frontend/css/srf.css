@@ -3,14 +3,12 @@
 .srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .srf-cap > div { display: grid; gap: 6px; align-content: start; }
 .crm-form .wide { grid-column: 1 / -1; min-width: 0; }
-/* The client's signed copy: the files, and the one opened below them. */
+/* The client's signed copy: the files, each opened in a popup. */
 .srf-reply { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .srf-file { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--pri); cursor: pointer; font: inherit; text-align: left; }
 .srf-file:hover b { text-decoration: underline; }
-.srf-viewer { max-height: 640px; overflow: auto; margin-top: 8px; border: 1px solid var(--t-line); border-radius: 10px; }
-.srf-viewer > img { display: block; max-width: 100%; margin: 0 auto; }
 /* A Word file reads as a sheet of paper, white in dark mode too. */
-.srf-doc { padding: 28px 32px; background: #fff; color: #111; overflow-wrap: anywhere; }
+.srf-doc { max-height: calc(100vh - 160px); overflow-y: auto; padding: 28px 32px; border-radius: 8px; background: #fff; color: #111; overflow-wrap: anywhere; }
 .srf-doc table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .srf-doc :is(td, th) { border: 1px solid #999; padding: 4px 8px; vertical-align: top; }
 .srf-doc p { margin: 0 0 6px; white-space: pre-wrap; }
