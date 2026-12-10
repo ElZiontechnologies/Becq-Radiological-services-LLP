@@ -24,8 +24,22 @@ public class SrfController {
 
 	private final SrfService srfs;
 
-	public SrfController(SrfService srfs) {
+	private final SrfMail mail;
+
+	public SrfController(SrfService srfs, SrfMail mail) {
 		this.srfs = srfs;
+		this.mail = mail;
+	}
+
+	@GetMapping("/{id}/email")
+	public Map<String, Object> draft(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return mail.draft(id, user);
+	}
+
+	@PostMapping("/{id}/send")
+	public Map<String, Object> send(@PathVariable long id, @RequestBody SrfMail.Send form,
+			@AuthenticationPrincipal SessionUser user) {
+		return mail.send(id, form, user);
 	}
 
 	@GetMapping

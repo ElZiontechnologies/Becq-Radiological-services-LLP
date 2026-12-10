@@ -10,15 +10,24 @@ import java.util.List;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.srf.SrfController;
 import com.becq.qamanager.srf.SrfForm;
+import com.becq.qamanager.srf.SrfMail;
 import com.becq.qamanager.srf.SrfService;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+@TestPropertySource(properties = { "spring.mail.host=localhost", "app.mail.from=office@example.com" })
 class SrfModuleTest extends CrmIntegrationTest {
 
 	@Autowired
@@ -27,8 +36,29 @@ class SrfModuleTest extends CrmIntegrationTest {
 	@Autowired
 	SrfController controller;
 
+	@MockitoBean
+	JavaMailSender sender;
+
+	@Test
+	void sendingMailsThePdfAndMarksItSent() throws Exception {
+		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		var draft = controller.draft(id, accounts);
+		assertThat((String) draft.get("subject")).contains("BRS/RN/0001");
+		var mail = new SrfMail.Send("a@example.com", (String) draft.get("subject"), "Dear AGFA, please sign.");
+		controller.send(id, mail, accounts);
+		Mockito.verify(sender).send(Mockito.any(MimeMessage.class));
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "SENT");
+		// The wording is offered again, with the next client's details in it.
+		long next = (long) srfs.create(form("b@example.com", "S2"), accounts).get("id");
+		assertThat(controller.draft(next, accounts)).containsEntry("body", "Dear AGFA, please sign.");
+		assertThatThrownBy(() -> controller.send(id, mail, viewer)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> controller.send(next, mail, accounts)).hasMessageContaining("subject");
+	}
+
 	@BeforeEach
 	void noForms() {
+		jdbc.sql("DELETE FROM app_setting WHERE key LIKE 'srf_mail_%'").update();
 		jdbc.sql("TRUNCATE srf, srf_equipment, srf_capability RESTART IDENTITY CASCADE").update();
 	}
 

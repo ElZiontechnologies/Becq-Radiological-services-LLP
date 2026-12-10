@@ -29,7 +29,8 @@ public class SrfService {
 
 	private static final Set<String> EDIT = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS");
 	private static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS", "VIEWER");
-	private static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+	static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT");
 	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
 			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
 
@@ -99,6 +100,17 @@ public class SrfService {
 			.list());
 		srf.put("capability", capabilities(id));
 		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
+		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
+		return srf;
+	}
+
+	/** The SRF, if this user may mail it now. A sent one may be sent again. */
+	Map<String, Object> sendable(long id, SessionUser user) {
+		require(user, EDIT);
+		Map<String, Object> srf = get(id, user);
+		if (!SENDABLE.contains(srf.get("status"))) {
+			throw ApiException.conflict(null, "This SRF can no longer be sent");
+		}
 		return srf;
 	}
 

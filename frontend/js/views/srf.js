@@ -3,7 +3,7 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, options, pageHead, post, put, query,
+  $, $$, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, options, pageHead, post, put, query,
   table, textarea, toast, warning, MODALITIES
 } from '../core.js';
 import { clientPicker, go, load } from './shared.js';
@@ -52,6 +52,23 @@ async function listPage(box) {
   $('[data-status]', box).addEventListener('change', refresh);
 }
 
+// The saved SRF is what gets attached; changes still on the screen are not.
+async function sendDialog(id, sent) {
+  const draft = await get(`/api/srf/${id}/email`);
+  modal({
+    title: 'Send to client', submit: 'Send mail',
+    body: (draft.configured ? '' : warning('Email is not set up on the server yet.')) +
+      field('to', 'To', input('to', draft.to, 'maxlength="600"'), { required: true }) +
+      field('subject', 'Subject', input('subject', draft.subject, 'maxlength="200"'), { required: true }) +
+      field('body', 'Message', textarea('body', draft.body, 'rows="10" maxlength="4000"'), { required: true, hint: 'The saved SRF is attached as a PDF' }),
+    onSubmit: async (v) => {
+      const r = await post(`/api/srf/${id}/send`, v);
+      toast(`${r.srfNo} sent`);
+      sent();
+    }
+  });
+}
+
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
 async function formPage(box, id) {
@@ -63,7 +80,7 @@ async function formPage(box, id) {
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true })}</section>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="#srf/${Number(id)}/sign">Client view</a>` : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="#srf/${Number(id)}/sign">Client view</a>` + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) +
     `<form class="srf-form" novalidate>
       <section class="srf-card srf-two">
@@ -85,6 +102,9 @@ async function formPage(box, id) {
         ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="check"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></section>
       <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>`;
+
+  const send = $('[data-send]', box);
+  if (send) send.addEventListener('click', () => busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)))));
 
   const form = $('form', box);
   const rows = $('[data-rows]', form);
