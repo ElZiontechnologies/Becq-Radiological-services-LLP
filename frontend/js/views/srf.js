@@ -8,7 +8,7 @@ import {
 } from '../core.js';
 import { clientPicker, go, load } from './shared.js';
 
-const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', SIGNED: 'Signed', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
+const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', RECEIVED: 'Reply received', SIGNED: 'Verified', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statement of conformity.';
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
 const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with QA-DXE'], ['NABL_SCOPE', 'Accreditation for the scope from NABL'],
@@ -27,7 +27,7 @@ export function srfPage(box, { params }) {
 
 async function listPage(box) {
   const first = await get('/api/srf');
-  const add = first.canEdit ? '<a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
+  const add = first.canEdit ? '<button type="button" class="btn" data-check>Check replies</button> <a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
   box.innerHTML = pageHead('Service Request', add) +
     `<div class="filters"><input type="search" data-q placeholder="Search SRF no., requester or test site" aria-label="Search">
       <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-list></div>`;
@@ -46,9 +46,19 @@ async function listPage(box) {
       if (mine === asked) draw(found);
     } catch (error) { toast(error.message, 'bad'); }
   };
+  const check = $('[data-check]', box);
+  if (check) check.addEventListener('click', () => busy(check, async () => {
+    const r = await post('/api/srf/check-replies');
+    toast(r.found ? `${r.found} reply file(s) received` : 'No new reply');
+    await refresh();
+  }));
   $('[data-q]', box).addEventListener('input', debounce(refresh));
   $('[data-status]', box).addEventListener('change', refresh);
 }
+
+const repliesCard = (id, srf) => (srf.replies || []).length ? `<section class="srf-card"><h3>Signed copy from the client</h3>
+  ${srf.replies.map((r) => `<p><a href="/api/srf/${Number(id)}/replies/${Number(r.id)}" target="_blank" rel="noopener"><b>${esc(r.fileName)}</b></a> · ${esc(r.from)} · ${fmtDate(r.receivedAt)}</p>`).join('')}
+  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</section>` : '';
 
 // The saved SRF is what gets attached; changes still on the screen are not.
 async function sendDialog(id, sent) {
@@ -81,7 +91,7 @@ async function formPage(box, id) {
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true })}</section>`;
 
   box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
-    (editable ? '' : warning('This SRF can only be viewed.')) +
+    (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
     `<form class="srf-form" novalidate>
       <section class="srf-card srf-two">
         ${field('srfNo', 'SRF No.', input('srfNo', srf.srfNo, id || !srf.canNumber ? 'disabled' : 'maxlength="30"'))}
@@ -103,6 +113,13 @@ async function formPage(box, id) {
         ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="check"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></section>
       <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>`;
+
+  const verify = $('[data-verify]', box);
+  if (verify) verify.addEventListener('click', () => busy(verify, async () => {
+    await post(`/api/srf/${id}/verify`);
+    toast('Signed copy verified');
+    load(box, () => formPage(box, id));
+  }));
 
   const send = $('[data-send]', box);
   if (send) send.addEventListener('click', () => busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)))));

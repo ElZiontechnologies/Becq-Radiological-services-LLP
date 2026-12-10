@@ -31,7 +31,7 @@ public class SrfService {
 	private static final Set<String> EDIT = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS");
 	private static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS", "VIEWER");
 	static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
-	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT");
+	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT", "RECEIVED");
 	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
 			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
 
@@ -102,9 +102,20 @@ public class SrfService {
 			.query(JsonRow.MAPPER)
 			.list());
 		srf.put("capability", capabilities(id));
+		srf.put("replies", jdbc.sql("""
+				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt"
+				FROM srf_reply_file WHERE srf_id = :id ORDER BY received_at DESC, id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
 		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
 		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
+	}
+
+	void requireEdit(SessionUser user) {
+		require(user, EDIT);
 	}
 
 	/** The SRF, if this user may mail it now. A sent one may be sent again. */

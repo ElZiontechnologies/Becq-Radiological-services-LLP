@@ -111,8 +111,9 @@ public class SrfMail {
 		}
 		// Recorded only once the mail server has taken the message.
 		transaction.executeWithoutResult((tx) -> {
-			jdbc.sql("UPDATE srf SET status = 'SENT', version = version + 1, updated_at = now() WHERE id = :id")
+			jdbc.sql("UPDATE srf SET status = 'SENT', sent_to = :to, sent_at = now(), version = version + 1, updated_at = now() WHERE id = :id")
 				.param("id", id)
+				.param("to", String.join(", ", addresses))
 				.update();
 			remember("srf_mail_subject", template(subject, srf));
 			remember("srf_mail_body", template(body, srf));

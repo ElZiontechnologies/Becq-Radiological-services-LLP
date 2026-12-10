@@ -13,14 +13,20 @@ import java.util.zip.ZipInputStream;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.srf.SrfController;
 import com.becq.qamanager.srf.SrfForm;
+import com.becq.qamanager.srf.SrfInbox;
 import com.becq.qamanager.srf.SrfMail;
 import com.becq.qamanager.srf.SrfService;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 
+import jakarta.activation.DataHandler;
+import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
+import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
+import jakarta.mail.util.ByteArrayDataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +36,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@TestPropertySource(properties = { "spring.mail.host=localhost", "app.mail.from=office@example.com" })
+@TestPropertySource(properties = { "spring.mail.host=localhost", "app.mail.from=office@example.com", "app.mail.imap-host=" })
 class SrfModuleTest extends CrmIntegrationTest {
 
 	@Autowired
@@ -90,6 +96,46 @@ class SrfModuleTest extends CrmIntegrationTest {
 			}
 		}
 		throw new AssertionError("No document in the file");
+	}
+
+	@Autowired
+	SrfInbox inbox;
+
+	@Test
+	void aReplyFromTheClientIsKeptAndVerified() throws Exception {
+		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		controller.send(id, new SrfMail.Send("a@example.com", "SRF BRS/RN/0001", "Please sign"), accounts);
+
+		assertThat(inbox.take(reply("stranger@example.com", "<1@x>"))).isZero();
+		assertThat(inbox.take(reply("A@example.com", "<2@x>"))).isEqualTo(1);
+		assertThat(inbox.take(reply("a@example.com", "<2@x>"))).isZero();
+
+		var srf = srfs.get(id, accounts);
+		assertThat(srf).containsEntry("status", "RECEIVED").containsEntry("canVerify", true);
+		controller.verify(id, accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "SIGNED");
+	}
+
+	private static MimeMessage reply(String from, String messageId) throws Exception {
+		var body = new MimeBodyPart();
+		body.setText("Signed copy attached");
+		var file = new MimeBodyPart();
+		file.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[] { 1, 2, 3 }, "application/pdf")));
+		file.setFileName("signed.pdf");
+		file.setDisposition("attachment");
+		var message = new MimeMessage((Session) null) {
+			@Override
+			protected void updateMessageID() throws MessagingException {
+				setHeader("Message-ID", messageId);
+			}
+		};
+		message.setFrom(from);
+		message.setSubject("Re: SRF BRS/RN/0001");
+		message.setHeader("In-Reply-To", "<sent@x>");
+		message.setContent(new MimeMultipart(body, file));
+		message.saveChanges();
+		return message;
 	}
 
 	@BeforeEach

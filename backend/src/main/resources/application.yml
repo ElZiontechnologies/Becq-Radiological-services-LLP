@@ -65,6 +65,8 @@ server:
 app:
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    # Where clients' replies are read from (same account and password). Empty: replies are not collected.
+    imap-host: ${MAIL_IMAP_HOST:imap.gmail.com}
   security:
     max-failed-attempts: 5
     lock-minutes: 15

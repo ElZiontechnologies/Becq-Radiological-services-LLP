@@ -26,9 +26,36 @@ public class SrfController {
 
 	private final SrfMail mail;
 
-	public SrfController(SrfService srfs, SrfMail mail) {
+	private final SrfInbox inbox;
+
+	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox) {
 		this.srfs = srfs;
 		this.mail = mail;
+		this.inbox = inbox;
+	}
+
+	@PostMapping("/check-replies")
+	public Map<String, Object> checkReplies(@AuthenticationPrincipal SessionUser user) {
+		return inbox.checkNow(user);
+	}
+
+	@GetMapping("/{id}/replies/{fileId}")
+	public ResponseEntity<byte[]> reply(@PathVariable long id, @PathVariable long fileId,
+			@AuthenticationPrincipal SessionUser user) {
+		SrfInbox.ReplyFile file = inbox.file(id, fileId, user);
+		// Word downloads; a PDF or photo can be looked at in the browser.
+		var disposition = SrfWord.TYPE.equals(file.type()) ? ContentDisposition.attachment()
+				: ContentDisposition.inline();
+		return ResponseEntity.ok()
+			.contentType(MediaType.parseMediaType(file.type()))
+			.header(HttpHeaders.CONTENT_DISPOSITION,
+					disposition.filename(file.name(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+			.body(file.content());
+	}
+
+	@PostMapping("/{id}/verify")
+	public Map<String, Object> verify(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return inbox.verify(id, user);
 	}
 
 	@GetMapping("/{id}/email")
