@@ -45,9 +45,9 @@ async function listPage(box) {
     if (!items.length) { list.innerHTML = empty('No SRF found'); return; }
     page = Math.min(Math.max(1, page), Math.ceil(items.length / PAGE_SIZE));
     const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-    list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status', 'Actions'], rows.map((s) => `<tr>
+    list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status'], rows.map((s) => `<tr>
       <td class="nw"><a href="#srf/${s.id}"><b class="srf-no">${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
-      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td><td class="act-cell">${pdfLink(s.id, 'Preview')}</td></tr>`))}</div>` +
+      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td></tr>`))}</div>` +
       pager({ total: items.length, pageSize: PAGE_SIZE, page });
     onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); });
   };
@@ -80,7 +80,7 @@ const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form 
     <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span></div>`).join('')}
   ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
 
-/** Opens a received file in a popup: a photo as it is, a PDF drawn on canvases, a Word file as its text and tables. */
+/** Opens a received file in a popup: a photo as it is, a PDF or Word file drawn page by page. */
 async function showReply(url, name) {
   const dialog = document.createElement('dialog');
   dialog.className = 'co-dialog co-viewer';
@@ -97,21 +97,11 @@ async function showReply(url, name) {
   try {
     if (/\.(png|jpe?g)$/i.test(name)) {
       viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
-    } else if (/\.pdf$/i.test(name)) {
-      const free = await drawPdf(viewer, url);
+    } else {
+      // A Word file is turned into a PDF by the server, so it reads as it does in Word.
+      const free = await drawPdf(viewer, /\.pdf$/i.test(name) ? url : `${url}/pdf`);
       if (dialog.isConnected) dialog.addEventListener('close', free);
       else free();
-    } else {
-      // The Word library is large, so it is loaded only when a Word file is opened.
-      const { default: mammoth } = await import('mammoth');
-      const res = await fetch(url, { credentials: 'same-origin' });
-      if (!res.ok) throw new Error(String(res.status));
-      const { value } = await mammoth.convertToHtml({ arrayBuffer: await res.arrayBuffer() });
-      const page = new DOMParser().parseFromString(value, 'text/html').body;
-      // The file comes from outside, so its links are shown as text only.
-      page.querySelectorAll('a').forEach((link) => link.removeAttribute('href'));
-      viewer.className = 'srf-doc';
-      viewer.replaceChildren(...page.childNodes);
     }
   } catch {
     viewer.textContent = 'This file cannot be shown here. Use the download button.';
@@ -148,7 +138,7 @@ async function formPage(box, id) {
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
     `<form class="form crm-form" novalidate>
       <fieldset><legend>Request</legend>
