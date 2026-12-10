@@ -26,9 +26,11 @@ export function panel(title, content, { span = 'half', sub, href, action = 'View
 }
 
 export function summaryCard(label, value, note, { tone = 'blue', glyph = 'spark', href, money = false } = {}) {
+  const shown = value == null ? '–' : money ? rupees(value) : number(value);
+  // --len lets a long amount (₹3,186.00) shrink to stay on one line instead of breaking in two.
   const content = `<span class="dash-kpi-head"><span class="dash-icon dash-${tone}">${icon(glyph)}</span>${href ? icon('arrow') : ''}</span>
     <span class="dash-kpi-label">${esc(label)}</span>
-    <strong class="dash-kpi-value">${value == null ? '–' : esc(money ? rupees(value) : number(value))}</strong>
+    <strong class="dash-kpi-value" style="--len:${String(shown).length}">${esc(shown)}</strong>
     <small>${esc(note || (value == null ? 'Data unavailable' : ''))}</small>`;
   const attrs = `class="dash-kpi dash-${tone}"`;
   return href ? `<a ${attrs} href="${esc(href)}">${content}</a>` : `<div ${attrs}>${content}</div>`;

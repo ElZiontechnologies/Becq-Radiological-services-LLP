@@ -1,6 +1,6 @@
 /*
  * Accounts (PRD 12): GST invoices and quotations on a Swipe-style form, receipts with TDS, credit and debit notes,
- * expenses, outstanding with ageing, the monthly GST summary, the auditor's Excel workbook and BECQ's invoice details. The server works out every figure; the form only previews them.
+ * expenses, outstanding with ageing, the monthly GST summary, the auditor's Excel workbook. BECQ's own details (name, GSTIN, bank) come from Settings. The server works out every figure; the form only previews them.
  */
 import {
   $, $$, ApiError, api, badge, busy, closeModal, daysBetween, empty, esc, field, fmtDate, get, input, labelTables, modal, onClick,
@@ -24,7 +24,6 @@ export function accountsPage(box, { params, query: q }) {
   if (page === 'receipts') return load(box, () => receiptsPage(box));
   if (page === 'outstanding') return load(box, () => outstandingPage(box));
   if (page === 'gst') return load(box, () => gstPage(box, q));
-  if (page === 'company') return load(box, () => companyPage(box));
   return load(box, () => listPage(box));
 }
 
@@ -47,7 +46,7 @@ async function remove(path) {
 /* ---------- The Accounts page: one header, tabs with counts, a searchable list per tab ---------- */
 
 const TABS = [['', 'Invoices', 'invoices'], ['quotations', 'Quotations', 'quotations'], ['receipts', 'Receipts'],
-  ['outstanding', 'Outstanding', 'outstanding'], ['notes', 'Credit / debit notes'], ['expenses', 'Expenses'], ['gst', 'GST summary'], ['company', 'Business details']];
+  ['outstanding', 'Outstanding', 'outstanding'], ['notes', 'Credit / debit notes'], ['expenses', 'Expenses'], ['gst', 'GST summary']];
 
 /** The tabs; counts appear beside Invoices, Quotations and Outstanding when known. */
 const tabs = (current, counts = null) => `<div class="tabs acc-tabs">${TABS.map(([key, label, count]) =>
@@ -158,8 +157,32 @@ async function listPage(box, openId = null, print = false) {
     <div class="acc-sw-listhead"><div class="acc-sw-status" role="tablist"></div>${r.canManage ? `<span class="acc-action">${addInvoice}</span>` : ''}</div>
     <div class="filters acc-filters"><input type="search" data-search placeholder="Search by invoice no, customer, phone or request…" aria-label="Search invoices">
       <select data-period aria-label="Period">${options(PERIODS, 'all')}</select><span class="sub" data-count></span></div>
+    <div class="acc-bulk" data-bulk hidden><b data-chosen></b>
+      <button type="button" class="btn sm" data-bulk-download>Download PDF</button>
+      ${r.canManage ? '<button type="button" class="btn sm danger" data-bulk-delete>Delete</button>' : ''}
+      <button type="button" class="btn sm quiet" data-bulk-clear>Clear</button></div>
     <div class="acc-list acc-invoices" data-list></div><div class="acc-sw-sums" data-sums></div></div>`;
   const list = $('[data-list]', box);
+  // Ticked invoices, kept to the ones on screen.
+  const chosen = new Set();
+  let shownIds = [];
+  const showBulk = () => {
+    const bar = $('[data-bulk]', box);
+    bar.hidden = !chosen.size;
+    $('[data-chosen]', bar).textContent = `${chosen.size} selected`;
+    const del = $('[data-bulk-delete]', bar);
+    if (del) {
+      const drafts = rows.filter((i) => chosen.has(i.id) && i.status === 'DRAFT').length;
+      del.disabled = !drafts;
+      del.title = drafts ? '' : 'Only drafts can be deleted; cancel an issued invoice instead';
+    }
+    const all = $('[data-pick-all]', list);
+    if (all) {
+      const n = shownIds.filter((id) => chosen.has(id)).length;
+      all.checked = n > 0 && n === shownIds.length;
+      all.indeterminate = n > 0 && n < shownIds.length;
+    }
+  };
   const search = $('[data-search]', box);
   const period = $('[data-period]', box);
   const byPeriod = () => rows.filter((i) => inPeriod(i.invoiceDate, state.period));
@@ -180,13 +203,17 @@ async function listPage(box, openId = null, print = false) {
       shown = [...shown].sort((a, b) => (value(a) > value(b) ? 1 : value(a) < value(b) ? -1 : 0) * state.dir);
     }
     $('[data-count]', box).textContent = `${shown.length} of ${rows.length}`;
+    shownIds = shown.map((i) => i.id);
+    [...chosen].forEach((id) => { if (!shownIds.includes(id)) chosen.delete(id); });
     if (!rows.length) {
       list.innerHTML = emptyState('No invoices yet', r.canManage ? addInvoice : '');
     } else if (!shown.length) {
       list.innerHTML = empty(words ? 'Nothing matches the search' : 'No invoices here');
     } else {
-      list.innerHTML = table([sortHead('amount', 'Amount'), 'Status', 'Mode', sortHead('bill', 'Bill #'), 'Customer', sortHead('date', 'Date<small>Created time</small>'), ''],
-        shown.map((i) => `<tr data-open="${i.id}" tabindex="0">
+      list.innerHTML = table(['<input type="checkbox" class="acc-pick" data-pick-all aria-label="Select all invoices shown">',
+        sortHead('amount', 'Amount'), 'Status', 'Mode', sortHead('bill', 'Bill #'), 'Customer', sortHead('date', 'Date <small>Created time</small>'), ''],
+        shown.map((i) => `<tr data-open="${i.id}" tabindex="0"${chosen.has(i.id) ? ' class="picked"' : ''}>
+          <td class="acc-pick-cell"><input type="checkbox" class="acc-pick" data-pick-row="${i.id}"${chosen.has(i.id) ? ' checked' : ''} aria-label="Select ${esc(i.invoiceNo || 'draft')}"></td>
           <td class="acc-sw-amount">${rupees(i.total)}</td>
           <td>${paymentBadge(i.paymentStatus)}${sinceLabel(i) ? `<small class="acc-since">${esc(sinceLabel(i))}</small>` : ''}</td>
           <td>${esc(MODES[i.mode] || '')}</td>
@@ -200,11 +227,30 @@ async function listPage(box, openId = null, print = false) {
     const sum = (k) => live.reduce((s, i) => s + Number(i[k] || 0), 0);
     $('[data-sums]', box).innerHTML = rows.length ? `<span class="acc-pill">Total <b>${rupees(sum('total'))}</b></span>
       <span class="acc-pill green">Paid <b>${rupees(sum('settled'))}</b></span><span class="acc-pill amber">Pending <b>${rupees(sum('balance'))}</b></span>` : '';
+    showBulk();
   };
 
   const reopen = (id) => load(box, () => listPage(box, id));
   // On the list's own element: #view stays across pages, so a listener there would outlive this page.
+  list.addEventListener('change', (e) => {
+    const one = e.target.closest('[data-pick-row]');
+    if (one) {
+      const id = Number(one.dataset.pickRow);
+      if (one.checked) chosen.add(id); else chosen.delete(id);
+      one.closest('tr').classList.toggle('picked', one.checked);
+    } else if (e.target.closest('[data-pick-all]')) {
+      const on = e.target.checked;
+      shownIds.forEach((id) => { if (on) chosen.add(id); else chosen.delete(id); });
+      $$('[data-pick-row]', list).forEach((c) => { c.checked = on; c.closest('tr').classList.toggle('picked', on); });
+    }
+    showBulk();
+  });
   $('.acc-sw-list', box).addEventListener('click', (e) => {
+    if (e.target.closest('.acc-pick-cell, [data-pick-all]')) return;
+    if (e.target.closest('[data-bulk-clear]')) { chosen.clear(); draw(); return; }
+    const download = e.target.closest('[data-bulk-download]');
+    if (download) { busy(download, () => printInvoices(shownIds.filter((id) => chosen.has(id)))); return; }
+    if (e.target.closest('[data-bulk-delete]')) { deleteDrafts(rows.filter((i) => chosen.has(i.id)), () => reopen(null)); return; }
     const tab = e.target.closest('[data-tab]');
     if (tab) { state.tab = tab.dataset.tab; draw(); return; }
     const sort = e.target.closest('[data-sort]');
@@ -229,21 +275,51 @@ async function listPage(box, openId = null, print = false) {
   if (openId) await openInvoice(openId, { reopen, print });
 }
 
-/** The ••• menu of a row: open it, see the printed invoice, or edit a draft. */
+/**
+ * The ••• menu of a row: see or print the invoice; a draft can be edited or deleted. An issued invoice is never edited or
+ * deleted, only cancelled, so its number stays used.
+ */
 function rowMenu(button, inv, canManage, reopen) {
   closeMenus();
-  const items = [['open', 'Open'], ['view', 'View'], ['print', 'Print'], ...(canManage && inv.status === 'DRAFT' ? [['edit', 'Edit']] : [])];
+  const draft = inv.status === 'DRAFT';
+  const items = [['view', 'View'], ['print', 'Print'],
+    ...(canManage && draft ? [['edit', 'Edit'], ['delete', 'Delete']] : []),
+    ...(canManage && inv.status === 'ISSUED' ? [['cancel', 'Cancel invoice']] : [])];
   const menu = popMenu(button, items);
   menu.addEventListener('click', async (e) => {
     const pick = e.target.closest('[data-pick]');
     if (!pick) return;
     closeMenus();
-    if (pick.dataset.pick === 'open') openInvoice(inv.id, { reopen });
-    else if (pick.dataset.pick === 'edit') go(`accounts/invoice/${inv.id}/edit`);
-    else {
-      const full = await get(`/api/accounts/invoices/${inv.id}`);
-      if (pick.dataset.pick === 'view') viewDocument(full);
-      else printHtml(documentHtml(full));
+    const key = pick.dataset.pick;
+    if (key === 'edit') { go(`accounts/invoice/${inv.id}/edit`); return; }
+    const full = await get(`/api/accounts/invoices/${inv.id}`);
+    if (key === 'view') viewDocument(full);
+    else if (key === 'print') printHtml(documentHtml(full));
+    else if (key === 'delete') deleteDraft(full, () => reopen(null));
+    else if (key === 'cancel') cancelInvoice(full, () => reopen(null));
+  });
+}
+
+/** Many invoices printed one after another, one per page: the browser's "Save as PDF" makes one file of them. */
+async function printInvoices(ids) {
+  const all = await Promise.all(ids.map((id) => get(`/api/accounts/invoices/${id}`)));
+  printHtml(all.map((inv) => `<div class="acc-batch-page">${documentHtml(inv)}</div>`).join(''));
+}
+
+/** Deletes the chosen drafts; issued invoices are left, since only a draft can be deleted. */
+function deleteDrafts(chosen, done) {
+  const drafts = chosen.filter((i) => i.status === 'DRAFT');
+  const kept = chosen.length - drafts.length;
+  modal({
+    title: `Delete ${plural(drafts.length, 'draft')}?`, submit: 'Delete', danger: true,
+    body: `<p class="sub">Drafts have no number, so nothing is lost from the books.${kept ? ` ${plural(kept, 'issued invoice')} will stay: an issued invoice can only be cancelled.` : ''}</p>`,
+    onSubmit: async () => {
+      for (const d of drafts) {
+        const { version } = await get(`/api/accounts/invoices/${d.id}`);
+        await remove(`/api/accounts/invoices/${d.id}?version=${version}`);
+      }
+      toast(`${plural(drafts.length, 'draft')} deleted`);
+      done();
     }
   });
 }
@@ -297,14 +373,14 @@ const lineRow = (l = {}) => `<tr data-line>
   <td class="num" data-net>–</td><td class="num" data-tax>–</td><td class="num" data-total>–</td>
   <td><button type="button" class="btn sm quiet" data-drop aria-label="Remove item">✕</button></td></tr>`;
 
-/** The IGST switch on the form. On: all of the GST as IGST. Off: half CGST, half SGST. */
-const igstSwitch = (on) => `<label class="acc-switch"><input type="checkbox" name="igst" ${on ? 'checked' : ''} role="switch"><span aria-hidden="true"></span>IGST</label>`;
+/** The GST type the form shows. It is not chosen: the client's state (the first two digits of its GSTIN) decides it. */
+const gstType = (igst) => igst ? 'IGST' : 'CGST + SGST';
 
 /**
  * The invoice or quotation form, laid out like Swipe's: number and Save on top; the customer beside the dates; the
- * items with net amount, tax and total per line, the GST rate and the IGST switch; notes and terms on the left; totals,
+ * items with net amount, tax and total per line, the GST rate and the GST type; notes and terms on the left; totals,
  * bank, payment and signatory on the right; Save as Draft, Save and Print and Save at the bottom.
- * The IGST switch starts from the client's state and can be turned either way.
+ * GST type: the client GSTIN's first two digits are its state. Same state as BECQ: CGST + SGST; another state: IGST.
  */
 async function docForm(box, kind, id, q) {
   const quote = kind === 'quotation';
@@ -334,8 +410,16 @@ async function docForm(box, kind, id, q) {
   const dateName = quote ? 'quoteDate' : 'invoiceDate';
   const number = existing ? existing.quoteNo : 'Given on save';
   const cancelHref = existing ? `#accounts/${page}/${existing.id}` : quote ? '#accounts/quotations' : '#accounts';
-  // The switch starts as saved on a draft, else from the client's state.
-  let igst = withGst && (existing ? !existing.intraState : !!client && client.stateCode !== profile.companyStateCode);
+  // Same state as BECQ → CGST + SGST; other state → IGST. The GSTIN typed on an invoice decides; a quotation uses the client's state.
+  let form = null;
+  const stateOf = (gstin) => /^\d{2}/.test(gstin || '') ? gstin.slice(0, 2) : null;
+  const decideIgst = () => {
+    if (!withGst) return false;
+    const typed = form && form.elements.clientGstin ? form.elements.clientGstin.value.trim() : null;
+    const code = stateOf(typed) || (client ? stateOf(client.gstin) || client.stateCode : null);
+    return !!code && code !== profile.companyStateCode;
+  };
+  let igst = withGst && (existing ? !existing.intraState : decideIgst());
   const bank = profile.bankName ? `${esc(profile.bankName)}${profile.bankAccount ? ` (${esc(profile.bankAccount)})` : ''}` : '';
 
   box.innerHTML = `<form class="form acc-sw${withGst ? '' : ' acc-nogst'}" novalidate>
@@ -353,7 +437,7 @@ async function docForm(box, kind, id, q) {
         ${field('clientId', 'Customer', '<div data-client></div>')}
         <div class="acc-sw-who" data-who></div>
         ${quote || !withGst ? '' : `<div class="acc-sw-gstin">${field('clientGstin', 'Client GSTIN', input('clientGstin', existing ? existing.billGstin || '' : client ? client.gstin || '' : '', 'maxlength="15" autocapitalize="characters" placeholder="33AABCB1234F1Z5"'), { required: true })}</div>`}
-        ${quote ? '' : field('requestId', 'Service request', select('requestId', options({}, '', 'Choose a client first')), { required: true })}
+        ${quote ? '' : `<input type="hidden" name="requestId" value="${wantRequest ? esc(wantRequest) : ''}">`}
       </section>
       <section class="acc-sw-card acc-sw-dates">
         ${field(dateName, quote ? 'Quotation Date' : 'Invoice Date', input(dateName, existing ? existing[dateName] : today(), `type="date" max="${today()}"`), { required: true })}
@@ -367,7 +451,7 @@ async function docForm(box, kind, id, q) {
       <div class="acc-sw-cardhead"><b>Products &amp; Services <i>*</i></b>
         <div class="acc-sw-tools">
           ${withGst ? `<label class="acc-sw-rate">GST %<input name="gstRate" id="f-gstRate" type="number" min="0" max="28" step="0.01" value="${esc(existing ? existing.gstRate : profile.gstRate)}" aria-label="GST %"></label>
-          ${igstSwitch(igst)}` : ''}
+          <span class="acc-gsttype" data-gsttype title="Decided by the state in the client's GSTIN">${gstType(igst)}</span>` : ''}
         </div></div>
       <div class="acc-lines"><table><thead><tr><th>Product Name</th><th>HSN/SAC</th><th>Quantity</th><th>Unit Price</th><th>Discount %</th>
         <th class="num">Net Amount</th><th class="num">Tax</th><th class="num">Total</th><th></th></tr></thead><tbody data-lines></tbody></table></div>
@@ -406,10 +490,9 @@ async function docForm(box, kind, id, q) {
       <button type="button" class="btn pri" data-save="issue">Save →</button></div>
   </form>`;
 
-  const form = $('form', box);
+  form = $('form', box);
   const rows = $('[data-lines]', form);
   const requestSelect = form.elements.requestId || null;
-  const igstBox = form.elements.igst || { checked: false, addEventListener() {} };
   const fullBox = $('[data-full]', form);
   let totals = invoiceTotals([], 0, !igst);
 
@@ -428,6 +511,8 @@ async function docForm(box, kind, id, q) {
       $('[data-total]', tr).textContent = rupees(net + tax);
     });
     totals = invoiceTotals(all, rate, !igst);
+    const typeEl = $('[data-gsttype]', form);
+    if (typeEl) typeEl.textContent = gstType(igst);
     const qty = all.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
     $('[data-count]', form).textContent = `Items: ${all.length}, Qty: ${Number(qty.toFixed(2))}`;
     $('[data-totals]', form).innerHTML = !withGst ? `<dl>
@@ -455,44 +540,32 @@ async function docForm(box, kind, id, q) {
       <small>${[client.gstin ? `GSTIN ${client.gstin}` : 'Unregistered', client.phone, [client.city, client.state].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' · ')}</small></div>` : '';
   };
 
-  const loadRequests = async (selected) => {
-    if (!requestSelect) return;
-    if (!client) { requestSelect.innerHTML = options({}, '', 'Choose a client first'); return; }
-    const billable = await get('/api/accounts/billable' + query({ clientId: client.id }));
-    // A draft's own request is billable to itself.
-    if (existing && existing.requestId && !billable.some((r) => r.id === existing.requestId)) billable.unshift({ id: existing.requestId, requestNo: existing.requestNo, reports: '' });
-    requestSelect.innerHTML = options(Object.fromEntries(billable.map((r) => [' ' + r.id, `${r.requestNo}${r.reports !== '' ? ` · ${r.reports} report${r.reports === 1 ? '' : 's'}` : ''}`])), selected ? ' ' + selected : '', billable.length ? 'Choose a request' : 'No completed request to bill');
+  // Opened from a service request: bill that request and fill its items.
+  const fillFromRequest = async (requestId) => {
+    const r = await get(`/api/accounts/from-request/${requestId}`);
+    setLines(r.lines);
+    $('[data-unpriced]', form).textContent = r.lines.length ? 'Enter the price for each item.' : '';
+    toast(`Items filled from ${r.requestNo}`);
   };
   const pickClient = async (c) => {
     client = c ? await get(`/api/clients/${c.id}`) : null;
-    igst = withGst && !!client && client.stateCode !== profile.companyStateCode;
-    igstBox.checked = igst;
     if (withGst && form.elements.clientGstin) form.elements.clientGstin.value = client && client.gstin ? client.gstin : '';
+    // A request belongs to its client: another client means no request.
+    if (requestSelect && !existing) requestSelect.value = '';
+    igst = decideIgst();
     showWho();
-    await loadRequests(null);
     recompute();
   };
-  if (requestSelect) {
-    requestSelect.addEventListener('change', async () => {
-      const requestId = requestSelect.value.trim();
-      if (!requestId) return;
-      const r = await get(`/api/accounts/from-request/${requestId}`);
-      setLines(r.lines);
-      $('[data-unpriced]', form).textContent = r.lines.length ? 'Enter the price for each item.' : '';
-      toast(`Items filled from ${r.requestNo}`);
-    });
-  }
 
   clientPicker($('[data-client]', form), { preset: client, locked: !!existing && !quote, onPick: pickClient });
   showWho();
-  await loadRequests(wantRequest);
   if (existing) setLines(existing.lines);
-  else if (wantRequest && client) { requestSelect.dispatchEvent(new Event('change')); setLines([]); }
+  else if (wantRequest && client) { setLines([]); await fillFromRequest(wantRequest); }
   else setLines([]);
 
   rows.addEventListener('input', recompute);
   if (form.elements.gstRate) form.elements.gstRate.addEventListener('input', recompute);
-  igstBox.addEventListener('change', () => { igst = igstBox.checked; recompute(); });
+  if (form.elements.clientGstin) form.elements.clientGstin.addEventListener('input', () => { igst = decideIgst(); recompute(); });
   onClick(form, '[data-add]', () => { addLine({}); $('[data-line]:last-child [data-k="description"]', rows).focus(); });
   $('[data-alldisc]', form).addEventListener('input', (e) => {
     $$('[data-k="discountPct"]', rows).forEach((el) => { el.value = e.target.value || 0; });
@@ -514,13 +587,9 @@ async function docForm(box, kind, id, q) {
   const save = (how) => {
     const keys = quote ? ['quoteDate', 'validUntil', 'reference', 'notes', 'terms'] : ['invoiceDate', 'dueDate', 'reference', 'notes', 'terms'];
     const v = Object.fromEntries(keys.map((k) => [k, form.elements[k].value.trim() || null]));
-    const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null, gstRate: withGst ? num(form.elements.gstRate.value) : null, igst: withGst ? igst : null };
+    const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null, gstRate: withGst ? num(form.elements.gstRate.value) : null };
     const paid = !quote && how !== 'draft' && ((Number(form.elements.amount.value) || 0) + (Number(form.elements.tds.value) || 0)) > 0;
     const payment = paid ? { receiptDate: form.elements.receiptDate.value || null, amount: num(form.elements.amount.value) || 0, tds: num(form.elements.tds.value) || 0, mode: form.elements.mode.value, reference: form.elements.payReference.value.trim() || null } : null;
-    if (!quote && !requestSelect.value.trim()) {
-      $('[data-field="requestId"] .err', form).textContent = 'Choose the service request to bill';
-      return;
-    }
     const body = quote ? common : { ...common, requestId: num(requestSelect.value.trim()), issue: how !== 'draft', payment, withGst, clientGstin: withGst ? form.elements.clientGstin.value.trim().toUpperCase() || null : null };
     busy($(`.acc-sw-bar [data-save="${how}"]`, form), async () => {
       const r = existing ? await put(`${base}/${existing.id}`, body) : await post(base, body);
@@ -577,6 +646,7 @@ function swipeDocument({ title, keys, company: c, bill, lines, money, payable, s
         const detail = Number(l.quantity) !== 1 || Number(l.discountPct) ? `<small>${esc(l.quantity)} × ${rupees(l.unitPrice)}${Number(l.discountPct) ? ` less ${esc(l.discountPct)}%` : ''}</small>` : '';
         return `<tr><td>${n + 1}</td><td><b>${esc(l.description)}</b>${detail}</td><td class="sw-sac">${esc(l.sacCode || '-')}</td><td class="num">${rupees(l.amount).slice(1)}</td></tr>`;
       }).join('')}</tbody></table>
+    <div class="sw-end">
     <section class="sw-totals">
       <dl><div><dt>Taxable Amount</dt><dd>${rupees(money.taxable)}</dd></div>
         ${!Number(money.gstRate) ? '' : money.intraState
@@ -591,7 +661,8 @@ function swipeDocument({ title, keys, company: c, bill, lines, money, payable, s
       <div>${bank}${notes ? `<div class="sw-block"><h4>Notes</h4><p>${esc(notes)}</p></div>` : ''}${terms ? `<div class="sw-block"><h4>Terms and Conditions</h4><p>${esc(terms)}</p></div>` : ''}</div>
       <div class="sw-sign"><p>For ${esc(c.companyName || 'BECQ')}</p><p class="sw-signatory">Authorized Signatory</p></div>
     </section>
-    <footer class="sw-page">Page 1 / 1 • This is a computer generated document and requires no signature.</footer>
+    <footer class="sw-page">This is a computer generated document.</footer>
+    </div>
   </article>`;
 }
 
@@ -684,7 +755,7 @@ async function openInvoice(id, { reopen, print = false }) {
     <div class="acc-dr-tabs" role="tablist"><button type="button" class="on" data-pane="details">Details</button>
       <button type="button" data-pane="payments">Payments${inv.receipts.length + inv.adjustments.length ? ` <span class="acc-count">${inv.receipts.length + inv.adjustments.length}</span>` : ''}</button></div>
     <div class="acc-dr-body">
-      ${missing ? '<div class="note amber">BECQ\'s name or GSTIN is not set yet, so the printed invoice is incomplete. Add them in <a href="#accounts/company">Accounts → Business details</a>.</div>' : ''}
+      ${missing ? '<div class="note amber">BECQ\'s name or GSTIN is not set yet, so the printed invoice is incomplete. Add them in <a href="#settings">Settings</a>.</div>' : ''}
       ${inv.cancelReason ? `<div class="note">Cancelled: ${esc(inv.cancelReason)}</div>` : ''}
       <div data-pane-box="details">
         <section class="acc-dr-card acc-dr-who"><span class="acc-avatar">${esc(initials(inv.billName))}</span>
@@ -1025,43 +1096,17 @@ async function gstPage(box, q) {
   const start = Number(r.current.slice(0, 2));
   const years = [0, 1, 2].map((n) => `${String((start - n + 100) % 100).padStart(2, '0')}-${String((start - n + 101) % 100).padStart(2, '0')}`);
   const t = r.totals;
-  box.innerHTML = head +
+  // One white card around the year switch, the table and the pills, as on the Invoices tab.
+  box.innerHTML = head + '<div class="acc-sw-list acc-gst-card">' +
     `<div class="filters acc-filters"><span class="toggle">${years.map((y) => `<a class="${y === r.financialYear ? 'on' : ''}" href="#accounts/gst?fy=${y}">FY 20${y}</a>`).join('')}</span>
       <span class="acc-action">${exportButton(r.financialYear)}</span></div>` +
     (r.months.length ? '<div class="acc-gst">' + table(['Month', 'Invoices', 'Taxable', 'CGST', 'SGST', 'IGST', 'Round off', 'Total'], [...r.months.map((m) => `<tr>
       <td>${MONTH[Number(m.month.slice(5)) - 1]} ${m.month.slice(0, 4)}</td><td>${esc(m.invoices)}</td><td class="num">${rupees(m.taxable)}</td><td class="num">${rupees(m.cgst)}</td>
       <td class="num">${rupees(m.sgst)}</td><td class="num">${rupees(m.igst)}</td><td class="num">${rupees(m.roundOff)}</td><td class="num">${rupees(m.total)}</td></tr>`),
     `<tr class="acc-sum"><td><b>Total</b></td><td><b>${esc(t.invoices)}</b></td><td class="num"><b>${rupees(t.taxable)}</b></td><td class="num"><b>${rupees(t.cgst)}</b></td>
-      <td class="num"><b>${rupees(t.sgst)}</b></td><td class="num"><b>${rupees(t.igst)}</b></td><td class="num"><b>${rupees(t.roundOff)}</b></td><td class="num"><b>${rupees(t.total)}</b></td></tr>`]) + '</div>'
-      : emptyState(`No GST in FY 20${r.financialYear}`));
-}
-
-/* ---------- Business details: BECQ's own name and GSTIN, printed on every document ---------- */
-
-/** BECQ's details as printed on invoices, quotations and notes: name, address, GSTIN and PAN. The bank comes from Settings. */
-async function companyPage(box) {
-  const [head, p] = await Promise.all([accountsHead('company'), get('/api/accounts/profile')]);
-  const v = (k) => p[k] ?? '';
-  const ro = p.canManage ? '' : ' disabled';
-  box.innerHTML = head + `<form class="form crm-form acc-company" novalidate>
-    <fieldset><legend>Business</legend>
-      ${field('companyName', 'Business name', input('companyName', v('companyName'), `maxlength="160" placeholder="Becq Radiological Service Provider LLP"${ro}`), { wide: true })}
-      ${field('gstin', 'GSTIN', input('gstin', v('gstin'), `maxlength="15" placeholder="33AABCB1234F1Z5" autocapitalize="characters"${ro}`))}
-      ${field('pan', 'PAN', input('pan', v('pan'), `maxlength="10" placeholder="AABCB1234F" autocapitalize="characters"${ro}`))}
-      ${field('phone', 'Phone', input('phone', v('phone'), `maxlength="40"${ro}`))}
-      ${field('email', 'Email', input('email', v('email'), `type="email" maxlength="120"${ro}`), { wide: true })}
-      ${field('address', 'Address', textarea('address', v('address'), `rows="3" maxlength="400" placeholder="One line per row, as printed"${ro}`), { wide: true })}
-    </fieldset>
-    ${p.canManage ? '<div class="form-actions"><button class="btn pri">Save business details</button></div>' : '<p class="sub">Only Accounts staff can change these.</p>'}
-  </form>`;
-  const form = $('form', box);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const val = (k) => form.elements[k].value.trim() || null;
-    const body = Object.fromEntries(['companyName', 'address', 'phone', 'email', 'gstin', 'pan'].map((k) => [k, val(k)]));
-    busy($('.btn.pri', form), async () => {
-      await put('/api/accounts/profile', body);
-      toast('Business details saved');
-    }, form);
-  });
+      <td class="num"><b>${rupees(t.sgst)}</b></td><td class="num"><b>${rupees(t.igst)}</b></td><td class="num"><b>${rupees(t.roundOff)}</b></td><td class="num"><b>${rupees(t.total)}</b></td></tr>`]) + '</div>' +
+      // The year's invoices, as under the Invoices list: Total, Paid (with TDS) and Pending.
+      `<div class="acc-sw-sums"><span class="acc-pill">Total <b>${rupees(r.money.total)}</b></span>
+        <span class="acc-pill green">Paid <b>${rupees(r.money.paid)}</b></span><span class="acc-pill amber">Pending <b>${rupees(r.money.pending)}</b></span></div>`
+      : emptyState(`No GST in FY 20${r.financialYear}`)) + '</div>';
 }
