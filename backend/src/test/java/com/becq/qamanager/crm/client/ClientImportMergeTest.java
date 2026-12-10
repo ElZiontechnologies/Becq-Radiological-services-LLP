@@ -39,7 +39,7 @@ class ClientImportMergeTest {
 	@Test
 	void fileValuesWinAndBlanksKeepWhatIsStored() {
 		ClientForm form = ClientImportService.merged(stored(),
-				Map.of("name", "KG Hospital", "city", "Coimbatore", "phone", "0422 2200099"));
+				Map.of("name", "KG Hospital", "city", "Coimbatore", "phone", "0422 2200099"), null);
 		assertThat(form.phone()).isEqualTo("0422 2200099");
 		assertThat(form.email()).isEqualTo("office@kg.example");
 		assertThat(form.eloraInstituteId()).isEqualTo("TN-10231");
@@ -55,7 +55,7 @@ class ClientImportMergeTest {
 	@Test
 	void aKnownContactIsUpdatedInPlace() {
 		ClientForm form = ClientImportService.merged(stored(),
-				Map.of("name", "KG Hospital", "contact", "sample  contact a", "contactPhone", "9000010006"));
+				Map.of("name", "KG Hospital", "contact", "sample  contact a", "contactPhone", "9000010006"), null);
 		assertThat(form.contacts()).singleElement().satisfies(c -> {
 			assertThat(c.id()).isEqualTo(5L);
 			assertThat(c.phone()).isEqualTo("9000010006");
@@ -66,7 +66,7 @@ class ClientImportMergeTest {
 	@Test
 	void aNewContactIsAddedWithoutTakingPrimary() {
 		ClientForm form = ClientImportService.merged(stored(),
-				Map.of("name", "KG Hospital", "contact", "Demo Contact Six", "contactPhone", "9000010006"));
+				Map.of("name", "KG Hospital", "contact", "Demo Contact Six", "contactPhone", "9000010006"), null);
 		assertThat(form.contacts()).hasSize(2);
 		assertThat(form.contacts().get(1)).satisfies(c -> {
 			assertThat(c.id()).isNull();
@@ -76,8 +76,10 @@ class ClientImportMergeTest {
 	}
 
 	@Test
-	void aTypeInTheFileIsReadLikeANewRow() {
-		assertThat(ClientImportService.merged(stored(), Map.of("name", "KG Hospital", "type", "Scan centre")).type())
+	void aTypeInTheFileNeverMovesTheClientByItself() {
+		assertThat(ClientImportService.merged(stored(), Map.of("name", "KG Hospital", "type", "Scan centre"), null).type())
+			.isEqualTo("HOSPITAL");
+		assertThat(ClientImportService.merged(stored(), Map.of("name", "KG Hospital"), "DIAGNOSTIC_CENTRE").type())
 			.isEqualTo("DIAGNOSTIC_CENTRE");
 	}
 }

@@ -43,7 +43,12 @@ async function readFile(file) {
 
 /**
  * config: { kind, title, back, noun, endpoint, fields: [{ key, label, required, aliases }], columns: [[heading, row → html]],
- *           done: { href, label }, sample, hint }
+ *           done: { href, label }, sample, hint,
+ *           folders?: { into: { code, name } | null, blank: name of the folder a blank Type goes to ('' if none),
+ *                       create: name → Promise } }
+ * With folders (clients), Check says which folder the new rows go into: the folder the import was opened in, or each
+ * row's Type column. A Type that names no folder can be made into one there, and a registered client keeps its folder
+ * unless "Update and move" is chosen for it.
  */
 export function importWizard(box, config) {
   const required = config.fields.filter((f) => f.required);
@@ -86,6 +91,10 @@ export function importWizard(box, config) {
   const drop = $('[data-drop]', box);
   let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, manual }
   let runs = 0;     // counts checks, so only the latest one is drawn
+  const folders = config.folders || null;
+  // Inside a folder its new clients go there; the sheet's Type column decides only when the user says so.
+  let sheetType = false;
+  const sendWith = (body) => (folders ? { ...body, folder: folders.into?.code || null, sheetType: !folders.into || sheetType } : body);
 
   async function open(file) {
     try {
@@ -203,7 +212,7 @@ export function importWizard(box, config) {
     if (!records.length) refuse(null, `There are no ${config.noun}s under the heading row`);
     remember(config.kind, state.headers, state.mapping, state.how);
     const mine = ++runs;
-    const checked = await post(config.endpoint, { rows: records, dryRun: true });
+    const checked = await post(config.endpoint, sendWith({ rows: records, dryRun: true }));
     // Another file, sheet or heading row was chosen meanwhile.
     if (mine !== runs) return;
     // What to do with each row: add it, update the registered one, or leave it out.
@@ -220,7 +229,9 @@ export function importWizard(box, config) {
     const what = (r, i) => {
       if (r.ok) return `<span class="imp-do add">${icon('plus')}Add</span>`;
       if (r.duplicate && !r.updateError) {
-        return `<select data-plan="${i}" class="imp-plan ${plan[i]}"><option value="skip" ${plan[i] === 'skip' ? 'selected' : ''}>Skip</option><option value="update" ${plan[i] === 'update' ? 'selected' : ''}>Update it</option></select>`;
+        const opt = (v, label) => `<option value="${v}" ${plan[i] === v ? 'selected' : ''}>${esc(label)}</option>`;
+        return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'move' ? 'update' : plan[i]}">${opt('skip', 'Skip')}${opt('update', r.currentFolder ? `Update, stay in ${r.currentFolder}` : 'Update it')}${
+          folders && r.folder ? opt('move', `Update and move to ${r.folder}`) : ''}</select>`;
       }
       return `<span class="imp-do">Left out</span>`;
     };
@@ -234,8 +245,8 @@ export function importWizard(box, config) {
     };
     const sheetRow = (i) => state.rows[i]?.n ?? i + 1;
     const adding = count('add');
-    const updating = count('update');
-    result.innerHTML = `<h3 class="imp-h">Check</h3>
+    const updating = count('update') + count('move');
+    result.innerHTML = `<h3 class="imp-h">Check</h3>${folders ? folderNote(checked) : ''}
       <div class="imp-sum">
         <span class="badge green">${icon('plus')}${plural(checked.rows.filter((r) => r.ok).length, `new ${config.noun}`)}</span>
         ${dupes ? `<span class="badge blue">${icon('copy')}${dupes} already registered</span>` : ''}
@@ -254,6 +265,47 @@ export function importWizard(box, config) {
       drawResult(checked, records, plan);
     }));
     $('[data-import]', result).addEventListener('click', (e) => busy(e.target, () => save(records, plan)));
+    if (folders) wireFolderNote();
+  }
+
+  /* ---------- Folders (clients) ---------- */
+
+  /** Where the new rows go, how many into each folder, and the Types that name no folder yet. */
+  function folderNote(checked) {
+    const into = folders.into;
+    const hasType = state.mapping.includes('type');
+    const blank = folders.blank
+      ? (hasType ? `. A blank Type goes into <b>${esc(folders.blank)}</b>` : `. There is no Type column, so every new client goes into <b>${esc(folders.blank)}</b>`)
+      : '. A row with a blank Type is left out: open a folder and import there instead';
+    const where = !into
+      ? `Each new client goes into the folder its <b>Type</b> column names${blank}.`
+      : !hasType || !sheetType ? `Every new client goes into <b>${esc(into.name)}</b>.`
+        : `Each new client goes into the folder its <b>Type</b> column names. A blank Type goes into <b>${esc(into.name)}</b>.`;
+    const choice = into && hasType ? `<div class="imp-fold-pick" role="radiogroup" aria-label="Which folder">
+        <label class="check"><input type="radio" name="imp-fold" value="here" ${sheetType ? '' : 'checked'}> Put all in ${esc(into.name)}</label>
+        <label class="check"><input type="radio" name="imp-fold" value="sheet" ${sheetType ? 'checked' : ''}> Use the sheet's Type column</label></div>` : '';
+    const counts = new Map();
+    checked.rows.forEach((r) => { if (r.ok && r.folder) counts.set(r.folder, (counts.get(r.folder) || 0) + 1); });
+    const unknown = [...new Set(checked.rows.map((r) => r.unknownType).filter(Boolean))];
+    return `<div class="imp-fold">
+        <p>${icon('folder')}<span>${where}</span></p>${choice}
+        ${counts.size ? `<div class="imp-fold-counts">${[...counts].map(([name, n]) => `<span class="badge">${esc(name)} · ${n}</span>`).join('')}</div>` : ''}
+        ${unknown.map((t) => `<div class="note amber">${icon('alert')}<span>No folder is called <b>${esc(t)}</b>, so ${plural(checked.rows.filter((r) => r.unknownType === t).length, 'row')} cannot go in.</span>
+          <button type="button" class="btn sm" data-new-folder="${esc(t)}">Create folder “${esc(t.slice(0, 40))}”</button></div>`).join('')}
+      </div>`;
+  }
+
+  function wireFolderNote() {
+    $$('input[name="imp-fold"]', result).forEach((radio) => radio.addEventListener('change', () => {
+      sheetType = radio.value === 'sheet';
+      busy(null, check);
+    }));
+    $$('[data-new-folder]', result).forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+      const name = b.dataset.newFolder.replace(/\s+/g, ' ').trim().slice(0, 40);
+      await folders.create(name);
+      toast(`Folder ${name} created`);
+      await check();
+    })));
   }
 
   async function save(records, plan) {
@@ -261,8 +313,9 @@ export function importWizard(box, config) {
     plan.forEach((p, i) => {
       if (p === 'add') send.push({ ...records[i] });
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
+      if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });
-    const saved = await post(config.endpoint, { rows: send, dryRun: false });
+    const saved = await post(config.endpoint, sendWith({ rows: send, dryRun: false }));
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);
     const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`, saved.updated && `${saved.updated} updated`,

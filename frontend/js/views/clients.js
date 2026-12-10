@@ -191,7 +191,7 @@ function listPage(box, q) {
     e.preventDefault();
     const pop = importItem.closest('.dt-pop');
     if (pop) { pop.hidden = true; pop.previousElementSibling.setAttribute('aria-expanded', 'false'); }
-    openImport(panel, refresh);
+    openImport(panel, refresh, state.type);
   });
 }
 
@@ -246,7 +246,10 @@ const IMPORT = {
   kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
   fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
   hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
-  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
+  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')],
+    // A registered client shows the folder it is in; it stays there unless "Update and move" is chosen.
+    ['Folder', (r) => esc((r.duplicate ? r.currentFolder : r.folder) || '–')]],
+  folders: { create: (name) => post('/api/clients/folders', { name }) }
 };
 
 /** The import as a page of its own: only for an old link to #client-dashboard/import. */
@@ -255,12 +258,19 @@ function importPage(box) {
   importWizard(box, IMPORT);
 }
 
-/** The import opened inline, above the list; Close or Done puts the list back, Done with the new clients in it. */
-function openImport(panel, refresh) {
+/**
+ * The import opened inline, above the list; Close or Done puts the list back, Done with the new clients in it.
+ * Opened inside a folder, its new clients go into that folder; from All clients, each row's Type column decides.
+ */
+async function openImport(panel, refresh, code) {
   const close = () => { panel.innerHTML = ''; panel.hidden = true; };
+  // The folders as they are now: an office folder's name, and whether Hospital (where a blank Type goes) is still there.
+  await loadFolders();
   panel.hidden = false;
   importWizard(panel, {
     ...IMPORT, inline: true, done: { label: 'Done' }, onClose: close,
+    title: code ? `Import clients into ${CLIENT_TYPES[code] || code}` : IMPORT.title,
+    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank: CLIENT_TYPES.HOSPITAL || '' },
     onDone: () => { close(); refresh(); }
   });
   panel.scrollIntoView({ block: 'nearest' });
