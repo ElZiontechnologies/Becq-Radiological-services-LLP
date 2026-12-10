@@ -12,6 +12,7 @@ import { feedbackPage } from './views/feedback.js';
 import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
+import { selectSearch } from './select-search.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -175,6 +176,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   tidyTables($('#view'));
   scrubber($('#view'));
   dateFields(document.body);
+  selectSearch();
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */

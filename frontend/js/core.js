@@ -1,5 +1,5 @@
 /* Helpers shared by the app shell and the CRM pages. */
-import { pageNumbers } from './pages.js';
+import { blockOf, pageWindow } from './pages.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -272,23 +272,65 @@ export const PAGE_SIZE = 10;
 
 
 /**
- * Page numbers between Previous / Next arrows (no rows-per-page switch: a list shows its fixed page size). Always shown
- * under a list that has rows, so every list looks the same; on a single page the arrows are simply greyed out. Nothing
- * for an empty list. `go` names the buttons' page attribute; `count` adds "shown so far / total" at the right end.
+ * Page numbers in blocks of seven (1–7, 8–14 …) with the first and last page beside them and a '…' button for each
+ * run skipped; '…' shows the block before or after without changing page (see pages.js). No Previous / Next arrows,
+ * no rows-per-page switch. Every number is rendered once, and '…' only hides and shows them, so the click handlers a
+ * view puts on its page buttons keep working. Nothing for an empty list. `go` names the buttons' page attribute;
+ * `count` adds "shown so far / total" at the right end.
  */
 export function pager(r, { go = 'data-go', count = false } = {}) {
   if (!r.total) return '';
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
-  const step = (to, label, off, cls) => `<button type="button" class="pager-step ${cls}" ${go}="${to}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon('arrow')}</button>`;
-  const nav = `<nav class="pager-nav" aria-label="Pages">
-      ${step(r.page - 1, 'Previous page', r.page <= 1, 'prev')}
-      ${pageNumbers(r.page, pages).map((n) => n === '…' ? '<span class="pager-gap" aria-hidden="true">…</span>' :
-        `<button type="button" class="pager-num${n === r.page ? ' on' : ''}" ${go}="${n}" ${n === r.page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
-      ${step(r.page + 1, 'Next page', r.page >= pages, 'next')}</nav>`;
+  const page = Math.min(pages, Math.max(1, Number(r.page) || 1));
+  const w = pageWindow(blockOf(page, pages), pages);
+  const num = (n) => `<button type="button" class="pager-num${n === page ? ' on' : ''}" ${go}="${n}" data-pager-n="${n}"${n === page ? ' aria-current="page"' : ''}${pageShown(w, n, pages) ? '' : ' hidden'}>${n}</button>`;
+  const gap = (side) => {
+    const to = w[side];
+    return `<button type="button" class="pager-gap" data-pager-gap="${side}"${to === null ? ' hidden' : ` data-pager-block="${to}" title="${gapTitle(to, pages)}"`}>…</button>`;
+  };
+  const numbers = [];
+  for (let n = 1; n <= pages; n++) {
+    if (n === pages && pages > 1) numbers.push(gap('after'));
+    numbers.push(num(n));
+    if (n === 1 && pages > 1) numbers.push(gap('before'));
+  }
+  const nav = `<nav class="pager-nav" aria-label="Pages" data-pager-pages="${pages}">${numbers.join('')}</nav>`;
   const first = (r.page - 1) * r.pageSize + 1;
   const last = Math.min(r.total, r.page * r.pageSize);
   const shown = count ? `<span class="pager-count" title="${first}–${last} of ${r.total}">${last}/${r.total}</span>` : '';
   return `<div class="pager">${nav}${shown}</div>`;
+}
+const pageShown = (w, n, pages) => n === 1 || n === pages || (n >= w.start && n <= w.end);
+const gapTitle = (block, pages) => {
+  const w = pageWindow(block, pages);
+  return `Show pages ${w.start}–${w.end}`;
+};
+/** A '…' in any pager: show the block it leads to. The page itself does not change, so nothing is fetched. */
+function showPageBlock(nav, block) {
+  const pages = Number(nav.dataset.pagerPages);
+  if (!pages) return;
+  const w = pageWindow(block, pages);
+  nav.querySelectorAll('[data-pager-n]').forEach((b) => { b.hidden = !pageShown(w, Number(b.dataset.pagerN), pages); });
+  nav.querySelectorAll('[data-pager-gap]').forEach((g) => {
+    const to = w[g.dataset.pagerGap];
+    g.hidden = to === null;
+    if (to === null) { g.removeAttribute('data-pager-block'); g.removeAttribute('title'); }
+    else { g.dataset.pagerBlock = String(to); g.title = gapTitle(to, pages); }
+  });
+}
+// Once per page, even if this module is loaded twice (a hot reload): two listeners would each step a block.
+if (typeof document !== 'undefined' && !document.documentElement.hasAttribute('data-pager-wired')) {
+  document.documentElement.setAttribute('data-pager-wired', '');
+  document.addEventListener('click', (e) => {
+    const g = e.target instanceof Element ? e.target.closest('.pager-gap[data-pager-block]') : null;
+    const nav = g?.closest('.pager-nav[data-pager-pages]');
+    if (!nav) return;
+    e.preventDefault();
+    const side = g.dataset.pagerGap;
+    showPageBlock(nav, Number(g.dataset.pagerBlock));
+    const again = nav.querySelector(`[data-pager-gap="${side}"]:not([hidden])`);
+    (again || nav.querySelector('[data-pager-n]:not([hidden])'))?.focus({ preventScroll: true });
+  });
 }
 export const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v === null || v === undefined || v === '' ? '–' : esc(v)}</dd></div>`).join('')}</dl>`;
 

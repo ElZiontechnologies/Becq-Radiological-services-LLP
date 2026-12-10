@@ -88,7 +88,8 @@ async function users(host, me) {
     : u.modules.length ? u.modules.map((k) => (opts.modules.find((m) => m.key === k) || { label: k }).label).join(', ') : 'Dashboard and My work only';
   host.innerHTML = `<div class="note">${esc('Administrators see everything. For everyone else, tick the modules they may open: the others are hidden and refused. Dashboard and Staff Management → My work are always available.')}</div>
     <div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add user</button></div>` +
-    '<div class="wide-list">' + table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', 'Actions'], list.map((u) => `<tr>
+    // The lists' table look (css/lists.css), without their buttons.
+    '<div class="wide-list vx-table">' + table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', 'Actions'], list.map((u) => `<tr>
       <td><b>${esc(u.name)}</b><div class="sub mono">${esc(u.username)}</div></td><td>${esc(roleName(u.role))}</td>
       <td class="sub">${esc(moduleNames(u))}</td><td>${esc(u.lastLoginAt ? fmtTime(u.lastLoginAt) : 'Never')}</td>
       <td>${u.active ? badge(u.locked ? 'Locked' : 'Active', u.locked ? 'amber' : 'green') : badge('Disabled', 'grey')}</td>

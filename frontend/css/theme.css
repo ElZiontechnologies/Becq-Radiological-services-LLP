@@ -230,7 +230,7 @@ html[data-theme="dark"] #view :is(.dt, .tbl) tbody tr:has(td.row-tick input:chec
 
 /* ---------- Pager: at the right end, the count (16/100) and then the arrows and page numbers ---------- */
 #view .pager { display: flex; justify-content: flex-end; flex-wrap: wrap; align-items: center; padding: 8px 2px 2px; gap: 12px; font-size: 11.5px; }
-/* Previous / Next as framed squares, the numbers between them plain, this page filled ink; '…' marks skipped pages. */
+/* Page numbers plain, this page filled ink, seven at a time; '…' buttons step to the other blocks. */
 #view .pager-nav { display: inline-flex; align-items: center; gap: 4px; }
 #view.vx .pager-num, #view .pager-num {
   min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 12.5px;
@@ -238,18 +238,18 @@ html[data-theme="dark"] #view :is(.dt, .tbl) tbody tr:has(td.row-tick input:chec
   transition: background-color 140ms cubic-bezier(.32, .72, 0, 1), color 140ms, transform 140ms cubic-bezier(.32, .72, 0, 1);
 }
 #view.vx .pager-num:hover:not(.on), #view .pager-num:hover:not(.on) { background: #f2f2f4; color: var(--t-ink); }
-#view :is(.pager-num, .pager-step):active:not(:disabled, .on) { transform: scale(.94); }
+#view .pager-num:active:not(:disabled, .on) { transform: scale(.94); }
 #view.vx .pager-num.on, #view .pager-num.on { background: var(--t-ink); border-color: var(--t-ink); color: #fff; cursor: default; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
-#view .pager-gap { display: grid; place-items: center; min-width: 22px; height: 30px; color: var(--t-mute, #71717a); font-size: 12.5px; user-select: none; }
-#view .pager-step {
-  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--t-line); border-radius: 8px;
-  background: var(--t-card); color: var(--t-ink); cursor: pointer; box-shadow: var(--t-shadow); transition: background-color .15s, opacity .15s, transform 140ms;
+/* '…' is a button: it shows the next (or previous) seven page numbers without changing page. */
+#view .pager-gap {
+  display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--t-mute, #71717a); font: inherit; font-size: 13px; letter-spacing: .5px; cursor: pointer; user-select: none;
+  transition: background-color 140ms cubic-bezier(.32, .72, 0, 1), color 140ms, transform 140ms cubic-bezier(.32, .72, 0, 1);
 }
-#view .pager-step .ic { width: 14px; height: 14px; }
-#view .pager-step.prev .ic { rotate: 180deg; }
-#view .pager-step:hover:not(:disabled) { background: var(--t-hover); }
-#view .pager-step:disabled { opacity: .4; cursor: default; box-shadow: none; }
-#view :is(.pager-step, .pager-num):focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+#view .pager-gap:hover { background: #f2f2f4; color: var(--t-ink); }
+#view .pager-gap:active { transform: scale(.94); }
+#view :is(.pager-num, .pager-gap)[hidden] { display: none; }
+#view :is(.pager-gap, .pager-num):focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
 /* How many are shown so far out of all (16/100), just left of the page numbers. */
 #view .pager-count { order: -1; font-size: 11.5px; color: var(--t-mute, #71717a); font-variant-numeric: tabular-nums; }
 

@@ -3,7 +3,7 @@
    card; a hovered row turns light grey and nothing else moves.
    Scoped to #view.vx (js/list-fx.js), so other modules keep their own style. */
 
-#view.vx {
+#view.vx, #view .vx-table {
   --text: #18181b; --text-2: #3f3f46; --mute: #71717a; --line: #e7e7ea; --line-2: #f0f0f2; --paper: #fff; --canvas: #fafafa;
   --accent: #18181b; --accent-soft: #f2f2f4; --accent-line: #e4e4e7;
 }
@@ -49,34 +49,34 @@
 
 /* ---------- Tables (laptop and up): one white card ---------- */
 @media (min-width: 641px) {
-  #view.vx .tbl-wrap { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
-  #view.vx .tbl { border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+  :is(#view.vx, #view .vx-table) .tbl-wrap { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
+  :is(#view.vx, #view .vx-table) .tbl { border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
 
-  #view.vx .tbl th {
+  :is(#view.vx, #view .vx-table) .tbl th {
     background: var(--canvas); color: var(--mute); border: 0; border-bottom: 1px solid var(--line);
     padding-top: 11px; padding-bottom: 11px; font-size: 12px; font-weight: 550; letter-spacing: .01em;
   }
-  #view.vx .tbl th .dt-grip::after { background: transparent; }
-  #view.vx .tbl th:hover .dt-grip::after { background: #e4e4e7; }
-  #view.vx .tbl th .dt-grip:hover::after { background: #a1a1aa; }
+  :is(#view.vx, #view .vx-table) .tbl th .dt-grip::after { background: transparent; }
+  :is(#view.vx, #view .vx-table) .tbl th:hover .dt-grip::after { background: #e4e4e7; }
+  :is(#view.vx, #view .vx-table) .tbl th .dt-grip:hover::after { background: #a1a1aa; }
 
-  #view.vx .tbl td {
+  :is(#view.vx, #view .vx-table) .tbl td {
     --cell: var(--paper);
     background: var(--cell); border: 0; border-top: 1px solid var(--line-2); padding-top: 13px; padding-bottom: 13px;
     transition: background-color .12s;
   }
-  #view.vx .tbl tbody tr:first-child td { border-top: 0; }
-  #view.vx .tbl :is(th, td) { border-right: 0; }
-  #view.vx .tbl tbody td:first-child { box-shadow: none; }
+  :is(#view.vx, #view .vx-table) .tbl tbody tr:first-child td { border-top: 0; }
+  :is(#view.vx, #view .vx-table) .tbl :is(th, td) { border-right: 0; }
+  :is(#view.vx, #view .vx-table) .tbl tbody td:first-child { box-shadow: none; }
 
-  #view.vx .tbl tbody tr:hover td, #view.vx .cd-list .tbl tbody tr:hover td { background: var(--canvas); }
-  #view.vx .tbl tbody tr:has(.pick input:checked) td { --cell: #f4f4f5; }
-  #view.vx .tbl tbody tr.cd-off td { --cell: #fcfcfc; }
+  :is(#view.vx, #view .vx-table) .tbl tbody tr:hover td, #view.vx .cd-list .tbl tbody tr:hover td { background: var(--canvas); }
+  :is(#view.vx, #view .vx-table) .tbl tbody tr:has(.pick input:checked) td { --cell: #f4f4f5; }
+  :is(#view.vx, #view .vx-table) .tbl tbody tr.cd-off td { --cell: #fcfcfc; }
 
-  #view.vx .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; text-decoration: none; }
-  #view.vx .tbl td a:not(.btn, .ra-btn):hover { text-decoration: none; }
-  #view.vx .tbl :is(td:first-child, td.row-tick + td) a:not(.btn, .ra-btn), #view.vx .tbl :is(td:first-child, td.row-tick + td) b { font-weight: 600; }
-  #view.vx .tbl td small { color: var(--mute); font-weight: 400; }
+  :is(#view.vx, #view .vx-table) .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; text-decoration: none; }
+  :is(#view.vx, #view .vx-table) .tbl td a:not(.btn, .ra-btn):hover { text-decoration: none; }
+  :is(#view.vx, #view .vx-table) .tbl :is(td:first-child, td.row-tick + td) a:not(.btn, .ra-btn), :is(#view.vx, #view .vx-table) .tbl :is(td:first-child, td.row-tick + td) b { font-weight: 600; }
+  :is(#view.vx, #view .vx-table) .tbl td small { color: var(--mute); font-weight: 400; }
 }
 
 /* ---------- Equipment Register: notched hospital cards ----------
@@ -153,3 +153,11 @@
 @media (prefers-reduced-motion: reduce) {
   #view.vx :is(.btn, .tbl td, .seg button, .hcard-cover, a.hcard-go) { transition: none; }
 }
+
+/* Import from Excel, opened inline above a list (Client Dashboard) instead of on a page of its own */
+.imp-inline { margin: 12px 0 16px; padding: 16px 18px; border: 1px solid var(--line, #e7e7ea); border-radius: 14px; background: var(--paper, #fff); animation: imp-open .3s cubic-bezier(.2, .9, .25, 1) both; }
+.imp-inline[hidden] { display: none; }
+.imp-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.imp-inline-head b { font-size: 15px; }
+@keyframes imp-open { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .imp-inline { animation: none; } }

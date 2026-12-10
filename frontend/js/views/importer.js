@@ -50,7 +50,11 @@ export function importWizard(box, config) {
   const byKey = (key) => config.fields.find((f) => f.key === key);
   // A small sheet drawn in CSS: a green heading row, rows of cells, and the upload arrow on its corner.
   const art = `<span class="imp-art" aria-hidden="true"><span class="imp-sheet">${'<i></i>'.repeat(12)}</span><span class="imp-badge">${icon('upload')}</span></span>`;
-  box.innerHTML = pageHead(config.title, `<a class="btn" href="${config.back}">Back</a>`) +
+  // Inline (config.inline): a panel on the list itself, with Close, instead of a page of its own.
+  const head = config.inline
+    ? `<div class="imp-inline-head"><b>${esc(config.title)}</b><button type="button" class="btn sm" data-imp-close>Close</button></div>`
+    : pageHead(config.title, `<a class="btn" href="${config.back}">Back</a>`);
+  box.innerHTML = head +
     `<div class="imp">
       <div class="imp-start">
         <label class="imp-drop" data-drop>
@@ -268,11 +272,16 @@ export function importWizard(box, config) {
         <span class="imp-done-ic">${icon(failed.length ? 'alert' : 'check')}</span>
         <div><b>${esc(parts.join(' · ') || 'Nothing was imported')}</b>
         ${failed.length ? `<p>${failed.map((r) => esc(`${r.name || r.serialNo || `Row ${r.row}`}: ${r.error}`)).join('<br>')}</p>` : '<p>Everything in the file is in the system now.</p>'}
-        <div class="actions"><a class="btn pri" href="${config.done.href}">${esc(config.done.label)}</a><button class="btn" data-again>Import another file</button></div></div>
+        <div class="actions">${config.inline ? `<button type="button" class="btn pri" data-imp-finish>${esc(config.done.label)}</button>` : `<a class="btn pri" href="${config.done.href}">${esc(config.done.label)}</a>`}<button class="btn" data-again>Import another file</button></div></div>
       </div>`;
     $('[data-again]', result).addEventListener('click', () => importWizard(box, config));
+    const finish = $('[data-imp-finish]', result);
+    if (finish) finish.addEventListener('click', () => config.onDone());
     toast(parts.join(' · ') || 'Nothing was imported');
   }
+
+  const closeKey = $('[data-imp-close]', box);
+  if (closeKey) closeKey.addEventListener('click', () => config.onClose());
 
   /* ---------- Getting the file ---------- */
   $('[data-file]', box).addEventListener('change', (e) => { const [file] = e.target.files; if (file) open(file); e.target.value = ''; });

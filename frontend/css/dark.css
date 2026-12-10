@@ -29,7 +29,7 @@ html[data-theme="dark"] ::selection { background: #3f3f46; }
 /* The sign-in page sets its own dark colours in css/login.css. */
 
 /* Component variables that are set on their own block */
-html[data-theme="dark"] #view.vx {
+html[data-theme="dark"] #view.vx, html[data-theme="dark"] #view .vx-table {
   --text: #f4f4f5; --text-2: #d4d4d8; --mute: #a1a1aa; --line: #27272a; --line-2: #1f1f22; --paper: #141416; --canvas: #18181b;
   --accent: #f4f4f5; --accent-soft: #232326; --accent-line: #2e2e32;
 }
@@ -218,8 +218,8 @@ html[data-theme="dark"] #view.theme .dash .dash-filter :where(select, input):foc
   html[data-theme="dark"] #view.theme .tbl tbody tr:hover td, html[data-theme="dark"] #view.theme .cd-list .tbl tbody tr:hover td { background: #1c1c1f; }
   html[data-theme="dark"] #view.theme .tbl tbody tr.cd-off td { --cell: #111113; }
   html[data-theme="dark"] #view.theme .tbl tbody tr:hover .cd-units { background: #27272a; }
-  html[data-theme="dark"] #view.vx .tbl tbody tr:has(.pick input:checked) td { --cell: #232326; }
-  html[data-theme="dark"] #view.vx .tbl tbody tr.cd-off td { --cell: #111113; }
+  html[data-theme="dark"] :is(#view.vx, #view .vx-table) .tbl tbody tr:has(.pick input:checked) td { --cell: #232326; }
+  html[data-theme="dark"] :is(#view.vx, #view .vx-table) .tbl tbody tr.cd-off td { --cell: #111113; }
 }
 html[data-theme="dark"] #view.theme :is(.cd-units, .cd-code) { background: #202023; }
 
@@ -233,7 +233,7 @@ html[data-theme="dark"] #view.theme .sch-board { --tile: #18181b; --tile-soft: #
 html[data-theme="dark"] #view.theme .sch-tile:hover { background: #232326; }
 html[data-theme="dark"] #view.theme .st-top { background: rgb(10 10 10 / 92%); }
 html[data-theme="dark"] #view.theme .st-nav .done i { background: #202023; }
-html[data-theme="dark"] #view.vx .pager-num:hover:not(.on), html[data-theme="dark"] #view .pager-num:hover:not(.on) { background: #202023; }
+html[data-theme="dark"] #view.vx .pager-num:hover:not(.on), html[data-theme="dark"] #view .pager-num:hover:not(.on), html[data-theme="dark"] #view .pager-gap:hover { background: #202023; }
 html[data-theme="dark"] #view.vx .pager-num.on, html[data-theme="dark"] #view .pager-num.on { background: var(--t-green); border-color: var(--t-green); color: #0a0a0a; }
 html[data-theme="dark"] #view.theme .hcard-cover::before { color: rgb(255 255 255 / 4%); }
 
