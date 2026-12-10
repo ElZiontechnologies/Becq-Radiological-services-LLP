@@ -15,3 +15,6 @@
 .srf-doc :is(td, th) { border: 1px solid #999; padding: 4px 8px; vertical-align: top; }
 .srf-doc p { margin: 0 0 6px; white-space: pre-wrap; }
 .srf-doc img { max-width: 100%; }
+/* An SRF number reads as a link wherever it is listed, the dashboard included. */
+#view .srf-no, .dash .rq-title b.srf-no { flex: none; color: #2563eb; }
+html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b.srf-no { color: #60a5fa; }

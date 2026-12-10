@@ -46,7 +46,7 @@ async function listPage(box) {
     page = Math.min(Math.max(1, page), Math.ceil(items.length / PAGE_SIZE));
     const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status', 'Actions'], rows.map((s) => `<tr>
-      <td class="nw"><a href="#srf/${s.id}"><b>${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
+      <td class="nw"><a href="#srf/${s.id}"><b class="srf-no">${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
       <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td><td class="act-cell">${pdfLink(s.id, 'Preview')}</td></tr>`))}</div>` +
       pager({ total: items.length, pageSize: PAGE_SIZE, page });
     onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); });
