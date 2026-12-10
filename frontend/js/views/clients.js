@@ -1,7 +1,7 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
   $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
+  fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
 import { importWizard } from './importer.js';

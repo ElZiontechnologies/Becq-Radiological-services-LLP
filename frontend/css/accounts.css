@@ -53,31 +53,35 @@
 .sw-doc { --sw-blue: #2f6fe8; font-family: inherit; color: #1b1b1b; }
 .sw-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 12px; border-bottom: 1.5px solid var(--sw-blue); }
 .sw-brand { display: flex; flex-direction: column; gap: 10px; }
-.sw-logo { width: 84px; height: 84px; display: grid; place-items: center; overflow: hidden; }
-.sw-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.sw-logo { width: 96px; height: 96px; }
+.sw-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sw-title { font-size: 13px; font-weight: 700; letter-spacing: .22em; color: #444; }
 .sw-company { text-align: right; }
 .sw-company h1 { font-size: 21px; font-weight: 800; text-transform: uppercase; margin: 0 0 4px; }
 .sw-company p { margin: 0; font-size: 12.5px; color: #333; }
 .sw-company .sw-gstin { font-size: 11.5px; color: #555; }
 .sw-company .sw-gstin b { color: #111; }
-.sw-parties { display: grid; grid-template-columns: 1fr 1fr auto; gap: 24px; padding: 14px 0; }
+.sw-parties { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, max-content); gap: 28px; padding: 14px 0 16px; }
 .sw-doc i { color: #999; font-style: normal; }
 .sw-bill h4 { font-size: 12px; margin: 0 0 6px; }
 .sw-bill b { display: block; font-size: 14px; margin-bottom: 2px; }
 .sw-bill p { margin: 0; font-size: 13px; color: #333; }
-.sw-keys { margin: 0; display: grid; gap: 3px; min-width: 300px; }
-.sw-keys > div { display: grid; grid-template-columns: 1fr auto; gap: 18px; }
-.sw-keys dt { text-align: right; font-weight: 700; font-size: 12.5px; }
-.sw-keys dd { margin: 0; text-align: right; font-weight: 700; font-size: 12.5px; min-width: 110px; }
+.sw-keys { margin: 0; display: grid; grid-template-columns: auto auto; gap: 3px 14px; align-content: start; }
+.sw-keys > div { display: contents; }
+.sw-keys dt { text-align: right; font-weight: 600; font-size: 12.5px; color: #444; white-space: nowrap; }
+.sw-keys dd { margin: 0; text-align: right; font-weight: 700; font-size: 12.5px; white-space: nowrap; }
 .sw-items { width: 100%; border-collapse: collapse; }
 .sw-items th { background: var(--sw-blue); color: #fff; text-align: left; font-size: 12.5px; font-weight: 700; padding: 6px 8px; }
 .sw-items td { padding: 6px 8px; border-bottom: 1px solid #cfdcf5; vertical-align: top; font-size: 13px; }
 .sw-items td small { display: block; color: #666; font-size: 11.5px; }
 .sw-items .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sw-items .sw-sac { text-align: right; width: 120px; }
-.sw-items th:first-child, .sw-items td:first-child { width: 40px; }
-.sw-totals { display: flex; justify-content: flex-end; }
+.sw-items .sw-sac { text-align: right; width: 90px; }
+.sw-items th:first-child, .sw-items td:first-child { width: 32px; }
+.sw-items th:last-child, .sw-items td:last-child { width: 120px; text-align: right; }
+.sw-items tr { break-inside: avoid; }
+.sw-totals { display: flex; justify-content: flex-end; margin-top: 4px; }
+/* Totals, words, amount payable and the footer stay together, never split across two pages. */
+.sw-end { break-inside: avoid; }
 .sw-totals dl { margin: 0; min-width: 300px; }
 .sw-totals dl > div { display: flex; justify-content: space-between; gap: 20px; padding: 4px 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .sw-totals dl > div:first-child { font-weight: 700; border-bottom: 1px solid #cfdcf5; }
@@ -94,7 +98,7 @@
 .sw-sign { text-align: right; font-size: 12px; color: #444; }
 .sw-sign p { margin: 0; }
 .sw-sign .sw-signatory { margin-top: 56px; }
-.sw-page { margin-top: 40px; font-size: 11px; font-weight: 600; color: #333; }
+.sw-page { margin-top: 28px; padding-top: 8px; border-top: 1px solid #e3e8f2; font-size: 10.5px; color: #666; text-align: center; }
 
 @media (max-width: 720px) {
   .sw-head, .sw-parties, .sw-foot { display: block; }
@@ -105,6 +109,8 @@
 }
 @media print {
   body.printing #print .sw-items th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* The app's grey page background must not show under a short document. */
+  html:has(body.printing #print .sw-doc), body.printing:has(#print .sw-doc) { background: #fff !important; }
 }
 
 /* ---------- Invoices laid out like Swipe: list, side panel, viewer and form ---------- */
@@ -116,6 +122,19 @@
 .acc-sw-status button.on { color: var(--brand-blue); border-bottom-color: var(--brand-blue); font-weight: 600; }
 .acc-sw-listhead .acc-action { padding-bottom: 8px; }
 .acc-sw-list .acc-filters select { flex: 0 0 auto; }
+.acc-gst-card { padding-top: 18px; }
+.acc-gst-card > .filters { margin-top: 0; }
+.acc-gst-card .acc-empty { border: 0; padding: 40px 16px; }
+.acc-filters .toggle a { white-space: nowrap; }
+@media (max-width: 720px) {
+  /* As labelled cards, amounts read left to right like the other fields, labels included. */
+  #view :is(.acc-gst, .acc-out) .tbl :is(td, th) { text-align: left; }
+  .acc-gst-card .acc-filters .toggle { overflow-x: auto; max-width: 100%; }
+  /* Cancel on its own line, the three save buttons sharing the next one. */
+  .acc-sw .acc-sw-bar { flex-wrap: wrap; }
+  .acc-sw .acc-sw-bar .grow { flex: 0 0 100%; height: 0; }
+  .acc-sw .acc-sw-bar .btn:not(:first-child) { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+}
 .acc-invoices td small { display: block; color: var(--mut); font-size: 12px; margin-top: 2px; }
 .acc-invoices th small { display: block; font-size: 11px; font-weight: 400; color: var(--mut); }
 .acc-invoices tbody tr { cursor: pointer; }
@@ -125,6 +144,18 @@
 .acc-invoices small.acc-since { color: var(--red); font-size: 11.5px; }
 .acc-invoices .acc-sw-more { width: 44px; text-align: right; }
 .acc-invoices th:first-child { text-align: left; }
+/* Tick boxes on the left: several invoices printed to one PDF, or several drafts deleted. */
+.acc-invoices :is(th, td):first-child { width: 44px; padding-right: 0; }
+.acc-pick { width: 16px; height: 16px; margin: 0; accent-color: var(--brand-blue); cursor: pointer; vertical-align: middle; }
+.acc-invoices tbody tr.picked td { background: var(--blue-bg); }
+.acc-bulk { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--blue-bg); }
+.acc-bulk b { margin-right: auto; font-weight: 600; }
+.acc-bulk[hidden] { display: none; }
+.acc-bulk .btn:disabled { opacity: .5; cursor: not-allowed; }
+@media print {
+  body.printing #print .acc-batch-page { break-after: page; }
+  body.printing #print .acc-batch-page:last-child { break-after: auto; }
+}
 .acc-sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 .acc-sort span { font-size: 10px; color: var(--mut); }
 .acc-sort.on span { color: var(--brand-blue); }
@@ -156,6 +187,8 @@
 .acc-dr-tabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--brand-blue); }
 .acc-dr-body { flex: 1; overflow: auto; padding: 18px 20px 28px; display: grid; gap: 14px; align-content: start; }
 .acc-dr-body > div { display: grid; gap: 14px; }
+/* A note is running text: its link stays in the sentence, not on a row of its own. */
+.acc-dr-body > .note { display: block; margin: 0; }
 .acc-dr-body > div[hidden] { display: none; }
 .acc-dr-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
 .acc-dr-who { display: flex; gap: 16px; align-items: flex-start; }
@@ -219,13 +252,17 @@
 .acc-sw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
 .acc-sw-bottom { align-items: stretch; }
 /* The left column ends on the same line as the right one; the Terms card takes the spare height */
-.acc-sw-left { grid-template-rows: auto 1fr; }
+/* Notes and terms keep their own height; the right column's cards no longer stretch the terms box. */
+.acc-sw-left { grid-template-rows: auto auto; align-content: start; }
+/* Grid children may shrink below their content, so the wide items table scrolls inside its card on a phone. */
+.acc-sw > *, .acc-sw-card > *, .acc-sw-row > * { min-width: 0; }
 .acc-sw-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; display: grid; gap: 12px; min-width: 0; }
 .acc-sw-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .acc-sw-cardhead > b i { color: var(--red); font-style: normal; }
 .acc-sw-cardhead a { color: var(--brand-blue); text-decoration: none; font-weight: 500; }
 .acc-sw-customer { background: #f5f8fe; border-color: #dbe5f6; }
-.acc-sw-customer > .f > label { display: none; }
+/* The customer search has the card's title as its label; the service request keeps its own label. */
+.acc-sw-customer > .f:has([data-client]) > label { display: none; }
 .acc-sw-who { display: flex; gap: 12px; align-items: center; }
 .acc-sw-who:empty { display: none; }
 .acc-sw-who .acc-avatar { width: 38px; height: 38px; font-size: 13px; }
@@ -236,17 +273,10 @@
 .acc-sw-wide { grid-column: 1 / -1; }
 .acc-sw-items { background: #f5f8fe; border-color: #dbe5f6; }
 .acc-sw-tools { display: flex; align-items: center; gap: 16px; }
-.form .acc-sw-rate, .form .acc-sw-alldisc, .form .acc-switch { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
+.form .acc-sw-rate, .form .acc-sw-alldisc { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
 .form .acc-sw-rate { font-size: 13.5px; font-weight: 500; color: var(--fg); }
 .form .acc-sw-rate input { width: 86px; text-align: right; }
-.form .acc-switch { position: relative; font-size: 13.5px; font-weight: 600; color: var(--fg); cursor: pointer; user-select: none; }
-.acc-sw-tools .acc-switch { padding-left: 16px; border-left: 1px solid #dbe5f6; }
-.form .acc-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.acc-switch span { display: inline-block; flex: none; width: 40px; height: 22px; border-radius: 999px; background: #cfd3da; position: relative; transition: background .18s; }
-.acc-switch span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .18s; }
-.acc-switch input:checked + span { background: var(--brand-blue); }
-.acc-switch input:checked + span::after { transform: translateX(18px); }
-.acc-switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--blue-soft); }
+.acc-sw-tools .acc-gsttype { padding-left: 16px; border-left: 1px solid #dbe5f6; font-size: 13.5px; font-weight: 600; color: var(--fg); white-space: nowrap; }
 .acc-sw-items .acc-lines { background: #fff; margin: 0; }
 .acc-sw-items .acc-lines table { min-width: 980px; table-layout: fixed; }
 /* One width per column, so the headings, inputs and amounts sit on the same lines in every row */
@@ -290,6 +320,4 @@
   .acc-dr-big { font-size: 26px; }
 }
 
-/* Business details */
-.acc-company .acc-pre { white-space: pre-line; }
 .acc-sw-bankbox a, .note a, .acc-dr-rows a { color: var(--brand-blue); }

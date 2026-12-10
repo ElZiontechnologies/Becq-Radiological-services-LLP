@@ -127,8 +127,17 @@ public class ReportService implements OutstandingProvider {
 		for (String key : List.of("invoices", "creditNotes", "debitNotes")) {
 			totals.put(key, months.stream().mapToLong(row -> ((Number) row.get(key)).longValue()).sum());
 		}
+		// Money of the year's issued invoices, as the Invoices tab shows it: total after notes, paid (with TDS) and pending.
+		Map<String, Object> money = jdbc.sql("SELECT coalesce(sum(i.total + " + Books.DEBITS + " - " + Books.CREDITS
+				+ "), 0) AS \"total\", coalesce(sum(" + Books.SETTLED + "), 0) AS \"paid\", coalesce(sum(" + Books.BALANCE
+				+ "), 0) AS \"pending\" FROM invoice i WHERE i.status = 'ISSUED' AND i.invoice_date BETWEEN :from AND :to")
+			.param("from", from)
+			.param("to", to)
+			.query(JsonRow.MAPPER)
+			.single();
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("financialYear", fy);
+		result.put("money", money);
 		result.put("current", InvoiceMath.financialYear(today.date()));
 		result.put("months", months);
 		result.put("totals", totals);
