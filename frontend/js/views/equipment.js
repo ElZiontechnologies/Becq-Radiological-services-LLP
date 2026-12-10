@@ -27,7 +27,10 @@ export function equipmentPage(box, { params, query: q }) {
     const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
     formPage(box, null, client, settings.qaFrequencyMonths);
   });
-  if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/equipment/${encodeURIComponent(id)}`), null));
+  if (id && action === 'edit') return load(box, async () => {
+    const [machine, settings] = await Promise.all([get(`/api/equipment/${encodeURIComponent(id)}`), get('/api/crm/settings')]);
+    formPage(box, machine, null, settings.qaFrequencyMonths);
+  });
   if (id && action === 'scan') return machineScanPage(box, id);
   if (id) return load(box, () => machinePage(box, id));
   return listPage(box, q);
@@ -393,7 +396,7 @@ function formPage(box, machine, client, months) {
     </fieldset>
     <fieldset><legend>QA</legend>
       ${field('lastQaDate', 'Last QA date', input('lastQaDate', m.lastQaDate, `type="date" max="${today()}" ${machine ? 'disabled' : ''}`), { hint: machine ? 'Only an authorised QA report changes this' : 'From old records. Leave empty if never tested' })}
-      ${field('qaFrequencyMonths', 'QA every (months)', input('qaFrequencyMonths', m.qaFrequencyMonths, 'type="number" min="1" max="60" step="1"'))}
+      <input type="hidden" name="qaFrequencyMonths" value="${esc(months)}">
       <div class="f"><label>Next due</label><div class="computed" data-next aria-live="polite"></div></div>
     </fieldset>`, machine ? 'Save changes' : 'Save machine', back);
 
@@ -442,7 +445,6 @@ function formPage(box, machine, client, months) {
   onSave(form, {
     path: 'equipment-register',
     save: async (values) => {
-      if (!/^\d*$/.test(values.qaFrequencyMonths || '')) refuse('qaFrequencyMonths', 'QA frequency must be a whole number of months');
       const body = { ...values, clientId };
       if (licenceBox.hidden) body.licenceRegNo = null;
       if (machine) body.siteId = machine.siteId;
