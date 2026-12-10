@@ -56,7 +56,7 @@ async function company(host) {
       ${field('upiId', 'UPI ID', input('upiId', val(c, 'upiId'), 'maxlength="80"'))}
     </fieldset>
     <fieldset><legend>QA defaults</legend>
-      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="120"'), { required: true })}
+      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="60"'), { required: true })}
       ${field('dueSoonDays', 'Show "due soon" within (days)', input('dueSoonDays', val(c, 'dueSoonDays'), 'type="number" min="1" max="365"'), { required: true })}
       ${field('publicBaseUrl', 'Site address for QR codes', input('publicBaseUrl', val(c, 'publicBaseUrl'), 'maxlength="300" placeholder="https://qa.becq.in"'), { hint: 'Equipment QR codes open this address' })}
     </fieldset>

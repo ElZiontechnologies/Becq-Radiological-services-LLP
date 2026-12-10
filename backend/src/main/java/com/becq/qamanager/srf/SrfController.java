@@ -3,6 +3,7 @@ package com.becq.qamanager.srf;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.ApiException;
 
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -28,10 +29,13 @@ public class SrfController {
 
 	private final SrfInbox inbox;
 
-	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox) {
+	private final WordPdf wordPdf;
+
+	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox, WordPdf wordPdf) {
 		this.srfs = srfs;
 		this.mail = mail;
 		this.inbox = inbox;
+		this.wordPdf = wordPdf;
 	}
 
 	@PostMapping("/check-replies")
@@ -51,6 +55,17 @@ public class SrfController {
 			.header(HttpHeaders.CONTENT_DISPOSITION,
 					disposition.filename(file.name(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
 			.body(file.content());
+	}
+
+	/** A received Word file as a PDF, to be read in the app. The download stays the client's own file. */
+	@GetMapping(value = "/{id}/replies/{fileId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+	public byte[] replyAsPdf(@PathVariable long id, @PathVariable long fileId,
+			@AuthenticationPrincipal SessionUser user) {
+		SrfInbox.ReplyFile file = inbox.file(id, fileId, user);
+		if (!SrfWord.TYPE.equals(file.type())) {
+			throw ApiException.notFound("File not found");
+		}
+		return wordPdf.convert(file.content());
 	}
 
 	@PostMapping("/{id}/verify")

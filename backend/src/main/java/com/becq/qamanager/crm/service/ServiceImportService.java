@@ -217,7 +217,7 @@ public class ServiceImportService {
 		else {
 			LocalDate issued = reportDate != null ? reportDate : testDate != null ? testDate : requestDate;
 			LocalDate due = recalibration != null ? recalibration
-					: "PASS".equals(qaResult) ? DueCalculator.nextDue(testDate, machine.frequency()) : null;
+					: "PASS".equals(qaResult) ? DueCalculator.nextDue(testDate, equipment.qaFrequencyMonths()) : null;
 			jdbc.sql("""
 					INSERT INTO service_request_item (request_id, equipment_id, service_type, item_status, ulr_no, report_date,
 					                                  test_date, qa_result, next_due_date)
