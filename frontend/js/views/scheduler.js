@@ -10,6 +10,7 @@ import {
 } from '../core.js';
 import { makeModel, needsQa } from '../domain.js';
 import { clientPicker, go, load } from './shared.js';
+import { remindLinks } from './service.js';
 
 export function schedulerPage(box, { params, query: q }) {
   const [page, id] = params;
@@ -566,19 +567,21 @@ async function renewalsPage(box, q) {
   const days = [30, 60, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
   const r = await get('/api/scheduler/renewals' + query({ days }));
   const shown = r.cities.reduce((n, c) => n + c.machines.length, 0);
-  const next = (m) => {
-    if (m.visitId) return `<a class="btn sm" href="#scheduler/visit/${m.visitId}">Booked ${fmtDate(m.visitDate)}</a><small>${esc(m.openRequest)}</small>`;
-    if (m.openStatus === 'NEW') return `<a class="btn sm" href="#scheduler/new?request=${m.openRequestId}">Book visit</a><small>${esc(m.openRequest)}</small>`;
-    if (m.openRequestId) return `${statusBadge(m.openStatus)}<small>${esc(m.openRequest)}</small>`;
-    return r.canBook ? `<a class="btn pri sm" href="#scheduler/new?client=${m.clientId}&equipment=${m.id}">Book visit</a>` : '–';
-  };
+  // The reminder as the ULR page writes it: the due date, overdue or not, and the last report's ULR.
+  const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${remindLinks({
+    ...m, recalibrationDate: m.nextDueDate, reminder: m.daysLeft < 0 ? 'OVERDUE' : 'DUE_SOON'
+  })}</span>`;
   box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
-    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client Name', 'Modality', 'Serial no.', 'Last QA', 'Next due', 'Status', 'Request ID'], c.machines.map((m) => `<tr>
+    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client Name', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], c.machines.map((m) => `<tr>
       <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
-      <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
-      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${next(m)}</td></tr>`))}`).join('') || empty(`No machine is due in the next ${days} days`));
+      <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(m.ulrNo || '–')}</td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
+      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`))}`).join('') || empty(`No machine is due in the next ${days} days`));
+  box.querySelectorAll('[data-remind]').forEach((b) => b.addEventListener('click', () => {
+    b.hidden = true;
+    b.nextElementSibling.hidden = false;
+  }));
 }
 
 /* ---------- History ---------- */

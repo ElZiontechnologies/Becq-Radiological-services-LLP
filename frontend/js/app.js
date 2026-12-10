@@ -8,6 +8,7 @@ import { accountsPage } from './views/accounts.js';
 import { schedulerPage } from './views/scheduler.js';
 import { servicePage } from './views/service.js';
 import { srfPage } from './views/srf.js';
+import { feedbackPage } from './views/feedback.js';
 import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
@@ -52,7 +53,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
-  const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['accounts', accountsPage],
+  const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['client-feedback', feedbackPage], ['accounts', accountsPage],
     ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],

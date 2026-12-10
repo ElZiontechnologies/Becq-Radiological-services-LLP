@@ -9,3 +9,6 @@
 
 .set-page .wide-list .tbl td { white-space: normal; }
 .set-page .wide-list .tbl td.nw { white-space: nowrap; }
+
+/* Security: the feedback sheet's Save button with its status beside it. */
+.set-inline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

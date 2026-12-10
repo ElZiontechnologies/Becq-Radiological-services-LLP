@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.ClientService;
+import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
@@ -50,6 +51,7 @@ public class ServiceRequestService {
 			AS "stuck",
 			""";
 
+	private final Settings settings;
 	private final JdbcClient jdbc;
 	private final ClientSrf srf;
 	private final CrmAudit audit;
@@ -57,7 +59,8 @@ public class ServiceRequestService {
 	private final ClientService clients;
 
 	public ServiceRequestService(JdbcClient jdbc, ClientSrf srf, CrmAudit audit, QaDates dates,
-			ClientService clients) {
+			ClientService clients, Settings settings) {
+		this.settings = settings;
 		this.jdbc = jdbc;
 		this.srf = srf;
 		this.audit = audit;
@@ -529,12 +532,13 @@ public class ServiceRequestService {
 				UPDATE service_request_item i
 				SET test_date = :testDate, qa_result = :result,
 				    next_due_date = CASE WHEN :result = 'PASS'
-				        THEN (CAST(:testDate AS date) + make_interval(months => e.qa_frequency_months) - INTERVAL '1 day')::date END
+				        THEN (CAST(:testDate AS date) + make_interval(months => :months) - INTERVAL '1 day')::date END
 				FROM equipment e
 				WHERE e.id = i.equipment_id AND i.request_id = :requestId AND i.equipment_id = :equipmentId
 				  AND i.ulr_no = :ulr""")
 			.param("testDate", testDate)
 			.param("result", result)
+			.param("months", settings.qaFrequencyMonths())
 			.param("requestId", requestId)
 			.param("equipmentId", equipmentId)
 			.param("ulr", Checks.required(ulrNo, 60, "ulrNo", "ULR number"))

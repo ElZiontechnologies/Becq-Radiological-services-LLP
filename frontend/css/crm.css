@@ -817,3 +817,9 @@ html[data-theme="dark"] .cd-due .amber:not(.none) { color: #fcd34d; }
 .cd-del:hover { color: #b42318; border-color: #b42318; }
 .cd-rename { right: 48px; }
 .cd-del.cd-rename:hover { color: var(--t-ink); border-color: var(--t-ink); }
+
+/* Client Feedback: the form's answers can be long, so they wrap inside a readable width. */
+.fb-when { margin-left: auto; }
+#view .wide-list.fb-list .tbl :is(th, td) { text-align: center; vertical-align: middle; }
+.wide-list.fb-list .tbl th { white-space: normal; min-width: 120px; }
+.wide-list.fb-list .tbl td { white-space: normal; min-width: 120px; max-width: 360px; overflow-wrap: break-word; }
