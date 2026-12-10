@@ -41,7 +41,7 @@
 .acc-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; line-height: 18px; text-align: center; color: var(--mut); }
 .acc-tabs a.on .acc-count { color: var(--fg); border-color: var(--fg2); }
 .acc-filters { align-items: center; }
-.acc-filters input[type=search] { flex: 0 1 380px; }
+.acc-filters .grow { flex: 0 1 380px; }
 .acc-action { margin-left: auto; display: inline-flex; gap: 8px; }
 .acc-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 56px 24px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .acc-empty-mark { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; font-size: 20px; margin-bottom: 6px; }

@@ -1,4 +1,4 @@
-import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
+import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser, loadFolders } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
 import { flyMarkHome, startLoginScene } from './login-scene.js';
@@ -185,7 +185,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   });
   /** What the pages need to know once someone is signed in. */
   async function loadForUser() {
-    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ modules: [] }))]);
+    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ modules: [] })), loadFolders()]);
     vaultAllowed = vault;
     myModules = new Set(mine.modules);
   }

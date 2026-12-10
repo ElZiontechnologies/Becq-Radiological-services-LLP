@@ -1,7 +1,7 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
   $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
+  fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
 import { importWizard } from './importer.js';
@@ -16,7 +16,7 @@ import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
-  if (id === 'new') return load(box, () => formPage(box, null));
+  if (id === 'new') return load(box, () => formPage(box, null, q.get('type')));
   if (id === 'import') return importPage(box);
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
   if (id && action === 'scan') return clientScanPage(box, id);
@@ -33,14 +33,112 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
   .map(([label, key]) => [label, (c) => c[key]]);
 
+/* ---------- Types, as folders ---------- */
+
+const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+
+/** A folder drawn as the Equipment Register's notched cards are. */
+function folderCard({ code, name, subtitle, clients, canDelete, machines, overdue, dueSoon, mark = initials(name) }) {
+  const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
+  // The card that adds a folder is one big plus, so it does not look like a folder.
+  if (code === 'NEW') return `<article class="hcard cd-new" data-folder="NEW">
+    <a href="${open}"><span class="cd-plus" aria-hidden="true">${icon('plus')}</span><b>${esc(name)}</b><small>Make your own group</small></a>
+  </article>`;
+  return `<article class="hcard" data-folder="${esc(code)}">
+    <div class="hcard-cover" data-wm="${esc(mark)}">
+      <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
+        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(subtitle || 'Folder')}</span></div></div>
+      <div class="hcard-body">${folderBody({ code, clients, overdue, dueSoon })}
+        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span></div></div>
+    </div>
+    ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
+    <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
+    <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
+    <a class="hcard-go" href="${open}" aria-label="Open ${esc(name)}">${ARROW}</a>
+  </article>`;
+}
+
+/** The folder's overdue and due-soon machines, side by side; an empty folder offers to add a client. */
+function folderBody({ code, clients, overdue, dueSoon }) {
+  if (!clients) return can.editClients() ? `<div class="hchips"><a class="hchip" href="#client-dashboard/new?type=${encodeURIComponent(code)}">+ Add client</a></div>` : '';
+  const tiles = [['red', overdue, 'Overdue'], ['amber', dueSoon, 'Due soon']];
+  return `<div class="cd-due">${tiles.map(([tone, count, label]) => `<span class="${tone}${count ? '' : ' none'}"><b>${count}</b>${label}</span>`).join('')}</div>`;
+}
+
+function renameFolder(folder, done) {
+  modal({
+    title: 'Rename folder', submit: 'Save',
+    body: field('name', 'Folder name', input('name', folder.name, 'maxlength="40"'), { required: true }) +
+      field('subtitle', 'Sub folder name', input('subtitle', folder.subtitle, 'maxlength="60"')),
+    onSubmit: async (v) => {
+      await put(`/api/clients/folders/${folder.code}`, { name: v.name, subtitle: v.subtitle });
+      toast('Folder renamed');
+      await done();
+    }
+  });
+}
+
+/** A folder with clients asks where they go; the clients themselves are never deleted. */
+function deleteFolder(folder, folders, done) {
+  const others = Object.fromEntries(folders.filter((f) => f.code !== folder.code).map((f) => [f.code, f.name]));
+  modal({
+    title: `Delete folder ${folder.name}`, submit: 'Delete folder', danger: true,
+    body: folder.clients
+      ? `<p class="sub">It holds ${esc(plural(folder.clients, 'client'))}. They are moved, not deleted.</p>` +
+        field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true })
+      : '<p class="sub">The folder is empty.</p>',
+    onSubmit: async (v) => {
+      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: v.moveTo || '' });
+      toast('Folder deleted');
+      await done();
+    }
+  });
+}
+
+/** The first screen: only folders. Their clients are listed once one is opened. */
+async function folderPage(box, header) {
+  const folders = await loadFolders();
+  // "Other" is offered only while it still holds clients; new groups get their own names.
+  const cards = [...folders.filter((f) => f.code !== 'OTHER' || f.clients),
+    ...(can.editClients() ? [{ code: 'NEW', name: 'New folder' }] : [])];
+  box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
+    if (e.target.closest('[data-rename]')) {
+      renameFolder(folders.find((f) => f.code === card.dataset.folder), () => folderPage(box, header));
+      return;
+    }
+    if (e.target.closest('[data-delete]')) {
+      deleteFolder(folders.find((f) => f.code === card.dataset.folder), folders, () => folderPage(box, header));
+      return;
+    }
+    if (card.dataset.folder !== 'NEW') {
+      if (!e.target.closest('a')) location.hash = $('.hcard-name', card).getAttribute('href');
+      return;
+    }
+    e.preventDefault();
+    modal({
+      title: 'New folder', submit: 'Create folder',
+      body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }) +
+        field('subtitle', 'Sub folder name', input('subtitle', '', 'maxlength="60" placeholder="e.g. Coimbatore district"')),
+      onSubmit: async (v) => {
+        await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
+        toast('Folder created. Choose it as the Type of a client to put the client in it');
+        await folderPage(box, header);
+      }
+    });
+  }));
+}
+
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
-  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
+  const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
+  const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
-    `<div class="filters">
+  const header = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '');
+  if (!folder) return load(box, () => folderPage(box, header));
+  box.innerHTML = header + `<p class="cd-open"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
-      <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
+      <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
     </div><div data-list></div>`;
 
@@ -93,7 +191,7 @@ function listPage(box, q) {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
-    address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
+    address: () => ({ folder: state.type || 'ALL', q: state.q, active: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks.clear(),
     draw: drawList
   });
@@ -177,9 +275,9 @@ function profile(c, hasPrimary) {
   return { percent: Math.round(100 * (wanted.length - missing.length) / wanted.length), missing };
 }
 
-function formPage(box, client) {
+function formPage(box, client, folder) {
   if (!allowed(box, can.editClients(), 'change clients')) return;
-  const c = client || { type: 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const c = client || { type: folder || 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
   const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`

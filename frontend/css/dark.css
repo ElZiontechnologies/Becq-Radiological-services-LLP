@@ -380,3 +380,43 @@ html[data-theme="dark"] #view.theme .dash .nsel-list { box-shadow: 0 14px 34px r
 html[data-theme="dark"] #view.theme .dash .nsel-list li svg { color: #fafafa; }
 html[data-theme="dark"] #view.theme .dash .nsel-list li.on { background: #1c1c1f; }
 html[data-theme="dark"] #view.theme .dash .nsel-list li[aria-selected="true"] { background: #232326; color: #fafafa; }
+
+/* Reports / QA Testing (css/reports.css) had fixed light colours. */
+html[data-theme="dark"] .qa-mod :is(.card, .tw, .dlg, .toast, .qcard) { background: var(--t-card); color: var(--t-ink); }
+html[data-theme="dark"] .qa-mod :is(.toolbar input, .toolbar select, .tt input, .params input, .params select, .qi) { background: #18181b; color: var(--t-ink); }
+html[data-theme="dark"] .qa-mod .btn.danger:hover { background: var(--red-bg); }
+html[data-theme="dark"] .qa-mod .b-ok { background: var(--green-bg); color: var(--green); border-color: var(--green-soft); }
+html[data-theme="dark"] .qa-mod .b-warn { background: var(--amber-bg); color: var(--amber); border-color: #6b5320; }
+html[data-theme="dark"] .qa-mod .b-bad { background: var(--red-bg); color: var(--red); border-color: var(--red-soft); }
+html[data-theme="dark"] .qa-mod .b-info { background: var(--blue-bg); color: var(--blue); border-color: var(--blue-soft); }
+html[data-theme="dark"] .qa-mod .b-mut { background: var(--grey-bg); color: var(--grey); }
+html[data-theme="dark"] .qa-mod .banner { background: var(--amber-bg); color: var(--amber); border-color: #6b5320; }
+html[data-theme="dark"] .qa-mod .banner.info { background: var(--t-hover); color: var(--t-ink-2); border-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod :is(.qcard .tol, .tt th, .qcard > .hd .no, .form input[disabled], .form select[disabled], .form textarea[disabled]) { background: var(--t-hover); color: var(--t-ink-2); }
+html[data-theme="dark"] .qa-mod :is(.dt td, .tt td, .qcard .tol) { border-color: var(--t-line-2); }
+html[data-theme="dark"] .qa-mod :is(.dt tr.click:hover td, .qa-nav a:hover) { background: var(--t-hover); }
+html[data-theme="dark"] .qa-mod td.calc { background: var(--blue-bg); }
+html[data-theme="dark"] .qa-mod .paper-wrap { background: #18181b; }
+/* The report sheet is paper: it stays white, with the light colours inside it. */
+html[data-theme="dark"] .qa-mod .page { color-scheme: light; --fg: #18181b; --fg2: #3f3f46; --mut: #71717a; --line: #e4e4e7; }
+html[data-theme="dark"] .qa-mod .page :is(.params input, .params select, .tt input, .qi) { background: #fff; color: #111; }
+html[data-theme="dark"] .qa-mod .page :is(.tt th, .qcard > .hd .no) { background: #eef2f7; color: #111; }
+
+/* Scheduler engineer cards and calendar chips */
+html[data-theme="dark"] :is(.sch-eng, .sch-assign) { background: var(--t-card); border-color: var(--t-line); }
+html[data-theme="dark"] .sch-eng-visit { background: var(--t-hover); }
+html[data-theme="dark"] .sch-chip { background: var(--blue-bg); }
+html[data-theme="dark"] .sch-chip:is(.started, .pending) { background: var(--amber-bg); }
+html[data-theme="dark"] .sch-assign-n { background: var(--amber-bg); color: var(--amber); }
+html[data-theme="dark"] .sch-assign-n.none { background: var(--green-bg); color: var(--green); }
+
+/* Loading rows, import drop area, studio pages and small marks */
+html[data-theme="dark"] :is(.skeleton div, .strip:not(.cards) .stat:empty) { background-image: linear-gradient(90deg, #18181b, #26262a, #18181b); }
+html[data-theme="dark"] .imp-drop:not(:hover, .over) { background: var(--t-card); border-color: var(--t-line); }
+html[data-theme="dark"] .imp-drop:is(:hover, .over) { background: var(--blue-bg); }
+html[data-theme="dark"] .imp-drop-ic { background: var(--t-hover); }
+html[data-theme="dark"] #view > .studio-page { background: var(--t-page); }
+html[data-theme="dark"] :is(.pv-mark, .av) { background: #232326; }
+html[data-theme="dark"] .dash .dash-scan { background: var(--t-card); }
+html[data-theme="dark"] .scrub-card { background: var(--t-card); color: var(--t-ink); border-color: var(--t-line); }
+html[data-theme="dark"] .tbl tbody tr.scrub-flash td { animation: none; background-color: #15372a; }
