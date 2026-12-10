@@ -17,6 +17,7 @@ import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.service.ClientSrf;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -37,11 +38,13 @@ public class SrfService {
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
 	private final Today today;
+	private final ClientSrf clientSrf;
 
-	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today) {
+	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today, ClientSrf clientSrf) {
 		this.jdbc = jdbc;
 		this.audit = audit;
 		this.today = today;
+		this.clientSrf = clientSrf;
 	}
 
 	public Map<String, Object> list(String q, String status, int page, SessionUser user) {
@@ -86,7 +89,7 @@ public class SrfService {
 		Map<String, Object> srf = jdbc.sql("""
 				SELECT id, srf_no AS "srfNo", srf_date AS "srfDate", requester_name AS "requesterName",
 				       requester_address AS "requesterAddress", site_name AS "siteName", site_address AS "siteAddress",
-				       emails, conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
+				       emails, client_id AS "clientId", conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
 				FROM srf WHERE id = :id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
@@ -153,17 +156,24 @@ public class SrfService {
 		Checked c = check(form);
 		// Two forms saved at once must not take the same number.
 		jdbc.sql("LOCK TABLE srf IN EXCLUSIVE MODE").update();
-		String chosen = "ADMIN".equals(user.role()) ? Checks.text(form.srfNo(), 30, "srfNo", "SRF No.") : null;
-		String number = chosen != null ? chosen : nextNumber();
-		requireFreeNumber(number);
+		String number;
+		if (form.clientId() != null) {
+			number = hospitalNumber(form.clientId(), c.date());
+		}
+		else {
+			String chosen = "ADMIN".equals(user.role()) ? Checks.text(form.srfNo(), 30, "srfNo", "SRF No.") : null;
+			number = chosen != null ? chosen : nextNumber();
+			requireFreeNumber(number);
+		}
 		long id = c.bind(jdbc.sql("""
 				INSERT INTO srf (srf_no, srf_date, requester_name, requester_address, site_name, site_address, emails,
-				                 conformity_text, decision_rule, created_by)
+				                 conformity_text, decision_rule, created_by, client_id)
 				VALUES (:no, :date, :requesterName, :requesterAddress, :siteName, :siteAddress, :emails,
-				        :conformity, :rule, :by)
+				        :conformity, :rule, :by, :client)
 				RETURNING id"""))
 			.param("no", number)
 			.param("by", user.id())
+			.param("client", form.clientId())
 			.query(Long.class)
 			.single();
 		writeRows(id, c);
@@ -190,6 +200,14 @@ public class SrfService {
 		jdbc.sql("DELETE FROM srf_equipment WHERE srf_id = :id").param("id", id).update();
 		jdbc.sql("DELETE FROM srf_capability WHERE srf_id = :id").param("id", id).update();
 		writeRows(id, c);
+		// A draft moved to another hospital takes that hospital's number.
+		if (form.clientId() != null) {
+			jdbc.sql("UPDATE srf SET client_id = :client, srf_no = :no WHERE id = :id")
+				.param("client", form.clientId())
+				.param("no", hospitalNumber(form.clientId(), c.date()))
+				.param("id", id)
+				.update();
+		}
 		String number = jdbc.sql("SELECT srf_no FROM srf WHERE id = :id").param("id", id).query(String.class).single();
 		audit.record(user, "UPDATE", "SRF", id, Map.of("srfNo", number));
 		return Map.of("id", id, "srfNo", number);
@@ -285,6 +303,14 @@ public class SrfService {
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list();
+	}
+
+	private String hospitalNumber(long clientId, LocalDate date) {
+		if (jdbc.sql("SELECT count(*) FROM client WHERE id = :id").param("id", clientId).query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("clientId", "That hospital was not found");
+		}
+		return clientSrf.forClient(clientId, date);
 	}
 
 	private String nextNumber() {

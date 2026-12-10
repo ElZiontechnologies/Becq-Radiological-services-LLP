@@ -56,6 +56,21 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThatThrownBy(() -> controller.send(next, mail, accounts)).hasMessageContaining("subject");
 	}
 
+	@Test
+	void everyFormOfAHospitalCarriesItsOneNumber() {
+		long client = jdbc.sql("""
+				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code)
+				VALUES ('SRF-T1', 'Srf Test Hospital', 'srf test hospital', 'HOSPITAL', 'Chennai', 'Tamil Nadu', '33')
+				RETURNING id""").query(Long.class).single();
+		SrfForm f = form("a@example.com", "S1");
+		SrfForm mine = new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(),
+				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), 1, client);
+		Object number = srfs.create(mine, accounts).get("srfNo");
+		assertThat(srfs.create(mine, accounts)).containsEntry("srfNo", number);
+		jdbc.sql("TRUNCATE srf, srf_equipment, srf_capability CASCADE").update();
+		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", client).update();
+	}
+
 	@BeforeEach
 	void noForms() {
 		jdbc.sql("DELETE FROM app_setting WHERE key LIKE 'srf_mail_%'").update();
@@ -67,7 +82,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 				List.of(serials).stream()
 					.map((s) -> new SrfForm.Equipment("Radiography (Fixed)", "Skanray", "DR 400i", s, "2 Years", ""))
 					.toList(),
-				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1);
+				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1, null);
 	}
 
 	@Test
