@@ -129,6 +129,6 @@ export function plot(points, series, { kind, label, format = number, money = fal
         ${index % every === 0 ? `<text class="dash-x" x="${x(index)}" y="176">${esc(point.label)}</text>` : ''}
       </g>`).join('')}
     </svg>
-    <p class="dash-chart-tooltip" data-tooltip>Hover or focus a period for values.</p>
+    <p class="dash-chart-tooltip" data-tooltip aria-live="polite"></p>
   </div>`;
 }

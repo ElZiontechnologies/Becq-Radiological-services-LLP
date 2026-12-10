@@ -46,9 +46,9 @@
   .sch-chip a { padding: 8px 10px; }
 }
 
-/* ---------- Month: day tiles and the Bookings panel ----------
+/* ---------- Month: day tiles and the Schedule panel ----------
    Rounded tiles on a 7-column grid; a green count on days with visits grows into the tile on hover. The switch by the
-   title slides between its two icons and opens Bookings beside the calendar. */
+   title slides between its two icons and opens Schedule beside the calendar. */
 .sch-board {
   --tile: #ececef; --tile-soft: #f5f5f7; --ink: #18181b; --mute: #71717a; --line: #ececef;
   --green: #18181b; --green-dk: #18181b; --spring: cubic-bezier(.34, 1.45, .64, 1);
@@ -105,7 +105,7 @@
 .sch-tile.has:is(:hover, :focus-visible) b { opacity: 0; }
 .sch-tile b { transition: opacity .2s; }
 
-/* Bookings: a scrolling list of visit cards, grouped by day */
+/* Schedule: a scrolling list of visit cards, grouped by day */
 .sch-bookings { display: none; min-width: 0; }
 .sch-board.open .sch-bookings { display: flex; flex-direction: column; gap: 12px; animation: sch-in .3s ease-out; }
 #view .sch-bk-head h2 { margin: 0 0 4px; font-size: 30px; font-weight: 700; color: var(--ink); }
@@ -145,7 +145,23 @@
 /* The certificate warning stays out of sight until the server sends one. */
 .form .f[hidden] { display: none; }
 
-/* Booking form: "New visit" and "Waiting requests" share one form; only the chosen part shows. */
+/* Booking form: a popup card over the calendar, the same card as the other modules' popups (.co-dialog, e.g. AERB's
+   "Add certificate"). "New visit" and "Waiting requests" share one form; only the chosen part shows. */
+.co-dialog.sch-dialog { width: min(720px, calc(100vw - 32px)); }
+.sch-dialog-body { padding: 24px; background: #fff; max-height: calc(100vh - 48px); overflow-y: auto; }
+#view .sch-dialog-title { margin: 0 0 14px; font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; }
+.sch-dialog .form { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.sch-dialog .form > *, .sch-dialog .form [data-part] > * { grid-column: 1 / -1; }
+.sch-dialog .form [data-field="serviceType"], .sch-dialog .form [data-field="priority"] { grid-column: span 1; }
+/* The date comes before the notes, so the must-fill fields stay together. */
+.sch-dialog .form [data-field="notes"] { order: 1; }
+.sch-dialog .form [data-field="acknowledge"] { order: 2; }
+.sch-dialog .form .form-actions { order: 3; justify-content: flex-end; margin-top: 6px; }
+.sch-dialog .form .hint:empty { display: none; }
+.sch-dialog .sch-machines-empty { padding: 12px 14px; }
+@media (max-width: 560px) {
+  .sch-dialog .form { grid-template-columns: minmax(0, 1fr); }
+}
 .sch-mode { margin-bottom: 14px; }
 .form [data-part] { display: contents; }
 .form [data-part][hidden] { display: none; }
@@ -171,7 +187,9 @@
 
 .sch-assign { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 16px 8px; margin-bottom: 22px; }
 .sch-assign header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.sch-assign h3 { margin: 0; }
+#view .sch-assign h3 { margin: 0; }
+/* The history search is wide enough for its whole hint. */
+.sch-history-filters input[type=search] { flex: 0 1 380px; min-width: 0; }
 .sch-assign-n { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 12px; background: #fef3c7; color: #b45309; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
 .sch-assign-n.none { background: #dcfce7; color: #15803d; }
 .sch-assign select { min-width: 190px; }
