@@ -349,7 +349,7 @@ public class ClientService {
 
 	public List<Map<String, Object>> folders(SessionUser user) {
 		boolean admin = "ADMIN".equals(user.role());
-		List<Map<String, Object>> folders = dates.bind(jdbc.sql("""
+		return dates.bind(jdbc.sql("""
 				SELECT f.code, f.name, f.subtitle, count(DISTINCT c.id) AS "clients", count(e.id) AS "machines",
 				""" + SharedSql.DUE_COUNTS + """
 				     , :admin AS "canDelete"
@@ -362,18 +362,6 @@ public class ClientService {
 			.param("admin", admin)
 			.query(JsonRow.MAPPER)
 			.list();
-		// The first two clients of each folder, so they can be opened from its card.
-		List<Map<String, Object>> first = jdbc.sql("""
-				SELECT type, id, name
-				FROM (SELECT type, id, name, name_norm,
-				             row_number() OVER (PARTITION BY type ORDER BY name_norm, id) AS place
-				      FROM client WHERE active) ranked
-				WHERE place <= 2
-				ORDER BY name_norm, id""")
-			.query(JsonRow.MAPPER)
-			.list();
-		folders.forEach((f) -> f.put("first", first.stream().filter((c) -> c.get("type").equals(f.get("code"))).toList()));
-		return folders;
 	}
 
 	@Transactional

@@ -38,7 +38,7 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
 const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
 /** A folder drawn as the Equipment Register's notched cards are. */
-function folderCard({ code, name, subtitle, clients, canDelete, machines, overdue, dueSoon, noQa, first = [], mark = initials(name) }) {
+function folderCard({ code, name, subtitle, clients, canDelete, machines, overdue, dueSoon, mark = initials(name) }) {
   const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
   // The card that adds a folder is one big plus, so it does not look like a folder.
   if (code === 'NEW') return `<article class="hcard cd-new" data-folder="NEW">
@@ -48,7 +48,7 @@ function folderCard({ code, name, subtitle, clients, canDelete, machines, overdu
     <div class="hcard-cover" data-wm="${esc(mark)}">
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
         <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(subtitle || 'Folder')}</span></div></div>
-      <div class="hcard-body">${folderBody({ code, clients, machines, overdue, dueSoon, noQa, first })}
+      <div class="hcard-body">${folderBody({ code, clients, overdue, dueSoon })}
         <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span></div></div>
     </div>
     ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
@@ -58,15 +58,11 @@ function folderCard({ code, name, subtitle, clients, canDelete, machines, overdu
   </article>`;
 }
 
-/** What needs attention in a folder, and its first clients; an empty folder offers to add one. */
-function folderBody({ code, clients, machines, overdue, dueSoon, noQa, first }) {
+/** The folder's overdue and due-soon machines, side by side; an empty folder offers to add a client. */
+function folderBody({ code, clients, overdue, dueSoon }) {
   if (!clients) return can.editClients() ? `<div class="hchips"><a class="hchip" href="#client-dashboard/new?type=${encodeURIComponent(code)}">+ Add client</a></div>` : '';
-  const due = [overdue && badge(`${overdue} overdue`, 'red'), dueSoon && badge(`${dueSoon} due soon`, 'amber'), noQa && badge(`${noQa} no QA`)].filter(Boolean);
-  const status = due.join('') || (machines ? badge('All valid', 'green') : badge('No machines'));
-  const more = clients - first.length;
-  return `<div class="cd-due">${status}</div>
-    <div class="hchips">${first.map((c) => `<a class="hchip" href="#client-dashboard/${c.id}">${esc(c.name)}</a>`).join('')}${
-    more > 0 ? `<a class="hchip more" href="#client-dashboard?folder=${encodeURIComponent(code)}">+${more}</a>` : ''}</div>`;
+  const tiles = [['red', overdue, 'Overdue'], ['amber', dueSoon, 'Due soon']];
+  return `<div class="cd-due">${tiles.map(([tone, count, label]) => `<span class="${tone}${count ? '' : ' none'}"><b>${count}</b>${label}</span>`).join('')}</div>`;
 }
 
 function renameFolder(folder, done) {

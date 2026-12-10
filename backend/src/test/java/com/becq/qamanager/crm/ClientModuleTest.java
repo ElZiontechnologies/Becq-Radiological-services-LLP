@@ -35,10 +35,8 @@ class ClientModuleTest extends CrmIntegrationTest {
 				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code)
 				VALUES ('FLD-T1', 'Folder Test', 'folder test', :type, 'Chennai', 'Tamil Nadu', '33')""")
 			.param("type", code).update();
-		assertThat(clients.folders(admin)).anySatisfy((f) -> {
-			assertThat(f).containsEntry("code", code).containsEntry("clients", 1L).containsEntry("machines", 0L);
-			assertThat(f.get("first").toString()).contains("Folder Test");
-		});
+		assertThat(clients.folders(admin)).anySatisfy(
+				(f) -> assertThat(f).containsEntry("code", code).containsEntry("clients", 1L).containsEntry("machines", 0L));
 		clients.renameFolder(code, "Veterinary", "Pet hospitals", admin);
 		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("subtitle", "Pet hospitals"));
 		// The folders that came with the app can be renamed too; put back as the other tests expect it.

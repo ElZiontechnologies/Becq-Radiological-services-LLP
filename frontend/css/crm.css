@@ -790,13 +790,19 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .cd-folders { margin-top: 16px; }
 #view.vx .hcards .hcard.cd-new { display: flex; flex-direction: column; padding: 0; border: 2px dashed #a1a1aa; background: transparent; box-shadow: none; }
 #view.vx .hcards .hcard.cd-new > a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--t-ink); text-decoration: none; }
-.cd-plus { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 4px; border-radius: 50%; background: var(--t-green, #12855c); color: #fff; transition: transform .2s; }
+.cd-plus { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 4px; border-radius: 50%; background: #12855c; color: #fff; transition: transform .2s; }
 .cd-plus .ic { width: 38px; height: 38px; margin: 0; }
 .cd-new b { font-size: 15px; }
 .cd-new small { color: var(--t-mute); font-size: 12.5px; }
-#view.vx .hcards .hcard.cd-new:hover { border-color: var(--t-green, #12855c); }
+#view.vx .hcards .hcard.cd-new:hover { border-color: #12855c; }
 .cd-new:hover .cd-plus { transform: scale(1.08); }
-.cd-due { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.cd-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cd-due span { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: rgb(127 127 127 / 10%); font-size: 12px; white-space: nowrap; color: var(--t-mute); }
+.cd-due b { font-size: 22px; line-height: 1.1; }
+.cd-due .red:not(.none) { background: rgb(220 38 38 / 13%); color: var(--red); }
+.cd-due .amber:not(.none) { background: rgb(217 119 6 / 15%); color: #b45309; }
+html[data-theme="dark"] .cd-due .red:not(.none) { color: #fca5a5; }
+html[data-theme="dark"] .cd-due .amber:not(.none) { color: #fcd34d; }
 .cd-folders .hchip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-open { display: flex; gap: 12px; align-items: baseline; margin: 12px 0 0; }
 .cd-open a { color: var(--t-mute); text-decoration: none; }
