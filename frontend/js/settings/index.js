@@ -88,11 +88,11 @@ async function users(host, me) {
     : u.modules.length ? u.modules.map((k) => (opts.modules.find((m) => m.key === k) || { label: k }).label).join(', ') : 'Dashboard and My work only';
   host.innerHTML = `<div class="note">${esc('Administrators see everything. For everyone else, tick the modules they may open: the others are hidden and refused. Dashboard and Staff Management → My work are always available.')}</div>
     <div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add user</button></div>` +
-    table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', ''], list.map((u) => `<tr>
+    '<div class="wide-list">' + table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', 'Actions'], list.map((u) => `<tr>
       <td><b>${esc(u.name)}</b><div class="sub mono">${esc(u.username)}</div></td><td>${esc(roleName(u.role))}</td>
       <td class="sub">${esc(moduleNames(u))}</td><td>${esc(u.lastLoginAt ? fmtTime(u.lastLoginAt) : 'Never')}</td>
       <td>${u.active ? badge(u.locked ? 'Locked' : 'Active', u.locked ? 'amber' : 'green') : badge('Disabled', 'grey')}</td>
-      <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`));
+      <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`)) + '</div>';
   const reload = () => users(host, me);
   $('[data-add]', host).addEventListener('click', () => userDialog(null, opts, reload));
   $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
@@ -146,7 +146,7 @@ async function audit(host) {
     const r = await get(`/api/settings/audit?page=${page}&size=50${q ? '&q=' + encodeURIComponent(q) : ''}`);
     $('[data-count]', host).textContent = `${r.total} entr${r.total === 1 ? 'y' : 'ies'}`;
     $('[data-list]', host).innerHTML = r.items.length
-      ? table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td><td>${esc(x.user)}</td><td>${esc(x.action)}</td></tr>`)) +
+      ? '<div class="wide-list">' + table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td><td>${esc(x.user)}</td><td>${esc(x.action)}</td></tr>`)) + '</div>' +
         `<div class="pager">${page > 0 ? '<button class="btn sm" data-prev>Newer</button>' : ''}${(page + 1) * 50 < r.total ? '<button class="btn sm" data-next>Older</button>' : ''}</div>`
       : empty('No activity found.');
     const prev = $('[data-prev]', host); if (prev) prev.addEventListener('click', () => { page--; draw(); });

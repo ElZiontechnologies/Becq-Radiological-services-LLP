@@ -1,5 +1,6 @@
 // QA Testing: an overview card per modality, and the list of tests for each modality.
 import { api, errorText } from './api.js';
+import { PAGE_SIZE, pager } from '../core.js';
 import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, toast, debounce } from './ui.js';
 import { modalities } from './modalities.js';
 
@@ -46,17 +47,28 @@ function shortName(t) {
 function listModality(body, m) {
   body.innerHTML = `<div class="toolbar"><input type="search" placeholder="Search ${esc(m.name)} tests…" value="${esc(searches[m.key] || '')}" data-search maxlength="100">
       <span class="xs muted" data-total></span><span class="sp"></span><button class="btn pri" data-new="${m.key}">+ New ${esc(m.name)} test</button></div><div data-table></div>`;
+  let items = [];
+  let page = 1;
+  // One page of ten, as in the other modules' lists.
+  const draw = () => {
+    page = Math.min(Math.max(1, page), Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
+    $('[data-table]', body).innerHTML = table(m, items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)) +
+      pager({ total: items.length, pageSize: PAGE_SIZE, page });
+    $$('tr[data-id]', body).forEach((tr) => {
+      tr.onclick = () => { location.hash = ['ISSUED', 'SUPERSEDED'].includes(tr.dataset.status) ? `#report/${tr.dataset.id}/print` : `#report/${tr.dataset.id}`; };
+    });
+    $$('[data-table] [data-new]', body).forEach((b) => { b.onclick = () => newTest(b, m.key); });
+    $$('[data-go]', body).forEach((b) => { b.onclick = () => { page = Number(b.dataset.go); draw(); }; });
+  };
   const load = async () => {
     const q = new URLSearchParams({ tab: 'ALL', modality: m.key, size: '100' });
     if (searches[m.key]) q.set('search', searches[m.key]);
     const r = await api('/api/reports?' + q);
     if (!r.ok) { $('[data-table]', body).innerHTML = `<div class="banner">${esc(errorText(r))}</div>`; return; }
     $('[data-total]', body).textContent = `${r.data.items.length} of ${r.data.total}`;
-    $('[data-table]', body).innerHTML = table(m, r.data.items);
-    $$('tr[data-id]', body).forEach((tr) => {
-      tr.onclick = () => { location.hash = ['ISSUED', 'SUPERSEDED'].includes(tr.dataset.status) ? `#report/${tr.dataset.id}/print` : `#report/${tr.dataset.id}`; };
-    });
-    $$('[data-table] [data-new]', body).forEach((b) => { b.onclick = () => newTest(b, m.key); });
+    items = r.data.items;
+    page = 1;
+    draw();
   };
   const reload = debounce(load, 250);
   $('[data-search]', body).oninput = (e) => { searches[m.key] = e.target.value.trim(); reload(); };

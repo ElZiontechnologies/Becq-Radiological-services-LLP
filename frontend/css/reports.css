@@ -176,3 +176,7 @@
 .qa-mod .form .req { color: #dc2626; }
 .qa-mod .equip-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 @media (max-width: 860px) { .qa-mod .equip-row { grid-template-columns: 1fr; } }
+
+/* Column lines, as in the other modules' lists. */
+.qa-mod .tw .dt :is(th, td) { border-right: 1px solid var(--line); }
+.qa-mod .tw .dt :is(th, td):last-child { border-right: 0; }

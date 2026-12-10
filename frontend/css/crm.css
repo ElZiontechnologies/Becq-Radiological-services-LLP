@@ -47,6 +47,9 @@
 #view .btn.pri:hover:not([disabled]) { box-shadow: 0 8px 20px -8px rgba(2, 84, 183, .55); }
 .btn.danger, .btn.danger:hover { background: var(--red); border-color: var(--red); }
 .btn.danger:hover { filter: brightness(.94); }
+/* One solid red with white text on every page and in both themes: page and theme rules had left red on red. */
+.btn.danger { background: #b42318 !important; border-color: #b42318 !important; color: #fff !important; }
+.btn.danger:hover:not(:disabled) { background: #912018 !important; border-color: #912018 !important; }
 #view .btn.quiet { border-color: transparent; background: transparent; box-shadow: none; color: var(--blue); }
 #view .btn.quiet:hover { background: var(--blue-bg); box-shadow: none; transform: none; }
 #view .btn.quiet.grey { color: var(--grey); }
