@@ -41,6 +41,29 @@ public class ClientController {
 		return clients.list(q, type, city, active, health, page);
 	}
 
+	@GetMapping("/folders")
+	public java.util.List<java.util.Map<String, Object>> folders(@AuthenticationPrincipal SessionUser user) {
+		return clients.folders(user);
+	}
+
+	@PostMapping("/folders")
+	public java.util.Map<String, Object> addFolder(@RequestBody java.util.Map<String, String> folder,
+			@AuthenticationPrincipal SessionUser user) {
+		return clients.addFolder(folder.get("name"), folder.get("subtitle"), user);
+	}
+
+	@PutMapping("/folders/{code}")
+	public void renameFolder(@org.springframework.web.bind.annotation.PathVariable String code,
+			@RequestBody java.util.Map<String, String> folder, @AuthenticationPrincipal SessionUser user) {
+		clients.renameFolder(code, folder.get("name"), folder.get("subtitle"), user);
+	}
+
+	@PostMapping("/folders/{code}/delete")
+	public void deleteFolder(@org.springframework.web.bind.annotation.PathVariable String code,
+			@RequestBody java.util.Map<String, String> body, @AuthenticationPrincipal SessionUser user) {
+		clients.deleteFolder(code, body.get("moveTo"), user);
+	}
+
 	@GetMapping("/{id}")
 	public Map<String, Object> get(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		return clients.get(id, user);

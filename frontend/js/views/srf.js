@@ -3,11 +3,12 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, options, pageHead, post, put, query,
+  $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
   table, textarea, toast, warning, MODALITIES
 } from '../core.js';
 import { clientPicker, go, load } from './shared.js';
 
+const TONES = { SENT: 'amber', RECEIVED: 'amber', SIGNED: 'green' };
 const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', RECEIVED: 'Reply received', SIGNED: 'Verified', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statement of conformity.';
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
@@ -34,21 +35,29 @@ async function listPage(box) {
   const first = await get('/api/srf');
   const add = first.canEdit ? '<button type="button" class="btn" data-check>Check replies</button> <a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
   box.innerHTML = pageHead('Service Request', add) +
-    `<div class="filters"><input type="search" data-q placeholder="Search SRF no., requester or test site" aria-label="Search">
+    `<div class="filters">${searchBox('Search SRF no., requester or test site  ( / )')}
       <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-list></div>`;
   const list = $('[data-list]', box);
-  const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status', 'PDF'], items.map((s) => `<tr>
-      <td><a href="#srf/${s.id}"><b>${esc(s.srfNo)}</b></a></td><td>${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
-      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, s.status === 'SIGNED' ? 'green' : 'grey')}</td><td>${pdfLink(s.id, 'Preview')}</td></tr>`)) : empty('No SRF found');
+  let items = [];
+  let page = 1;
+  const draw = () => {
+    if (!items.length) { list.innerHTML = empty('No SRF found'); return; }
+    page = Math.min(Math.max(1, page), Math.ceil(items.length / PAGE_SIZE));
+    const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status', 'Actions'], rows.map((s) => `<tr>
+      <td class="nw"><a href="#srf/${s.id}"><b>${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
+      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td><td class="act-cell">${pdfLink(s.id, 'Preview')}</td></tr>`))}</div>` +
+      pager({ total: items.length, pageSize: PAGE_SIZE, page });
+    onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); });
   };
-  draw(first);
+  const show = (r) => { items = r.items; draw(); };
+  show(first);
   let asked = 0;
   const refresh = async () => {
     const mine = ++asked;
     try {
-      const found = await get('/api/srf' + query({ q: $('[data-q]', box).value.trim(), status: $('[data-status]', box).value }));
-      if (mine === asked) draw(found);
+      const found = await get('/api/srf' + query({ q: $('[data-search]', box).value.trim(), status: $('[data-status]', box).value }));
+      if (mine === asked) show(found);
     } catch (error) { toast(error.message, 'bad'); }
   };
   const check = $('[data-check]', box);
@@ -58,13 +67,14 @@ async function listPage(box) {
     await refresh();
   }));
   whileShown(list, refresh);
-  $('[data-q]', box).addEventListener('input', debounce(refresh));
-  $('[data-status]', box).addEventListener('change', refresh);
+  const again = () => { page = 1; refresh(); };
+  $('[data-search]', box).addEventListener('input', debounce(again));
+  $('[data-status]', box).addEventListener('change', again);
 }
 
-const repliesCard = (id, srf) => (srf.replies || []).length ? `<section class="srf-card"><h3>Signed copy from the client</h3>
+const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
   ${srf.replies.map((r) => `<p><a href="/api/srf/${Number(id)}/replies/${Number(r.id)}" target="_blank" rel="noopener"><b>${esc(r.fileName)}</b></a> · ${esc(r.from)} · ${fmtDate(r.receivedAt)}</p>`).join('')}
-  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</section>` : '';
+  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
 
 // The saved SRF is what gets attached; changes still on the screen are not.
 async function sendDialog(id, sent) {
@@ -92,33 +102,42 @@ async function formPage(box, id) {
   const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
   const editable = id ? srf.canEdit : true;
   const saved = Object.fromEntries((srf.capability || []).map((c) => [c.item, c]));
-  const party = (key, title) => `<section class="srf-card"><h3>${title}</h3>
-    ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true })}
-    ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true })}</section>`;
+  const party = (key, title) => `<fieldset><legend>${title}</legend>
+    ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
+    ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
   box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
-    `<form class="srf-form" novalidate>
-      <section class="srf-card srf-two">
+    `<form class="form crm-form" novalidate>
+      <fieldset><legend>Request</legend>
+        ${editable ? '<div class="f wide"><label>Hospital</label><div data-pick></div><div class="hint">Fills the details, email and machines from the client record. Or type them below.</div></div>' : ''}
         ${field('srfNo', 'SRF No.', input('srfNo', srf.srfNo, id || !srf.canNumber ? 'disabled' : 'maxlength="30"'))}
         ${field('srfDate', 'SRF date', input('srfDate', srf.srfDate, 'type="date"'), { required: true })}
-      </section>
-      ${editable ? '<section class="srf-card"><div class="f"><label>Hospital</label><div data-pick></div><div class="hint">Fills the details, email and machines from the client record. Or type them below.</div></div></section>' : ''}
-      <div class="srf-two">${party('requester', 'Requester name and address')}${party('site', 'QA test to be conducted at')}</div>
-      <section class="srf-card">${field('emails', 'Client email', input('emails', srf.emails || '', 'maxlength="600" list="srf-emails"'), { required: true, hint: 'Separate more than one with a comma' })}<datalist id="srf-emails"></datalist></section>
-      <section class="srf-card" data-field="equipment"><h3>Equipment</h3>
+        ${field('emails', 'Client email', input('emails', srf.emails || '', 'maxlength="600" list="srf-emails"'), { required: true, hint: 'Separate more than one with a comma' })}<datalist id="srf-emails"></datalist>
+      </fieldset>
+      ${party('requester', 'Requester name and address')}${party('site', 'QA test to be conducted at')}
+      <fieldset><legend>Equipment</legend><div class="f wide" data-field="equipment">
         <div class="tbl-wrap"><table class="tbl srf-eq"><thead><tr>${COLUMNS.map(([, label]) => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody data-rows></tbody></table></div>
         <div class="err" role="alert"></div>${editable ? '<button type="button" class="btn sm" data-add>+ Add machine</button>' : ''}
         <datalist id="srf-type">${Object.values(MODALITIES).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
         <datalist id="srf-qaFrequency">${FREQUENCIES.map((f) => `<option value="${f}">`).join('')}</datalist>
-        <datalist id="srf-make"></datalist><datalist id="srf-model"></datalist><datalist id="srf-serialNo"></datalist></section>
-      <section class="srf-card">
-        ${field('conformityText', 'Statement of conformity', textarea('conformityText', srf.conformityText ?? (id ? '' : CONFORMITY), 'rows="2" maxlength="1000"'))}
-        ${field('decisionRule', 'Decision rule', textarea('decisionRule', srf.decisionRule ?? (id ? '' : RULE), 'rows="2" maxlength="1000"'))}</section>
-      <section class="srf-card"><h3>Evaluation of capability and resources</h3><div class="srf-cap">
-        ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="check"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
-          <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></section>
+        <datalist id="srf-make"></datalist><datalist id="srf-model"></datalist><datalist id="srf-serialNo"></datalist></div></fieldset>
+      <fieldset><legend>Statements</legend>
+        ${field('conformityText', 'Statement of conformity', textarea('conformityText', srf.conformityText ?? (id ? '' : CONFORMITY), 'rows="2" maxlength="1000"'), { wide: true })}
+        ${field('decisionRule', 'Decision rule', textarea('decisionRule', srf.decisionRule ?? (id ? '' : RULE), 'rows="2" maxlength="1000"'), { wide: true })}</fieldset>
+      <fieldset><legend>Evaluation of capability and resources</legend><div class="srf-cap wide">
+        ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="tick"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
+          <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></fieldset>
       <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>`;
+
+  // A sent form is watched for the client's reply.
+  const watched = $('form', box);
+  if (srf.status === 'SENT') {
+    whileShown(watched, async () => {
+      const now = await get(`/api/srf/${id}`).catch(() => null);
+      if (now && now.status !== 'SENT' && watched.isConnected) load(box, () => formPage(box, id));
+    });
+  }
 
   const verify = $('[data-verify]', box);
   if (verify) verify.addEventListener('click', () => busy(verify, async () => {
@@ -131,14 +150,6 @@ async function formPage(box, id) {
   if (send) send.addEventListener('click', () => busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)))));
 
   const form = $('form', box);
-  // A sent form is watched for the client's reply.
-  if (srf.status === 'SENT') {
-    whileShown(form, async () => {
-      const now = await get(`/api/srf/${id}`).catch(() => null);
-      if (now && now.status !== 'SENT' && form.isConnected) load(box, () => formPage(box, id));
-    });
-  }
-
   const rows = $('[data-rows]', form);
   let machines = [];
 

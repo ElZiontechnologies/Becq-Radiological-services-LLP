@@ -2,6 +2,7 @@
 import { api, errorText } from './api.js';
 import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, debounce } from './ui.js';
 import { renderSettings } from './settings.js';
+import { PAGE_SIZE, pager } from '../core.js';
 import { modalities } from './modalities.js';
 
 const TABS = [['review', 'REVIEW', 'Pending review'], ['issued', 'ISSUED', 'Issued reports'], ['drafts', 'DRAFTS', 'Drafts & returned']];
@@ -26,6 +27,16 @@ export async function renderReports(view, me, tabName) {
       <select data-modality><option value="">All modalities</option>${mods.map((m) => `<option value="${m.key}"${m.key === filters.modality ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <span class="xs muted" data-total></span></div><div data-table></div>`;
 
+  let items = [];
+  let page = 1;
+  // One page of ten, as in the other modules' lists.
+  const draw = () => {
+    page = Math.min(Math.max(1, page), Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
+    $('[data-table]', body).innerHTML = table(tab, items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), tester) +
+      pager({ total: items.length, pageSize: PAGE_SIZE, page });
+    $$('tr[data-id]', body).forEach((tr) => { tr.onclick = () => { location.hash = tab === 'issued' ? `#report/${tr.dataset.id}/print` : `#report/${tr.dataset.id}`; }; });
+    $$('[data-go]', body).forEach((b) => { b.onclick = () => { page = Number(b.dataset.go); draw(); }; });
+  };
   const load = async () => {
     const q = new URLSearchParams({ tab: TABS.find((t) => t[0] === tab)[1], size: '100' });
     if (filters.search) q.set('search', filters.search);
@@ -34,8 +45,9 @@ export async function renderReports(view, me, tabName) {
     if (!r.ok) { $('[data-table]', body).innerHTML = `<div class="banner">${esc(errorText(r))}</div>`; return; }
     TABS.forEach(([k, key]) => { const n = $(`[data-count="${k}"]`, view); if (n) n.textContent = r.data.counts[key] ?? ''; });
     $('[data-total]', body).textContent = `${r.data.items.length} of ${r.data.total}`;
-    $('[data-table]', body).innerHTML = table(tab, r.data.items, tester);
-    $$('tr[data-id]', body).forEach((tr) => { tr.onclick = () => { location.hash = tab === 'issued' ? `#report/${tr.dataset.id}/print` : `#report/${tr.dataset.id}`; }; });
+    items = r.data.items;
+    page = 1;
+    draw();
   };
   const reload = debounce(load, 250);
   $('[data-search]', body).oninput = (e) => { filters.search = e.target.value.trim(); reload(); };
