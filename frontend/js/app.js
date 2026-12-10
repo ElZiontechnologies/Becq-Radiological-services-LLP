@@ -211,6 +211,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   function showLogin(message) {
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
+    // The tab no longer names the page that was open (Client Dashboard …): it is the sign-in page now.
+    document.title = 'Sign in · BECQ QA Manager';
     $('#lp').value = '';
     $('#lp').type = 'password';
     $('#lpShow').setAttribute('aria-pressed', 'false');

@@ -1,12 +1,12 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
   $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
-  input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
+  input, itemBadge, loadFolders, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { importOverlay, importWizard } from './importer.js';
 import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
-import { hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
+import { hospitalLink, initials, joined, mailLink, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, printStickers, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
 import { machineReportsPage } from './scan.js';
@@ -33,7 +33,8 @@ export function equipmentPage(box, { params, query: q }) {
   });
   if (id && action === 'scan') return machineReportsPage(box, id);
   if (id) return load(box, () => machinePage(box, id));
-  return listPage(box, q);
+  // The Client Dashboard's folders (the office's own ones too) name the Folder filter.
+  return load(box, async () => { await loadFolders().catch(() => {}); listPage(box, q); });
 }
 
 async function presetClient(id) {
@@ -49,7 +50,7 @@ async function presetClient(id) {
 /* ---------- List ---------- */
 
 function listPage(box, q) {
-  const state = { q: q.get('q') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
+  const state = { q: q.get('q') || '', folder: q.get('folder') || '', modality: q.get('modality') || '', status: q.get('status') || '', page: Number(q.get('page')) || 1 };
   // Cards by default; the table keeps the eLORA columns, editing in place and picking machines for QR stickers.
   const cards = q.get('view') !== 'table';
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
@@ -57,6 +58,7 @@ function listPage(box, q) {
     ${can.editEquipment() ? '<a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
+      <select data-f="folder" aria-label="Client folder">${options(CLIENT_TYPES, state.folder, 'All folders')}</select>
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
       <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}" aria-label="Cards" title="Cards">${icon('cards')}</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}" aria-label="Table" title="Table">${icon('table')}</button></div>
@@ -73,7 +75,7 @@ function listPage(box, q) {
     importWith: (from) => importOverlay(IMPORT, { from, onDone: () => dispatchEvent(new HashChangeEvent('hashchange')) })
   });
   const nothing = (list) => {
-    list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
+    list.innerHTML = empty(state.q || state.folder || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
   };
   if (cards) {
     // Hospitals four to a row, CARD_PAGE to a page, with the pager and "shown / all" under them. Every card is
@@ -212,15 +214,19 @@ const address = (m) => joined([m.clientAddress, m.clientDistrict, m.clientState,
 const REGISTER_CSV = [
   ['Client name', (m) => m.clientName], ['Address', address], ['Licensee', (m) => m.rsoName],
   ['Reg. mobile no.', (m) => m.clientPhone], ['Reg. mail ID', (m) => m.clientEmail], ['Ins. eLORA no.', (m) => m.eloraInstituteId],
-  ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)],
+  ['Machine', (m) => MODALITIES[m.modality]], ['Serial no.', (m) => m.serialNo], ['Make', (m) => m.make], ['Model', (m) => m.model],
   ['Next QA', (m) => m.nextDueDate], ['QA status', (m) => m.dueStatus]
 ];
 /** The columns of a machineTable (due tracking, a hospital's machines) in a CSV. */
 const MACHINE_CSV = [
   ['Client name', (m) => m.clientName], ['City', (m) => m.clientCity], ['Machine', (m) => MODALITIES[m.modality]],
-  ['Serial no.', (m) => m.serialNo], ['Make / model', (m) => makeModel(m)], ['Location', (m) => m.room], ['Next QA', (m) => m.nextDueDate],
+  ['Serial no.', (m) => m.serialNo], ['Make', (m) => m.make], ['Model', (m) => m.model], ['Location', (m) => m.room], ['Next QA', (m) => m.nextDueDate],
   ['QA status', (m) => m.dueStatus], ['Status', (m) => EQUIPMENT_STATUS[m.status] || m.status]
 ];
+
+/** Make and model under a serial number, each with its own small label, so one is never read as the other. */
+const makeAndModel = (m) => m.make || m.model
+  ? `<small class="mk-md">${m.make ? `<span><i>Make</i>${esc(m.make)}</span>` : ''}${m.model ? `<span><i>Model</i>${esc(m.model)}</span>` : ''}</small>` : '';
 
 /**
  * The register: one row per machine, in client ID order, with its hospital's columns from the eLORA sheet, then the machine.
@@ -243,7 +249,7 @@ function registerTable(items) {
     <td class="nw">${m.clientPhone || m.clientEmail ? `${telLink(m.clientPhone)}<small>${mailLink(m.clientEmail)}</small>` : '–'}</td>
     <td class="nw">${esc(m.eloraInstituteId || '–')}</td>
     <td>${modality(m.modality)}</td>
-    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a><small>${esc(makeModel(m) || '')}</small></td>
+    <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a>${makeAndModel(m)}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
     <td class="nw center">${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td>
     ${edit ? `<td class="act-cell">${actions(m, i)}</td>` : ''}</tr>`));
@@ -540,7 +546,7 @@ async function machinePage(box, id) {
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
   ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
     (out ? `<div class="note">Decommissioned on ${fmtDate(m.decommissionedOn)}: ${esc(m.decommissionReason)}</div>` : '') +
-    `<div class="split"><div>${facts([['Make / model', makeModel(m)], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Location', m.room], ['Site', m.siteName],
+    `<div class="split"><div>${facts([['Make', m.make], ['Model', m.model], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Location', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
       ['AERB status', AERB[m.aerbStatus]], ['Licence / registration no.', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
       ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>

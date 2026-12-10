@@ -3,7 +3,7 @@ import {
   $, $$, ApiError, MODALITIES, PAGE_SIZE, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
   skeleton, table, toast
 } from '../core.js';
-import { hospitalLink, makeModel } from '../domain.js';
+import { hospitalLink } from '../domain.js';
 
 /** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
 export async function load(box, work, rows = 6) {
@@ -148,14 +148,15 @@ export function machineTable(rows, { client = true, pick = null, actions = null 
   const lastColumn = actions || last.some(Boolean);
   const heads = [
     ...(pick ? ['<input type="checkbox" data-all aria-label="Select all">'] : []),
-    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Location', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
+    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make', 'Model', 'Location', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
   ];
   return table(heads, rows.map((m, i) => `<tr>
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
     ${client ? `<td>${hospitalLink(m)}<small>${esc(m.clientCity)}</small></td>` : ''}
-    <td>${esc(makeModel(m) || '–')}</td>
+    <td class="mt-make">${esc(m.make || '–')}</td>
+    <td class="mt-model">${esc(m.model || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
     <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : m.status === 'DECOMMISSIONED' ? ' ' + badge('Decommissioned') : ''}</td>

@@ -195,5 +195,10 @@
 @media (prefers-reduced-motion: reduce) {
   .imp-scrim, .imp-float, .imp-float::before, .imp-float-in > *, .imp-float-in > .imp > * { animation: none !important; }
 }
+/* Make and model under a serial number: each with its own small label. */
+#view small.mk-md, #view .tbl td small.mk-md { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
+#view .mk-md span { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.mk-md i { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .6; }
+.mt-model { color: var(--mut, #6b7280); }
 .imp-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .imp-inline-head b { font-size: 15px; }
