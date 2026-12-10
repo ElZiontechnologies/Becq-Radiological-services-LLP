@@ -183,4 +183,30 @@ class MachineReportsTest {
 	void anUnknownMachineHasNoReportsPage() {
 		assertThatThrownBy(() -> service.machineReports(viewer, 999_999_999L, 2)).isInstanceOf(ReportExceptions.NotFound.class);
 	}
+
+	@Autowired
+	ReportController controller;
+
+	/** The form's drop-downs: the register's machines of the test's type only (in service), and only for testers. */
+	@Test
+	void choicesOfferTheRegistersMachinesOfTheType() {
+		long retired = machine(jdbc.sql("SELECT client_id FROM equipment WHERE id = :id").param("id", carm).query(Long.class).single(),
+				"C_ARM", "3", "IN_SERVICE");
+		jdbc.sql("""
+				UPDATE equipment SET status = 'DECOMMISSIONED', decommissioned_on = CURRENT_DATE,
+				    decommission_reason = 'Replaced by a new unit' WHERE id = :id""").param("id", retired).update();
+		ReportChoices.Choices c = controller.choices(admin, Modality.CARM);
+		assertThat(c.machines()).extracting(ReportChoices.Machine::serialNo).contains("SN" + tag + "1", "SN" + tag + "2")
+			.doesNotContain("SN" + tag + "3");
+		assertThat(c.machines()).filteredOn(m -> m.id() == carm).singleElement().satisfies(m -> {
+			assertThat(m.clientName()).isEqualTo("Report Hospital " + tag);
+			assertThat(m.make()).isEqualTo("Siemens");
+			assertThat(m.maxKvp()).isEqualTo("110");
+		});
+		assertThat(c.clients()).filteredOn(k -> k.name().equals("Report Hospital " + tag)).singleElement()
+			.satisfies(k -> assertThat(k.address()).isEqualTo("1 Main Road, Chennai, Tamil Nadu - 600001"));
+		assertThat(controller.choices(admin, Modality.MAMMO).machines()).noneMatch(m -> m.serialNo().contains(tag));
+		assertThat(c.engineers()).contains("mr-admin-" + tag.toLowerCase());
+		assertThatThrownBy(() -> controller.choices(viewer, Modality.CARM)).isInstanceOf(ReportExceptions.Forbidden.class);
+	}
 }
