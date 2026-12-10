@@ -111,6 +111,21 @@ class ReportRepository {
 			.collect(Collectors.toMap(QaReportService.ModalityCount::modality, c -> c));
 	}
 
+	/**
+	 * A machine's current issued reports, latest test first (an amended report counts once: only its current issue
+	 * is ISSUED, the issue it replaced is SUPERSEDED).
+	 */
+	List<ReportRecord> issuedForMachine(long equipmentId, int limit) {
+		return jdbc.sql(SELECT_REPORT + """
+				WHERE r.equipment_id = :equipmentId AND r.status = 'ISSUED'
+				ORDER BY r.details ->> 'testDate' DESC NULLS LAST, r.issued_on DESC, r.id DESC
+				LIMIT :limit""")
+			.param("equipmentId", equipmentId)
+			.param("limit", limit)
+			.query(this::map)
+			.list();
+	}
+
 	boolean hasOpenAmendment(long id) {
 		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM qa_report WHERE amend_of = :id AND status IN ('DRAFT', 'SUBMITTED', 'RETURNED'))")
 			.param("id", id)
@@ -130,12 +145,12 @@ class ReportRepository {
 	}
 
 	long insert(String qaNo, Modality modality, ReportDetails details, JsonNode readings, Overall overall,
-			Long amendOf, String amendReason, long userId, String userName) {
+			Long amendOf, String amendReason, Long equipmentId, long userId, String userName) {
 		return jdbc.sql("""
 				INSERT INTO qa_report (qa_no, modality, details, readings, overall, amend_of, amend_reason,
-				                       created_by, created_by_name)
+				                       equipment_id, created_by, created_by_name)
 				VALUES (:qaNo, :modality, CAST(:details AS jsonb), CAST(:readings AS jsonb), :overall, :amendOf,
-				        :amendReason, :userId, :userName)
+				        :amendReason, :equipmentId, :userId, :userName)
 				RETURNING id""")
 			.param("qaNo", qaNo)
 			.param("modality", modality.name())
@@ -144,6 +159,7 @@ class ReportRepository {
 			.param("overall", overall.name())
 			.param("amendOf", amendOf, Types.BIGINT)
 			.param("amendReason", amendReason, Types.VARCHAR)
+			.param("equipmentId", equipmentId, Types.BIGINT)
 			.param("userId", userId)
 			.param("userName", userName)
 			.query(Long.class)
@@ -242,7 +258,8 @@ class ReportRepository {
 				json(rs.getString("issued_settings")), rs.getString("authorised_by_name"),
 				rs.getObject("elora_uploaded_on", LocalDate.class), rs.getObject("created_by", Long.class),
 				rs.getString("created_by_name"), rs.getTimestamp("created_at").toInstant(),
-				rs.getTimestamp("updated_at").toInstant(), rs.getInt("row_version"));
+				rs.getTimestamp("updated_at").toInstant(), rs.getInt("row_version"),
+				rs.getObject("equipment_id", Long.class));
 	}
 
 	private JsonNode json(String value) {

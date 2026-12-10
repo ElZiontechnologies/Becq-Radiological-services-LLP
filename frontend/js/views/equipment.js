@@ -1,15 +1,15 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
   $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
-  input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
+  input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { importWizard } from './importer.js';
 import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
-import { machineScan, qrBox, qrSvg } from '../qr.js';
+import { machineScan, printStickers, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
-import { machineScanPage } from './scan.js';
+import { machineReportsPage } from './scan.js';
 import {
   confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions
 } from './datatable.js';
@@ -31,7 +31,7 @@ export function equipmentPage(box, { params, query: q }) {
     const [machine, settings] = await Promise.all([get(`/api/equipment/${encodeURIComponent(id)}`), get('/api/crm/settings')]);
     formPage(box, machine, null, settings.qaFrequencyMonths);
   });
-  if (id && action === 'scan') return machineScanPage(box, id);
+  if (id && action === 'scan') return machineReportsPage(box, id);
   if (id) return load(box, () => machinePage(box, id));
   return listPage(box, q);
 }
@@ -44,7 +44,7 @@ async function presetClient(id) {
 
 /* ---------- QR stickers ---------- */
 
-const printStickers = (machines) => printHtml(`<div class="stickers">${machines.map((m) => `<div class="sticker">${qrSvg(machineScan(m.id))}<div><b>${esc(MODALITIES[m.modality])}</b><span>${esc(m.clientName)}</span><span>S/N ${esc(m.serialNo)}</span><span>Next QA: ${m.nextDueDate ? fmtDate(m.nextDueDate) : 'not on record'}</span></div></div>`).join('')}</div>`);
+// printStickers (qr.js): one sticker per machine; the Client Dashboard prints a hospital's with it too.
 
 /* ---------- List ---------- */
 

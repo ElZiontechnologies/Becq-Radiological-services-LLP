@@ -97,7 +97,6 @@ export function hospitalTimeline(host, c) {
     host.innerHTML = `<section class="hl" aria-label="Timeline of ${esc(c.name)}">
       <div class="hl-head"><b>Timeline</b>
         <span class="hl-sum">This month: ${plural(reports, 'report')} issued · ${contacts} ${contacts === 1 ? 'call, meeting or note' : 'calls, meetings or notes'}${next ? ` · next: ${describe(next, today).title.replace(/<\/?b>/g, '')} on ${fmtDate(next.day)}` : ''}</span>
-        ${can.logActivity() && c.active ? '<button type="button" class="btn sm" data-log>+ Log activity</button>' : ''}
       </div>
       <div class="hl-tools">
         <span class="hl-zoom" role="group" aria-label="Window">${[3, 6, 12].map((m) => `<button type="button" data-months="${m}">${m} months</button>`).join('')}</span>
@@ -253,8 +252,6 @@ export function hospitalTimeline(host, c) {
     host.querySelector('.hl').addEventListener('keydown', (e) => { if (e.key === 'Escape') { state.pinned = false; tip.hidden = true; } });
     $$('[data-months]', host).forEach((b) => b.addEventListener('click', () => setView(lineWindow(today, Number(b.dataset.months)))));
     $$('[data-zoom]', host).forEach((b) => b.addEventListener('click', () => setView(zoomWindow(state.view, Number(b.dataset.zoom)))));
-    const log = $('[data-log]', host);
-    if (log) log.addEventListener('click', () => logActivity({}));
   }
 
   /** "Add reason" and "Mark done", wherever an event line shows them. */
