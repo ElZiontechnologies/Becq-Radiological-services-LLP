@@ -143,7 +143,7 @@ function page(report, mod, state, editable) {
       ${tests.map((t) => `<a data-jump="sec-${t.key}" data-step="${t.key}">${NODE}<span class="pp-label">${esc(shortTitle(t))}</span></a>`).join('')}
       <a data-jump="sec-summary" data-step="summary">${NODE}<span class="pp-label">Summary</span></a></nav>
     <div>
-      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name)}</div></div></div>
+      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name, report.equipmentId)}</div></div></div>
       <div class="qcard" id="sec-inst"><div class="hd"><h4>Equipment used during the QA &amp; RPS test</h4></div><div class="bd">${instruments(state.details.instruments, editable, state.details.testDate)}</div></div>
       ${tests.map((t) => {
         const data = state.readings[t.key];
@@ -163,9 +163,13 @@ function shortTitle(t) {
   return t.title.replace(/^(Accuracy of |Radiation |Consistency of |Performance of |Effective |Linearity of )/, '').replace(' from Tube Housing and Collimator', '').replace(' from Tube Housing', '');
 }
 
-function detailsForm(d, editable, modName) {
+// A test started from a machine keeps that machine's client and serial no. (the server keeps them too).
+const MACHINE_FIXED = new Set(['customerName', 'serialNo']);
+
+function detailsForm(d, editable, modName, equipmentId) {
   const ro = editable ? '' : ' readonly disabled';
-  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}>`;
+  const fixed = (k) => (equipmentId && editable && MACHINE_FIXED.has(k) ? ' readonly title="From the machine in the Equipment Register"' : '');
+  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}${fixed(k)}>`;
   const req = ' <span class="req">*</span>';
   return DETAIL_FIELDS.map(([k, label, type = 'text', cls = '', ph = '', required]) => {
     if (type === 'equipment') {

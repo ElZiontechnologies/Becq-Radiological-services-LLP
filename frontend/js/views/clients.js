@@ -7,10 +7,9 @@ import {
 import { importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { confirmDelete, download, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
+import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
-import { clientScan, qrBox } from '../qr.js';
-import { clientScanPage } from './scan.js';
+import { printStickers } from '../qr.js';
 import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 import { SHEETS, arrivedFrom, bySheetOrder, glassFolder, newFolder, wireGlassFolders } from './glass-folders.js';
@@ -20,7 +19,8 @@ export function clientsPage(box, { params, query: q }) {
   if (id === 'new') return load(box, () => formPage(box, null, q.get('type')));
   if (id === 'import') return importPage(box);
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
-  if (id && action === 'scan') return clientScanPage(box, id);
+  // Hospitals no longer carry a QR code (machines do); an old hospital sticker opens the hospital page.
+  if (id && action === 'scan') { location.replace(`#client-dashboard/${encodeURIComponent(id)}`); return undefined; }
   if (id) return load(box, () => clientPage(box, id));
   return listPage(box, q);
 }
@@ -424,6 +424,7 @@ async function clientPage(box, id) {
     `<a class="btn" href="#equipment-register/hospital/${c.id}">View machines</a>`,
     can.editRequests() && c.active ? `<a class="btn" href="#srf/new?client=${c.id}">+ New request</a>` : '',
     can.editEquipment() && c.active ? `<a class="btn" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
+    k.equipment ? '<button type="button" class="btn" data-stickers>Print QR stickers</button>' : '',
     can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : ''
   ].join('');
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
@@ -439,12 +440,28 @@ async function clientPage(box, id) {
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
-    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
+    '<div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
-      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>`;
+      '<div data-line></div></div>';
 
   wireBundles(box, bundles);
+  onClick(box, '[data-stickers]', (b) => machineStickers(b, c));
   hospitalTimeline($('[data-line]', box), c);
+}
+
+/** QR stickers for every machine of the hospital that is still in use, on one sheet. */
+async function machineStickers(button, c) {
+  button.disabled = true;
+  try {
+    // Every page of the list, so a hospital with many machines gets all of its stickers.
+    const machines = (await fetchAll('/api/equipment', { clientId: c.id })).filter((m) => m.status !== 'DECOMMISSIONED');
+    if (machines.length) printStickers(machines);
+    else toast('No machines in use to print stickers for', 'bad');
+  } catch (error) {
+    toast(error.message, 'bad');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function nabhNote(c) {

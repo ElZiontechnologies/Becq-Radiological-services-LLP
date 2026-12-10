@@ -3,7 +3,7 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $, PAGE_SIZE, badge, busy, can, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
+  $, $$, PAGE_SIZE, badge, busy, can, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
   table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
