@@ -99,8 +99,12 @@ public class ClientImportService {
 			if (exact != null) {
 				return exact;
 			}
+			// "Multi speciality hospital" → Hospital: the built-in folder, or one the office made again with that name.
 			String word = type(text);
-			return word != null && names.containsKey(word) ? word : null;
+			if (word == null) {
+				return null;
+			}
+			return names.containsKey(word) ? word : byWord.get(plain(word));
 		}
 	}
 
@@ -126,7 +130,7 @@ public class ClientImportService {
 				return folders.resolve(typed);
 			}
 			// A blank Type from All clients is a hospital, while that folder is still there.
-			return into != null ? into : folders.names().containsKey("HOSPITAL") ? "HOSPITAL" : null;
+			return into != null ? into : folders.names().containsKey("HOSPITAL") ? "HOSPITAL" : folders.byWord().get("hospital");
 		}
 	}
 

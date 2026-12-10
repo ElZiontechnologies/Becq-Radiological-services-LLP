@@ -66,6 +66,7 @@ async function folderPage(box, header) {
     : []));
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
+    <div class="imp-inline" data-import-panel hidden></div>
     <div class="gfolders">${shown.map((f, i) =>
     glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${can.editClients() ? newFolder() : ''}</div>`;
   $('.cd-find', box).addEventListener('submit', (e) => {
@@ -73,7 +74,14 @@ async function folderPage(box, header) {
     const q = $('[data-search]', box).value.trim();
     if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
   });
+  // Import from Excel, here on the folders: from the header each row's Type picks its folder; from a folder's ··· menu
+  // every row goes into that folder. Done draws the folders again with the new counts.
+  const panel = $('[data-import-panel]', box);
+  const importInto = (code) => openImport(panel, again, code);
+  const importAll = $('[data-import-all]', box);
+  if (importAll) importAll.addEventListener('click', () => importInto(''));
   wireGlassFolders($('.gfolders', box), folders, {
+    importInto,
     newFolder: () => createFolder(box, header),
     remove: (f) => deleteFolder(f, folders, again),
     removeEmpty: async (f) => {
@@ -110,7 +118,10 @@ function listPage(box, q) {
   const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
   const header = pageHead('Client Dashboard', edit ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
   // The folders themselves need no New client button: it is inside each folder (··· → Add a client here).
-  if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
+  if (!folder) {
+    return load(box, () => folderPage(box, pageHead('Client Dashboard',
+      edit ? `<button type="button" class="btn" data-import-all>${icon('upload')}Import from Excel</button>` : '')));
+  }
   // Opened from its glass folder: the folder's table unfolds the first time it is drawn.
   let arrive = arrivedFrom(folder);
   box.innerHTML = header + `<p class="cd-open${arrive ? ' gf-arrive' : ''}"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
@@ -270,7 +281,7 @@ async function openImport(panel, refresh, code) {
   importWizard(panel, {
     ...IMPORT, inline: true, done: { label: 'Done' }, onClose: close,
     title: code ? `Import clients into ${CLIENT_TYPES[code] || code}` : IMPORT.title,
-    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank: CLIENT_TYPES.HOSPITAL || '' },
+    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank: CLIENT_TYPES.HOSPITAL || Object.values(CLIENT_TYPES).find((n) => n.trim().toLowerCase() === 'hospital') || '' },
     onDone: () => { close(); refresh(); }
   });
   panel.scrollIntoView({ block: 'nearest' });

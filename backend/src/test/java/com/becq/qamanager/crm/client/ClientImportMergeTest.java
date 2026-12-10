@@ -76,6 +76,22 @@ class ClientImportMergeTest {
 	}
 
 	@Test
+	void typesFindTheFoldersByName() {
+		// The office deleted Hospital and made it again (a new code), and has a folder of its own.
+		ClientImportService.Folders folders = new ClientImportService.Folders(
+				Map.of("hospital", "F1", "lab", "LAB", "medicalcollege", "F2"), Map.of("F1", "Hospital", "LAB", "Lab", "F2", "Medical college"));
+		assertThat(folders.resolve("Multi speciality hospital")).isEqualTo("F1");
+		assertThat(folders.resolve("Medical  College")).isEqualTo("F2");
+		assertThat(folders.resolve("Laboratory")).isEqualTo("LAB");
+		assertThat(folders.resolve("Dental clinic")).isNull();
+		assertThat(folders.resolve("Casino")).isNull();
+		ClientImportService.Target fromAll = new ClientImportService.Target(folders, null, true);
+		assertThat(fromAll.code(Map.of("name", "A"))).isEqualTo("F1");
+		ClientImportService.Target inside = new ClientImportService.Target(folders, "LAB", false);
+		assertThat(inside.code(Map.of("name", "A", "type", "Casino"))).isEqualTo("LAB");
+	}
+
+	@Test
 	void aTypeInTheFileNeverMovesTheClientByItself() {
 		assertThat(ClientImportService.merged(stored(), Map.of("name", "KG Hospital", "type", "Scan centre"), null).type())
 			.isEqualTo("HOSPITAL");
