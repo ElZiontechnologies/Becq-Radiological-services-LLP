@@ -40,17 +40,21 @@ const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentCo
 /** A folder drawn as the Equipment Register's notched cards are. */
 function folderCard({ code, name, subtitle, clients, canDelete, machines, overdue, dueSoon, noQa, first = [], mark = initials(name) }) {
   const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
+  // The card that adds a folder is one big plus, so it does not look like a folder.
+  if (code === 'NEW') return `<article class="hcard cd-new" data-folder="NEW">
+    <a href="${open}"><span class="cd-plus" aria-hidden="true">${icon('plus')}</span><b>${esc(name)}</b><small>Make your own group</small></a>
+  </article>`;
   return `<article class="hcard" data-folder="${esc(code)}">
     <div class="hcard-cover" data-wm="${esc(mark)}">
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
-        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(code === 'NEW' ? 'Make your own group' : subtitle || 'Folder')}</span></div></div>
-      <div class="hcard-body">${code === 'NEW' ? '' : folderBody({ code, clients, machines, overdue, dueSoon, noQa, first })}
-        <div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span>`}</div></div>
+        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(subtitle || 'Folder')}</span></div></div>
+      <div class="hcard-body">${folderBody({ code, clients, machines, overdue, dueSoon, noQa, first })}
+        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span></div></div>
     </div>
     ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
     <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
     <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
-    <a class="hcard-go" href="${open}" aria-label="${code === 'NEW' ? 'New folder' : `Open ${esc(name)}`}">${ARROW}</a>
+    <a class="hcard-go" href="${open}" aria-label="Open ${esc(name)}">${ARROW}</a>
   </article>`;
 }
 
@@ -100,7 +104,7 @@ async function folderPage(box, header) {
   const folders = await loadFolders();
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const cards = [...folders.filter((f) => f.code !== 'OTHER' || f.clients),
-    ...(can.editClients() ? [{ code: 'NEW', name: 'New folder', mark: '+' }] : [])];
+    ...(can.editClients() ? [{ code: 'NEW', name: 'New folder' }] : [])];
   box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
     if (e.target.closest('[data-rename]')) {
