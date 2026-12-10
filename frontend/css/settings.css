@@ -1,0 +1,8 @@
+/* Settings (Administration): only what the shared styles do not already cover. */
+.set-page .toolbar { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
+.set-page .toolbar .sp { flex: 1; }
+.set-page .toolbar input[type=search] { width: 320px; max-width: 100%; }
+.set-page .module-ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin-top: 4px; }
+.set-page .tick, #modal .tick { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; cursor: pointer; }
+#modal .module-ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin-top: 4px; }
+.set-page .crm-form .sub.wide { grid-column: 1 / -1; margin: 0; }

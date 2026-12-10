@@ -1,4 +1,4 @@
-import { $, addPages, api, closeModal, comingSoon, esc, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
+import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser } from './core.js';
 import { closePalette, openPalette } from './palette.js';
 import { loadScanBase } from './qr.js';
 import { flyMarkHome, startLoginScene } from './login-scene.js';
@@ -18,7 +18,7 @@ import { themeButton, toggleTheme } from './theme-mode.js';
 import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
 import { mayUseVault, passwordsPage } from './vault/index.js';
-import { settingsPage } from './vault/settings.js';
+import { settingsPage } from './settings/index.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
 (function () {
@@ -53,7 +53,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['accounts', accountsPage],
-    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box) => settingsPage(box, ME)],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],
     ['report', (box, to) => reportPage(box, to, ME)], ['qa-reports', (box, to) => reportsPage(box, to, ME)]]);
@@ -69,13 +69,19 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   let ME = null;
   let vaultAllowed = false;
+  /** Modules the signed-in user may open (from /api/settings/me). Dashboard and Staff Management are always open. */
+  let myModules = new Set();
+  const ALWAYS_OPEN = new Set(['dashboard', 'staff-management']);
+  // Pages reached from a module rather than the sidebar.
+  const PAGE_MODULES = { report: ['qa', 'reports'], 'qa-reports': ['reports'] };
+  const allowed = (k) => ALWAYS_OPEN.has(k) || (k === 'settings' ? ME.role === 'ADMIN' : (PAGE_MODULES[k] || [k]).some((m) => myModules.has(m)));
 
   /* ---------- Navigation ---------- */
   /** "#key/params?query" */
   function route() {
     const [path, search = ''] = location.hash.slice(1).split('?');
     const [key, ...params] = path.split('/');
-    const known = PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp');
+    const known = (PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp')) && (!ME || allowed(key));
     return known ? { key, params, query: new URLSearchParams(search) } : { key: 'dashboard', params: [], query: new URLSearchParams() };
   }
   const labelOf = (k) => PENDING.get(k) || ROUTES.find((r) => r[0] === k)[1];
@@ -87,7 +93,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
       '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div class="lbl">BECQ QA Manager<small>Becq Radiological Service</small></div>' +
       `<button type="button" class="nav-pin" aria-pressed="${navPinned}" title="${navPinned ? 'Let the sidebar fold away' : 'Keep the sidebar open'}" aria-label="Keep the sidebar open">` +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>' +
-      ROUTES.map(([k, l]) => {
+      // Modules this user may not open are left out, and so is a heading with nothing under it.
+      ROUTES.filter(([k]) => k === 'grp' || allowed(k)).filter((r, i, all) => r[0] !== 'grp' || (all[i + 1] && all[i + 1][0] !== 'grp')).map(([k, l]) => {
         if (k === 'grp') return `<div class="grp"><span class="lbl">${esc(l)}</span></div>`;
         if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -178,7 +185,9 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   });
   /** What the pages need to know once someone is signed in. */
   async function loadForUser() {
-    [vaultAllowed] = await Promise.all([mayUseVault(), loadScanBase()]);
+    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ modules: [] }))]);
+    vaultAllowed = vault;
+    myModules = new Set(mine.modules);
   }
   const setError = (msg) => { $('#lerr').textContent = msg || ''; };
 
