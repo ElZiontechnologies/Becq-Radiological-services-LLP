@@ -323,6 +323,11 @@
 .cd-list tr:hover .cd-copy, .cd-copy:focus-visible { opacity: 1; transform: none; }
 .cd-copy:hover { color: var(--pri); background: var(--blue-bg); }
 .cd-over { color: var(--red) !important; font-weight: 500; }
+/* One line for each machine that needs QA: what it is, and how it stands. */
+.cd-due-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.cd-due-row b { display: block; font-size: 12.5px; font-weight: 500; }
+.cd-due-row small { display: block; font-size: 11px; color: var(--mut); }
+.cd-more { font-size: 12px; }
 
 /* "Actions": an ordinary last column with a "⋯" button. Pressed, the "⋯" spins away and its icons bloom in the same
    cell, so nothing next to it is ever covered. */

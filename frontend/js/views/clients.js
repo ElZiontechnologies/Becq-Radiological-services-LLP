@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
@@ -169,7 +169,7 @@ function listPage(box, q) {
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       <td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
-      <td class="nw center">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+      <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
@@ -218,14 +218,19 @@ function listPage(box, q) {
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
-/** How that date stands, as in the Equipment Register: overdue, due soon, valid, or no QA yet. */
+/** Which machines need QA, each with how it stands; the most urgent three, the rest counted. */
+const DUE_SHOWN = 3;
 const overdue = (c) => {
   if (!c.machines) return '–';
-  if (!c.earliestDue) return badge('No QA on record');
-  const days = daysBetween(today(), c.earliestDue);
-  if (c.earliestStatus === 'OVERDUE') return badge(`Overdue ${plural(-days, 'day')}`, 'red');
-  if (c.earliestStatus === 'DUE_SOON') return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
-  return badge('Valid', 'green');
+  if (!c.dueMachines.length) return badge('Valid', 'green');
+  const rows = c.dueMachines.slice(0, DUE_SHOWN).map((m) => {
+    const days = m.nextDueDate ? daysBetween(today(), m.nextDueDate) : null;
+    const [text, tone] = days === null ? ['No QA', 'grey'] : days < 0 ? [`Overdue ${plural(-days, 'day')}`, 'red']
+      : [days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber'];
+    return `<div class="cd-due-row" title="${esc(joined([m.make, m.model], ' '))}"><span><b>${esc(MODALITIES[m.modality] || m.modality)}</b><small>${esc(m.serialNo)}</small></span>${badge(text, tone)}</div>`;
+  }).join('');
+  const more = c.dueMachines.length - DUE_SHOWN;
+  return rows + (more > 0 ? `<a class="cd-more" href="#client-dashboard/${c.id}">+${more} more</a>` : '');
 };
 
 /** Copies a value and says so. True when it was copied. */
