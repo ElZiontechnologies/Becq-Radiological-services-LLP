@@ -15,6 +15,7 @@
     "vite": "8.4.0"
   },
   "dependencies": {
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438"
   }
 }

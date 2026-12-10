@@ -4,8 +4,9 @@
  */
 import {
   $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
-  table, textarea, toast, warning, MODALITIES
+  table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
+import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
 
 const TONES = { SENT: 'amber', RECEIVED: 'amber', SIGNED: 'green' };
@@ -72,9 +73,45 @@ async function listPage(box) {
   $('[data-status]', box).addEventListener('change', again);
 }
 
+const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.id)}`;
+
 const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
-  ${srf.replies.map((r) => `<p><a href="/api/srf/${Number(id)}/replies/${Number(r.id)}" target="_blank" rel="noopener"><b>${esc(r.fileName)}</b></a> · ${esc(r.from)} · ${fmtDate(r.receivedAt)}</p>`).join('')}
+  ${srf.replies.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
+    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span><a class="btn sm" href="${replyUrl(id, r)}" download="${esc(r.fileName)}">Download</a></div>`).join('')}
+  <div data-viewer hidden></div>
   ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
+
+/** Shows a received file inside the card: a photo as it is, a PDF drawn on canvases, a Word file as its text and tables. */
+async function showReply(viewer, url, name) {
+  viewer.hidden = false;
+  viewer.className = 'srf-viewer';
+  viewer.textContent = 'Opening…';
+  try {
+    if (/\.(png|jpe?g)$/i.test(name)) {
+      const image = document.createElement('img');
+      image.src = url;
+      image.alt = name;
+      viewer.replaceChildren(image);
+    } else if (/\.pdf$/i.test(name)) {
+      (await drawPdf(viewer, url))();
+    } else {
+      // The Word library is large, so it is loaded only when a Word file is opened.
+      const { default: mammoth } = await import('mammoth');
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(String(res.status));
+      const { value } = await mammoth.convertToHtml({ arrayBuffer: await res.arrayBuffer() });
+      const page = new DOMParser().parseFromString(value, 'text/html').body;
+      // The file comes from outside, so its links are shown as text only.
+      page.querySelectorAll('a').forEach((link) => link.removeAttribute('href'));
+      const sheet = document.createElement('div');
+      sheet.className = 'srf-doc';
+      sheet.append(...page.childNodes);
+      viewer.replaceChildren(sheet);
+    }
+  } catch {
+    viewer.textContent = 'This file cannot be shown here. Download it to see it.';
+  }
+}
 
 // The saved SRF is what gets attached; changes still on the screen are not.
 async function sendDialog(id, sent) {
@@ -138,6 +175,11 @@ async function formPage(box, id) {
       if (now && now.status !== 'SENT' && watched.isConnected) load(box, () => formPage(box, id));
     });
   }
+
+  $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
+    const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));
+    return showReply($('[data-viewer]', box), replyUrl(id, reply), reply.fileName);
+  })));
 
   const verify = $('[data-verify]', box);
   if (verify) verify.addEventListener('click', () => busy(verify, async () => {
