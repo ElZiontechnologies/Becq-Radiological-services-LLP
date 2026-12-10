@@ -24,7 +24,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Service Requests (SRF): the office fills them; they stay editable while they are drafts. */
+/**
+ * Service Requests (SRF): the office fills them. Until one is verified or cancelled it can be corrected; a corrected
+ * one is a draft again and has to be mailed again.
+ */
 @Service
 public class SrfService {
 
@@ -103,15 +106,30 @@ public class SrfService {
 			.list());
 		srf.put("capability", capabilities(id));
 		srf.put("replies", jdbc.sql("""
-				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt"
+				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt", rejected
 				FROM srf_reply_file WHERE srf_id = :id ORDER BY received_at DESC, id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
 		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
-		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
+		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
+		srf.put("canCancel", srf.get("canEdit"));
 		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
+	}
+
+	/** For a form raised by mistake: it stays on record, and no reply is awaited for it. */
+	@Transactional
+	public Map<String, Object> cancel(long id, SessionUser user) {
+		require(user, EDIT);
+		int changed = jdbc.sql("""
+				UPDATE srf SET status = 'CANCELLED', version = version + 1, updated_at = now()
+				WHERE id = :id AND status IN ('DRAFT', 'SENT', 'RECEIVED')""").param("id", id).update();
+		if (changed == 0) {
+			throw ApiException.conflict(null, "This SRF can no longer be cancelled");
+		}
+		audit.record(user, "CANCEL", "SRF", id, Map.of("status", "CANCELLED"));
+		return Map.of("id", id);
 	}
 
 	void requireEdit(SessionUser user) {
@@ -166,14 +184,14 @@ public class SrfService {
 		int changed = c.bind(jdbc.sql("""
 				UPDATE srf SET srf_date = :date, requester_name = :requesterName,
 				       requester_address = :requesterAddress, site_name = :siteName, site_address = :siteAddress,
-				       emails = :emails, conformity_text = :conformity, decision_rule = :rule,
+				       emails = :emails, conformity_text = :conformity, decision_rule = :rule, status = 'DRAFT',
 				       version = version + 1, updated_at = now()
-				WHERE id = :id AND version = :version AND status = 'DRAFT'"""))
+				WHERE id = :id AND version = :version AND status IN ('DRAFT', 'SENT', 'RECEIVED')"""))
 			.param("id", id)
 			.param("version", form.version() == null ? 0 : form.version())
 			.update();
 		if (changed == 0) {
-			throw ApiException.conflict(null, "This SRF changed or is no longer a draft. Open it again");
+			throw ApiException.conflict(null, "This SRF changed or can no longer be edited. Open it again");
 		}
 		jdbc.sql("DELETE FROM srf_equipment WHERE srf_id = :id").param("id", id).update();
 		jdbc.sql("DELETE FROM srf_capability WHERE srf_id = :id").param("id", id).update();

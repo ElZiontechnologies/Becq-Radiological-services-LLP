@@ -11,6 +11,8 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -57,7 +59,7 @@ public class SrfInbox {
 	private static final int LARGEST = 10 * 1024 * 1024;
 
 	/** A reply is waited for on these. */
-	private record Waiting(long id, String srfNo, String sentTo, Instant sentAt) {
+	private record Waiting(long id, String srfNo, String sentTo, Instant sentAt, String messageId) {
 	}
 
 	private record Attachment(String name, String type, byte[] content) {
@@ -89,7 +91,7 @@ public class SrfInbox {
 	@Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
 	void checkRegularly() {
 		try {
-			check();
+			check(new LinkedHashSet<>());
 		}
 		catch (MessagingException | IOException ex) {
 			log.warn("The inbox could not be read for SRF replies", ex);
@@ -103,7 +105,9 @@ public class SrfInbox {
 			throw ApiException.invalid("mail", "Email is not set up on the server yet (MAIL_ values in .env)");
 		}
 		try {
-			return Map.of("found", check());
+			Set<String> left = new LinkedHashSet<>();
+			int found = check(left);
+			return Map.of("found", found, "left", left);
 		}
 		catch (MessagingException | IOException ex) {
 			log.warn("The inbox could not be read for SRF replies", ex);
@@ -115,7 +119,7 @@ public class SrfInbox {
 		return !host.isBlank() && !username.isBlank() && !password.isBlank();
 	}
 
-	private synchronized int check() throws MessagingException, IOException {
+	private synchronized int check(Set<String> left) throws MessagingException, IOException {
 		List<Waiting> waiting = waiting();
 		if (!configured() || waiting.isEmpty()) {
 			return 0;
@@ -134,7 +138,12 @@ public class SrfInbox {
 					Date since = Date.from(srf.sentAt().minus(1, ChronoUnit.DAYS));
 					for (Message message : inbox.search(new AndTerm(new OrTerm(new SubjectTerm(srf.srfNo()), new SubjectTerm(withoutYear(srf.srfNo()))),
 							new ReceivedDateTerm(ComparisonTerm.GE, since)))) {
-						found += take(message);
+						int taken = take(message);
+						found += taken;
+						String why = taken == 0 ? whyLeft(message, srf.id()) : null;
+						if (why != null) {
+							left.add(why);
+						}
 					}
 				}
 			}
@@ -144,10 +153,11 @@ public class SrfInbox {
 
 	private List<Waiting> waiting() {
 		return jdbc.sql("""
-				SELECT id, srf_no, coalesce(sent_to, emails) AS sent_to, coalesce(sent_at, updated_at) AS sent_at
+				SELECT id, srf_no, coalesce(sent_to, emails) AS sent_to, coalesce(sent_at, updated_at) AS sent_at,
+				       sent_message_id
 				FROM srf WHERE status IN ('SENT', 'RECEIVED') ORDER BY sent_at DESC NULLS LAST, id DESC""")
 			.query((rs, n) -> new Waiting(rs.getLong("id"), rs.getString("srf_no"), rs.getString("sent_to"),
-					rs.getTimestamp("sent_at").toInstant()))
+					rs.getTimestamp("sent_at").toInstant(), rs.getString("sent_message_id")))
 			.list();
 	}
 
@@ -167,12 +177,14 @@ public class SrfInbox {
 		if (sender == null || ids == null) {
 			return 0;
 		}
-		Waiting srf = waiting().stream()
-			.filter((w) -> Stream.of(w.srfNo(), withoutYear(w.srfNo()))
-				.anyMatch((no) -> subject.toUpperCase(Locale.ROOT).contains(no.toUpperCase(Locale.ROOT))))
-			.filter((w) -> Arrays.stream(w.sentTo().split("[,;\\s]+")).anyMatch(sender::equalsIgnoreCase))
+		List<Waiting> matching = waiting().stream()
+			.filter((w) -> names(subject, w))
+			.filter((w) -> sentTo(w, sender))
+			.toList();
+		Waiting srf = matching.stream()
+			.filter((w) -> w.messageId() != null && w.messageId().equals(inReplyTo[0].strip()))
 			.findFirst()
-			.orElse(null);
+			.orElse(matching.isEmpty() ? null : matching.get(0));
 		if (srf == null) {
 			return 0;
 		}
@@ -208,6 +220,55 @@ public class SrfInbox {
 					WHERE id = :id AND status = 'SENT'""").param("id", srf.id()).update();
 		});
 		return files.size();
+	}
+
+	private static boolean names(String subject, Waiting srf) {
+		String upper = subject.toUpperCase(Locale.ROOT);
+		return Stream.of(srf.srfNo(), withoutYear(srf.srfNo()))
+			.anyMatch((no) -> upper.contains(no.toUpperCase(Locale.ROOT)));
+	}
+
+	private static boolean sentTo(Waiting srf, String address) {
+		return Arrays.stream(srf.sentTo().split("[,;\\s]+")).anyMatch(address::equalsIgnoreCase);
+	}
+
+	/** Why a mail that quotes this SRF was left in the inbox, to tell the office; null when there is nothing to say. */
+	String whyLeft(Message message, long srfId) throws MessagingException, IOException {
+		Address[] from = message.getFrom();
+		String[] ids = message.getHeader("Message-ID");
+		Waiting srf = waiting().stream().filter((w) -> w.id() == srfId).findFirst().orElse(null);
+		if (srf == null || from == null || from.length == 0 || ids == null) {
+			return null;
+		}
+		String sender = ((InternetAddress) from[0]).getAddress();
+		if (sender == null || sender.equalsIgnoreCase(username) || jdbc
+			.sql("SELECT count(*) FROM srf_reply_file WHERE message_id = :m")
+			.param("m", ids[0])
+			.query(Integer.class)
+			.single() > 0) {
+			return null;
+		}
+		List<Attachment> files = new ArrayList<>();
+		collect(message, files);
+		String reason = !sentTo(srf, sender) ? "it was not sent from an address the SRF was mailed to"
+				: message.getHeader("In-Reply-To") == null ? "it was not sent with Reply"
+						: files.isEmpty() ? "no Word, PDF or photo is attached" : null;
+		return reason == null ? null : srf.srfNo() + ": a mail from " + sender + " was not taken, because " + reason;
+	}
+
+	/** The file is wrong: it is marked, and the form waits for another reply. */
+	@Transactional
+	public Map<String, Object> reject(long id, SessionUser user) {
+		srfs.requireEdit(user);
+		int changed = jdbc.sql("""
+				UPDATE srf SET status = 'SENT', version = version + 1, updated_at = now()
+				WHERE id = :id AND status = 'RECEIVED'""").param("id", id).update();
+		if (changed == 0) {
+			throw ApiException.conflict(null, "There is no reply waiting to be verified");
+		}
+		jdbc.sql("UPDATE srf_reply_file SET rejected = TRUE WHERE srf_id = :id").param("id", id).update();
+		audit.record(user, "REJECT", "SRF", id, Map.of("status", "SENT"));
+		return Map.of("id", id);
 	}
 
 	/** Forms mailed while the number had no year are answered with that number in the subject. */
