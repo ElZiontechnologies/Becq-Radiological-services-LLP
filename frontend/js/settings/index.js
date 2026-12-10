@@ -49,11 +49,11 @@ async function company(host) {
       ${field('nablCertificate', 'NABL certificate no.', input('nablCertificate', val(c, 'nablCertificate'), 'maxlength="60"'))}
     </fieldset>
     <fieldset><legend>Bank (printed on invoices)</legend>
-      ${field('bankName', 'Bank name', input('bankName', val(p, 'bankName'), 'maxlength="120"'))}
-      ${field('bankAccount', 'Account number', input('bankAccount', val(p, 'bankAccount'), 'maxlength="40"'))}
-      ${field('bankIfsc', 'IFSC', input('bankIfsc', val(p, 'bankIfsc'), 'maxlength="11"'))}
-      ${field('bankBranch', 'Branch', input('bankBranch', val(p, 'bankBranch'), 'maxlength="120"'))}
-      ${field('upiId', 'UPI ID', input('upiId', val(p, 'upiId'), 'maxlength="80"'))}
+      ${field('bankName', 'Bank name', input('bankName', val(c, 'bankName'), 'maxlength="120"'))}
+      ${field('bankAccount', 'Account number', input('bankAccount', val(c, 'bankAccount'), 'maxlength="40"'))}
+      ${field('bankIfsc', 'IFSC', input('bankIfsc', val(c, 'bankIfsc'), 'maxlength="11"'))}
+      ${field('bankBranch', 'Branch', input('bankBranch', val(c, 'bankBranch'), 'maxlength="120"'))}
+      ${field('upiId', 'UPI ID', input('upiId', val(c, 'upiId'), 'maxlength="80"'))}
     </fieldset>
     <fieldset><legend>QA defaults</legend>
       ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="120"'), { required: true })}
@@ -67,11 +67,10 @@ async function company(host) {
     e.preventDefault();
     const v = formValues(form);
     busy($('.btn.pri', form), async () => {
-      // Accounts' endpoint takes the whole profile; fields this tab does not show keep their values.
-      await put('/api/accounts/profile', { ...p, ...pick(v, ['companyName', 'address', 'phone', 'email', 'gstin', 'pan',
-        'bankName', 'bankAccount', 'bankIfsc', 'bankBranch', 'upiId']) });
+      // Accounts saves the business details; Settings saves the bank and the rest.
+      await put('/api/accounts/profile', pick(v, ['companyName', 'address', 'phone', 'email', 'gstin', 'pan']));
       await put('/api/settings/company', { ...c, ...pick(v, ['tagline', 'city', 'pincode', 'website', 'aerbAuthorisation',
-        'nablCertificate', 'companyStateCode']), state: STATES[v.companyStateCode] || '',
+        'nablCertificate', 'bankName', 'bankAccount', 'bankIfsc', 'bankBranch', 'upiId', 'companyStateCode']), state: STATES[v.companyStateCode] || '',
         qaFrequencyMonths: Number(v.qaFrequencyMonths), dueSoonDays: Number(v.dueSoonDays), publicBaseUrl: v.publicBaseUrl || '' });
       toast('Company profile saved');
     }, form);
