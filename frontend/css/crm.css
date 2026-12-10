@@ -788,6 +788,8 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 
 /* Client Dashboard: the types as folder cards (the shared .hcard); a folder's clients are listed after opening it. */
 .cd-folders { margin-top: 16px; }
+.cd-due { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.cd-folders .hchip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-open { display: flex; gap: 12px; align-items: baseline; margin: 12px 0 0; }
 .cd-open a { color: var(--t-mute); text-decoration: none; }
 .cd-folders .hcard { position: relative; }

@@ -16,7 +16,7 @@ import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
-  if (id === 'new') return load(box, () => formPage(box, null));
+  if (id === 'new') return load(box, () => formPage(box, null, q.get('type')));
   if (id === 'import') return importPage(box);
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
   if (id && action === 'scan') return clientScanPage(box, id);
@@ -38,19 +38,31 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
 const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
 /** A folder drawn as the Equipment Register's notched cards are. */
-function folderCard({ code, name, subtitle, clients, canDelete, mark = initials(name) }) {
+function folderCard({ code, name, subtitle, clients, canDelete, machines, overdue, dueSoon, noQa, first = [], mark = initials(name) }) {
   const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
   return `<article class="hcard" data-folder="${esc(code)}">
     <div class="hcard-cover" data-wm="${esc(mark)}">
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
         <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(code === 'NEW' ? 'Make your own group' : subtitle || 'Folder')}</span></div></div>
-      <div class="hcard-body"><div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}</span>`}</div></div>
+      <div class="hcard-body">${code === 'NEW' ? '' : folderBody({ code, clients, machines, overdue, dueSoon, noQa, first })}
+        <div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span>`}</div></div>
     </div>
     ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
     <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
     <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
     <a class="hcard-go" href="${open}" aria-label="${code === 'NEW' ? 'New folder' : `Open ${esc(name)}`}">${ARROW}</a>
   </article>`;
+}
+
+/** What needs attention in a folder, and its first clients; an empty folder offers to add one. */
+function folderBody({ code, clients, machines, overdue, dueSoon, noQa, first }) {
+  if (!clients) return can.editClients() ? `<div class="hchips"><a class="hchip" href="#client-dashboard/new?type=${encodeURIComponent(code)}">+ Add client</a></div>` : '';
+  const due = [overdue && badge(`${overdue} overdue`, 'red'), dueSoon && badge(`${dueSoon} due soon`, 'amber'), noQa && badge(`${noQa} no QA`)].filter(Boolean);
+  const status = due.join('') || (machines ? badge('All valid', 'green') : badge('No machines'));
+  const more = clients - first.length;
+  return `<div class="cd-due">${status}</div>
+    <div class="hchips">${first.map((c) => `<a class="hchip" href="#client-dashboard/${c.id}">${esc(c.name)}</a>`).join('')}${
+    more > 0 ? `<a class="hchip more" href="#client-dashboard?folder=${encodeURIComponent(code)}">+${more}</a>` : ''}</div>`;
 }
 
 function renameFolder(folder, done) {
@@ -263,9 +275,9 @@ function profile(c, hasPrimary) {
   return { percent: Math.round(100 * (wanted.length - missing.length) / wanted.length), missing };
 }
 
-function formPage(box, client) {
+function formPage(box, client, folder) {
   if (!allowed(box, can.editClients(), 'change clients')) return;
-  const c = client || { type: 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const c = client || { type: folder || 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
   const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`
