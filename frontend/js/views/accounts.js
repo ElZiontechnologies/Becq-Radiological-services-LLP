@@ -386,7 +386,7 @@ async function docForm(box, kind, id, q) {
       <div class="acc-sw-right">
         <section class="acc-sw-totals" data-totals></section>
         <section class="acc-sw-card acc-sw-bank"><b>Select Bank</b>
-          <div class="acc-sw-bankbox">${bank || '<i>No bank yet: add it in <a href="#accounts/company">Business details</a></i>'}</div></section>
+          <div class="acc-sw-bankbox">${bank || '<i>No bank yet: add it in <a href="#settings">Settings</a></i>'}</div></section>
         ${quote ? '' : `<section class="acc-sw-card acc-sw-pay"><div class="acc-sw-cardhead"><b>Add payment</b>
             <label class="check"><input type="checkbox" data-full> Mark as fully paid</label></div>
           <div class="acc-sw-paygrid">
@@ -695,7 +695,7 @@ async function openInvoice(id, { reopen, print = false }) {
           <a class="acc-dr-link" href="#clients/${inv.clientId}">More ›</a></section>
         <section class="acc-dr-card">${drawerItems(inv)}</section>
         <section class="acc-dr-card acc-dr-rows">
-          <div><span>Bank</span><div>${c.bankName ? `<b>${esc(c.bankName)}</b>${c.bankAccount ? ` (${esc(c.bankAccount)})` : ''}${c.bankIfsc ? `<small>IFSC ${esc(c.bankIfsc)}${c.bankBranch ? ` · ${esc(c.bankBranch)}` : ''}</small>` : ''}` : '<i>Not set: add it in <a href="#accounts/company">Business details</a></i>'}</div></div>
+          <div><span>Bank</span><div>${c.bankName ? `<b>${esc(c.bankName)}</b>${c.bankAccount ? ` (${esc(c.bankAccount)})` : ''}${c.bankIfsc ? `<small>IFSC ${esc(c.bankIfsc)}${c.bankBranch ? ` · ${esc(c.bankBranch)}` : ''}</small>` : ''}` : '<i>Not set: add it in <a href="#settings">Settings</a></i>'}</div></div>
           <div><span>Signature</span><div><small>For ${esc(c.companyName || 'BECQ')}</small><b>Authorized Signatory</b></div></div>
           ${inv.notes ? `<div><span>Notes</span><div class="acc-pre">${esc(inv.notes)}</div></div>` : ''}
           ${inv.terms ? `<div><span>Terms</span><div class="acc-pre">${esc(inv.terms)}</div></div>` : ''}
@@ -1036,9 +1036,9 @@ async function gstPage(box, q) {
       : emptyState(`No GST in FY 20${r.financialYear}`));
 }
 
-/* ---------- Business details: BECQ's own name, GSTIN and bank, printed on every document ---------- */
+/* ---------- Business details: BECQ's own name and GSTIN, printed on every document ---------- */
 
-/** BECQ's details as printed on invoices, quotations and notes: name, address, GSTIN, PAN and bank. */
+/** BECQ's details as printed on invoices, quotations and notes: name, address, GSTIN and PAN. The bank comes from Settings. */
 async function companyPage(box) {
   const [head, p] = await Promise.all([accountsHead('company'), get('/api/accounts/profile')]);
   const v = (k) => p[k] ?? '';
@@ -1052,20 +1052,13 @@ async function companyPage(box) {
       ${field('email', 'Email', input('email', v('email'), `type="email" maxlength="120"${ro}`), { wide: true })}
       ${field('address', 'Address', textarea('address', v('address'), `rows="3" maxlength="400" placeholder="One line per row, as printed"${ro}`), { wide: true })}
     </fieldset>
-    <fieldset><legend>Bank</legend>
-      ${field('bankName', 'Bank name', input('bankName', v('bankName'), `maxlength="120"${ro}`))}
-      ${field('bankAccount', 'Account number', input('bankAccount', v('bankAccount'), `maxlength="40"${ro}`))}
-      ${field('bankIfsc', 'IFSC', input('bankIfsc', v('bankIfsc'), `maxlength="11" placeholder="SBIN0001234"${ro}`))}
-      ${field('bankBranch', 'Branch', input('bankBranch', v('bankBranch'), `maxlength="120"${ro}`))}
-      ${field('upiId', 'UPI ID', input('upiId', v('upiId'), `maxlength="80"${ro}`))}
-    </fieldset>
     ${p.canManage ? '<div class="form-actions"><button class="btn pri">Save business details</button></div>' : '<p class="sub">Only Accounts staff can change these.</p>'}
   </form>`;
   const form = $('form', box);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const val = (k) => form.elements[k].value.trim() || null;
-    const body = Object.fromEntries(['companyName', 'address', 'phone', 'email', 'gstin', 'pan', 'bankName', 'bankAccount', 'bankIfsc', 'bankBranch', 'upiId'].map((k) => [k, val(k)]));
+    const body = Object.fromEntries(['companyName', 'address', 'phone', 'email', 'gstin', 'pan'].map((k) => [k, val(k)]));
     busy($('.btn.pri', form), async () => {
       await put('/api/accounts/profile', body);
       toast('Business details saved');
