@@ -1,0 +1,17 @@
+/* Staff Management: only what the shared styles do not already cover. */
+.staff-page .toolbar { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
+.staff-page .toolbar .sp { flex: 1; }
+.staff-page .tick { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.staff-page .staff-h { font-size: 15px; margin: 22px 0 10px; }
+.staff-page .work-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.staff-page .work-card { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.staff-page .work-card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.staff-page .work-card p { margin: 2px 0; font-size: 13px; color: var(--fg2); }
+.staff-page .work-card footer { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.staff-page .work-card.done { flex-direction: row; gap: 12px; align-items: flex-start; }
+.staff-page .thumb { flex: none; width: 96px; height: 72px; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; background: #f4f4f5; }
+.staff-page .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#modal .photo-preview { margin-top: 10px; max-width: 100%; max-height: 260px; border-radius: 8px; border: 1px solid var(--line); }
+.photo-viewer { position: fixed; inset: 0; z-index: 60; background: rgba(9, 9, 11, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; }
+.photo-viewer img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }
+@media (max-width: 640px) { .staff-page .work-cards { grid-template-columns: 1fr; } }

@@ -19,6 +19,7 @@ import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
 import { mayUseVault, passwordsPage } from './vault/index.js';
 import { settingsPage } from './settings/index.js';
+import { staffPage } from './staff/index.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
 (function () {
@@ -53,7 +54,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['accounts', accountsPage],
-    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)], ['staff-management', (box, to) => staffPage(box, ME, to)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],
     ['report', (box, to) => reportPage(box, to, ME)], ['qa-reports', (box, to) => reportsPage(box, to, ME)]]);
