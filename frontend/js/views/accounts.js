@@ -3,8 +3,8 @@
  * expenses, outstanding with ageing, the monthly GST summary, the auditor's Excel workbook and BECQ's invoice details. The server works out every figure; the form only previews them.
  */
 import {
-  $, $$, ApiError, api, badge, busy, closeModal, daysBetween, empty, esc, field, fmtDate, get, input, labelTables, modal, onClick,
-  options, pageHead, plural, post, printHtml, put, query, reasonField, requireReason, select, table, textarea, toast, today, debounce
+  $, $$, PAGE_SIZE, ApiError, api, badge, busy, closeModal, daysBetween, empty, esc, field, fmtDate, get, input, labelTables, modal, onClick,
+  options, pageHead, pager, searchBox, plural, post, printHtml, put, query, reasonField, requireReason, select, table, textarea, toast, today, debounce
 } from '../core.js';
 import { amountInWordsInr, invoiceTotals, rupees } from '../money.js';
 import { clientPicker, go, load } from './shared.js';
@@ -67,19 +67,29 @@ const emptyState = (title, action = '') => `<div class="acc-empty"><div class="a
  * in its empty state instead), and the table or the empty state.
  * Searching filters the rows already loaded, by the text each row offers.
  */
+/** The rows of one page and the pager under them; the page number is kept inside what there is. */
+function paged(list, rows, state, columns, row, redraw) {
+  state.page = Math.min(Math.max(1, state.page), Math.ceil(rows.length / PAGE_SIZE));
+  list.innerHTML = `<div class="wide-list">${table(columns(), rows.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE).map(row))}</div>` +
+    pager({ total: rows.length, pageSize: PAGE_SIZE, page: state.page });
+  onClick(list, '[data-go]', (button) => { state.page = Number(button.dataset.go); redraw(); });
+}
+
 function listView(box, { rows, placeholder, columns, row, text, emptyTitle, action = '', className = '' }) {
-  box.insertAdjacentHTML('beforeend', `<div class="filters acc-filters"><input type="search" data-search placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">
+  box.insertAdjacentHTML('beforeend', `<div class="filters acc-filters">${searchBox(placeholder)}
     <span class="sub" data-count></span>${action && rows.length ? `<span class="acc-action">${action}</span>` : ''}</div><div class="acc-list ${className}" data-list></div>`);
   const list = $('[data-list]', box);
   const search = $('[data-search]', box);
+  const state = { page: 1 };
   const draw = () => {
     const words = search.value.trim().toLowerCase();
     const shown = words ? rows.filter((r) => text(r).toLowerCase().includes(words)) : rows;
     $('[data-count]', box).textContent = `${shown.length} of ${rows.length}`;
     list.innerHTML = !rows.length ? emptyState(emptyTitle, action)
-      : shown.length ? table(columns, shown.map(row)) : empty('Nothing matches the search');
+      : empty('Nothing matches the search');
+    if (shown.length) paged(list, shown, state, () => columns, row, draw);
   };
-  search.addEventListener('input', debounce(draw, 150));
+  search.addEventListener('input', debounce(() => { state.page = 1; draw(); }, 150));
   draw();
   return { list, draw };
 }
@@ -146,7 +156,7 @@ const initials = (name) => String(name || '').split(/\s+/).filter(Boolean).slice
 async function listPage(box, openId = null, print = false) {
   const [head, r] = await Promise.all([accountsHead(''), get('/api/accounts/invoices')]);
   const rows = r.items;
-  const state = { tab: 'all', period: 'all', sort: null, dir: 1 };
+  const state = { tab: 'all', period: 'all', sort: null, dir: 1, page: 1 };
   // Create Invoice asks here, on this page, and only then opens the form.
   box.addEventListener('click', (e) => {
     const link = e.target.closest('a[href="#accounts/new"]');
@@ -156,7 +166,7 @@ async function listPage(box, openId = null, print = false) {
   });
   box.innerHTML = head + `<div class="acc-sw-list">
     <div class="acc-sw-listhead"><div class="acc-sw-status" role="tablist"></div>${r.canManage ? `<span class="acc-action">${addInvoice}</span>` : ''}</div>
-    <div class="filters acc-filters"><input type="search" data-search placeholder="Search by invoice no, customer, phone or request…" aria-label="Search invoices">
+    <div class="filters acc-filters">${searchBox('Search by invoice no, customer, phone or request…')}
       <select data-period aria-label="Period">${options(PERIODS, 'all')}</select><span class="sub" data-count></span></div>
     <div class="acc-list acc-invoices" data-list></div><div class="acc-sw-sums" data-sums></div></div>`;
   const list = $('[data-list]', box);
@@ -185,15 +195,15 @@ async function listPage(box, openId = null, print = false) {
     } else if (!shown.length) {
       list.innerHTML = empty(words ? 'Nothing matches the search' : 'No invoices here');
     } else {
-      list.innerHTML = table([sortHead('amount', 'Amount'), 'Status', 'Mode', sortHead('bill', 'Bill #'), 'Customer', sortHead('date', 'Date<small>Created time</small>'), ''],
-        shown.map((i) => `<tr data-open="${i.id}" tabindex="0">
+      paged(list, shown, state, () => [sortHead('amount', 'Amount'), 'Status', 'Mode', sortHead('bill', 'Bill #'), 'Customer', sortHead('date', 'Date<small>Created time</small>'), 'Actions'],
+        (i) => `<tr data-open="${i.id}" tabindex="0">
           <td class="acc-sw-amount">${rupees(i.total)}</td>
           <td>${paymentBadge(i.paymentStatus)}${sinceLabel(i) ? `<small class="acc-since">${esc(sinceLabel(i))}</small>` : ''}</td>
           <td>${esc(MODES[i.mode] || '')}</td>
           <td><b>${esc(i.invoiceNo || 'Draft')}</b>${i.requestNo ? `<small>${esc(i.requestNo)}</small>` : ''}</td>
           <td><b class="acc-sw-cust">${esc(i.clientName)}</b><small>${esc(i.clientPhone || i.clientCity || '')}</small></td>
           <td>${fmtDate(i.invoiceDate)}<small>${esc(createdLabel(i.createdAt))}</small></td>
-          <td class="acc-sw-more"><button type="button" class="btn sm quiet" data-menu="${i.id}" aria-label="More for ${esc(i.invoiceNo || 'draft')}">•••</button></td></tr>`));
+          <td class="acc-sw-more"><button type="button" class="btn sm quiet" data-menu="${i.id}" aria-label="More for ${esc(i.invoiceNo || 'draft')}">•••</button></td></tr>`, draw);
     }
     // Total, Paid and Pending of the issued invoices shown; drafts and cancelled ones owe nothing.
     const live = shown.filter((i) => i.status === 'ISSUED');
@@ -206,7 +216,7 @@ async function listPage(box, openId = null, print = false) {
   // On the list's own element: #view stays across pages, so a listener there would outlive this page.
   $('.acc-sw-list', box).addEventListener('click', (e) => {
     const tab = e.target.closest('[data-tab]');
-    if (tab) { state.tab = tab.dataset.tab; draw(); return; }
+    if (tab) { state.tab = tab.dataset.tab; state.page = 1; draw(); return; }
     const sort = e.target.closest('[data-sort]');
     if (sort) {
       state.dir = state.sort === sort.dataset.sort ? -state.dir : 1;
@@ -223,8 +233,8 @@ async function listPage(box, openId = null, print = false) {
     const row = e.target.closest('[data-open]');
     if (row && e.key === 'Enter') openInvoice(Number(row.dataset.open), { reopen });
   });
-  search.addEventListener('input', debounce(draw, 150));
-  period.addEventListener('change', () => { state.period = period.value; draw(); });
+  search.addEventListener('input', debounce(() => { state.page = 1; draw(); }, 150));
+  period.addEventListener('change', () => { state.period = period.value; state.page = 1; draw(); });
   draw();
   if (openId) await openInvoice(openId, { reopen, print });
 }
