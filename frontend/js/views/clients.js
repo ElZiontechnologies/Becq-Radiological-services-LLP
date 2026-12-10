@@ -57,17 +57,34 @@ function deleteFolder(folder, folders, done) {
  * The first screen: only folders, as glass folders with their first clients as file sheets (worst QA health first).
  * The full list of a folder's clients opens from the folder.
  */
+/** Tiles on one page of folders: four rows of five. The New folder tile is the last tile of the last page. */
+const FOLDERS_PER_PAGE = 20;
+/** The page of folders on show, kept while the folders are drawn again (after an import, a rename, a delete). */
+let folderPageNo = 1;
+
 async function folderPage(box, header) {
   const folders = await loadFolders();
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const shown = folders.filter((f) => f.code !== 'OTHER' || f.clients);
-  const firsts = await Promise.all(shown.map((f) => f.clients
+  const tiles = shown.length + (can.editClients() ? 1 : 0);
+  const pages = Math.max(1, Math.ceil(tiles / FOLDERS_PER_PAGE));
+  folderPageNo = Math.min(pages, Math.max(1, folderPageNo));
+  const from = (folderPageNo - 1) * FOLDERS_PER_PAGE;
+  const onPage = shown.slice(from, from + FOLDERS_PER_PAGE);
+  const withNew = can.editClients() && folderPageNo === pages;
+  // Only this page's folders fetch their first clients (the sheets behind the glass).
+  const firsts = await Promise.all(onPage.map((f) => f.clients
     ? get('/api/clients' + query({ type: f.code })).then((r) => r.items.sort(bySheetOrder).slice(0, SHEETS)).catch(() => [])
     : []));
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
-    <div class="gfolders">${shown.map((f, i) =>
-    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${can.editClients() ? newFolder() : ''}</div>`;
+    <div class="gfolders">${onPage.map((f, i) =>
+    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${withNew ? newFolder() : ''}</div>
+    ${pages > 1 ? `<div class="gf-pages">${pager({ total: tiles, page: folderPageNo, pageSize: FOLDERS_PER_PAGE }, { go: 'data-gf-page' })}</div>` : ''}`;
+  $$('[data-gf-page]', box).forEach((b) => b.addEventListener('click', () => {
+    folderPageNo = Number(b.dataset.gfPage);
+    again().then(() => $('.gfolders', box)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }));
   $('.cd-find', box).addEventListener('submit', (e) => {
     e.preventDefault();
     const q = $('[data-search]', box).value.trim();
@@ -102,6 +119,7 @@ function createFolder(box, header) {
     onSubmit: async (v) => {
       await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
       toast('Folder created. Choose it as the Type of a client to put the client in it');
+      folderPageNo = Infinity; // the new folder is the last one: show its page
       await folderPage(box, header);
     }
   });

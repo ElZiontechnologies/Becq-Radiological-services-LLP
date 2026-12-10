@@ -59,7 +59,7 @@ export function glassFolder(f, sheets, open) {
   return `<article class="gf" data-folder="${esc(f.code)}" data-open="${open}" tabindex="0" role="link"
       aria-label="${esc(`${f.name} folder, ${plural(f.clients, 'client')}. Press Enter to open it`)}">
     <div class="gf-body">
-      <div class="gf-back"><canvas data-art="${art}" data-seed="${seed}" width="340" height="272" aria-hidden="true"></canvas></div>
+      <div class="gf-back"><canvas data-art="${art}" data-seed="${seed}" width="360" height="240" aria-hidden="true"></canvas></div>
       <div class="gf-sheets">${files}</div>
       <div class="gf-glass">
         <img class="gf-brand" src="/images/logo-mark.svg" alt="" width="20" height="20" aria-hidden="true">

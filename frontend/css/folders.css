@@ -10,14 +10,15 @@
   --gf-glass-edge: rgb(255 255 255 / 75%);
   --gf-shadow: 0 18px 34px -18px rgb(24 24 27 / 45%), 0 2px 6px rgb(24 24 27 / 10%);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 34px 26px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 26px 20px;
   margin-top: 20px;
   padding: 14px 4px 10px;
 }
-@media (min-width: 1100px) { .gfolders { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Five to a row on a desktop; a page holds four rows (20 tiles, see clients.js), with pages below. */
+@media (min-width: 1200px) { .gfolders { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
-.gf { --px: 0; --py: 0; position: relative; outline: none; perspective: 1100px; opacity: 0; transform: translateY(26px) scale(.96); }
+.gf { --px: 0; --py: 0; position: relative; container-type: inline-size; outline: none; perspective: 1100px; opacity: 0; transform: translateY(26px) scale(.96); }
 .gf.in { animation: gf-in .7s cubic-bezier(.2, .9, .25, 1.15) calc(var(--i, 0) * 70ms) both; }
 @keyframes gf-in {
   from { opacity: 0; transform: translateY(26px) scale(.96) rotateX(14deg); }
@@ -26,7 +27,8 @@
 
 .gf-body {
   position: relative;
-  aspect-ratio: 5 / 4;
+  --gf-gh: max(60%, 112px);
+  aspect-ratio: 3 / 2;
   perspective: 900px;
   transform: rotateX(calc(var(--py) * -5deg)) rotateY(calc(var(--px) * 7deg));
   transition: transform .35s cubic-bezier(.2, .8, .2, 1);
@@ -42,7 +44,7 @@
 .gf-back {
   position: absolute;
   inset: 0;
-  --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 400' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H160C176 0 183 5 191 15L203 29C210 36 216 38 229 38H480A20 20 0 0 1 500 58V380A20 20 0 0 1 480 400H20A20 20 0 0 1 0 380Z'/%3E%3C/svg%3E");
+  --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 400' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H160C176 0 183 5 191 15L203 29C210 36 216 38 229 38H580A20 20 0 0 1 600 58V380A20 20 0 0 1 580 400H20A20 20 0 0 1 0 380Z'/%3E%3C/svg%3E");
   -webkit-mask: var(--gf-shape) 0 0 / 100% 100% no-repeat;
   mask: var(--gf-shape) 0 0 / 100% 100% no-repeat;
   background: linear-gradient(135deg, #1a7a56, #0c4a36);
@@ -111,13 +113,16 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 /* The glass: a frosted pane hinged at its bottom edge. */
 .gf-glass {
   position: absolute;
-  inset: 44% 0 0;
-  display: flex;
-  flex-direction: column;
-  padding: 12px 14px 12px;
+  inset: auto 0 0;
+  height: var(--gf-gh);
+  display: grid;
+  grid-template: 'mark title keys' auto 'foot foot foot' 1fr / auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 11px 12px 10px;
   border: 1px solid var(--gf-glass-edge);
   /* Bottom corners exactly the back panel's (4% of the folder's width, at any size), so no green peeks round them. */
-  border-radius: 14px 14px 4% 4% / 14px 14px 8.93% 8.93%;
+  border-radius: 14px 14px 3.333cqw 3.333cqw;
   background: var(--gf-glass);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
   backdrop-filter: blur(16px) saturate(1.5);
@@ -138,8 +143,12 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
   transition: transform .5s ease;
   pointer-events: none;
 }
-.gf-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
-.gf-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgb(24 24 27 / 88%); color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
+.gf-top { display: contents; }
+.gf-top .gf-mark { grid-area: mark; position: relative; z-index: 1; }
+.gf-keys { grid-area: keys; position: relative; z-index: 1; }
+.gf-title { grid-area: title; }
+.gf-foot { grid-area: foot; align-self: end; }
+.gf-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgb(24 24 27 / 88%); color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
 .gf-keys { display: flex; gap: 6px; }
 .gf-key {
   display: grid;
@@ -157,13 +166,13 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 .gf-key svg { width: 15px; height: 15px; }
 .gf-key:hover, .gf-key:focus-visible, .gf-key[aria-expanded="true"] { background: #18181b; color: #fff; border-color: #18181b; transform: scale(1.08); }
 .gf-key:focus-visible { outline: 2px solid #12855c; outline-offset: 2px; }
-.gf-title { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; margin-top: auto; }
-.gf-name { overflow: hidden; font-size: 16px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.gf-sub { overflow: hidden; color: var(--gf-mute); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.gf-foot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgb(24 24 27 / 10%); font-size: 12px; color: var(--gf-mute); }
+.gf-title { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.gf-name { overflow: hidden; font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+.gf-sub { overflow: hidden; color: var(--gf-mute); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.gf-foot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding-top: 7px; border-top: 1px solid rgb(24 24 27 / 10%); font-size: 12px; color: var(--gf-mute); }
 .gf-count { white-space: nowrap; }
-.gf-count b { margin-right: 4px; color: var(--gf-ink); font-size: 18px; font-variant-numeric: tabular-nums; }
-.gf-pills { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; min-width: 0; }
+.gf-count b { margin-right: 4px; color: var(--gf-ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+.gf-pills { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .gf-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; background: rgb(255 255 255 / 70%); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .gf-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .gf-pill.red { color: #b42318; }
@@ -198,7 +207,7 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 /* The ··· menu: a small pane of glass under the key. */
 .gf-menu {
   position: absolute;
-  top: calc(44% + 46px);
+  top: calc(100% - var(--gf-gh) + 44px);
   right: 10px;
   z-index: 5;
   display: grid;
@@ -270,6 +279,9 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 .gf-new .gf-back::after { display: none; }
 .gf-new .gf-glass {
   inset: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -278,8 +290,8 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
   box-shadow: none;
 }
 .gf-new .gf-glass::after { display: none; }
-.gf-plus { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 4px; border-radius: 50%; background: #12855c; color: #fff; transition: transform .3s cubic-bezier(.2, .9, .25, 1.3); }
-.gf-plus svg { width: 30px; height: 30px; }
+.gf-plus { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 4px; border-radius: 50%; background: #12855c; color: #fff; transition: transform .3s cubic-bezier(.2, .9, .25, 1.3); }
+.gf-plus svg { width: 24px; height: 24px; }
 .gf-new b { font-size: 15px; }
 .gf-new small { color: var(--gf-mute); font-size: 12.5px; }
 .gf-new:hover .gf-glass, .gf-new:focus-visible .gf-glass { border-color: #12855c; transform: none; }
@@ -319,3 +331,7 @@ html[data-theme="dark"] .gf-new .gf-glass { border-color: #52525b; background: r
   .gf-body, .gf-glass, .gf-sheet, .gf-glass::after, .gf-menu, .gf-item { transition: none; animation: none; }
   .gf-pill.red i, .gf-arrive, .gf-arrive + .filters, .wide-list.gf-arrive tbody tr { animation: none; }
 }
+
+/* Pages of folders, under the grid. */
+.gf-pages { display: flex; justify-content: center; margin-top: 18px; }
+
