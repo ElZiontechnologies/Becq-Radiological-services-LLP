@@ -136,9 +136,13 @@ class SrfModuleTest extends CrmIntegrationTest {
 				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), version, null), accounts);
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "DRAFT");
 
+		assertThatThrownBy(() -> controller.delete(id, accounts)).hasMessageContaining("cancelled");
 		controller.cancel(id, accounts);
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "CANCELLED").containsEntry("canSend", false);
 		assertThatThrownBy(() -> controller.cancel(id, viewer)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> controller.delete(id, viewer)).isInstanceOf(ApiException.class);
+		controller.delete(id, accounts);
+		assertThatThrownBy(() -> srfs.get(id, accounts)).hasMessageContaining("not found");
 	}
 
 	private static MimeMessage reply(String from, String messageId) throws Exception {

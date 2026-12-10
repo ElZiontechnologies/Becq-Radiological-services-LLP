@@ -114,6 +114,7 @@ public class SrfService {
 		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
 		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		srf.put("canCancel", srf.get("canEdit"));
+		srf.put("canDelete", Access.has(user, EDIT) && "CANCELLED".equals(srf.get("status")));
 		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
 	}
@@ -129,6 +130,25 @@ public class SrfService {
 			throw ApiException.conflict(null, "This SRF can no longer be cancelled");
 		}
 		audit.record(user, "CANCEL", "SRF", id, Map.of("status", "CANCELLED"));
+		return Map.of("id", id);
+	}
+
+	/** Removes a cancelled form with its machines and any files received for it; the audit keeps its number. */
+	@Transactional
+	public Map<String, Object> delete(long id, SessionUser user) {
+		require(user, EDIT);
+		// Its rows go first; received files go with the form itself.
+		for (String table : List.of("srf_equipment", "srf_capability")) {
+			jdbc.sql("DELETE FROM " + table + " WHERE srf_id IN (SELECT id FROM srf WHERE id = :id AND status = 'CANCELLED')")
+				.param("id", id)
+				.update();
+		}
+		String number = jdbc.sql("DELETE FROM srf WHERE id = :id AND status = 'CANCELLED' RETURNING srf_no")
+			.param("id", id)
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> ApiException.conflict(null, "Only a cancelled SRF can be deleted"));
+		audit.record(user, "DELETE", "SRF", id, Map.of("srfNo", number));
 		return Map.of("id", id);
 	}
 

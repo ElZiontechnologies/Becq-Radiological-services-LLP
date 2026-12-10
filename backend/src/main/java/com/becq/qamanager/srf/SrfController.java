@@ -83,6 +83,11 @@ public class SrfController {
 		return srfs.cancel(id, user);
 	}
 
+	@PostMapping("/{id}/delete")
+	public Map<String, Object> delete(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return srfs.delete(id, user);
+	}
+
 	@GetMapping("/{id}/email")
 	public Map<String, Object> draft(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		return mail.draft(id, user);

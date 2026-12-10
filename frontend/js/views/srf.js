@@ -142,7 +142,7 @@ async function formPage(box, id, presetClient = null) {
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') + (srf.canDelete ? ' <button type="button" class="btn sm danger" data-delete-srf>Delete SRF</button>' : '') : '') +
     (editable ? '' : warning(srf.status === 'CANCELLED' ? 'This SRF is cancelled.' : 'This SRF can only be viewed.')) +
     (editable && id && srf.status !== 'DRAFT' ? warning('This SRF has been sent. If you change and save it, send it to the client again.') : '') +
     repliesCard(id, srf) +
@@ -200,16 +200,17 @@ async function formPage(box, id, presetClient = null) {
   });
 
   // Both are asked about first, as neither can be undone.
-  const confirmThen = (button, title, text, path, done) => button && button.addEventListener('click', () => modal({
+  const confirmThen = (button, title, text, path, done, after = () => load(box, () => formPage(box, id))) => button && button.addEventListener('click', () => modal({
     title, submit: title, danger: true, body: `<p class="sub">${text}</p>`,
     onSubmit: async () => {
       await post(`/api/srf/${id}/${path}`);
       toast(done);
-      load(box, () => formPage(box, id));
+      after();
     }
   }));
   confirmThen($('[data-reject]', box), 'Reject file', 'The file is marked as rejected and the SRF waits for another reply. Use Send to client to ask again.', 'reject', 'Reply rejected');
   confirmThen($('[data-cancel-srf]', box), 'Cancel SRF', 'It stays in the list as Cancelled and can no longer be edited or sent.', 'cancel', 'SRF cancelled');
+  confirmThen($('[data-delete-srf]', box), 'Delete SRF', 'The SRF and any files received for it are removed for good.', 'delete', 'SRF deleted', () => go('srf'));
 
   const form = $('form', box);
   const rows = $('[data-rows]', form);
