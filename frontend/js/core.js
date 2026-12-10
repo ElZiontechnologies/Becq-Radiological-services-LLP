@@ -102,6 +102,8 @@ export const CLIENT_TYPES = { HOSPITAL: 'Hospital', DIAGNOSTIC_CENTRE: 'Diagnost
 /** Adds the office's own folders to the client types, so their names show everywhere; answers the folders. */
 export async function loadFolders() {
   const folders = await get('/api/clients/folders').catch(() => []);
+  // A deleted folder is no longer offered as a type.
+  if (folders.length) Object.keys(CLIENT_TYPES).filter((code) => !folders.some((f) => f.code === code)).forEach((code) => delete CLIENT_TYPES[code]);
   folders.forEach((f) => { CLIENT_TYPES[f.code] = f.name; });
   return folders;
 }
@@ -185,6 +187,8 @@ const ICONS = {
   shield: '<path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  edit: '<path d="M16 4l4 4L9 19l-5 1 1-5zM14 6l4 4"/>',
+  delete: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.500M12 16h.01"/>',
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',

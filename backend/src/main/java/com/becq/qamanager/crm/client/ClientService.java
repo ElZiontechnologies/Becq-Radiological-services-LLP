@@ -347,15 +347,11 @@ public class ClientService {
 
 	/* ---------- Folders: the client types, and those the office adds ---------- */
 
-	/** The folders the app and the Excel import rely on; they are never deleted. */
-	private static final String BUILT_IN = "('HOSPITAL', 'DIAGNOSTIC_CENTRE', 'DENTAL_CLINIC', 'LAB', 'OTHER')";
-
 	public List<Map<String, Object>> folders(SessionUser user) {
 		boolean admin = "ADMIN".equals(user.role());
 		return jdbc.sql("""
 				SELECT f.code, f.name, f.subtitle, count(c.id) AS "clients",
-				       :admin AND f.code NOT IN """ + BUILT_IN + """
-				       AS "canDelete"
+				       :admin AS "canDelete"
 				FROM client_folder f
 				LEFT JOIN client c ON c.type = f.code
 				GROUP BY f.id
@@ -388,7 +384,7 @@ public class ClientService {
 		return Map.of("code", code, "name", name);
 	}
 
-	/** Changes the name and sub name of a folder the office made. */
+	/** Changes the name and sub name of a folder. */
 	@Transactional
 	public void renameFolder(String code, String raw, String second, SessionUser user) {
 		if (!"ADMIN".equals(user.role())) {
@@ -406,27 +402,24 @@ public class ClientService {
 			.single() > 0) {
 			throw ApiException.invalid("name", "There is already a folder called " + name);
 		}
-		if (jdbc.sql("UPDATE client_folder SET name = :name, subtitle = :subtitle WHERE code = :code AND code NOT IN "
-				+ BUILT_IN)
+		if (jdbc.sql("UPDATE client_folder SET name = :name, subtitle = :subtitle WHERE code = :code")
 			.param("name", name)
 			.param("subtitle", subtitle)
 			.param("code", code)
 			.update() == 0) {
-			throw ApiException.invalid("code", "This folder cannot be renamed");
+			throw ApiException.invalid("code", "Folder not found");
 		}
 	}
 
-	/** Removes a folder the office made. Its clients are moved to another folder first; none is ever deleted. */
+	/** Removes a folder. Its clients are moved to another folder first; none is ever deleted. */
 	@Transactional
 	public void deleteFolder(String code, String moveTo, SessionUser user) {
 		if (!"ADMIN".equals(user.role())) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "Only an administrator can delete a folder", null);
 		}
-		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code AND code NOT IN " + BUILT_IN)
-			.param("code", code)
-			.query(Integer.class)
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code").param("code", code).query(Integer.class)
 			.single() == 0) {
-			throw ApiException.invalid("code", "This folder cannot be deleted");
+			throw ApiException.invalid("code", "Folder not found");
 		}
 		int clients = jdbc.sql("SELECT count(*) FROM client WHERE type = :code").param("code", code).query(Integer.class)
 			.single();
