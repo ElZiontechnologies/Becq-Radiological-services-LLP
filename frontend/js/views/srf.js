@@ -120,14 +120,6 @@ async function formPage(box, id) {
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></section>
       <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>`;
 
-  // A sent form is watched for the client's reply.
-  if (srf.status === 'SENT') {
-    whileShown(form, async () => {
-      const now = await get(`/api/srf/${id}`).catch(() => null);
-      if (now && now.status !== 'SENT' && form.isConnected) load(box, () => formPage(box, id));
-    });
-  }
-
   const verify = $('[data-verify]', box);
   if (verify) verify.addEventListener('click', () => busy(verify, async () => {
     await post(`/api/srf/${id}/verify`);
@@ -139,6 +131,14 @@ async function formPage(box, id) {
   if (send) send.addEventListener('click', () => busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)))));
 
   const form = $('form', box);
+  // A sent form is watched for the client's reply.
+  if (srf.status === 'SENT') {
+    whileShown(form, async () => {
+      const now = await get(`/api/srf/${id}`).catch(() => null);
+      if (now && now.status !== 'SENT' && form.isConnected) load(box, () => formPage(box, id));
+    });
+  }
+
   const rows = $('[data-rows]', form);
   let machines = [];
 
