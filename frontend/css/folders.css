@@ -15,7 +15,7 @@
   margin-top: 20px;
   padding: 14px 4px 10px;
 }
-/* Five to a row on a desktop; a page holds four rows (20 tiles, see clients.js), with pages below. */
+/* Five to a row on a desktop; a page holds three rows (15 tiles, see clients.js), with pages below. */
 @media (min-width: 1200px) { .gfolders { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 .gf { --px: 0; --py: 0; position: relative; container-type: inline-size; outline: none; perspective: 1100px; opacity: 0; transform: translateY(26px) scale(.96); }

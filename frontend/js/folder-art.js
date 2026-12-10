@@ -1,15 +1,40 @@
 /*
  * Generated artwork for the glass folders: a domain-warped noise field shaded as a liquid surface. Painted once per
  * recipe, seed and size into a canvas, a few rows a frame from one shared queue, so a page of folders never janks.
- * Every folder has the same colours; only the swirl differs from folder to folder.
+ * Each folder gets one of eight palettes and one of four styles, picked from its code, so a folder keeps its look and
+ * the folders on a page look different from each other.
  */
 
 /**
- * The one palette: the app's green in mid tones, dark enough to stand out on the light page and light enough to
- * stand out on the dark one.
+ * The palettes: mid tones, dark enough to stand out on the light page and light enough to stand out on the dark one.
+ * Every palette runs dark, mid, light, dark, pale, mid, near white, like the app's green (the first).
  */
-export const ART = {
-  becq: { style: 'marble', colors: ['#0c4a36', '#12855c', '#3fae82', '#0f6447', '#8fd3b4', '#1a7a56', '#d5f0e3'], scale: 0.7, warp: 3.2, angle: -0.8, gloss: 0.45, veins: 0.35 }
+export const PALETTES = {
+  green: ['#0c4a36', '#12855c', '#3fae82', '#0f6447', '#8fd3b4', '#1a7a56', '#d5f0e3'],
+  ocean: ['#0b3a5c', '#1565a8', '#3b8fd6', '#0e4f80', '#9cc9ef', '#1d6fb0', '#dcecfa'],
+  plum: ['#3d1a4f', '#6b2f8a', '#9a5cc0', '#52246b', '#c9a3e0', '#7a3a9c', '#efe2f7'],
+  amber: ['#5c2d0a', '#b5621b', '#e39a3b', '#8a4512', '#f5cd8a', '#c97424', '#fbecd2'],
+  rose: ['#5a1630', '#a8325e', '#d9668f', '#7e2045', '#f1b3c9', '#b8416c', '#fbe3ec'],
+  teal: ['#083d44', '#0f7c84', '#33b3b8', '#0b5c63', '#9fe0e0', '#138a92', '#dbf5f4'],
+  indigo: ['#1e1b4b', '#3730a3', '#6366f1', '#312e81', '#a5b4fc', '#4338ca', '#e0e7ff'],
+  slate: ['#1f2933', '#3e4c59', '#7b8794', '#323f4b', '#cbd2d9', '#52606d', '#eef1f4']
+};
+
+/**
+ * The styles. marble: swirled liquid with veins. silk: the swirl drawn out into long streaks. ripple: the field cut
+ * into bands like the lines of a contour map. mesh: a soft, glossy blend of the colours with hardly any swirl.
+ */
+export const STYLES = {
+  marble: { style: 'marble', scale: 0.7, warp: 3.2, angle: -0.8, gloss: 0.45, veins: 0.35 },
+  silk: { style: 'streak', scale: 0.8, warp: 2.4, angle: -0.5, gloss: 0.5, veins: 0.1 },
+  ripple: { style: 'ripple', scale: 0.55, warp: 2.2, angle: 0.4, gloss: 0.35, veins: 0 },
+  mesh: { style: 'mesh', scale: 0.42, warp: 1.1, angle: 0.9, gloss: 0.25, veins: 0 }
+};
+
+/** The recipe for an art name, "palette:style" (an unknown part falls back to the green marble). */
+export const recipeOf = (name) => {
+  const [palette, style] = String(name).split(':');
+  return { ...(STYLES[style] || STYLES.marble), colors: PALETTES[palette] || PALETTES.green };
 };
 
 /** A stable small integer for a string. */
@@ -19,8 +44,20 @@ export function hashString(s) {
   return h >>> 0;
 }
 
-/** The palette and seed for a key (a folder code): the same key always gets the same picture. */
-export const artFor = (key) => ({ name: 'becq', seed: (hashString(String(key)) >>> 8) % 997 });
+/**
+ * The palette, style and seed for a folder. With `index`, its place in the list of folders, the palette and style
+ * go round in turn: eight palettes against four styles and five folders a row, so no two folders side by side or
+ * one above the other look alike. Without it they come from the key. The swirl itself always comes from the key.
+ */
+export const artFor = (key, index) => {
+  const h = hashString(String(key));
+  const palettes = Object.keys(PALETTES);
+  const styles = Object.keys(STYLES);
+  const n = Number.isInteger(index) && index >= 0 ? index : null;
+  const palette = palettes[(n ?? h) % palettes.length];
+  const style = styles[(n === null ? h >>> 3 : n + Math.floor(n / palettes.length)) % styles.length];
+  return { name: `${palette}:${style}`, seed: (h >>> 8) % 997 };
+};
 
 function hexToRgb(hex) {
   let h = hex.trim().replace(/^#/, '');
@@ -89,6 +126,7 @@ function createArtJob(width, height, recipe, seed) {
   const stops = recipe.colors.map((c, i) => ({ t: i / (recipe.colors.length - 1), c: hexToRgb(c) }));
   const { scale = 0.7, warp = 3, gloss = 0.4, veins = 0 } = recipe;
   const streak = recipe.style === 'streak';
+  const ripple = recipe.style === 'ripple';
   const fbm = makeFbm(seed * 977 + 13);
   const r = rng(seed + 1);
   const ox = r() * 50; const oy = r() * 50;
@@ -150,6 +188,8 @@ function createArtJob(width, height, recipe, seed) {
         const i = y * w + x;
         let t = (F[i] - lo) * k;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
+        // ripple: the field in bands, each one running dark to light like a contour line.
+        if (ripple) t = 0.5 + 0.5 * Math.sin(t * 19);
         let j = 1;
         while (j < stops.length - 1 && stops[j].t < t) j++;
         const a = stops[j - 1]; const b = stops[j];
@@ -214,7 +254,7 @@ function paint(name, seed, w, h) {
   const key = [name, seed, w, h].join('|');
   let p = cache.get(key);
   if (!p) {
-    p = new Promise((done) => { queue.push({ job: createArtJob(w, h, ART[name], seed), done }); pump(); });
+    p = new Promise((done) => { queue.push({ job: createArtJob(w, h, recipeOf(name), seed), done }); pump(); });
     cache.set(key, p);
   }
   return p;

@@ -57,8 +57,8 @@ function deleteFolder(folder, folders, done) {
  * The first screen: only folders, as glass folders with their first clients as file sheets (worst QA health first).
  * The full list of a folder's clients opens from the folder.
  */
-/** Tiles on one page of folders: four rows of five. The New folder tile is the last tile of the last page. */
-const FOLDERS_PER_PAGE = 20;
+/** Tiles on one page of folders: three rows of five. The New folder tile is the last tile of the last page. */
+const FOLDERS_PER_PAGE = 15;
 /** The page of folders on show, kept while the folders are drawn again (after an import, a rename, a delete). */
 let folderPageNo = 1;
 
@@ -79,7 +79,7 @@ async function folderPage(box, header) {
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
     <div class="gfolders">${onPage.map((f, i) =>
-    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${withNew ? newFolder() : ''}</div>
+    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`, from + i)).join('')}${withNew ? newFolder() : ''}</div>
     ${pages > 1 ? `<div class="gf-pages">${pager({ total: tiles, page: folderPageNo, pageSize: FOLDERS_PER_PAGE }, { go: 'data-gf-page' })}</div>` : ''}`;
   $$('[data-gf-page]', box).forEach((b) => b.addEventListener('click', () => {
     folderPageNo = Number(b.dataset.gfPage);
