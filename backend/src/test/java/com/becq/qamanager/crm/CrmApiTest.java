@@ -178,10 +178,10 @@ class CrmApiTest extends CrmIntegrationTest {
 		long machine = jdbc.sql("SELECT id FROM equipment").query(Long.class).single();
 		assertThat(browser.get("/api/equipment/" + machine).body()).contains("\"nextDueDate\":\"2028-11-21\"");
 		assertThat(browser.post("/api/requests", "{\"clientId\": " + client + ", \"items\": [{\"equipmentId\": " + machine
-				+ ", \"serviceType\": \"QA_TEST\"}]}").body()).contains("BRS/26/RN/0001");
+				+ ", \"serviceType\": \"QA_TEST\"}]}").body()).contains("BRS/RN/0001");
 		assertThat(browser.get("/api/requests?status=NEW").body()).contains("KG Hospital");
 		assertThat(browser.get("/api/crm/summary").body()).contains("\"openRequests\":1");
-		assertThat(browser.get("/api/equipment?clientId=" + client).body()).contains("QA_TEST=BRS/26/RN/0001");
+		assertThat(browser.get("/api/equipment?clientId=" + client).body()).contains("QA_TEST=BRS/RN/0001");
 		HttpResponse<String> csv = browser.get("/api/clients/export.csv");
 		assertThat(csv.headers().firstValue("content-type").orElse("")).startsWith("text/csv");
 		assertThat(csv.body()).contains("KG Hospital");

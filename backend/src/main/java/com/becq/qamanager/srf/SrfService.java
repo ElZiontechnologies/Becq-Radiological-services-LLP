@@ -293,7 +293,9 @@ public class SrfService {
 
 	private String nextNumber() {
 		int last = jdbc.sql("""
-				SELECT coalesce(max(CAST(substring(upper(srf_no) FROM '^BRS/RN/([0-9]{1,8})$') AS int)), 0) FROM srf""")
+				SELECT coalesce(max(CAST(substring(upper(number) FROM '^BRS/RN/([0-9]{1,8})$') AS int)), 0)
+				FROM (SELECT srf_no AS number FROM srf UNION ALL SELECT srf_no FROM client
+				      UNION ALL SELECT request_no FROM service_request) used""")
 			.query(Integer.class)
 			.single();
 		return String.format("BRS/RN/%04d", last + 1);
