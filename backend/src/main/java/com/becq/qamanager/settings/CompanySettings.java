@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Settings;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -24,10 +25,12 @@ public class CompanySettings {
 
 	private final JdbcClient jdbc;
 	private final ActivityLog activity;
+	private final Settings settings;
 
-	public CompanySettings(JdbcClient jdbc, ActivityLog activity) {
+	public CompanySettings(JdbcClient jdbc, ActivityLog activity, Settings settings) {
 		this.jdbc = jdbc;
 		this.activity = activity;
+		this.settings = settings;
 	}
 
 	public Map<String, Object> get(SessionUser me) {
@@ -46,8 +49,9 @@ public class CompanySettings {
 			})
 			.single());
 		out.put("companyStateCode", setting("company_state_code", "33"));
-		out.put("qaFrequencyMonths", Integer.valueOf(setting("qa_frequency_months", "24")));
-		out.put("dueSoonDays", Integer.valueOf(setting("due_soon_days", "60")));
+		// A stored value that is not a number falls back to the default instead of breaking the page.
+		out.put("qaFrequencyMonths", settings.qaFrequencyMonths());
+		out.put("dueSoonDays", settings.dueSoonDays());
 		out.put("publicBaseUrl", setting("public_base_url", ""));
 		return out;
 	}
