@@ -110,7 +110,8 @@ export function reminderText(x) {
     'Regards,', 'BECQ Radiological Services LLP'].join('\n');
 }
 
-const remindLinks = (x) => {
+/** WhatsApp and mail buttons that open the reminder written out; greyed when the client has no number or mail. Renewal Reminder uses them too. */
+export const remindLinks = (x) => {
   const wa = waNumber(x.contactPhone);
   const text = reminderText(x);
   const subject = `QA test reminder – ${MODALITIES[x.modality] || 'machine'} S/N ${x.serialNo}`;
