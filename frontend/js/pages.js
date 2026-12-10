@@ -1,16 +1,48 @@
 /**
- * The page numbers a pager shows, however many pages there are: the first, the last, this page and SIBLINGS either
- * side, with '…' for each gap (1 … 4 5 6 … 20). Short lists show every page. The row stays SIBLINGS * 2 + 5 slots long
- * (1 2 3 4 5 … 20 near the start, 1 … 16 17 18 19 20 near the end) so the arrows do not jump.
+ * Which page numbers a pager shows. Pages come in blocks of BLOCK (1–7, 8–14, 15–21 …); the pager shows one block,
+ * plus the first and the last page, with a '…' button for each run it skips (1 … 8 9 10 11 12 13 14 … 20). Pressing
+ * a '…' shows the block before or after, without leaving the page you are on. (The arrows either side of the row step one page: core.js.)
  * Kept apart from core.js, which needs a page, so the tests can load it.
  */
-const SIBLINGS = 1;
+export const BLOCK = 7;
 
-export function pageNumbers(page, pages) {
-  const slots = SIBLINGS * 2 + 5;
-  if (pages <= slots) return Array.from({ length: pages }, (_, i) => i + 1);
-  const run = slots - 2; // numbers beside one end and its gap
-  if (page <= run - SIBLINGS - 1) return [...Array.from({ length: run }, (_, i) => i + 1), '…', pages];
-  if (page >= pages - run + SIBLINGS + 2) return [1, '…', ...Array.from({ length: run }, (_, i) => pages - run + 1 + i)];
-  return [1, '…', ...Array.from({ length: SIBLINGS * 2 + 1 }, (_, i) => page - SIBLINGS + i), '…', pages];
+const whole = (n, low) => (Number.isFinite(n) ? Math.max(low, Math.floor(n)) : low);
+
+/** The block a page sits in, kept inside the list. The last page is always on show, so a block of just that page is folded into the one before. */
+export function blockOf(page, pages) {
+  const total = whole(pages, 1);
+  const top = Math.floor((Math.max(1, total - 1) - 1) / BLOCK);
+  return Math.min(top, Math.floor((Math.min(whole(page, 1), total) - 1) / BLOCK));
+}
+
+/**
+ * What one block shows: its numbers from start to end, whether 1 and the last page stand apart, and the block each
+ * '…' button leads to (null when there is none).
+ */
+export function pageWindow(block, pages) {
+  const total = whole(pages, 1);
+  const top = blockOf(total, total);
+  const b = Math.min(top, whole(block, 0));
+  const start = b * BLOCK + 1;
+  const end = Math.min(total, start + BLOCK - 1);
+  return {
+    block: b, start, end,
+    first: start > 1,
+    last: end < total,
+    before: start > 2 ? b - 1 : null,
+    after: end < total - 1 ? b + 1 : null
+  };
+}
+
+/** The row as a list: page numbers, and { gap, block } for each '…' button. */
+export function pageNumbers(page, pages, block = blockOf(page, pages)) {
+  const total = whole(pages, 1);
+  const w = pageWindow(block, total);
+  const row = [];
+  if (w.first) row.push(1);
+  if (w.before !== null) row.push({ gap: 'before', block: w.before });
+  for (let n = w.start; n <= w.end; n++) row.push(n);
+  if (w.after !== null) row.push({ gap: 'after', block: w.after });
+  if (w.last) row.push(total);
+  return row;
 }

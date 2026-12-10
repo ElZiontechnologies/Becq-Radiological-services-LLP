@@ -3,7 +3,7 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
+  $, $$, PAGE_SIZE, badge, busy, can, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
   table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
@@ -20,9 +20,10 @@ const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Mod
 
 const pdfLink = (id, label) => `<a class="btn sm" href="/api/srf/${Number(id)}/pdf" target="_blank" rel="noopener">${label}</a>`;
 
-export function srfPage(box, { params }) {
+export function srfPage(box, { params, query: q }) {
   const [page] = params;
-  if (page === 'new') return load(box, () => formPage(box, null));
+  // From a hospital's page: the new SRF starts with that hospital picked (its details, email and machines filled).
+  if (page === 'new') return load(box, () => formPage(box, null, /^\d+$/.test((q && q.get('client')) || '') ? q.get('client') : null));
   if (/^\d+$/.test(page || '')) return load(box, () => formPage(box, page));
   return load(box, () => listPage(box));
 }
@@ -130,15 +131,20 @@ const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
-async function formPage(box, id) {
+async function formPage(box, id, presetClient = null) {
   const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
+  // Only an active hospital is offered; another one (or one not found) just leaves the picker empty.
+  const preset = presetClient ? await get(`/api/clients/${encodeURIComponent(presetClient)}`).then((c) => (c.active ? c : null)).catch(() => null) : null;
+  // Once the client's signed copy is verified, the ULR form for that hospital is the next step.
+  const ulrNext = id && srf.status === 'SIGNED' && srf.clientId && can.editRequests()
+    ? ` <a class="btn sm pri" href="#service/new?client=${Number(srf.clientId)}">Create ULR form</a>` : '';
   const editable = id ? srf.canEdit : true;
   const saved = Object.fromEntries((srf.capability || []).map((c) => [c.item, c]));
   const party = (key, title) => `<fieldset><legend>${title}</legend>
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + ulrNext : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
     `<form class="form crm-form" novalidate>
       <fieldset><legend>Request</legend>
@@ -217,8 +223,7 @@ async function formPage(box, id) {
   const offer = (list, values) => { $('#' + list, form).innerHTML = [...new Set(values.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join(''); };
   let clientId = srf.clientId || null;
   const holder = $('[data-pick]', form);
-  clientPicker(holder, {
-    onPick: async (picked) => {
+  const fill = async (picked) => {
       if (!picked) return;
       try {
         const c = await get(`/api/clients/${picked.id}`);
@@ -240,8 +245,9 @@ async function formPage(box, id) {
         rows.replaceChildren();
         (full.length ? full.map(rowOf) : [{}]).forEach(addRow);
       } catch (error) { toast(error.message, 'bad'); }
-    }
-  });
+  };
+  clientPicker(holder, { onPick: fill, preset });
+  if (preset) fill(preset);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

@@ -6,7 +6,10 @@ import java.time.LocalDate;
 import com.becq.qamanager.reports.calculation.Modality;
 import tools.jackson.databind.JsonNode;
 
-/** A stored report row. {@code evaluation} and {@code issuedSettings} are set once it is issued. */
+/**
+ * A stored report row. {@code evaluation} and {@code issuedSettings} are set once it is issued. {@code equipmentId} is
+ * the Equipment Register machine the report is for, when the test was started from it (null otherwise).
+ */
 record ReportRecord(
 		long id,
 		String qaNo,
@@ -29,7 +32,8 @@ record ReportRecord(
 		String createdByName,
 		Instant createdAt,
 		Instant updatedAt,
-		int rowVersion) {
+		int rowVersion,
+		Long equipmentId) {
 
 	boolean isAmendment() {
 		return amendOf != null;

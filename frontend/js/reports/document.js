@@ -39,6 +39,9 @@ export async function renderReportDocument(view, me, id) {
   };
 }
 
+/** The printed pages of an issued report, exactly as #report/{id}/print shows them (used by a machine's QR page). */
+export const issuedReportPages = (rep, mod) => pages(rep, mod, true);
+
 function pages(rep, mod, issued) {
   const S = rep.settings;
   const d = rep.details;
