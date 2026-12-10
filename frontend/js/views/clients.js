@@ -38,17 +38,35 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
 const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
 /** A folder drawn as the Equipment Register's notched cards are. */
-function folderCard({ code, name, clients, mark = initials(name) }) {
+function folderCard({ code, name, subtitle, clients, canDelete, mark = initials(name) }) {
   const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
   return `<article class="hcard" data-folder="${esc(code)}">
     <div class="hcard-cover" data-wm="${esc(mark)}">
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
-        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${code === 'NEW' ? 'Make your own group' : 'Folder'}</span></div></div>
+        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(code === 'NEW' ? 'Make your own group' : subtitle || 'Folder')}</span></div></div>
       <div class="hcard-body"><div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}</span>`}</div></div>
     </div>
+    ${canDelete ? `<button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
     <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
     <a class="hcard-go" href="${open}" aria-label="${code === 'NEW' ? 'New folder' : `Open ${esc(name)}`}">${ARROW}</a>
   </article>`;
+}
+
+/** A folder with clients asks where they go; the clients themselves are never deleted. */
+function deleteFolder(folder, folders, done) {
+  const others = Object.fromEntries(folders.filter((f) => f.code !== folder.code).map((f) => [f.code, f.name]));
+  modal({
+    title: `Delete folder ${folder.name}`, submit: 'Delete folder', danger: true,
+    body: folder.clients
+      ? `<p class="sub">It holds ${esc(plural(folder.clients, 'client'))}. They are moved, not deleted.</p>` +
+        field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true })
+      : '<p class="sub">The folder is empty.</p>',
+    onSubmit: async (v) => {
+      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: v.moveTo || '' });
+      toast('Folder deleted');
+      await done();
+    }
+  });
 }
 
 /** The first screen: only folders. Their clients are listed once one is opened. */
@@ -59,6 +77,10 @@ async function folderPage(box, header) {
     ...(can.editClients() ? [{ code: 'NEW', name: 'New folder', mark: '+' }] : [])];
   box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
+    if (e.target.closest('[data-delete]')) {
+      deleteFolder(folders.find((f) => f.code === card.dataset.folder), folders, () => folderPage(box, header));
+      return;
+    }
     if (card.dataset.folder !== 'NEW') {
       if (!e.target.closest('a')) location.hash = $('.hcard-name', card).getAttribute('href');
       return;
@@ -66,9 +88,10 @@ async function folderPage(box, header) {
     e.preventDefault();
     modal({
       title: 'New folder', submit: 'Create folder',
-      body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }),
+      body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }) +
+        field('subtitle', 'Sub folder name', input('subtitle', '', 'maxlength="60" placeholder="e.g. Coimbatore district"')),
       onSubmit: async (v) => {
-        await post('/api/clients/folders', { name: v.name });
+        await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
         toast('Folder created. Choose it as the Type of a client to put the client in it');
         await folderPage(box, header);
       }

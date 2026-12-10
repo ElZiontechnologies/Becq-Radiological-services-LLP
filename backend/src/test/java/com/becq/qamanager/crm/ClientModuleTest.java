@@ -26,10 +26,22 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	void theOfficeCanAddItsOwnFolder() {
 		jdbc.sql("DELETE FROM client_folder WHERE name = 'Veterinary'").update();
-		String code = (String) clients.addFolder("  Veterinary ", admin).get("code");
-		assertThat(clients.folders()).anySatisfy((f) -> assertThat(f).containsEntry("code", code).containsEntry("name", "Veterinary"));
-		assertThatThrownBy(() -> clients.addFolder("veterinary", admin)).hasMessageContaining("already");
-		assertThatThrownBy(() -> clients.addFolder("Another", viewer)).isInstanceOf(RuntimeException.class);
+		String code = (String) clients.addFolder("  Veterinary ", "Animal care", admin).get("code");
+		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("code", code).containsEntry("name", "Veterinary"));
+		assertThatThrownBy(() -> clients.addFolder("veterinary", "", admin)).hasMessageContaining("already");
+		assertThatThrownBy(() -> clients.addFolder("Another", "", viewer)).isInstanceOf(RuntimeException.class);
+
+		jdbc.sql("""
+				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code)
+				VALUES ('FLD-T1', 'Folder Test', 'folder test', :type, 'Chennai', 'Tamil Nadu', '33')""")
+			.param("type", code).update();
+		assertThatThrownBy(() -> clients.deleteFolder(code, null, admin)).hasMessageContaining("move");
+		assertThatThrownBy(() -> clients.deleteFolder("HOSPITAL", "LAB", admin)).hasMessageContaining("cannot");
+		assertThatThrownBy(() -> clients.deleteFolder(code, "LAB", viewer)).isInstanceOf(RuntimeException.class);
+		clients.deleteFolder(code, "LAB", admin);
+		assertThat(jdbc.sql("SELECT type FROM client WHERE client_code = 'FLD-T1'").query(String.class).single())
+			.isEqualTo("LAB");
+		jdbc.sql("DELETE FROM client WHERE client_code = 'FLD-T1'").update();
 	}
 
 	@Test

@@ -790,3 +790,7 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .cd-folders { margin-top: 16px; }
 .cd-open { display: flex; gap: 12px; align-items: baseline; margin: 12px 0 0; }
 .cd-open a { color: var(--t-mute); text-decoration: none; }
+.cd-folders .hcard { position: relative; }
+.cd-del { position: absolute; top: 12px; right: 12px; z-index: 3; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--t-line); border-radius: 9px; background: var(--t-card); color: var(--t-mute); cursor: pointer; }
+.cd-del .ic { width: 15px; height: 15px; }
+.cd-del:hover { color: #b42318; border-color: #b42318; }

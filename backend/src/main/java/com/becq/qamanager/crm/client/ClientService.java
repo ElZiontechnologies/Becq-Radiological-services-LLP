@@ -23,6 +23,7 @@ import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -346,19 +347,26 @@ public class ClientService {
 
 	/* ---------- Folders: the client types, and those the office adds ---------- */
 
-	public List<Map<String, Object>> folders() {
+	/** The folders the app and the Excel import rely on; they are never deleted. */
+	private static final String BUILT_IN = "('HOSPITAL', 'DIAGNOSTIC_CENTRE', 'DENTAL_CLINIC', 'LAB', 'OTHER')";
+
+	public List<Map<String, Object>> folders(SessionUser user) {
+		boolean admin = "ADMIN".equals(user.role());
 		return jdbc.sql("""
-				SELECT f.code, f.name, count(c.id) AS "clients"
+				SELECT f.code, f.name, f.subtitle, count(c.id) AS "clients",
+				       :admin AND f.code NOT IN """ + BUILT_IN + """
+				       AS "canDelete"
 				FROM client_folder f
 				LEFT JOIN client c ON c.type = f.code
 				GROUP BY f.id
 				ORDER BY f.id""")
+			.param("admin", admin)
 			.query(JsonRow.MAPPER)
 			.list();
 	}
 
 	@Transactional
-	public Map<String, Object> addFolder(String raw, SessionUser user) {
+	public Map<String, Object> addFolder(String raw, String second, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		String name = Checks.collapseSpaces(Checks.required(raw, 40, "name", "Folder name"));
 		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE lower(name) = lower(:name)")
@@ -367,12 +375,41 @@ public class ClientService {
 			.single() > 0) {
 			throw ApiException.invalid("name", "There is already a folder called " + name);
 		}
+		String subtitle = second == null ? "" : Checks.collapseSpaces(second);
+		if (subtitle.length() > 60) {
+			throw ApiException.invalid("subtitle", "Keep the sub name under 61 characters");
+		}
 		String code = "F" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-		jdbc.sql("INSERT INTO client_folder (code, name) VALUES (:code, :name)")
+		jdbc.sql("INSERT INTO client_folder (code, name, subtitle) VALUES (:code, :name, :subtitle)")
 			.param("code", code)
 			.param("name", name)
+			.param("subtitle", subtitle)
 			.update();
 		return Map.of("code", code, "name", name);
+	}
+
+	/** Removes a folder the office made. Its clients are moved to another folder first; none is ever deleted. */
+	@Transactional
+	public void deleteFolder(String code, String moveTo, SessionUser user) {
+		if (!"ADMIN".equals(user.role())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Only an administrator can delete a folder", null);
+		}
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code AND code NOT IN " + BUILT_IN)
+			.param("code", code)
+			.query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("code", "This folder cannot be deleted");
+		}
+		int clients = jdbc.sql("SELECT count(*) FROM client WHERE type = :code").param("code", code).query(Integer.class)
+			.single();
+		if (clients > 0) {
+			if (moveTo == null || moveTo.isBlank() || code.equals(moveTo)) {
+				throw ApiException.invalid("moveTo", "Choose the folder to move the clients to");
+			}
+			requireFolder(moveTo);
+			jdbc.sql("UPDATE client SET type = :to WHERE type = :code").param("to", moveTo).param("code", code).update();
+		}
+		jdbc.sql("DELETE FROM client_folder WHERE code = :code").param("code", code).update();
 	}
 
 	private void requireFolder(String code) {
