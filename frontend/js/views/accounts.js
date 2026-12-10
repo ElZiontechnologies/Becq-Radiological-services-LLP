@@ -3,7 +3,7 @@
  * expenses, outstanding with ageing, the monthly GST summary, the auditor's Excel workbook. BECQ's own details (name, GSTIN, bank) come from Settings. The server works out every figure; the form only previews them.
  */
 import {
-  $, $$, ApiError, api, badge, busy, closeModal, daysBetween, empty, esc, field, fmtDate, get, input, labelTables, modal, onClick,
+  $, $$, ApiError, MODALITIES, api, badge, busy, closeModal, daysBetween, empty, esc, field, fmtDate, get, input, labelTables, modal, onClick,
   options, pageHead, plural, post, printHtml, put, query, reasonField, requireReason, select, table, textarea, toast, today, debounce
 } from '../core.js';
 import { amountInWordsInr, invoiceTotals, rupees } from '../money.js';
@@ -128,13 +128,6 @@ function inPeriod(date, period) {
   }
   return true;
 }
-/** "since 3 days" under a pending invoice; "overdue 5 days" once past the due date. */
-function sinceLabel(i) {
-  if (!OPEN_STATUSES.has(i.paymentStatus)) return '';
-  if (i.paymentStatus === 'OVERDUE') return `overdue ${plural(Math.max(1, daysBetween(i.dueDate, today())), 'day')}`;
-  const days = daysBetween(i.invoiceDate, today());
-  return days > 0 ? `since ${plural(days, 'day')}` : 'since today';
-}
 const initials = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '₹';
 
 /**
@@ -215,7 +208,7 @@ async function listPage(box, openId = null, print = false) {
         shown.map((i) => `<tr data-open="${i.id}" tabindex="0"${chosen.has(i.id) ? ' class="picked"' : ''}>
           <td class="acc-pick-cell"><input type="checkbox" class="acc-pick" data-pick-row="${i.id}"${chosen.has(i.id) ? ' checked' : ''} aria-label="Select ${esc(i.invoiceNo || 'draft')}"></td>
           <td class="acc-sw-amount">${rupees(i.total)}</td>
-          <td>${paymentBadge(i.paymentStatus)}${sinceLabel(i) ? `<small class="acc-since">${esc(sinceLabel(i))}</small>` : ''}</td>
+          <td>${paymentBadge(i.paymentStatus)}</td>
           <td>${esc(MODES[i.mode] || '')}</td>
           <td><b>${esc(i.invoiceNo || 'Draft')}</b>${i.requestNo ? `<small>${esc(i.requestNo)}</small>` : ''}</td>
           <td><b class="acc-sw-cust">${esc(i.clientName)}</b><small>${esc(i.clientPhone || i.clientCity || '')}</small></td>
@@ -364,8 +357,11 @@ async function receiptsPage(box) {
 
 /* ---------- Invoice and quotation form (Swipe layout) ---------- */
 
+/** The nine QA services offered on every Particulars box; anything else can still be typed. */
+const particularsList = `<datalist id="acc-particulars">${Object.values(MODALITIES).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
+
 const lineRow = (l = {}) => `<tr data-line>
-  <td><input data-k="description" value="${esc(l.description || '')}" maxlength="300" aria-label="Product name" placeholder="Service or item">${l.equipmentId ? `<input type="hidden" data-k="equipmentId" value="${esc(l.equipmentId)}">` : ''}</td>
+  <td><input data-k="description" list="acc-particulars" value="${esc(l.description || '')}" maxlength="300" aria-label="Particulars" placeholder="Select or type a service">${l.equipmentId ? `<input type="hidden" data-k="equipmentId" value="${esc(l.equipmentId)}">` : ''}</td>
   <td><input data-k="sacCode" value="${esc(l.sacCode || '')}" maxlength="8" inputmode="numeric" aria-label="HSN/SAC"></td>
   <td><input data-k="quantity" type="number" min="0.01" step="0.01" value="${esc(l.quantity ?? 1)}" aria-label="Quantity"></td>
   <td><input data-k="unitPrice" type="number" min="0" step="0.01" value="${esc(l.unitPrice ?? '')}" aria-label="Unit price" placeholder="0.00"></td>
@@ -453,8 +449,8 @@ async function docForm(box, kind, id, q) {
           ${withGst ? `<label class="acc-sw-rate">GST %<input name="gstRate" id="f-gstRate" type="number" min="0" max="28" step="0.01" value="${esc(existing ? existing.gstRate : profile.gstRate)}" aria-label="GST %"></label>
           <span class="acc-gsttype" data-gsttype title="Decided by the state in the client's GSTIN">${gstType(igst)}</span>` : ''}
         </div></div>
-      <div class="acc-lines"><table><thead><tr><th>Product Name</th><th>HSN/SAC</th><th>Quantity</th><th>Unit Price</th><th>Discount %</th>
-        <th class="num">Net Amount</th><th class="num">Tax</th><th class="num">Total</th><th></th></tr></thead><tbody data-lines></tbody></table></div>
+      <div class="acc-lines"><table><thead><tr><th>Particulars</th><th>HSN/SAC</th><th>Quantity</th><th>Unit Price</th><th>Discount %</th>
+        <th class="num">Net Amount</th><th class="num">Tax</th><th class="num">Total</th><th></th></tr></thead><tbody data-lines></tbody></table>${particularsList}</div>
       <div class="acc-sw-itemfoot"><button type="button" class="btn sm pri" data-add>+ Add Item</button>
         <label class="acc-sw-alldisc">Apply discount (%) to all items<input type="number" min="0" max="100" step="0.01" data-alldisc aria-label="Discount % for all items"></label>
         <span class="grow"></span><span class="sub" data-count></span></div>
@@ -700,7 +696,7 @@ const closeDrawer = () => {
 /** Items as Swipe shows them in the panel: quantity, unit price with discount, net amount with tax, and the line total. */
 function drawerItems(inv) {
   const rate = Number(inv.gstRate) || 0;
-  return `<div class="acc-dr-items"><table><thead><tr><th>Product Name</th><th class="num">Quantity</th>
+  return `<div class="acc-dr-items"><table><thead><tr><th>Particulars</th><th class="num">Quantity</th>
       <th class="num">Unit Price<small>Discount (%)</small></th><th class="num">Net Amount<small>Tax (%)</small></th><th class="num">Total</th></tr></thead>
     <tbody>${inv.lines.map((l) => {
       const tax = Math.round(Number(l.amount) * rate) / 100;
