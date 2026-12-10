@@ -3,9 +3,12 @@ package com.becq.qamanager.crm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.ZipInputStream;
 
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.srf.SrfController;
@@ -40,7 +43,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 	JavaMailSender sender;
 
 	@Test
-	void sendingMailsThePdfAndMarksItSent() throws Exception {
+	void sendingMailsTheFormAndMarksItSent() throws Exception {
 		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
 		var draft = controller.draft(id, accounts);
@@ -69,6 +72,24 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(srfs.create(mine, accounts)).containsEntry("srfNo", number);
 		jdbc.sql("TRUNCATE srf, srf_equipment, srf_capability CASCADE").update();
 		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", client).update();
+	}
+
+	@Test
+	void theFormIsFilledIntoTheWordDocument() throws Exception {
+		long id = (long) srfs.create(form("a@example.com", "MH4326P0037", "SECOND-2"), accounts).get("id");
+		byte[] docx = controller.word(id, viewer).getBody();
+		Files.write(Path.of("target", "srf-sample.docx"), docx);
+		try (var zip = new ZipInputStream(new ByteArrayInputStream(docx))) {
+			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+				if ("word/document.xml".equals(entry.getName())) {
+					assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8))
+						.contains("BRS/RN/0001", "MH4326P0037", "SECOND-2", "Sushrutha Hospital", "TN-101377")
+						.doesNotContain("AGFA Healthcare", "17-02923");
+					return;
+				}
+			}
+		}
+		throw new AssertionError("No document in the file");
 	}
 
 	@BeforeEach
@@ -104,17 +125,6 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BRS/RN/0001", "MH4326P0037",
 				"Sushrutha Hospital", "TN-101377");
 		Files.write(Path.of("target", "srf-sample.pdf"), pdf);
-	}
-
-	@Test
-	void theClientsSignatureLandsInTheSignBox() throws Exception {
-		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
-		String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-		byte[] pdf = java.util.Base64.getDecoder()
-			.decode((String) controller.signingPreview(id, new com.becq.qamanager.srf.SigningPreview("Dr Rao", "Administrator", png), accounts).get("pdf"));
-		assertThat(new PdfTextExtractor(new PdfReader(pdf)).getTextFromPage(1)).contains("Dr Rao", "Administrator", "Electronically signed");
-		assertThatThrownBy(() -> controller.signingPreview(id, new com.becq.qamanager.srf.SigningPreview("Dr Rao", "Admin", "data:text/html;base64,AAAA"), accounts))
-			.isInstanceOf(ApiException.class);
 	}
 
 	@Test

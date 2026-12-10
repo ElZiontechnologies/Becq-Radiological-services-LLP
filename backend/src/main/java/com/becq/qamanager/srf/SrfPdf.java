@@ -42,16 +42,8 @@ final class SrfPdf {
 	}
 
 	/** `srf` is what {@link SrfService#get} answers. */
-	/** What the client adds when signing: the image of the signature and seal, and who and when. */
-	record Signed(byte[] image, String name, String designation, String when) {
-	}
-
-	static byte[] write(Map<String, Object> srf) {
-		return write(srf, null);
-	}
-
 	@SuppressWarnings("unchecked")
-	static byte[] write(Map<String, Object> srf, Signed signed) {
+	static byte[] write(Map<String, Object> srf) {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		Document document = new Document(PageSize.A4, 36, 36, 24, 40);
 		PdfWriter writer = PdfWriter.getInstance(document, out);
@@ -60,8 +52,7 @@ final class SrfPdf {
 			@Override
 			public void onEndPage(PdfWriter w, Document d) {
 				String footer = number + "  |  Page " + w.getPageNumber()
-						+ (signed != null ? "  |  Electronically signed on " + signed.when()
-							: "DRAFT".equals(srf.get("status")) ? "  |  DRAFT, not signed" : "");
+						+ ("DRAFT".equals(srf.get("status")) ? "  |  DRAFT, not signed" : "");
 				ColumnText.showTextAligned(w.getDirectContent(), Element.ALIGN_CENTER, new Phrase(footer, SMALL),
 						d.getPageSize().getWidth() / 2, 22, 0);
 			}
@@ -144,45 +135,23 @@ final class SrfPdf {
 				- If customer does not request any test method, laboratory will perform the test based on AERB test protocol.
 				- Equipment will be tested only if it is in good working condition, same to be verified at site before testing.
 				- Sub-contracting will not be done by the laboratory as same is not applicable."""));
-		closing.addCell(signature(signed));
+		closing.addCell(signature());
 		document.add(closing);
 
 		document.close();
 		return out.toByteArray();
 	}
 
-	/** The customer's box: the image fitted inside it and centred, then name, designation and time under it. */
-	private static PdfPCell signature(Signed signed) {
+	private static PdfPCell signature() {
 		PdfPCell box = new PdfPCell();
 		box.setPadding(4);
 		box.setMinimumHeight(110);
-		box.setHorizontalAlignment(Element.ALIGN_CENTER);
-		if (signed == null) {
-			box.addElement(new Paragraph(" ", TEXT));
-			box.setVerticalAlignment(Element.ALIGN_BOTTOM);
-			box.addElement(centred("Customer Sign & Seal", TEXT));
-			return box;
-		}
-		try {
-			Image image = Image.getInstance(signed.image());
-			image.scaleToFit(150, 70);
-			image.setAlignment(Element.ALIGN_CENTER);
-			box.addElement(image);
-		}
-		catch (IOException ex) {
-			throw new IllegalArgumentException("The signature image could not be read", ex);
-		}
-		box.addElement(centred(signed.name(), BOLD));
-		box.addElement(centred(signed.designation(), TEXT));
-		box.addElement(centred(signed.when(), SMALL));
-		box.addElement(centred("Customer Sign & Seal", SMALL));
+		box.setVerticalAlignment(Element.ALIGN_BOTTOM);
+		box.addElement(new Paragraph(" ", TEXT));
+		Paragraph label = new Paragraph("Customer Sign & Seal", TEXT);
+		label.setAlignment(Element.ALIGN_CENTER);
+		box.addElement(label);
 		return box;
-	}
-
-	private static Paragraph centred(String value, Font font) {
-		Paragraph paragraph = new Paragraph(value, font);
-		paragraph.setAlignment(Element.ALIGN_CENTER);
-		return paragraph;
 	}
 
 	private static Image letterhead() {

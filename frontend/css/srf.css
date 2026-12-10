@@ -22,7 +22,3 @@
 .srf-cap > div { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--t-line-2); border-radius: 10px; background: var(--t-hover); }
 
 /* The page the client opens from the link */
-.srf-sign { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
-.srf-sign-doc iframe { width: 100%; height: 78vh; border: 1px solid var(--t-line); border-radius: 10px; background: #fff; }
-.srf-sign-form button.btn { align-self: flex-start; }
-@media (max-width: 900px) { .srf-sign { grid-template-columns: 1fr; } .srf-sign-doc iframe { height: 60vh; } }

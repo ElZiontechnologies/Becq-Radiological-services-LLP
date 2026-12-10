@@ -22,7 +22,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Mails an SRF to the client with its PDF attached. The wording sent last is offered the next time. */
+/** Mails an SRF to the client with its Word form attached. The wording sent last is offered the next time. */
 @Service
 public class SrfMail {
 
@@ -33,7 +33,7 @@ public class SrfMail {
 
 			Please find attached the Service Request Form {srfNo} for {site}.
 
-			Kindly sign it with your authorised signature and seal, and reply to this mail with the signed copy attached (PDF or a clear photo).
+			Kindly sign it with your authorised signature and seal, and reply to this mail with the signed copy attached (Word, PDF or a clear photo).
 
 			Regards,
 			BECQ Radiological Services LLP""";
@@ -100,8 +100,8 @@ public class SrfMail {
 			helper.setTo(addresses);
 			helper.setSubject(subject);
 			helper.setText(body);
-			helper.addAttachment(number.replaceAll("[^A-Za-z0-9-]", "-") + ".pdf",
-					new ByteArrayResource(SrfPdf.write(srf)), "application/pdf");
+			helper.addAttachment(number.replaceAll("[^A-Za-z0-9-]", "-") + ".docx",
+					new ByteArrayResource(SrfWord.write(srf)), SrfWord.TYPE);
 			sender.send(message);
 		}
 		catch (MailException | MessagingException ex) {
