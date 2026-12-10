@@ -785,3 +785,13 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 }
 @media (prefers-reduced-motion: reduce) { .sky, .sky * { transition: none !important; } }
 @media print { .sky-toggle, .sky-foot { display: none; } }
+
+/* Client Dashboard: the types as folders over the list. The --t- colours follow light and dark. */
+.cd-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
+.cd-folder { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 12px 14px; font: inherit; color: var(--t-ink); background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; cursor: pointer; transition: border-color .18s, background-color .18s; }
+.cd-folder:hover { background: var(--t-hover); }
+.cd-folder.on { border-color: var(--t-ink); background: var(--t-hover); }
+.cd-folder svg { grid-row: span 2; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.cd-folder.on svg { fill: currentColor; fill-opacity: .18; }
+.cd-folder b { font-size: 13.5px; font-weight: 600; }
+.cd-folder small { color: var(--t-mute); font-size: 12px; min-height: 1.4em; }

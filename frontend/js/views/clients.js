@@ -33,14 +33,40 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
   .map(([label, key]) => [label, (c) => c[key]]);
 
+/* ---------- Types, as folders ---------- */
+
+const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+/** One folder for all clients and one for each type; opening one lists what is in it. */
+const typeFolders = (open) => `<div class="cd-folders" role="group" aria-label="Client type">${[['', 'All clients'], ...Object.entries(CLIENT_TYPES)]
+  .map(([key, label]) => `<button type="button" class="cd-folder${key === open ? ' on' : ''}" data-folder="${key}" aria-pressed="${key === open}">${FOLDER}<b>${esc(label)}</b><small data-folder-count></small></button>`).join('')}</div>`;
+
+function wireFolders(box) {
+  const type = $('[data-f="type"]', box);
+  $$('[data-folder]', box).forEach((folder) => {
+    folder.addEventListener('click', () => {
+      $$('[data-folder]', box).forEach((f) => {
+        f.classList.toggle('on', f === folder);
+        f.setAttribute('aria-pressed', String(f === folder));
+      });
+      type.value = folder.dataset.folder;
+      type.dispatchEvent(new Event('change'));
+    });
+    // How many are in it; a count that cannot be read is left blank.
+    get('/api/clients' + query({ type: folder.dataset.folder, size: 5 }))
+      .then((r) => { $('[data-folder-count]', folder).textContent = plural(r.total, 'client'); })
+      .catch(() => {});
+  });
+}
+
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
   const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
   box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
-    `<div class="filters">
+    typeFolders(state.type) + `<div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
-      <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
+      <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
     </div><div data-list></div>`;
 
@@ -97,6 +123,7 @@ function listPage(box, q) {
     changed: () => picks.clear(),
     draw: drawList
   });
+  wireFolders(box);
   wireListTools($('.filters', box), {
     exportAs: async () => {
       // Ticked rows: the same columns as the server's export, from the rows on screen.
