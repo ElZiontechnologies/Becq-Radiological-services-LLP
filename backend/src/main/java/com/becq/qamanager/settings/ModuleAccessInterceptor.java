@@ -20,6 +20,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import static com.becq.qamanager.settings.AppModule.ACCOUNTS;
 import static com.becq.qamanager.settings.AppModule.CLIENT;
+import static com.becq.qamanager.settings.AppModule.CLIENT_FEEDBACK;
 import static com.becq.qamanager.settings.AppModule.COMPLIANCE;
 import static com.becq.qamanager.settings.AppModule.CREDENTIAL_MANAGER;
 import static com.becq.qamanager.settings.AppModule.EQUIPMENT;
@@ -44,6 +45,7 @@ class ModuleAccessInterceptor implements HandlerInterceptor {
 	private static final List<Rule> RULES = List.of(
 			new Rule("/api/accounts", false, EnumSet.of(ACCOUNTS)),
 			new Rule("/api/compliance", false, EnumSet.of(COMPLIANCE)),
+			new Rule("/api/feedback", false, EnumSet.of(CLIENT_FEEDBACK)),
 			new Rule("/api/files", false, EnumSet.of(COMPLIANCE)),
 			new Rule("/api/qa-reports", false, EnumSet.of(COMPLIANCE)),
 			new Rule("/api/vault", false, EnumSet.of(CREDENTIAL_MANAGER)),

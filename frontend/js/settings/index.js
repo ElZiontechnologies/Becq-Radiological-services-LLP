@@ -156,10 +156,38 @@ async function audit(host) {
   draw();
 }
 
-/* ---------- Security: the Credential Manager's authenticator and vault access ---------- */
+/* ---------- Security: the Credential Manager's authenticator and vault access, and the feedback form's sheet ---------- */
 
 function security(host) {
-  host.innerHTML = '<div data-authenticator></div><div data-access></div>';
+  host.innerHTML = '<div data-authenticator></div><div data-access></div><div data-feedback></div>';
   drawAuthenticator($('[data-authenticator]', host));
   drawAccess($('[data-access]', host));
+  drawFeedbackSheet($('[data-feedback]', host));
+}
+
+/** The Google Sheet the feedback form writes to; Client Feedback shows it. The server reads it once before saving. */
+async function drawFeedbackSheet(host) {
+  let saved;
+  try {
+    saved = await get('/api/feedback/link');
+  } catch (error) {
+    host.innerHTML = empty(error.message);
+    return;
+  }
+  host.innerHTML = `<section class="vault-card"><h3>Client feedback sheet</h3>
+    <form class="form" novalidate>
+      ${field('link', 'Responses sheet link', input('link', saved.link, 'maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…"'))}
+      <p class="set-inline"><button class="btn pri">${saved.connected ? 'Save' : 'Connect sheet'}</button>
+        ${saved.connected ? '<span class="sub">Connected</span>' : ''}</p>
+    </form></section>`;
+  const form = $('form', host);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('.btn.pri', form), async () => {
+      const { link } = formValues(form);
+      await put('/api/feedback/link', { link });
+      toast(link ? 'Feedback sheet connected' : 'Feedback sheet disconnected');
+      drawFeedbackSheet(host);
+    }, form);
+  });
 }

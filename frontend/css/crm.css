@@ -782,3 +782,9 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 }
 @media (prefers-reduced-motion: reduce) { .sky, .sky * { transition: none !important; } }
 @media print { .sky-toggle, .sky-foot { display: none; } }
+
+/* Client Feedback: the form's answers can be long, so they wrap inside a readable width. */
+.fb-when { margin-left: auto; }
+#view .wide-list.fb-list .tbl :is(th, td) { text-align: center; vertical-align: middle; }
+.wide-list.fb-list .tbl th { white-space: normal; min-width: 120px; }
+.wide-list.fb-list .tbl td { white-space: normal; min-width: 120px; max-width: 360px; overflow-wrap: break-word; }
