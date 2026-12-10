@@ -49,7 +49,7 @@ function folderCard({ code, name, subtitle, clients, canDelete, machines, overdu
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
         <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(subtitle || 'Folder')}</span></div></div>
       <div class="hcard-body">${folderBody({ code, clients, overdue, dueSoon })}
-        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span></div></div>
+        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'} · ${esc(plural(machines, 'machine'))}</span></div></div>
     </div>
     ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
     <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
@@ -135,7 +135,8 @@ function listPage(box, q) {
   const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
   const header = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '');
-  if (!folder) return load(box, () => folderPage(box, header));
+  // The folders themselves need no New client button: it is inside each folder.
+  if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
   box.innerHTML = header + `<p class="cd-open"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <input type="hidden" data-f="type" value="${esc(state.type)}">
