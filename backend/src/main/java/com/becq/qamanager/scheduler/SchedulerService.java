@@ -133,10 +133,15 @@ public class SchedulerService {
 			.query(JsonRow.MAPPER)
 			.list());
 		boolean canBook = SchedulerAccess.canBook(user);
-		for (Object row : (List<?>) result.get("items")) {
-			@SuppressWarnings("unchecked")
-			Map<String, Object> visit = (Map<String, Object>) row;
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> visits = (List<Map<String, Object>>) result.get("items");
+		// The engineer's own work status comes from Staff Management, once it is connected.
+		StaffGateway gateway = staff.getIfAvailable();
+		Map<Long, String> work = gateway == null || visits.isEmpty() ? Map.of()
+				: gateway.workStatuses(visits.stream().map((v) -> ((Number) v.get("id")).longValue()).toList());
+		for (Map<String, Object> visit : visits) {
 			visit.put("canCancel", canBook && visit.get("cancelledAt") == null && OPEN.contains(visit.get("status")));
+			visit.put("workStatus", work.get(((Number) visit.get("id")).longValue()));
 		}
 		result.put("canBook", canBook);
 		return result;

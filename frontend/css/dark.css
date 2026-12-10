@@ -41,6 +41,10 @@ html[data-theme="dark"] .sch-board, html[data-theme="dark"] #view.theme .sch-boa
 html[data-theme="dark"] .sch-switch { border-color: #34343a; }
 html[data-theme="dark"] .sch-knob { background: #2e2e32; box-shadow: 0 1px 3px rgb(0 0 0 / 50%); }
 html[data-theme="dark"] .sch-count { color: #0a0a0a; }
+/* The day counts' busy colours, brighter on the dark tiles, with dark text for contrast. */
+html[data-theme="dark"] .sch-count.one { background: #4ade80; color: #052e16; }
+html[data-theme="dark"] .sch-count.some { background: #fde047; color: #422006; }
+html[data-theme="dark"] .sch-count.busy { background: #f87171; color: #450a0a; }
 html[data-theme="dark"] .sch-tile:hover { background: #232326; }
 
 /* Row actions, chips and small icon buttons that were fixed white */
@@ -88,7 +92,7 @@ html[data-theme="dark"] .btn.ghost:hover:not(:where(#login *)) { background: var
 html[data-theme="dark"] :is(.hl-ico, .hl-ico.planned) { background: var(--t-card); border-color: #52525b; }
 html[data-theme="dark"] .timeline li::before { background: var(--t-card); }
 html[data-theme="dark"] .hcard { border-color: var(--t-line); box-shadow: 0 8px 24px -14px rgb(0 0 0 / 70%); }
-html[data-theme="dark"] .tbl tbody tr:hover td, html[data-theme="dark"] .cd-list .tbl tbody tr:hover td { background: #1c1c1f; }
+html[data-theme="dark"] .tbl tbody tr:hover td, html[data-theme="dark"] .cd-list .tbl tbody tr:hover td, html[data-theme="dark"] .sch-hist-list .tbl tbody tr:hover td { background: #1c1c1f; }
 html[data-theme="dark"] .imp-check tr.imp-out td { background: #2a1a19; }
 html[data-theme="dark"] .ra-btn.bad:hover { color: #f2a19a; border-color: #6b2b26; background: #3a1d1b; }
 html[data-theme="dark"] .pager-num.on { background: var(--t-card); }
@@ -129,7 +133,8 @@ html[data-theme="dark"] .scrim.on { background: rgb(0 0 0 / 55%); }
 
 /* Scheduler list chips */
 html[data-theme="dark"] .sch-bk-day.lit { background: #1a1a1c; }
-html[data-theme="dark"] #view a.sch-bk:hover { background: #1c1c1f; }
+html[data-theme="dark"] #view .sch-bk:hover { background: #1c1c1f; }
+html[data-theme="dark"] .sch-bk-eng { background: #12301f; color: #86efac; }
 html[data-theme="dark"] .sch-chip.started { background: #352a14; }
 html[data-theme="dark"] .sch-chip.pending { background: #33280f; }
 

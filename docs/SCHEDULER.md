@@ -48,8 +48,8 @@ certificate warning (409 with `field: "acknowledge"` until then).
 - Your assign screen calls `PUT /api/scheduler/visits/{id}/engineer` (or `SchedulerService.assignEngineer`). Visits waiting for
   an engineer: `GET /api/scheduler/visits?from&to&engineerId=0`. The Scheduler links to `#staff-management?visit={id}`.
 - Implement `scheduler.StaffGateway` as a bean: `upsertVisitTask` (create or move the visit task; never a second task for one
-  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task) and `certificateWarnings` (plain sentences, empty when all is valid). Until it exists, no task
-  is made and no certificate is checked.
+  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task), `certificateWarnings` (plain sentences, empty when all is valid) and, optionally, `workStatuses` (the engineer's status per visit: NOT_STARTED, IN_PROGRESS, ON_HOLD or COMPLETED; shown in the Work status column of Scheduling History). Until it exists, no task
+  is made, no certificate is checked and Work status shows "Not started" for every visit with an engineer.
 
 ## For Service
 
