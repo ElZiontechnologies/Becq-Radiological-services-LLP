@@ -79,7 +79,7 @@ async function folderPage(box, header) {
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
     <div class="gfolders">${onPage.map((f, i) =>
-    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`, from + i)).join('')}${withNew ? newFolder() : ''}</div>
+    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${withNew ? newFolder() : ''}</div>
     ${pages > 1 ? `<div class="gf-pages">${pager({ total: tiles, page: folderPageNo, pageSize: FOLDERS_PER_PAGE }, { go: 'data-gf-page' })}</div>` : ''}`;
   $$('[data-gf-page]', box).forEach((b) => b.addEventListener('click', () => {
     folderPageNo = Number(b.dataset.gfPage);

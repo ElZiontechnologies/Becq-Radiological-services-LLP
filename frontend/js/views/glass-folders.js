@@ -42,10 +42,9 @@ function sheet(c) {
   </span>`;
 }
 
-/** One folder. `sheets` are its first clients (already sorted); `open` is the folder's client list; `index` is its place among the
- *  folders, which picks its colours and pattern. */
-export function glassFolder(f, sheets, open, index) {
-  const { name: art, seed } = artFor(f.code, index);
+/** One folder. `sheets` are its first clients (already sorted); `open` is the folder's client list. */
+export function glassFolder(f, sheets, open) {
+  const { name: art, seed } = artFor(f.code);
   const files = sheets.map(sheet).join('') || '<span class="gf-sheet gf-more">No clients yet</span>';
   const pills = [['red', f.overdue, 'overdue'], ['amber', f.dueSoon, 'due soon']]
     .filter(([, n]) => n).map(([tone, n, word]) => `<span class="gf-pill ${tone}"><i></i>${n} ${word}</span>`).join('') ||
