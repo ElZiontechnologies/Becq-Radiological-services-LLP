@@ -4,7 +4,7 @@ import {
   input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
-import { importWizard } from './importer.js';
+import { importOverlay, importWizard } from './importer.js';
 import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
 import { machineScan, printStickers, qrBox, qrSvg } from '../qr.js';
@@ -68,7 +68,9 @@ function listPage(box, q) {
   const picks = exportPicks($('.filters', box));
   wireListTools($('.filters', box), {
     exportAs: async () => download('becq-equipment-register', REGISTER_CSV,
-      picks.rows.length ? picks.rows : await fetchAll('/api/equipment', { ...state, page: '' }))
+      picks.rows.length ? picks.rows : await fetchAll('/api/equipment', { ...state, page: '' })),
+    // Upload from Excel floats over the register; Done draws the register again with the new machines.
+    importWith: (from) => importOverlay(IMPORT, { from, onDone: () => dispatchEvent(new HashChangeEvent('hashchange')) })
   });
   const nothing = (list) => {
     list.innerHTML = empty(state.q || state.modality || state.status ? 'No machine matches these filters' : 'No machines yet');
@@ -583,12 +585,15 @@ CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
  * Machines from Excel, any layout: the columns are matched to our fields, Check runs every row through the machine
  * form's own rules without saving, and machines that are already registered can be skipped or updated.
  */
+const IMPORT = {
+  kind: 'equipment', title: 'Import machines', back: '#equipment-register', noun: 'machine', endpoint: '/api/equipment/import',
+  fields: EQUIPMENT_IMPORT_FIELDS, sample: SAMPLE, done: { href: '#equipment-register', label: 'Open the register' },
+  hint: 'Upload any machine list from Excel. Its columns can have any names and be in any order; you match them in the next step. The client must already be registered (its code or exact name).',
+  columns: [['Modality', (r) => (r.modality ? modality(r.modality) : '–')], ['Serial no.', (r) => esc(r.serialNo || '–')]]
+};
+
+/** The import as a page of its own: only for an old link to #equipment-register/import (the list opens it over itself). */
 function importPage(box) {
   if (!allowed(box, can.editEquipment(), 'import machines')) return;
-  importWizard(box, {
-    kind: 'equipment', title: 'Import machines', back: '#equipment-register', noun: 'machine', endpoint: '/api/equipment/import',
-    fields: EQUIPMENT_IMPORT_FIELDS, sample: SAMPLE, done: { href: '#equipment-register', label: 'Open the register' },
-    hint: 'Upload any machine list from Excel. Its columns can have any names and be in any order; you match them in the next step. The client must already be registered (its code or exact name).',
-    columns: [['Modality', (r) => (r.modality ? modality(r.modality) : '–')], ['Serial no.', (r) => esc(r.serialNo || '–')]]
-  });
+  importWizard(box, IMPORT);
 }

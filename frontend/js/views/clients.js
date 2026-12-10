@@ -4,7 +4,7 @@ import {
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query,
   searchBox, select, table, textarea, toast, today
 } from '../core.js';
-import { importWizard } from './importer.js';
+import { importOverlay, importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
@@ -66,7 +66,6 @@ async function folderPage(box, header) {
     : []));
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
-    <div class="imp-inline" data-import-panel hidden></div>
     <div class="gfolders">${shown.map((f, i) =>
     glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${can.editClients() ? newFolder() : ''}</div>`;
   $('.cd-find', box).addEventListener('submit', (e) => {
@@ -76,12 +75,10 @@ async function folderPage(box, header) {
   });
   // Import from Excel, here on the folders: from the header each row's Type picks its folder; from a folder's ··· menu
   // every row goes into that folder. Done draws the folders again with the new counts.
-  const panel = $('[data-import-panel]', box);
-  const importInto = (code) => openImport(panel, again, code);
   const importAll = $('[data-import-all]', box);
-  if (importAll) importAll.addEventListener('click', () => importInto(''));
+  if (importAll) importAll.addEventListener('click', () => openImport(importAll, again, ''));
   wireGlassFolders($('.gfolders', box), folders, {
-    importInto,
+    importInto: (code) => openImport($(`.gf[data-folder="${CSS.escape(code)}"] [data-gf-menu]`, box), again, code),
     newFolder: () => createFolder(box, header),
     remove: (f) => deleteFolder(f, folders, again),
     removeEmpty: async (f) => {
@@ -128,7 +125,7 @@ function listPage(box, q) {
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
-    </div><div class="imp-inline" data-import-panel hidden></div><div data-list></div>`;
+    </div><div data-list></div>`;
 
   const drawList = (list, r) => {
     if (!r.items.length) {
@@ -193,16 +190,9 @@ function listPage(box, q) {
       link.href = '/api/clients/export.csv' + query({ ...state, page: '' });
       link.download = '';
       link.click();
-    }
-  });
-  // Upload from Excel opens here, inline, not on a page of its own.
-  const panel = $('[data-import-panel]', box);
-  const importItem = $('[data-import]', box);
-  if (importItem) importItem.addEventListener('click', (e) => {
-    e.preventDefault();
-    const pop = importItem.closest('.dt-pop');
-    if (pop) { pop.hidden = true; pop.previousElementSibling.setAttribute('aria-expanded', 'false'); }
-    openImport(panel, refresh, state.type);
+    },
+    // Upload from Excel floats over this list, not on a page of its own; inside a folder, into that folder.
+    importWith: (from) => openImport(from, refresh, state.type)
   });
 }
 
@@ -270,21 +260,18 @@ function importPage(box) {
 }
 
 /**
- * The import opened inline, above the list; Close or Done puts the list back, Done with the new clients in it.
+ * The import floats over the list (from the button that opened it); Close puts it away, Done with the new clients drawn.
  * Opened inside a folder, its new clients go into that folder; from All clients, each row's Type column decides.
  */
-async function openImport(panel, refresh, code) {
-  const close = () => { panel.innerHTML = ''; panel.hidden = true; };
+async function openImport(from, refresh, code) {
   // The folders as they are now: an office folder's name, and whether Hospital (where a blank Type goes) is still there.
   await loadFolders();
-  panel.hidden = false;
-  importWizard(panel, {
-    ...IMPORT, inline: true, done: { label: 'Done' }, onClose: close,
+  const blank = CLIENT_TYPES.HOSPITAL || Object.values(CLIENT_TYPES).find((n) => n.trim().toLowerCase() === 'hospital') || '';
+  importOverlay({
+    ...IMPORT,
     title: code ? `Import clients into ${CLIENT_TYPES[code] || code}` : IMPORT.title,
-    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank: CLIENT_TYPES.HOSPITAL || Object.values(CLIENT_TYPES).find((n) => n.trim().toLowerCase() === 'hospital') || '' },
-    onDone: () => { close(); refresh(); }
-  });
-  panel.scrollIntoView({ block: 'nearest' });
+    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank }
+  }, { from, onDone: refresh });
 }
 
 /* ---------- Form ---------- */

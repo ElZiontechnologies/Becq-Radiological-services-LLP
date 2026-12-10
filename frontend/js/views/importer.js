@@ -42,6 +42,66 @@ async function readFile(file) {
 }
 
 /**
+ * The import as a sheet that floats over the list instead of pushing it down: it grows out of the button that opened
+ * it, the list stays where it is under a frosted scrim, and Close, Esc or a click on the scrim folds it back into the
+ * button. `onDone` runs after Done (the list is drawn again with the new rows).
+ */
+export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
+  const host = document.getElementById('view') || document.body;
+  $('.imp-layer', host)?.remove();
+  const layer = document.createElement('div');
+  layer.className = 'imp-layer';
+  layer.innerHTML = `<div class="imp-scrim" aria-hidden="true"></div>
+    <section class="imp-float" role="dialog" aria-modal="true" aria-label="${esc(config.title)}"><div class="imp-float-in"></div></section>`;
+  host.append(layer);
+  const sheet = $('.imp-float', layer);
+  // Over the page's own column (not the side bar), and growing from the button that opened it.
+  const place = () => {
+    const r = host.getBoundingClientRect();
+    layer.style.setProperty('--hl', `${Math.max(0, r.left)}px`);
+    layer.style.setProperty('--hw', `${Math.min(r.width, innerWidth)}px`);
+  };
+  place();
+  if (from) {
+    const b = from.getBoundingClientRect();
+    const s = sheet.getBoundingClientRect();
+    sheet.style.setProperty('--ox', `${b.left + b.width / 2 - s.left}px`);
+    sheet.style.setProperty('--oy', `${b.top + b.height / 2 - s.top}px`);
+  }
+  let closing = false;
+  // Once rows were saved, any way of closing draws the list again (also after "Import another file").
+  let saved = false;
+  const close = (after = saved ? onDone : () => {}) => {
+    if (closing) return;
+    closing = true;
+    removeEventListener('resize', place);
+    removeEventListener('keydown', onKey, true);
+    layer.classList.add('out');
+    const gone = () => { layer.remove(); after(); if (from?.isConnected) from.focus(); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) gone();
+    else sheet.addEventListener('animationend', gone, { once: true });
+  };
+  // Esc closes the sheet, unless a menu or a dialog inside it is open (it closes that first).
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !layer.isConnected || $('dialog[open]')) return;
+    if (e.target.closest?.('.ss-pop, select')) return;
+    e.stopPropagation();
+    close();
+  };
+  addEventListener('resize', place);
+  addEventListener('keydown', onKey, true);
+  $('.imp-scrim', layer).addEventListener('click', () => close());
+  importWizard($('.imp-float-in', layer), {
+    ...config, inline: true, done: { label: 'Done' },
+    onClose: () => close(),
+    onDone: () => close(onDone),
+    onSaved: () => { saved = true; }
+  });
+  requestAnimationFrame(() => $('[data-imp-close]', layer)?.focus({ preventScroll: true }));
+  return { close };
+}
+
+/**
  * config: { kind, title, back, noun, endpoint, fields: [{ key, label, required, aliases }], columns: [[heading, row → html]],
  *           done: { href, label }, sample, hint,
  *           folders?: { into: { code, name } | null, blank: name of the folder a blank Type goes to ('' if none),
@@ -316,6 +376,7 @@ export function importWizard(box, config) {
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });
     const saved = await post(config.endpoint, sendWith({ rows: send, dryRun: false }));
+    config.onSaved?.();
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);
     const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`, saved.updated && `${saved.updated} updated`,
@@ -327,8 +388,7 @@ export function importWizard(box, config) {
         ${failed.length ? `<p>${failed.map((r) => esc(`${r.name || r.serialNo || `Row ${r.row}`}: ${r.error}`)).join('<br>')}</p>` : '<p>Everything in the file is in the system now.</p>'}
         <div class="actions">${config.inline ? `<button type="button" class="btn pri" data-imp-finish>${esc(config.done.label)}</button>` : `<a class="btn pri" href="${config.done.href}">${esc(config.done.label)}</a>`}<button class="btn" data-again>Import another file</button></div></div>
       </div>`;
-    $('[data-again]', result).addEventListener('click', () => importWizard(box, config));
-    const finish = $('[data-imp-finish]', result);
+    $('[data-again]', result).addEventListener('click', () => importWizard(box, config));    const finish = $('[data-imp-finish]', result);
     if (finish) finish.addEventListener('click', () => config.onDone());
     toast(parts.join(' · ') || 'Nothing was imported');
   }

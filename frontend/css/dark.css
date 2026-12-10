@@ -80,7 +80,7 @@ html[data-theme="dark"] {
 }
 html[data-theme="dark"] :where(.main, .content) { background: var(--t-page); }
 html[data-theme="dark"] :is(.stat, .tbl-wrap, .hl, .hl-tip, .hcard, .dt-pop, .picker-list, .st-card, .dialog,
-  .palette-box, .sky, .sky-box, .vault-card, .sch-cal, .sch-bk-list, .sch-dialog-body, .imp-file, .imp-auto, .imp-fold, .crm-form fieldset, .co-dialog .co-form,
+  .palette-box, .sky, .sky-box, .vault-card, .sch-cal, .sch-bk-list, .sch-dialog-body, .imp-file, .imp-auto, .imp-fold, .imp-float, .imp-float .imp-inline-head, .crm-form fieldset, .co-dialog .co-form,
   .dt-pen, .cd-copy, .dt-btns button, .imp-drop-ic):not(:where(#login *)),
 html[data-theme="dark"] #view .card, html[data-theme="dark"] .scrub-tip, html[data-theme="dark"] #view .toggle a.on,
 html[data-theme="dark"] .seg button.on, html[data-theme="dark"] .st-nav button.on { background: var(--t-card); color: var(--t-ink); }

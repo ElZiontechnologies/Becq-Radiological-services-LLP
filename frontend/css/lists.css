@@ -154,10 +154,46 @@
   #view.vx :is(.btn, .tbl td, .seg button, .hcard-cover, a.hcard-go) { transition: none; }
 }
 
-/* Import from Excel, opened inline above a list (Client Dashboard) instead of on a page of its own */
-.imp-inline { margin: 12px 0 16px; padding: 16px 18px; border: 1px solid var(--line, #e7e7ea); border-radius: 14px; background: var(--paper, #fff); animation: imp-open .3s cubic-bezier(.2, .9, .25, 1) both; }
-.imp-inline[hidden] { display: none; }
+/*
+ * Import from Excel as a sheet floating over the list (Clients, Equipment, ULR): it grows out of the button that opened
+ * it (--ox / --oy) with a green light running along its top edge, over a frosted scrim; the list underneath never moves.
+ * It sits over the page's own column (--hl / --hw), not the side bar.
+ */
+.imp-layer { position: fixed; inset: 0; z-index: 70; }
+.imp-scrim { position: absolute; inset: 0; background: rgba(16, 36, 28, .16); backdrop-filter: blur(2px) saturate(1.15); -webkit-backdrop-filter: blur(2px) saturate(1.15); animation: imp-scrim .32s ease both; }
+.imp-float {
+  --fw: min(960px, calc(var(--hw, 100vw) - 40px));
+  position: absolute; top: 76px; left: calc(var(--hl, 0px) + (var(--hw, 100vw) - var(--fw)) / 2); width: var(--fw);
+  max-height: calc(100vh - 104px); max-height: calc(100dvh - 104px); overflow: auto; overscroll-behavior: contain;
+  border-radius: 20px; background: var(--paper, #fff);
+  box-shadow: 0 0 0 1px rgba(24, 90, 64, .09), 0 2px 6px rgba(16, 40, 30, .06), 0 34px 80px -22px rgba(16, 48, 36, .42);
+  transform-origin: var(--ox, 50%) var(--oy, 0); animation: imp-grow .56s cubic-bezier(.18, 1.2, .32, 1) both;
+}
+/* The light along the top edge: it runs across once as the sheet opens, then rests as a thin green line. */
+.imp-float::before { content: ''; position: sticky; top: 0; z-index: 3; display: block; height: 3px; margin-bottom: -3px;
+  background: linear-gradient(90deg, transparent, #1f9d6b 30%, #7fe0b4 50%, #1f9d6b 70%, transparent) 0 0 / 220% 100% no-repeat;
+  animation: imp-light 1.1s .18s cubic-bezier(.4, 0, .2, 1) both; }
+.imp-float-in { padding: 0 20px 20px; }
+.imp-float-in > * { animation: imp-rise .42s .14s cubic-bezier(.2, .9, .25, 1) both; }
+.imp-float-in > .imp > * { animation: imp-rise .42s cubic-bezier(.2, .9, .25, 1) both; }
+.imp-float-in > .imp > :nth-child(2) { animation-delay: .2s; }
+.imp-float-in > .imp > :nth-child(n+3) { animation-delay: .26s; }
+.imp-float .imp-inline-head { position: sticky; top: 0; z-index: 2; margin: 0 -20px 12px; padding: 16px 20px 12px; background: var(--paper, #fff); }
+.imp-float .imp .imp-drop { min-height: 220px; padding: 24px 20px; }
+.imp-layer.out .imp-scrim { animation: imp-scrim .24s ease reverse both; }
+.imp-layer.out .imp-float { animation: imp-fold .26s cubic-bezier(.5, 0, .75, .4) both; }
+@keyframes imp-scrim { from { opacity: 0; } }
+@keyframes imp-grow { 0% { opacity: 0; transform: scale(.3); filter: blur(8px); } 55% { opacity: 1; filter: blur(0); } 100% { transform: none; } }
+@keyframes imp-fold { to { opacity: 0; transform: scale(.3); filter: blur(6px); } }
+@keyframes imp-light { from { background-position: 160% 0; opacity: 1; } 70% { opacity: 1; } to { background-position: -60% 0; opacity: .55; } }
+@keyframes imp-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 720px) {
+  .imp-float { --fw: calc(100vw - 16px); top: 8px; left: 8px; max-height: calc(100dvh - 16px); border-radius: 16px; }
+  .imp-float-in { padding: 0 14px 14px; }
+  .imp-float .imp-inline-head { margin: 0 -14px 10px; padding: 14px 14px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imp-scrim, .imp-float, .imp-float::before, .imp-float-in > *, .imp-float-in > .imp > * { animation: none !important; }
+}
 .imp-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .imp-inline-head b { font-size: 15px; }
-@keyframes imp-open { from { opacity: 0; transform: translateY(-6px); } }
-@media (prefers-reduced-motion: reduce) { .imp-inline { animation: none; } }
