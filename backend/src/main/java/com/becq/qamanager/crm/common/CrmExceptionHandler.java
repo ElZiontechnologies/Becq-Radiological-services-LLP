@@ -19,7 +19,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 /** Turns CRM errors into {"error", "field"}. Limited to this package so other modules keep their own handling. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(basePackages = { "com.becq.qamanager.crm", "com.becq.qamanager.srf" })
+@RestControllerAdvice(basePackages = { "com.becq.qamanager.crm", "com.becq.qamanager.srf", "com.becq.qamanager.feedback" })
 public class CrmExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(CrmExceptionHandler.class);
