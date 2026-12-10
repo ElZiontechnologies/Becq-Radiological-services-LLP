@@ -97,7 +97,7 @@ const HTML = `
   <div class="sky-box"><div class="sky-stage"><canvas tabindex="0" role="application"></canvas>
       <div class="sky-tr" aria-hidden="true"></div><div class="sky-bl" aria-hidden="true"></div>
       <div class="sky-tip" aria-hidden="true"><b></b><span></span><small></small><i></i></div></div>
-    <div class="sky-foot"><div class="sky-hints"><span class="sky-hint2">Hover a day for details · click to list machines · arrow keys to explore</span><span class="sky-hint3">Drag to orbit · double-click to reset · click a building to list machines</span></div>
+    <div class="sky-foot">
       <div class="sky-legend"><span>Less</span><span>More</span></div></div></div>
   <div class="sky-stats"><div class="sky-row"></div></div>
   <div class="sky-live" aria-live="polite"></div>`;

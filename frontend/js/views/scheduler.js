@@ -4,8 +4,8 @@
  * then assign the engineer from Staff Management.
  */
 import {
-  $, $$, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
-  modal, onClick, options, pageHead, plural, post, put, query, reasonField, requireReason, select, statusBadge, table, textarea,
+  $, $$, PAGE_SIZE, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
+  modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason, searchBox, select, statusBadge, table, textarea,
   toast, today, debounce, warning
 } from '../core.js';
 import { makeModel, needsQa } from '../domain.js';
@@ -13,7 +13,8 @@ import { clientPicker, go, load } from './shared.js';
 
 export function schedulerPage(box, { params, query: q }) {
   const [page, id] = params;
-  if (page === 'new') return load(box, () => bookPage(box, q));
+  // Booking opens inline on the calendar page, also when another page links to #scheduler/new.
+  if (page === 'new') return load(box, () => calendarPage(box, q, true));
   if (page === 'visit' && id) return load(box, () => visitPage(box, id));
   if (page === 'renewals') return load(box, () => renewalsPage(box, q));
   if (page === 'engineers') return load(box, () => engineersPage(box, q));
@@ -22,7 +23,7 @@ export function schedulerPage(box, { params, query: q }) {
 }
 
 function tabs(current, canBook) {
-  const all = [['', 'Calendar', true], ['renewals', 'Renewal Reminder', canBook], ['engineers', 'Engineers', canBook], ['history', 'Scheduling History', true]];
+  const all = [['', 'Calendar', true], ['renewals', 'Renewal Reminder', canBook], ['history', 'Scheduling History', true], ['engineers', 'Engineers', canBook]];
   const links = all.filter((t) => t[2]).map(([key, label]) => `<a class="${key === current ? 'on' : ''}" href="#scheduler${key ? '/' + key : ''}">${label}</a>`);
   return `<div class="tabs sch-tabs">${links.join('')}</div>`;
 }
@@ -72,11 +73,15 @@ function period(view, date) {
   };
 }
 
-async function calendarPage(box, q) {
+async function calendarPage(box, q, booking = false) {
   const now = today();
   const { view, date, engineer } = wanted(q);
   const p = period(view, date);
-  const data = await get('/api/scheduler/visits' + query({ from: p.days[0], to: p.days.at(-1), engineerId: engineer }));
+  // The active engineers come back only for Admin and the Technical Manager, who may assign from the Schedule cards.
+  const [data, people] = await Promise.all([
+    get('/api/scheduler/visits' + query({ from: p.days[0], to: p.days.at(-1), engineerId: engineer })),
+    view === 'month' ? get('/api/scheduler/engineers').catch(() => null) : null
+  ]);
   const { items, canBook } = data;
   // Engineers get only their own visits, so they get no filter.
   const engineers = data.engineers || [];
@@ -89,7 +94,7 @@ async function calendarPage(box, q) {
 
   const body = view === 'day' ? dayList(p.days[0], items, canBook)
     : view === 'week' ? `<div class="sch-cal sch-wk"><div class="sch-days">${p.days.map((d) => weekColumn(d, byDay.get(d) || [], now, link)).join('')}</div></div>`
-      : monthBoard(p, byDay, now, link);
+      : monthBoard(p, byDay, now, link, Boolean(people));
 
   box.innerHTML = pageHead('Scheduler', bookButton(canBook)) + tabs('', canBook) +
     `<div class="sch-bar${view === 'month' ? ' sch-bar-month' : ''}"><a class="btn sm" href="${link({ date: p.prev })}" aria-label="Previous ${p.unit}">‹</a><h3>${esc(p.title)}</h3><a class="btn sm" href="${link({ date: p.next })}" aria-label="Next ${p.unit}">›</a>
@@ -100,21 +105,58 @@ async function calendarPage(box, q) {
   const pick = $('[data-engineer]', box);
   if (pick) pick.addEventListener('change', () => go(link({ engineer: pick.value.trim() }).slice(1)));
   if (view === 'month') wireBoard(box);
+  if (people) onClick(box, '[data-assign-visit]', (button) => assignEngineer(items.find((v) => v.id === Number(button.dataset.assignVisit)), people, items));
+  if (canBook) wireBooking(box, q, booking);
 }
 
-/* ---------- Month: day tiles and the Bookings panel ---------- */
+/**
+ * "+ Schedule visit" opens the booking form in a popup card over the calendar, the same card as the other modules'
+ * popups (.co-dialog). It sits inside the page, so drawing the page again after a booking also takes it away.
+ */
+function wireBooking(box, q, booking) {
+  let opening = false;
+  const open = async (asked) => {
+    if (opening) return;
+    opening = true;
+    $('dialog.sch-dialog', box)?.remove();
+    box.insertAdjacentHTML('beforeend', '<dialog class="co-dialog sch-dialog" aria-label="Schedule visit"><div class="sch-dialog-body"></div></dialog>');
+    const dialog = $('dialog.sch-dialog', box);
+    const body = $('.sch-dialog-body', dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      // Opened from #scheduler/new (another page's link): closing returns to the plain calendar.
+      if (location.hash.startsWith('#scheduler/new')) go('scheduler');
+    });
+    // The form is built while the card is still closed, then the card opens once, whole: no loading rows that grow
+    // into the form and no staggered rise of its parts inside the card's own pop.
+    try {
+      await load(body, () => bookPage(body, asked, () => dialog.close()), 4);
+    } finally {
+      opening = false;
+    }
+    if (!dialog.isConnected) return;
+    body.classList.remove('enter');
+    dialog.showModal();
+  };
+  $$('a[href="#scheduler/new"]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); open(new URLSearchParams()); }));
+  if (booking) open(q);
+}
+
+/* ---------- Month: day tiles and the Schedule panel ---------- */
 
 const BOOKINGS_KEY = 'sch-bookings';
 const SVG = (path, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const COLUMNS_ICON = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>';
 const GRID_ICON = '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
 const PIN_ICON = '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>';
+/** How busy a day is, for its count's colour: 1 visit green, 2 to 4 yellow, 5 or more red. */
+const countLevel = (n) => n >= 5 ? 'busy' : n >= 2 ? 'some' : 'one';
 
 /**
  * The month as rounded day tiles: each day with visits carries a count that grows into the tile on hover. The switch
- * beside the title opens Bookings, the month's visits as cards; hovering a day brings that day's visits to the top.
+ * beside the title opens Schedule, the month's visits as cards; hovering a day brings that day's visits to the top.
  */
-function monthBoard(p, byDay, now, link) {
+function monthBoard(p, byDay, now, link, canAssign) {
   const open = localStorage.getItem(BOOKINGS_KEY) !== '0';
   const [name, year] = p.title.split(' ');
   const tile = (d) => {
@@ -122,26 +164,29 @@ function monthBoard(p, byDay, now, link) {
     const out = !d.startsWith(p.month);
     const cls = ['sch-tile', out && 'out', weekday(d) >= 5 && 'wkend', d === now && 'now', visits.length && 'has'].filter(Boolean).join(' ');
     return `<a class="${cls}" href="${link({ view: 'day', date: d })}" data-day="${d}" aria-label="${fmtDate(d)}${visits.length ? ', ' + plural(visits.length, 'visit') : ''}, day view">` +
-      `${out ? '' : `<b>${String(Number(d.slice(8))).padStart(2, '0')}</b>`}${visits.length ? `<span class="sch-count" aria-hidden="true">${visits.length}</span>` : ''}</a>`;
+      `${out ? '' : `<b>${String(Number(d.slice(8))).padStart(2, '0')}</b>`}${visits.length ? `<span class="sch-count ${countLevel(visits.length)}" aria-hidden="true">${visits.length}</span>` : ''}</a>`;
   };
   const days = [...byDay.keys()].filter((d) => d.startsWith(p.month)).sort();
   const cards = days.map((d) => `<div class="sch-bk-day" data-day="${d}">${byDay.get(d).map((v, i) => `
-    <a class="sch-bk" href="#scheduler/visit/${v.id}" data-n="${i}">
-      <span class="sch-bk-top"><span>${esc(longDate(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>${visitBadge(v)}</span>
-      <b>${esc(v.clientName)}</b>
-      <span class="sch-bk-who">${esc(v.engineer || 'Engineer to assign')} · ${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}</span>
-      <span class="sch-bk-where">${SVG(PIN_ICON)}${esc(joinedPlace(v))}</span>
-    </a>`).join('')}</div>`).join('');
+    <div class="sch-bk" data-n="${i}">
+      <a class="sch-bk-link" href="#scheduler/visit/${v.id}">
+        <span class="sch-bk-top"><span>${esc(longDate(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span></span>
+        <b>${esc(v.clientName)}</b>
+        <span class="sch-bk-who">${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}${v.status === 'IN_PROGRESS' ? ' · In progress' : ''}</span>
+        <span class="sch-bk-where">${SVG(PIN_ICON)}${esc(joinedPlace(v))}</span>
+      </a>
+      <span class="sch-bk-side">${engineerSlot(v, canAssign)}</span>
+    </div>`).join('')}</div>`).join('');
   return `<div class="sch-board${open ? ' open' : ''}" data-board>
     <section class="sch-month" aria-label="${esc(p.title)}">
       <div class="sch-month-head"><h2>${esc(name)} <span>${esc(year)}</span></h2>
-        <button type="button" class="sch-switch" data-bookings aria-pressed="${open}" title="Show or hide Bookings" aria-label="Bookings beside the calendar">
+        <button type="button" class="sch-switch" data-bookings aria-pressed="${open}" title="Show or hide Schedule" aria-label="Schedule beside the calendar">
           ${SVG(COLUMNS_ICON)}${SVG(GRID_ICON)}<i class="sch-knob" aria-hidden="true"></i></button></div>
       <div class="sch-week">${WEEK.map((d) => `<span>${d.toUpperCase()}</span>`).join('')}</div>
       <div class="sch-days">${p.days.map(tile).join('')}</div>
     </section>
-    <aside class="sch-bookings" aria-label="Bookings">
-      <div class="sch-bk-head"><h2>Bookings</h2><p>Visits booked in ${esc(p.title)}. Hover a day to bring its visits to the top.</p></div>
+    <aside class="sch-bookings" aria-label="Schedule">
+      <div class="sch-bk-head"><h2>Schedule</h2></div>
       <div class="sch-bk-list" data-bk>${cards || `<p class="sch-bk-none">No visits booked in ${esc(p.title)}.</p>`}</div>
     </aside>
   </div>`;
@@ -149,7 +194,52 @@ function monthBoard(p, byDay, now, link) {
 
 const joinedPlace = (v) => [v.clientCity, plural(v.machines, 'machine')].filter(Boolean).join(' · ');
 
-/** The Bookings switch, and the hovered day's visits gliding to the top of the list (and back when it is left). */
+const PERSON_ICON = '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>';
+
+/** A Schedule card's corner: the engineer's name, or for Admin and the Technical Manager an Assign button. */
+const engineerSlot = (v, canAssign) => v.engineer
+  ? `<span class="sch-bk-eng" title="Engineer">${SVG(PERSON_ICON)}${esc(v.engineer)}</span>`
+  : canAssign && v.status === 'NEW'
+    ? `<button type="button" class="btn sm sch-bk-assign" data-assign-visit="${v.id}" aria-label="Assign an engineer to ${esc(v.requestNo)}">${SVG(PERSON_ICON)}Assign engineer</button>`
+    : badge('Engineer to assign', 'amber');
+
+/**
+ * Assigns an engineer from a Schedule card, the same way as the Engineers tab. When the engineer's certificate is not
+ * valid on the visit date the server asks again; the warning and its tick box show, and the next Assign keeps them on.
+ */
+function assignEngineer(v, people, items) {
+  if (!v) return;
+  const busy = new Set(items.filter((x) => x.visitDate === v.visitDate && x.engineerId && x.id !== v.id).map((x) => x.engineerId));
+  const choices = Object.fromEntries(people.map((e) => [' ' + e.id, e.name + (busy.has(e.id) ? ' (busy that day)' : '')]));
+  modal({
+    title: 'Assign engineer', submit: 'Assign',
+    body: `<p class="sub">${esc(v.clientName)} · ${esc(v.requestNo)} · ${fmtDate(v.visitDate)}</p>` +
+      (people.length ? field('engineerId', 'Engineer', select('engineerId', options(choices, '', 'Choose engineer')), { required: true })
+        : empty('No active engineers. Add one in Staff Management')) + ackField,
+    onSubmit: async ({ engineerId }) => {
+      const id = numberOf((engineerId || '').trim());
+      if (!id) refuse('engineerId', 'Choose an engineer');
+      const form = $('#modal form');
+      try {
+        const r = await put(`/api/scheduler/visits/${v.id}/engineer`,
+          { engineerId: id, version: v.version, reason: 'Assigned from Scheduler', acknowledge: $('#sch-ack', form).checked });
+        done('assigned', r);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      } catch (err) {
+        if (err.field === 'acknowledge') $('[data-field="acknowledge"]', form).hidden = false;
+        throw err;
+      }
+    }
+  });
+  // A new engineer needs its own look at the warning.
+  const form = $('#modal form');
+  form.elements.engineerId?.addEventListener('change', () => {
+    $('#sch-ack', form).checked = false;
+    $('[data-field="acknowledge"]', form).hidden = true;
+  });
+}
+
+/** The Schedule switch, and the hovered day's visits gliding to the top of the list (and back when it is left). */
 function wireBoard(box) {
   const board = $('[data-board]', box);
   const list = $('[data-bk]', board);
@@ -263,7 +353,7 @@ const done = (verb, r) => toast(`${r.requestNo} ${verb}${r.taskCreated ? '. The 
  * Equipment Register APIs) and the date; the server makes the service request with the Service module's own rules.
  * "Waiting request": a request someone already raised in Service. Either way the user stays in the Scheduler.
  */
-async function bookPage(box, q) {
+async function bookPage(box, q, close) {
   const id = (name) => /^\d+$/.test(q.get(name) || '') ? q.get(name) : '';
   const wanted = id('request');
   const o = await get('/api/scheduler/options' + query({ requestId: wanted }));
@@ -276,7 +366,7 @@ async function bookPage(box, q) {
   }
   const machineWanted = Number(id('equipment')) || null;
 
-  box.innerHTML = pageHead('Schedule visit') + tabs('new', true) +
+  box.innerHTML = '<h3 class="sch-dialog-title">Schedule visit</h3>' +
     (wanted && !waiting[' ' + wanted] ? '<div class="note amber">This request is not waiting for a visit. Choose another or book a new visit.</div>' : '') +
     `<div class="toggle sch-mode">
       <a href="#" data-mode="new">New visit</a>
@@ -294,8 +384,9 @@ async function bookPage(box, q) {
           : empty('No request is waiting for a visit. Book a new visit instead')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
-      <div class="form-actions"><a class="btn" href="#scheduler">Cancel</a><button class="btn pri">Book visit</button></div></form>`;
+      <div class="form-actions"><button type="button" class="btn" data-close>Close</button><button class="btn pri">Book visit</button></div></form>`;
 
+  $$('[data-close]', box).forEach((b) => b.addEventListener('click', close));
   const form = $('form', box);
   const list = $('[data-machines]', form);
   const type = form.elements.serviceType;
@@ -351,7 +442,10 @@ async function bookPage(box, q) {
     busy($('.btn.pri', form), async () => {
       const r = await post('/api/scheduler/visits', body);
       toast(`${r.requestNo} booked for ${fmtDate(v.visitDate)}. Assign the engineer in Staff Management`);
-      go('scheduler' + query({ view: 'day', date: v.visitDate }));
+      const next = 'scheduler' + query({ view: 'day', date: v.visitDate });
+      // Already on that day: the address does not change, so draw the calendar again to show the new visit.
+      if (location.hash === '#' + next) window.dispatchEvent(new HashChangeEvent('hashchange'));
+      else go(next);
     }, form);
   });
 }
@@ -489,35 +583,51 @@ async function renewalsPage(box, q) {
 
 /* ---------- History ---------- */
 
-/** Reminder to the hospital about its visit. The buttons are placeholders until sending is built. */
-const WA_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
-const MAIL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
-const reminderButtons = (v) => `<span class="sch-remind">
-  <button type="button" class="btn sm icon-only wa" data-remind="WhatsApp" title="WhatsApp reminder" aria-label="WhatsApp reminder for ${esc(v.requestNo)}">${WA_ICON}</button>
-  <button type="button" class="btn sm icon-only mail" data-remind="Mail" title="Mail reminder" aria-label="Mail reminder for ${esc(v.requestNo)}">${MAIL_ICON}</button></span>`;
+/**
+ * The engineer's work status, as the engineer updates it in Staff Management (StaffGateway.workStatuses). Until that
+ * module is connected the server sends none, and a visit with an engineer shows "Not started".
+ */
+const WORK = { NOT_STARTED: ['Not started', 'grey'], IN_PROGRESS: ['In progress', 'amber'], ON_HOLD: ['On hold', 'red'], COMPLETED: ['Completed', 'green'] };
+const workStatus = (v) => {
+  if (v.cancelledAt || !v.engineer) return '<span class="sub">–</span>';
+  const [label, tone] = WORK[v.workStatus || 'NOT_STARTED'] || [v.workStatus, 'grey'];
+  return badge(label, tone);
+};
 
 async function historyPage(box) {
   const first = await get('/api/scheduler/history');
+  // The same list look as the Client Dashboard: full-width search, column lines, an Actions column and pages of ten.
   box.innerHTML = pageHead('Scheduling History', bookButton(first.canBook)) + tabs('history', first.canBook) +
-    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div class="sch-history" data-list></div>';
+    `<div class="filters">${searchBox('Search request no., client or engineer  ( / )')}</div><div class="sch-history" data-list></div>`;
   const list = $('[data-list]', box);
   let asked = 0;
-  const draw = ({ items }) => {
-    list.innerHTML = items.length ? table(['Visit date', 'Client Name', 'Request ID', 'Engineer', 'Status', 'Reminder', ''], items.map((v) => `<tr><td>${fmtDate(v.visitDate)}</td><td><a href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b></a><small>${esc(v.clientCity)}</small></td>
-      <td>${esc(v.requestNo)}</td><td>${esc(v.engineer || 'To be assigned')}</td><td>${visitBadge(v)}${v.cancelledAt ? `<small>${esc(v.cancelReason)}</small>` : ''}</td>
-      <td>${v.canCancel ? reminderButtons(v) : ''}</td>
-      <td class="right">${v.canCancel ? `<button class="btn sm" data-cancel="${v.id}">Cancel</button>` : ''}</td></tr>`)) : empty('No visits found');
+  let items = [];
+  let page = 1;
+  const draw = () => {
+    if (!items.length) { list.innerHTML = empty('No visits found'); return; }
+    const pages = Math.ceil(items.length / PAGE_SIZE);
+    page = Math.min(Math.max(1, page), pages);
+    const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    list.innerHTML = `<div class="wide-list sch-hist-list">${table(['Visit date', 'Client name', 'Request ID', 'Engineer', 'Status', 'Work status', 'Actions'], rows.map((v) => `<tr>
+      <td>${fmtDate(v.visitDate)}</td>
+      <td><a class="sch-hist-client" href="#scheduler/visit/${v.id}"><b>${esc(v.clientName)}</b><small>${esc(v.clientCity)}</small></a></td>
+      <td>${esc(v.requestNo)}</td><td>${esc(v.engineer || 'To be assigned')}</td>
+      <td>${visitBadge(v)}${v.cancelledAt ? `<small>${esc(v.cancelReason)}</small>` : ''}</td>
+      <td>${workStatus(v)}</td>
+      <td class="act-cell">${v.canCancel ? `<button class="btn sm" data-cancel="${v.id}">Cancel</button>` : '<span class="sub">–</span>'}</td></tr>`))}</div>` +
+      pager({ total: items.length, pageSize: PAGE_SIZE, page });
     // Every redraw makes new buttons, so they are wired here.
-    onClick(list, '[data-remind]', (button) => toast(`${button.dataset.remind} reminder is coming soon`));
     onClick(list, '[data-cancel]', (button) => cancelVisit(items.find((v) => v.id === Number(button.dataset.cancel)), refresh));
+    onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); list.scrollIntoView({ block: 'nearest' }); });
   };
-  draw(first);
+  const show = (r) => { items = r.items; draw(); };
+  show(first);
   const box2 = $('[data-search]', box);
   const refresh = () => {
     const mine = ++asked;
     load(list, async () => {
       const found = await get('/api/scheduler/history' + query({ q: box2.value.trim() }));
-      if (mine === asked) draw(found);
+      if (mine === asked) { page = 1; show(found); }
     }, 3);
   };
   box2.addEventListener('input', debounce(refresh));

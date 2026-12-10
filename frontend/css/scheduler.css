@@ -46,9 +46,9 @@
   .sch-chip a { padding: 8px 10px; }
 }
 
-/* ---------- Month: day tiles and the Bookings panel ----------
+/* ---------- Month: day tiles and the Schedule panel ----------
    Rounded tiles on a 7-column grid; a green count on days with visits grows into the tile on hover. The switch by the
-   title slides between its two icons and opens Bookings beside the calendar. */
+   title slides between its two icons and opens Schedule beside the calendar. */
 .sch-board {
   --tile: #ececef; --tile-soft: #f5f5f7; --ink: #18181b; --mute: #71717a; --line: #ececef;
   --green: #18181b; --green-dk: #18181b; --spring: cubic-bezier(.34, 1.45, .64, 1);
@@ -99,13 +99,17 @@
   background: var(--green); color: #fff; font-size: 10px; font-weight: 700; translate: 0 0;
   transition: right .35s var(--spring), bottom .35s var(--spring), width .35s var(--spring), height .35s var(--spring), translate .35s var(--spring), font-size .3s, box-shadow .3s;
 }
+/* Its colour says how busy the day is: 1 visit green, 2 to 4 yellow, 5 or more red (dark mode: dark.css). */
+.sch-count.one { background: #16a34a; color: #fff; }
+.sch-count.some { background: #facc15; color: #422006; }
+.sch-count.busy { background: #dc2626; color: #fff; }
 .sch-tile.has:is(:hover, :focus-visible) .sch-count {
   right: 50%; bottom: 50%; width: 40px; height: 40px; translate: 50% 50%; font-size: 13px; box-shadow: 0 4px 10px -4px rgb(0 0 0 / 30%);
 }
 .sch-tile.has:is(:hover, :focus-visible) b { opacity: 0; }
 .sch-tile b { transition: opacity .2s; }
 
-/* Bookings: a scrolling list of visit cards, grouped by day */
+/* Schedule: a scrolling list of visit cards, grouped by day */
 .sch-bookings { display: none; min-width: 0; }
 .sch-board.open .sch-bookings { display: flex; flex-direction: column; gap: 12px; animation: sch-in .3s ease-out; }
 #view .sch-bk-head h2 { margin: 0 0 4px; font-size: 30px; font-weight: 700; color: var(--ink); }
@@ -114,10 +118,18 @@
 .sch-bk-day { border-bottom: 2px solid var(--line); transition: background-color .3s; }
 .sch-bk-day:last-child { border-bottom: 0; }
 .sch-bk-day.lit { background: #f3faf6; }
-.sch-bk { display: grid; gap: 3px; padding: 12px 14px; border-bottom: 1px solid var(--line); text-decoration: none; transition: background-color .15s; }
+.sch-bk { position: relative; border-bottom: 1px solid var(--line); transition: background-color .15s; }
+/* The whole card opens the visit; the engineer corner sits above that link. */
+.sch-bk-link { display: grid; gap: 3px; padding: 12px 14px; text-decoration: none; border-radius: inherit; }
+.sch-bk-link::after { content: ""; position: absolute; inset: 0; }
+.sch-bk-link:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.sch-bk-side { position: absolute; top: 9px; right: 14px; z-index: 1; display: flex; max-width: 55%; }
+.sch-bk-eng { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 10px 3px 7px; border-radius: 999px; background: #ecfdf3; color: #166534; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.sch-bk-eng .ic, .sch-bk-assign .ic { width: 14px; height: 14px; flex: none; }
+#view .sch-bk-assign { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; font-size: 12px; }
 .sch-bk:last-child { border-bottom: 0; }
-#view a.sch-bk { color: var(--ink); }
-#view a.sch-bk:hover { background: #fafafa; }
+#view a.sch-bk-link { color: var(--ink); }
+#view .sch-bk:hover { background: #fafafa; }
 .sch-bk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--mute); margin-bottom: 2px; }
 .sch-bk b { font-size: 15px; font-weight: 600; }
 .sch-bk-who { font-size: 12.5px; color: var(--mute); }
@@ -145,21 +157,55 @@
 /* The certificate warning stays out of sight until the server sends one. */
 .form .f[hidden] { display: none; }
 
-/* Booking form: "New visit" and "Waiting requests" share one form; only the chosen part shows. */
+/* Booking form: a popup card over the calendar, the same card as the other modules' popups (.co-dialog, e.g. AERB's
+   "Add certificate"). "New visit" and "Waiting requests" share one form; only the chosen part shows. */
+.co-dialog.sch-dialog { width: min(720px, calc(100vw - 32px)); }
+/* The card sits inside the page, so the page's staggered entrance (.enter > :nth-child) would delay its pop by 180 ms
+   after it is already drawn: it showed, vanished and popped. Its own pop starts at once, and the backdrop fades in. */
+dialog.co-dialog.sch-dialog[open] { animation: pop .28s var(--ease) both; }
+dialog.co-dialog.sch-dialog[open]::backdrop { animation: sch-fade .2s ease-out both; }
+@keyframes sch-fade { from { opacity: 0; } }
+.sch-dialog-body { padding: 24px; background: #fff; max-height: calc(100vh - 48px); overflow-y: auto; }
+#view .sch-dialog-title { margin: 0 0 14px; font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; }
+.sch-dialog .form { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.sch-dialog .form > *, .sch-dialog .form [data-part] > * { grid-column: 1 / -1; }
+.sch-dialog .form [data-field="serviceType"], .sch-dialog .form [data-field="priority"] { grid-column: span 1; }
+/* The date comes before the notes, so the must-fill fields stay together. */
+.sch-dialog .form [data-field="notes"] { order: 1; }
+.sch-dialog .form [data-field="acknowledge"] { order: 2; }
+.sch-dialog .form .form-actions { order: 3; justify-content: flex-end; margin-top: 6px; }
+.sch-dialog .form .hint:empty { display: none; }
+.sch-dialog .sch-machines-empty { padding: 12px 14px; }
+@media (max-width: 560px) {
+  .sch-dialog .form { grid-template-columns: minmax(0, 1fr); }
+}
 .sch-mode { margin-bottom: 14px; }
 .form [data-part] { display: contents; }
 .form [data-part][hidden] { display: none; }
 .sch-chip.pending { background: #fff7e6; border-left-color: #d97706; }
 .sch-machines-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px 14px; color: var(--mut); background: var(--bg); }
 
-/* History: reminder buttons beside the status. */
-.sch-remind { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
-.sch-history td:first-child, .sch-history td:nth-child(3) { white-space: nowrap; }
-.sch-remind .icon-only { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
-.sch-remind .wa { color: #fff; background: #25d366; border-color: #25d366; }
-.sch-remind .wa:hover { background: #1ebe5b; }
-.sch-remind .mail { color: #fff; background: var(--blue); border-color: var(--blue); }
-.sch-remind .mail:hover { filter: brightness(1.1); }
+/* History: the Client Dashboard's list look (.wide-list): column lines, one-line cells, the client's city under its
+   name, the cancel reason under the status, and a centred Actions column. */
+/* Fixed widths, so the columns stay put from page to page. */
+.sch-hist-list .tbl { width: 100%; table-layout: fixed; }
+.sch-hist-list .tbl th:nth-child(1) { width: 11%; }
+.sch-hist-list .tbl th:nth-child(2) { width: 21%; }
+.sch-hist-list .tbl th:nth-child(3) { width: 14%; }
+.sch-hist-list .tbl th:nth-child(4) { width: 15%; }
+.sch-hist-list .tbl th:nth-child(5) { width: 17%; }
+.sch-hist-list .tbl th:nth-child(6) { width: 13%; }
+.sch-hist-list .tbl th:nth-child(7) { width: 108px; }
+.sch-hist-list .tbl td { overflow: hidden; text-overflow: ellipsis; }
+.sch-hist-list .tbl th, .sch-hist-list .tbl td { padding-left: 12px; padding-right: 12px; vertical-align: middle; text-align: center; }
+.sch-hist-client b, .sch-hist-client small { display: block; }
+#view a.sch-hist-client { color: inherit; text-decoration: none; }
+#view a.sch-hist-client:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.sch-hist-list .tbl td:nth-child(2), .sch-hist-list .tbl td:nth-child(5) { white-space: normal; }
+.sch-hist-list .tbl td:nth-child(5) small { display: block; margin: 3px auto 0; max-width: 260px; }
+.sch-hist-list .tbl tbody tr:hover td { background: #f8fafd; }
+.sch-hist-list .act-cell { text-align: center; }
+.sch-hist-list .tbl th:last-child { text-align: center; }
 
 /* Engineers tab */
 .sch-engs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
@@ -171,7 +217,7 @@
 
 .sch-assign { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 16px 8px; margin-bottom: 22px; }
 .sch-assign header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.sch-assign h3 { margin: 0; }
+#view .sch-assign h3 { margin: 0; }
 .sch-assign-n { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 12px; background: #fef3c7; color: #b45309; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
 .sch-assign-n.none { background: #dcfce7; color: #15803d; }
 .sch-assign select { min-width: 190px; }

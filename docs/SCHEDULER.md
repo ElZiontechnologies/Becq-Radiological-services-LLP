@@ -5,7 +5,7 @@ For developers of the other BECQ QA Manager modules: how the Scheduler works and
 ## How a visit is booked
 
 1. The office (ACCOUNTS role; also ADMIN, TECHNICAL_MANAGER) calls the hospital, agrees a date and books the visit in
-   **Scheduler → Schedule visit**. Everything happens on that screen:
+   **Scheduler → + Schedule visit**, which opens the booking form in a popup card over the calendar. Everything happens there:
    - **New visit:** choose the client and machines and the date. The service request is made with the Service module's own
      rules (the same checks as `POST /api/requests`), in the same transaction as the visit.
    - **Waiting request:** book a request someone already raised in Service.
@@ -48,8 +48,8 @@ certificate warning (409 with `field: "acknowledge"` until then).
 - Your assign screen calls `PUT /api/scheduler/visits/{id}/engineer` (or `SchedulerService.assignEngineer`). Visits waiting for
   an engineer: `GET /api/scheduler/visits?from&to&engineerId=0`. The Scheduler links to `#staff-management?visit={id}`.
 - Implement `scheduler.StaffGateway` as a bean: `upsertVisitTask` (create or move the visit task; never a second task for one
-  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task) and `certificateWarnings` (plain sentences, empty when all is valid). Until it exists, no task
-  is made and no certificate is checked.
+  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task), `certificateWarnings` (plain sentences, empty when all is valid) and, optionally, `workStatuses` (the engineer's status per visit: NOT_STARTED, IN_PROGRESS, ON_HOLD or COMPLETED; shown in the Work status column of Scheduling History). Until it exists, no task
+  is made, no certificate is checked and Work status shows "Not started" for every visit with an engineer.
 
 ## For Service
 

@@ -1,7 +1,9 @@
 package com.becq.qamanager.scheduler;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the Scheduler needs from Staff Management, which implements this as a bean. Until it does, visits are saved
@@ -28,4 +30,13 @@ public interface StaffGateway {
 
 	/** Plain sentences such as "RSO certificate expired on 1 Dec 2026"; empty when all is valid on that date. */
 	List<String> certificateWarnings(long engineerUserId, LocalDate visitDate);
+
+	/**
+	 * The work status the engineer has set on each visit's task, for Scheduling History: one of NOT_STARTED,
+	 * IN_PROGRESS, ON_HOLD or COMPLETED, keyed by visitId. A visit with no task is left out. Until Staff Management
+	 * implements this, no status is known and the Scheduler shows "Not started" for every visit with an engineer.
+	 */
+	default Map<Long, String> workStatuses(Collection<Long> visitIds) {
+		return Map.of();
+	}
 }
