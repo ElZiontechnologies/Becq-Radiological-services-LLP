@@ -34,11 +34,17 @@
 }
 .gf:focus-visible .gf-body { outline: 2px solid #12855c; outline-offset: 6px; border-radius: 18px; }
 
-/* The back panel: tab on the top left, the painted art inside. */
+/*
+ * The back panel: tab on the top left, the painted art inside. Its outline is one smooth curve (an SVG mask on the
+ * folder's fixed 5 : 4 box, so the curves never stretch): true round corners that meet the glass's own, and a tab that
+ * slopes down in an S curve. A polygon here showed its straight cuts as broken edges on every bend.
+ */
 .gf-back {
   position: absolute;
   inset: 0;
-  clip-path: polygon(0 5%, 1.5% 1.4%, 5% 0, 34% 0, 37.5% 1.4%, 42% 8%, 45% 9.5%, 96% 9.5%, 98.6% 10.8%, 100% 14%, 100% 96%, 98.6% 98.8%, 96% 100%, 4% 100%, 1.4% 98.8%, 0 96%);
+  --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 400' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H160C176 0 183 5 191 15L203 29C210 36 216 38 229 38H480A20 20 0 0 1 500 58V380A20 20 0 0 1 480 400H20A20 20 0 0 1 0 380Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--gf-shape) 0 0 / 100% 100% no-repeat;
+  mask: var(--gf-shape) 0 0 / 100% 100% no-repeat;
   background: linear-gradient(135deg, #1a7a56, #0c4a36);
 }
 /* The company's logo, etched large in white on the glass and cut off by its right edge, so half of it shows. */
@@ -110,7 +116,8 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
   flex-direction: column;
   padding: 12px 14px 12px;
   border: 1px solid var(--gf-glass-edge);
-  border-radius: 14px 14px 16px 16px;
+  /* Bottom corners exactly the back panel's (4% of the folder's width, at any size), so no green peeks round them. */
+  border-radius: 14px 14px 4% 4% / 14px 14px 8.93% 8.93%;
   background: var(--gf-glass);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
   backdrop-filter: blur(16px) saturate(1.5);
