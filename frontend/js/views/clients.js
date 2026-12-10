@@ -101,7 +101,13 @@ async function folderPage(box, header) {
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const cards = [...folders.filter((f) => f.code !== 'OTHER' || f.clients),
     ...(can.editClients() ? [{ code: 'NEW', name: 'New folder' }] : [])];
-  box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
+    <div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  $('.cd-find', box).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('[data-search]', box).value.trim();
+    if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
+  });
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
     if (e.target.closest('[data-rename]')) {
       renameFolder(folders.find((f) => f.code === card.dataset.folder), () => folderPage(box, header));
@@ -134,7 +140,8 @@ function listPage(box, q) {
   const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
   const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  const header = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '');
+  const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
+  const header = pageHead('Client Dashboard', edit ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
   // The folders themselves need no New client button: it is inside each folder.
   if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
   box.innerHTML = header + `<p class="cd-open"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
@@ -211,14 +218,13 @@ function listPage(box, q) {
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
-/** How that date stands, as in the Equipment Register: overdue, due within 30 days, valid, or no QA yet. */
-const DUE_SOON_DAYS = 30;
+/** How that date stands, as in the Equipment Register: overdue, due soon, valid, or no QA yet. */
 const overdue = (c) => {
   if (!c.machines) return '–';
   if (!c.earliestDue) return badge('No QA on record');
   const days = daysBetween(today(), c.earliestDue);
-  if (days < 0) return badge(`Overdue ${plural(-days, 'day')}`, 'red');
-  if (days <= DUE_SOON_DAYS) return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
+  if (c.earliestStatus === 'OVERDUE') return badge(`Overdue ${plural(-days, 'day')}`, 'red');
+  if (c.earliestStatus === 'DUE_SOON') return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
   return badge('Valid', 'green');
 };
 
