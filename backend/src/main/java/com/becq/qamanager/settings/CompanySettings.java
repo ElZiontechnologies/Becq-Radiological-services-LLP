@@ -12,15 +12,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The company details Accounts does not already edit (accounts_profile's newer columns) and the shared app_setting
- * values. Name, address, phone, email, GSTIN, PAN, bank and invoice numbering stay with /api/accounts/profile.
+ * The company details Accounts does not edit: the bank (printed on invoices), accounts_profile's newer columns and the
+ * shared app_setting values. Name, address, phone, email, GSTIN and PAN stay with /api/accounts/profile.
  */
 @Service
 public class CompanySettings {
 
 	public record CompanyForm(String tagline, String city, String state, String pincode, String website,
-			String aerbAuthorisation, String nablCertificate, String companyStateCode, Integer qaFrequencyMonths,
-			Integer dueSoonDays, String publicBaseUrl) {
+			String aerbAuthorisation, String nablCertificate, String bankName, String bankAccount, String bankIfsc,
+			String bankBranch, String upiId, String companyStateCode, Integer qaFrequencyMonths, Integer dueSoonDays,
+			String publicBaseUrl) {
 	}
 
 	private final JdbcClient jdbc;
@@ -37,12 +38,13 @@ public class CompanySettings {
 		UserAdminService.requireAdmin(me);
 		Map<String, Object> out = new LinkedHashMap<>(jdbc.sql("""
 				SELECT tagline, city, state, pincode, website, aerb_authorisation AS "aerbAuthorisation",
-				       nabl_certificate AS "nablCertificate"
+				       nabl_certificate AS "nablCertificate", bank_name AS "bankName", bank_account AS "bankAccount",
+				       bank_ifsc AS "bankIfsc", bank_branch AS "bankBranch", upi_id AS "upiId"
 				FROM accounts_profile WHERE id = 1""")
 			.query((rs, n) -> {
 				Map<String, Object> row = new LinkedHashMap<>();
 				for (String key : new String[] { "tagline", "city", "state", "pincode", "website", "aerbAuthorisation",
-						"nablCertificate" }) {
+						"nablCertificate", "bankName", "bankAccount", "bankIfsc", "bankBranch", "upiId" }) {
 					row.put(key, rs.getString(key));
 				}
 				return row;
@@ -67,13 +69,18 @@ public class CompanySettings {
 		if (!stateCode.matches("\\d{2}")) {
 			throw ApiException.invalid("companyStateCode", "GST state code is 2 digits, e.g. 33 for Tamil Nadu");
 		}
+		String ifsc = text(f.bankIfsc(), 11, "bankIfsc").toUpperCase(java.util.Locale.ROOT);
+		if (!ifsc.isEmpty() && !ifsc.matches("[A-Z]{4}0[A-Z0-9]{6}")) {
+			throw ApiException.invalid("bankIfsc", "IFSC must be 11 characters like SBIN0001234");
+		}
 		String baseUrl = text(f.publicBaseUrl(), 300, "publicBaseUrl");
 		if (!baseUrl.isEmpty() && !baseUrl.matches("https?://[^\\s/?#]+(/[^\\s?#]*)?")) {
 			throw ApiException.invalid("publicBaseUrl", "Enter the site address starting with http:// or https://");
 		}
 		jdbc.sql("""
 				UPDATE accounts_profile SET tagline = :tagline, city = :city, state = :state, pincode = :pincode,
-				       website = :website, aerb_authorisation = :aerb, nabl_certificate = :nabl, updated_at = now()
+				       website = :website, aerb_authorisation = :aerb, nabl_certificate = :nabl, bank_name = :bankName,
+				       bank_account = :bankAccount, bank_ifsc = :ifsc, bank_branch = :branch, upi_id = :upi, updated_at = now()
 				WHERE id = 1""")
 			.param("tagline", text(f.tagline(), 160, "tagline"))
 			.param("city", text(f.city(), 80, "city"))
@@ -82,6 +89,11 @@ public class CompanySettings {
 			.param("website", text(f.website(), 120, "website"))
 			.param("aerb", text(f.aerbAuthorisation(), 60, "aerbAuthorisation"))
 			.param("nabl", text(f.nablCertificate(), 60, "nablCertificate"))
+			.param("bankName", text(f.bankName(), 120, "bankName"))
+			.param("bankAccount", text(f.bankAccount(), 40, "bankAccount"))
+			.param("ifsc", ifsc)
+			.param("branch", text(f.bankBranch(), 120, "bankBranch"))
+			.param("upi", text(f.upiId(), 80, "upiId"))
 			.update();
 		put("company_state_code", stateCode);
 		put("qa_frequency_months", String.valueOf(positive(f.qaFrequencyMonths(), 1, 120, "qaFrequencyMonths")));

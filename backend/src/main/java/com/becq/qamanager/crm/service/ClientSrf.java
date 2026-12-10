@@ -75,7 +75,8 @@ public class ClientSrf {
 	private boolean heldByOther(long clientId, String number) {
 		return jdbc.sql("""
 				SELECT EXISTS (SELECT 1 FROM client WHERE upper(srf_no) = upper(:n) AND id <> :id)
-				    OR EXISTS (SELECT 1 FROM service_request WHERE upper(request_no) = upper(:n) AND client_id <> :id)""")
+				    OR EXISTS (SELECT 1 FROM service_request WHERE upper(request_no) = upper(:n) AND client_id <> :id)
+				    OR EXISTS (SELECT 1 FROM srf WHERE upper(srf_no) = upper(:n) AND client_id IS DISTINCT FROM :id)""")
 			.param("n", number)
 			.param("id", clientId)
 			.query(Boolean.class)

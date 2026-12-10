@@ -17,6 +17,7 @@ import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.service.ClientSrf;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,18 +30,21 @@ public class SrfService {
 
 	private static final Set<String> EDIT = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS");
 	private static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS", "VIEWER");
-	private static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+	static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT", "RECEIVED");
 	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
 			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
 
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
 	private final Today today;
+	private final ClientSrf clientSrf;
 
-	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today) {
+	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today, ClientSrf clientSrf) {
 		this.jdbc = jdbc;
 		this.audit = audit;
 		this.today = today;
+		this.clientSrf = clientSrf;
 	}
 
 	public Map<String, Object> list(String q, String status, int page, SessionUser user) {
@@ -85,7 +89,7 @@ public class SrfService {
 		Map<String, Object> srf = jdbc.sql("""
 				SELECT id, srf_no AS "srfNo", srf_date AS "srfDate", requester_name AS "requesterName",
 				       requester_address AS "requesterAddress", site_name AS "siteName", site_address AS "siteAddress",
-				       emails, conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
+				       emails, client_id AS "clientId", conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
 				FROM srf WHERE id = :id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
@@ -98,41 +102,30 @@ public class SrfService {
 			.query(JsonRow.MAPPER)
 			.list());
 		srf.put("capability", capabilities(id));
+		srf.put("replies", jdbc.sql("""
+				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt"
+				FROM srf_reply_file WHERE srf_id = :id ORDER BY received_at DESC, id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
 		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
+		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
 	}
 
-	/**
-	 * What the client's signing page will produce: the SRF with the signature placed in its box. Nothing is saved and
-	 * nothing is sent; it is how the page is shown before signing is built.
-	 */
-	public byte[] signingPreview(long id, SigningPreview form, SessionUser user) {
+	void requireEdit(SessionUser user) {
+		require(user, EDIT);
+	}
+
+	/** The SRF, if this user may mail it now. A sent one may be sent again. */
+	Map<String, Object> sendable(long id, SessionUser user) {
+		require(user, EDIT);
 		Map<String, Object> srf = get(id, user);
-		String name = Checks.required(form.name(), 120, "name", "Name");
-		String designation = Checks.required(form.designation(), 120, "designation", "Designation");
-		String data = form.image() == null ? "" : form.image();
-		int comma = data.indexOf(',');
-		if (!data.startsWith("data:image/png") && !data.startsWith("data:image/jpeg") || comma < 0) {
-			throw ApiException.invalid("image", "Upload the signature and seal as a PNG or JPG image");
+		if (!SENDABLE.contains(srf.get("status"))) {
+			throw ApiException.conflict(null, "This SRF can no longer be sent");
 		}
-		byte[] image;
-		try {
-			image = java.util.Base64.getDecoder().decode(data.substring(comma + 1));
-		}
-		catch (IllegalArgumentException ex) {
-			throw ApiException.invalid("image", "That image could not be read");
-		}
-		if (image.length > 2 * 1024 * 1024) {
-			throw ApiException.invalid("image", "The image is larger than 2 MB");
-		}
-		String when = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))
-			.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm 'IST'"));
-		try {
-			return SrfPdf.write(srf, new SrfPdf.Signed(image, name, designation, when));
-		}
-		catch (IllegalArgumentException ex) {
-			throw ApiException.invalid("image", "That image could not be read");
-		}
+		return srf;
 	}
 
 	@Transactional
@@ -141,17 +134,24 @@ public class SrfService {
 		Checked c = check(form);
 		// Two forms saved at once must not take the same number.
 		jdbc.sql("LOCK TABLE srf IN EXCLUSIVE MODE").update();
-		String chosen = "ADMIN".equals(user.role()) ? Checks.text(form.srfNo(), 30, "srfNo", "SRF No.") : null;
-		String number = chosen != null ? chosen : nextNumber();
-		requireFreeNumber(number);
+		String number;
+		if (form.clientId() != null) {
+			number = hospitalNumber(form.clientId(), c.date());
+		}
+		else {
+			String chosen = "ADMIN".equals(user.role()) ? Checks.text(form.srfNo(), 30, "srfNo", "SRF No.") : null;
+			number = chosen != null ? chosen : nextNumber();
+			requireFreeNumber(number);
+		}
 		long id = c.bind(jdbc.sql("""
 				INSERT INTO srf (srf_no, srf_date, requester_name, requester_address, site_name, site_address, emails,
-				                 conformity_text, decision_rule, created_by)
+				                 conformity_text, decision_rule, created_by, client_id)
 				VALUES (:no, :date, :requesterName, :requesterAddress, :siteName, :siteAddress, :emails,
-				        :conformity, :rule, :by)
+				        :conformity, :rule, :by, :client)
 				RETURNING id"""))
 			.param("no", number)
 			.param("by", user.id())
+			.param("client", form.clientId())
 			.query(Long.class)
 			.single();
 		writeRows(id, c);
@@ -178,6 +178,14 @@ public class SrfService {
 		jdbc.sql("DELETE FROM srf_equipment WHERE srf_id = :id").param("id", id).update();
 		jdbc.sql("DELETE FROM srf_capability WHERE srf_id = :id").param("id", id).update();
 		writeRows(id, c);
+		// A draft moved to another hospital takes that hospital's number.
+		if (form.clientId() != null) {
+			jdbc.sql("UPDATE srf SET client_id = :client, srf_no = :no WHERE id = :id")
+				.param("client", form.clientId())
+				.param("no", hospitalNumber(form.clientId(), c.date()))
+				.param("id", id)
+				.update();
+		}
 		String number = jdbc.sql("SELECT srf_no FROM srf WHERE id = :id").param("id", id).query(String.class).single();
 		audit.record(user, "UPDATE", "SRF", id, Map.of("srfNo", number));
 		return Map.of("id", id, "srfNo", number);
@@ -275,9 +283,19 @@ public class SrfService {
 			.list();
 	}
 
+	private String hospitalNumber(long clientId, LocalDate date) {
+		if (jdbc.sql("SELECT count(*) FROM client WHERE id = :id").param("id", clientId).query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("clientId", "That hospital was not found");
+		}
+		return clientSrf.forClient(clientId, date);
+	}
+
 	private String nextNumber() {
 		int last = jdbc.sql("""
-				SELECT coalesce(max(CAST(substring(upper(srf_no) FROM '^BRS/RN/([0-9]{1,8})$') AS int)), 0) FROM srf""")
+				SELECT coalesce(max(CAST(substring(upper(number) FROM '^BRS/RN/([0-9]{1,8})$') AS int)), 0)
+				FROM (SELECT srf_no AS number FROM srf UNION ALL SELECT srf_no FROM client
+				      UNION ALL SELECT request_no FROM service_request) used""")
 			.query(Integer.class)
 			.single();
 		return String.format("BRS/RN/%04d", last + 1);
