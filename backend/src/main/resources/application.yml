@@ -14,6 +14,19 @@ spring:
     locations: classpath:db/migration
     # Each module has its own number range, so a lower number can arrive after a higher one has run.
     out-of-order: true
+  mail:
+    # Outgoing mail. Empty host: nothing can be sent.
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 20000
+      mail.smtp.writetimeout: 20000
   session:
     timeout: 30m
     jdbc:
@@ -50,6 +63,10 @@ server:
         same-site: strict
 
 app:
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    # Where clients' replies are read from (same account and password). Empty: replies are not collected.
+    imap-host: ${MAIL_IMAP_HOST:imap.gmail.com}
   security:
     max-failed-attempts: 5
     lock-minutes: 15
