@@ -388,6 +388,34 @@ public class ClientService {
 		return Map.of("code", code, "name", name);
 	}
 
+	/** Changes the name and sub name of a folder the office made. */
+	@Transactional
+	public void renameFolder(String code, String raw, String second, SessionUser user) {
+		if (!"ADMIN".equals(user.role())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Only an administrator can rename a folder", null);
+		}
+		String name = Checks.collapseSpaces(Checks.required(raw, 40, "name", "Folder name"));
+		String subtitle = second == null ? "" : Checks.collapseSpaces(second);
+		if (subtitle.length() > 60) {
+			throw ApiException.invalid("subtitle", "Keep the sub name under 61 characters");
+		}
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE lower(name) = lower(:name) AND code <> :code")
+			.param("name", name)
+			.param("code", code)
+			.query(Integer.class)
+			.single() > 0) {
+			throw ApiException.invalid("name", "There is already a folder called " + name);
+		}
+		if (jdbc.sql("UPDATE client_folder SET name = :name, subtitle = :subtitle WHERE code = :code AND code NOT IN "
+				+ BUILT_IN)
+			.param("name", name)
+			.param("subtitle", subtitle)
+			.param("code", code)
+			.update() == 0) {
+			throw ApiException.invalid("code", "This folder cannot be renamed");
+		}
+	}
+
 	/** Removes a folder the office made. Its clients are moved to another folder first; none is ever deleted. */
 	@Transactional
 	public void deleteFolder(String code, String moveTo, SessionUser user) {

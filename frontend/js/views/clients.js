@@ -46,10 +46,24 @@ function folderCard({ code, name, subtitle, clients, canDelete, mark = initials(
         <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(code === 'NEW' ? 'Make your own group' : subtitle || 'Folder')}</span></div></div>
       <div class="hcard-body"><div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}</span>`}</div></div>
     </div>
-    ${canDelete ? `<button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
+    ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
+    <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
     <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
     <a class="hcard-go" href="${open}" aria-label="${code === 'NEW' ? 'New folder' : `Open ${esc(name)}`}">${ARROW}</a>
   </article>`;
+}
+
+function renameFolder(folder, done) {
+  modal({
+    title: 'Rename folder', submit: 'Save',
+    body: field('name', 'Folder name', input('name', folder.name, 'maxlength="40"'), { required: true }) +
+      field('subtitle', 'Sub folder name', input('subtitle', folder.subtitle, 'maxlength="60"')),
+    onSubmit: async (v) => {
+      await put(`/api/clients/folders/${folder.code}`, { name: v.name, subtitle: v.subtitle });
+      toast('Folder renamed');
+      await done();
+    }
+  });
 }
 
 /** A folder with clients asks where they go; the clients themselves are never deleted. */
@@ -77,6 +91,10 @@ async function folderPage(box, header) {
     ...(can.editClients() ? [{ code: 'NEW', name: 'New folder', mark: '+' }] : [])];
   box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
+    if (e.target.closest('[data-rename]')) {
+      renameFolder(folders.find((f) => f.code === card.dataset.folder), () => folderPage(box, header));
+      return;
+    }
     if (e.target.closest('[data-delete]')) {
       deleteFolder(folders.find((f) => f.code === card.dataset.folder), folders, () => folderPage(box, header));
       return;

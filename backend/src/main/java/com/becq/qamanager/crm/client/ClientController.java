@@ -52,6 +52,12 @@ public class ClientController {
 		return clients.addFolder(folder.get("name"), folder.get("subtitle"), user);
 	}
 
+	@PutMapping("/folders/{code}")
+	public void renameFolder(@org.springframework.web.bind.annotation.PathVariable String code,
+			@RequestBody java.util.Map<String, String> folder, @AuthenticationPrincipal SessionUser user) {
+		clients.renameFolder(code, folder.get("name"), folder.get("subtitle"), user);
+	}
+
 	@PostMapping("/folders/{code}/delete")
 	public void deleteFolder(@org.springframework.web.bind.annotation.PathVariable String code,
 			@RequestBody java.util.Map<String, String> body, @AuthenticationPrincipal SessionUser user) {
