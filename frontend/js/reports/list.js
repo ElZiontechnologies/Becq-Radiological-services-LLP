@@ -14,7 +14,7 @@ export async function renderReports(view, me, tabName) {
   const tab = tabName === 'settings' && admin ? 'settings' : TABS.find((t) => t[0] === tabName) ? tabName : tester ? 'review' : 'issued';
   const mods = await modalities();
 
-  view.innerHTML = `<div class="ph"><div><h2>Reports</h2><p>Review, sign-off, ULR assignment and issued report register.</p></div></div>
+  view.innerHTML = `<div class="ph"><div><h2>Reports</h2></div></div>
     <div class="tabs">${TABS.filter((t) => tester || t[0] === 'issued').map(([k, , l]) => `<a href="#reports/${k}" class="${k === tab ? 'on' : ''}" data-tab="${k}">${esc(l)} <span class="n" data-count="${k}"></span></a>`).join('')}
       ${admin ? `<a href="#reports/settings" class="${tab === 'settings' ? 'on' : ''}">Report settings</a>` : ''}</div>
     <div id="tabBody"></div>`;

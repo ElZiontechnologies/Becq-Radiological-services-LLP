@@ -749,10 +749,7 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 .sky-tip small:empty { display: none !important; }
 .sky-tip i { position: absolute; left: var(--arrow, 50%); bottom: -4px; width: 9px; height: 9px; margin-left: -4.5px; background: inherit; rotate: 45deg; }
 .sky-tip.below i { bottom: auto; top: -4px; }
-.sky-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; font-size: 12px; color: var(--mut); }
-.sky-hints { display: grid; }
-.sky-hints span { grid-area: 1 / 1; transition: opacity .4s; }
-.sky.is3d .sky-hint2, .sky:not(.is3d) .sky-hint3 { opacity: 0; }
+.sky-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; margin-top: 12px; font-size: 12px; color: var(--mut); }
 .sky-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .sky-legend span { margin: 0 3px; }
 .sky-legend button { position: relative; width: 11px; height: 11px; border: 0; border-radius: 2px; padding: 0; cursor: pointer; transition: transform .18s var(--ease); }

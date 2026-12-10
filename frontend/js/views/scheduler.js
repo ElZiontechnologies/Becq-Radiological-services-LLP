@@ -13,7 +13,8 @@ import { clientPicker, go, load } from './shared.js';
 
 export function schedulerPage(box, { params, query: q }) {
   const [page, id] = params;
-  if (page === 'new') return load(box, () => bookPage(box, q));
+  // Booking opens inline on the calendar page, also when another page links to #scheduler/new.
+  if (page === 'new') return load(box, () => calendarPage(box, q, true));
   if (page === 'visit' && id) return load(box, () => visitPage(box, id));
   if (page === 'renewals') return load(box, () => renewalsPage(box, q));
   if (page === 'engineers') return load(box, () => engineersPage(box, q));
@@ -72,7 +73,7 @@ function period(view, date) {
   };
 }
 
-async function calendarPage(box, q) {
+async function calendarPage(box, q, booking = false) {
   const now = today();
   const { view, date, engineer } = wanted(q);
   const p = period(view, date);
@@ -100,9 +101,32 @@ async function calendarPage(box, q) {
   const pick = $('[data-engineer]', box);
   if (pick) pick.addEventListener('change', () => go(link({ engineer: pick.value.trim() }).slice(1)));
   if (view === 'month') wireBoard(box);
+  if (canBook) wireBooking(box, q, booking);
 }
 
-/* ---------- Month: day tiles and the Bookings panel ---------- */
+/**
+ * "+ Schedule visit" opens the booking form in a popup card over the calendar, the same card as the other modules'
+ * popups (.co-dialog). It sits inside the page, so drawing the page again after a booking also takes it away.
+ */
+function wireBooking(box, q, booking) {
+  const open = (asked) => {
+    $('dialog.sch-dialog', box)?.remove();
+    box.insertAdjacentHTML('beforeend', '<dialog class="co-dialog sch-dialog" aria-label="Schedule visit"><div class="sch-dialog-body"></div></dialog>');
+    const dialog = $('dialog.sch-dialog', box);
+    const body = $('.sch-dialog-body', dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      // Opened from #scheduler/new (another page's link): closing returns to the plain calendar.
+      if (location.hash.startsWith('#scheduler/new')) go('scheduler');
+    });
+    dialog.showModal();
+    load(body, () => bookPage(body, asked, () => dialog.close()), 4);
+  };
+  $$('a[href="#scheduler/new"]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); open(new URLSearchParams()); }));
+  if (booking) open(q);
+}
+
+/* ---------- Month: day tiles and the Schedule panel ---------- */
 
 const BOOKINGS_KEY = 'sch-bookings';
 const SVG = (path, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -112,7 +136,7 @@ const PIN_ICON = '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 1
 
 /**
  * The month as rounded day tiles: each day with visits carries a count that grows into the tile on hover. The switch
- * beside the title opens Bookings, the month's visits as cards; hovering a day brings that day's visits to the top.
+ * beside the title opens Schedule, the month's visits as cards; hovering a day brings that day's visits to the top.
  */
 function monthBoard(p, byDay, now, link) {
   const open = localStorage.getItem(BOOKINGS_KEY) !== '0';
@@ -135,13 +159,13 @@ function monthBoard(p, byDay, now, link) {
   return `<div class="sch-board${open ? ' open' : ''}" data-board>
     <section class="sch-month" aria-label="${esc(p.title)}">
       <div class="sch-month-head"><h2>${esc(name)} <span>${esc(year)}</span></h2>
-        <button type="button" class="sch-switch" data-bookings aria-pressed="${open}" title="Show or hide Bookings" aria-label="Bookings beside the calendar">
+        <button type="button" class="sch-switch" data-bookings aria-pressed="${open}" title="Show or hide Schedule" aria-label="Schedule beside the calendar">
           ${SVG(COLUMNS_ICON)}${SVG(GRID_ICON)}<i class="sch-knob" aria-hidden="true"></i></button></div>
       <div class="sch-week">${WEEK.map((d) => `<span>${d.toUpperCase()}</span>`).join('')}</div>
       <div class="sch-days">${p.days.map(tile).join('')}</div>
     </section>
-    <aside class="sch-bookings" aria-label="Bookings">
-      <div class="sch-bk-head"><h2>Bookings</h2><p>Visits booked in ${esc(p.title)}. Hover a day to bring its visits to the top.</p></div>
+    <aside class="sch-bookings" aria-label="Schedule">
+      <div class="sch-bk-head"><h2>Schedule</h2></div>
       <div class="sch-bk-list" data-bk>${cards || `<p class="sch-bk-none">No visits booked in ${esc(p.title)}.</p>`}</div>
     </aside>
   </div>`;
@@ -149,7 +173,7 @@ function monthBoard(p, byDay, now, link) {
 
 const joinedPlace = (v) => [v.clientCity, plural(v.machines, 'machine')].filter(Boolean).join(' · ');
 
-/** The Bookings switch, and the hovered day's visits gliding to the top of the list (and back when it is left). */
+/** The Schedule switch, and the hovered day's visits gliding to the top of the list (and back when it is left). */
 function wireBoard(box) {
   const board = $('[data-board]', box);
   const list = $('[data-bk]', board);
@@ -263,7 +287,7 @@ const done = (verb, r) => toast(`${r.requestNo} ${verb}${r.taskCreated ? '. The 
  * Equipment Register APIs) and the date; the server makes the service request with the Service module's own rules.
  * "Waiting request": a request someone already raised in Service. Either way the user stays in the Scheduler.
  */
-async function bookPage(box, q) {
+async function bookPage(box, q, close) {
   const id = (name) => /^\d+$/.test(q.get(name) || '') ? q.get(name) : '';
   const wanted = id('request');
   const o = await get('/api/scheduler/options' + query({ requestId: wanted }));
@@ -276,7 +300,7 @@ async function bookPage(box, q) {
   }
   const machineWanted = Number(id('equipment')) || null;
 
-  box.innerHTML = pageHead('Schedule visit') + tabs('new', true) +
+  box.innerHTML = '<h3 class="sch-dialog-title">Schedule visit</h3>' +
     (wanted && !waiting[' ' + wanted] ? '<div class="note amber">This request is not waiting for a visit. Choose another or book a new visit.</div>' : '') +
     `<div class="toggle sch-mode">
       <a href="#" data-mode="new">New visit</a>
@@ -294,8 +318,9 @@ async function bookPage(box, q) {
           : empty('No request is waiting for a visit. Book a new visit instead')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
-      <div class="form-actions"><a class="btn" href="#scheduler">Cancel</a><button class="btn pri">Book visit</button></div></form>`;
+      <div class="form-actions"><button type="button" class="btn" data-close>Close</button><button class="btn pri">Book visit</button></div></form>`;
 
+  $$('[data-close]', box).forEach((b) => b.addEventListener('click', close));
   const form = $('form', box);
   const list = $('[data-machines]', form);
   const type = form.elements.serviceType;
@@ -351,7 +376,10 @@ async function bookPage(box, q) {
     busy($('.btn.pri', form), async () => {
       const r = await post('/api/scheduler/visits', body);
       toast(`${r.requestNo} booked for ${fmtDate(v.visitDate)}. Assign the engineer in Staff Management`);
-      go('scheduler' + query({ view: 'day', date: v.visitDate }));
+      const next = 'scheduler' + query({ view: 'day', date: v.visitDate });
+      // Already on that day: the address does not change, so draw the calendar again to show the new visit.
+      if (location.hash === '#' + next) window.dispatchEvent(new HashChangeEvent('hashchange'));
+      else go(next);
     }, form);
   });
 }
@@ -499,7 +527,7 @@ const reminderButtons = (v) => `<span class="sch-remind">
 async function historyPage(box) {
   const first = await get('/api/scheduler/history');
   box.innerHTML = pageHead('Scheduling History', bookButton(first.canBook)) + tabs('history', first.canBook) +
-    '<div class="filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div class="sch-history" data-list></div>';
+    '<div class="filters sch-history-filters"><input type="search" data-search placeholder="Search request no., client or engineer  ( / )" aria-label="Search visits"></div><div class="sch-history" data-list></div>';
   const list = $('[data-list]', box);
   let asked = 0;
   const draw = ({ items }) => {
