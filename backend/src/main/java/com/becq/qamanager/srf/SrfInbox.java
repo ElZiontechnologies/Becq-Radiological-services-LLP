@@ -86,7 +86,7 @@ public class SrfInbox {
 		this.password = password;
 	}
 
-	@Scheduled(initialDelay = 1, fixedDelay = 2, timeUnit = TimeUnit.MINUTES)
+	@Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
 	void checkRegularly() {
 		try {
 			check();
