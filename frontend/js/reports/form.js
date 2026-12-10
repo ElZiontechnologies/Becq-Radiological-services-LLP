@@ -79,11 +79,11 @@ export async function renderReportForm(view, me, id) {
         else if (el.dataset.detail) { state.details[el.dataset.detail] = el.value; save(); paintPipeline(view, state, detailsDone); }
         else if (el.dataset.inst) { const [i, k] = el.dataset.inst.split('|'); state.details.instruments[+i][k] = el.value; save(); paintPipeline(view, state, detailsDone); }
         // Picked from the list (not typed letter by letter): fill in at once.
-        if (el.list && (!e.inputType || e.inputType === 'insertReplacementText')) fillFrom(el);
+        if (el.dataset.list && (!e.inputType || e.inputType === 'insertReplacementText')) fillFrom(el);
       });
       root.addEventListener('change', (e) => {
         const el = e.target;
-        if (el.list) fillFrom(el);
+        if (el.dataset.list) fillFrom(el);
         if (el.dataset.na !== undefined) { state.readings[el.dataset.na].na = el.value || null; save(); recalc.flush(); draw(); }
         else if (el.dataset.path && /\.c$/.test(el.dataset.path)) draw();
         else if (/\|validUntil$/.test(el.dataset.inst || '') || el.dataset.detail === 'testDate') draw();
@@ -186,7 +186,7 @@ function detailsForm(d, editable, modName, equipmentId, choices) {
   const listOf = (k) => {
     if (!editable || !choices || !DETAIL_LISTS[k]) return '';
     if (equipmentId && (MACHINE_FIXED.has(k) || ['make', 'model'].includes(k))) return '';
-    return ` list="${DETAIL_LISTS[k]}" autocomplete="off"`;
+    return ` data-list="${DETAIL_LISTS[k]}" autocomplete="off"`;
   };
   const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}${fixed(k)}${listOf(k)}>`;
   const req = ' <span class="req">*</span>';
@@ -215,7 +215,7 @@ function calibration(validUntil, testDate) {
 
 function instruments(list, editable, testDate, choices) {
   const ro = editable ? '' : ' readonly disabled';
-  const dl = (id) => (editable && choices ? ` list="${id}" autocomplete="off"` : '');
+  const dl = (id) => (editable && choices ? ` data-list="${id}" autocomplete="off"` : '');
   const row = (x, i) => `<tr><td><input class="txt" data-inst="${i}|name" value="${esc(x.name)}" maxlength="160"${ro}${dl('rc-inst')} placeholder="Choose or type"></td><td><input class="txt" data-inst="${i}|serialNo" value="${esc(x.serialNo)}" maxlength="80"${ro}${dl('rc-inst-serial')}></td>
     <td><input class="txt" data-inst="${i}|make" value="${esc(x.make)}" maxlength="120"${ro}></td><td><input type="date" data-inst="${i}|calibratedOn" value="${esc(x.calibratedOn || '')}"${ro}></td>
     <td><input type="date" data-inst="${i}|validUntil" value="${esc(x.validUntil || '')}"${ro}></td><td class="inst-status">${calibration(x.validUntil, testDate)}</td>${editable ? `<td><button class="btn sm ghost danger" data-remove-inst="${i}" title="Remove">✕</button></td>` : ''}</tr>`;
