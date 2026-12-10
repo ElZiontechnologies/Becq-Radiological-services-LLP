@@ -1,5 +1,5 @@
-// Settings (Administration): company profile, users and their modules, numbering, report settings, audit log and
-// security. Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
+// Settings (Administration): company profile, users and their modules, report settings, audit log and security.
+// Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
 
 import { $, $$, STATES, busy, comingSoon, empty, esc, field, fmtTime, formValues, get, input, modal, options, pageHead,
   post, put, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
@@ -8,7 +8,7 @@ import '../reports/index.js';
 import '../../css/settings.css';
 import { drawAccess, drawAuthenticator } from '../vault/settings.js';
 
-const TABS = [['company', 'Company profile'], ['users', 'Users & access'], ['numbering', 'Numbering'],
+const TABS = [['company', 'Company profile'], ['users', 'Users & access'],
   ['report', 'Report settings & ULR'], ['audit', 'Audit log'], ['security', 'Security']];
 
 export function settingsPage(box, me, to) {
@@ -18,10 +18,10 @@ export function settingsPage(box, me, to) {
   }
   box.classList.add('set-page');
   const tab = TABS.some(([k]) => k === to.params[0]) ? to.params[0] : 'company';
-  box.innerHTML = pageHead('Settings', '', 'Company profile, users, numbering, report settings, audit log and security.') +
+  box.innerHTML = pageHead('Settings', '', 'Company profile, users, report settings, audit log and security.') +
     `<div class="tabs">${TABS.map(([k, l]) => `<a href="#settings/${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</a>`).join('')}</div><div data-tab>${skeleton()}</div>`;
   const host = $('[data-tab]', box);
-  ({ company, users, numbering, report, audit, security })[tab](host, me);
+  ({ company, users, report, audit, security })[tab](host, me);
 }
 
 const val = (o, k) => o[k] ?? '';
@@ -49,24 +49,29 @@ async function company(host) {
       ${field('nablCertificate', 'NABL certificate no.', input('nablCertificate', val(c, 'nablCertificate'), 'maxlength="60"'))}
     </fieldset>
     <fieldset><legend>Bank (printed on invoices)</legend>
-      ${field('bankName', 'Bank name', input('bankName', val(p, 'bankName'), 'maxlength="120"'))}
-      ${field('bankAccount', 'Account number', input('bankAccount', val(p, 'bankAccount'), 'maxlength="40"'))}
-      ${field('bankIfsc', 'IFSC', input('bankIfsc', val(p, 'bankIfsc'), 'maxlength="11"'))}
-      ${field('bankBranch', 'Branch', input('bankBranch', val(p, 'bankBranch'), 'maxlength="120"'))}
-      ${field('upiId', 'UPI ID', input('upiId', val(p, 'upiId'), 'maxlength="80"'))}
+      ${field('bankName', 'Bank name', input('bankName', val(c, 'bankName'), 'maxlength="120"'))}
+      ${field('bankAccount', 'Account number', input('bankAccount', val(c, 'bankAccount'), 'maxlength="40"'))}
+      ${field('bankIfsc', 'IFSC', input('bankIfsc', val(c, 'bankIfsc'), 'maxlength="11"'))}
+      ${field('bankBranch', 'Branch', input('bankBranch', val(c, 'bankBranch'), 'maxlength="120"'))}
+      ${field('upiId', 'UPI ID', input('upiId', val(c, 'upiId'), 'maxlength="80"'))}
     </fieldset>
-    <p class="sub">The NABL QR code, authorised signature and company seal are uploaded under <a href="#settings/report">Report settings &amp; ULR</a>.</p>
+    <fieldset><legend>QA defaults</legend>
+      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="120"'), { required: true })}
+      ${field('dueSoonDays', 'Show "due soon" within (days)', input('dueSoonDays', val(c, 'dueSoonDays'), 'type="number" min="1" max="365"'), { required: true })}
+      ${field('publicBaseUrl', 'Site address for QR codes', input('publicBaseUrl', val(c, 'publicBaseUrl'), 'maxlength="300" placeholder="https://qa.becq.in"'), { hint: 'Equipment QR codes open this address' })}
+    </fieldset>
+    <p class="sub">Invoice prefix, SAC code and GST rate are under Accounts → Business details. The NABL QR code, authorised signature and company seal are uploaded under <a href="#settings/report">Report settings &amp; ULR</a>.</p>
     <div class="form-actions"><button class="btn pri">Save changes</button></div></form>`;
   const form = $('form', host);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = formValues(form);
     busy($('.btn.pri', form), async () => {
-      // Accounts' endpoint takes the whole profile; fields this tab does not show keep their values.
-      await put('/api/accounts/profile', { ...p, ...pick(v, ['companyName', 'address', 'phone', 'email', 'gstin', 'pan',
-        'bankName', 'bankAccount', 'bankIfsc', 'bankBranch', 'upiId']) });
+      // Accounts saves the business details; Settings saves the bank and the rest.
+      await put('/api/accounts/profile', pick(v, ['companyName', 'address', 'phone', 'email', 'gstin', 'pan']));
       await put('/api/settings/company', { ...c, ...pick(v, ['tagline', 'city', 'pincode', 'website', 'aerbAuthorisation',
-        'nablCertificate', 'companyStateCode']), state: STATES[v.companyStateCode] || '' });
+        'nablCertificate', 'bankName', 'bankAccount', 'bankIfsc', 'bankBranch', 'upiId', 'companyStateCode']), state: STATES[v.companyStateCode] || '',
+        qaFrequencyMonths: Number(v.qaFrequencyMonths), dueSoonDays: Number(v.dueSoonDays), publicBaseUrl: v.publicBaseUrl || '' });
       toast('Company profile saved');
     }, form);
   });
@@ -121,40 +126,6 @@ function userDialog(user, opts, reload) {
       toast(isNew ? 'User added' : 'User saved');
       reload();
     }
-  });
-}
-
-/* ---------- Numbering ---------- */
-
-async function numbering(host) {
-  const [p, c] = await Promise.all([get('/api/accounts/profile'), get('/api/settings/company')]);
-  host.innerHTML = `<form class="form crm-form" novalidate>
-    <fieldset><legend>ULR (NABL) and QA test numbers</legend>
-      <p class="sub wide">The ULR prefix, next running number and QA test prefix are set under <a href="#settings/report">Report settings &amp; ULR</a>, next to the rest of the printed report.</p>
-    </fieldset>
-    <fieldset><legend>Invoices</legend>
-      ${field('invoicePrefix', 'Invoice prefix', input('invoicePrefix', val(p, 'invoicePrefix'), 'maxlength="10"'), { hint: 'Numbered per financial year, e.g. INV/26-27/0001', required: true })}
-      ${field('sacCode', 'Default SAC code', input('sacCode', val(p, 'sacCode'), 'maxlength="8" inputmode="numeric"'), { required: true })}
-      ${field('gstRate', 'Default GST %', input('gstRate', val(p, 'gstRate'), 'type="number" min="0" max="28" step="0.01"'), { required: true })}
-      ${field('paymentDays', 'Payment due in (days)', input('paymentDays', val(p, 'paymentDays'), 'type="number" min="0" max="365"'))}
-    </fieldset>
-    <fieldset><legend>QA defaults</legend>
-      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="120"'), { required: true })}
-      ${field('dueSoonDays', 'Show "due soon" within (days)', input('dueSoonDays', val(c, 'dueSoonDays'), 'type="number" min="1" max="365"'), { required: true })}
-      ${field('publicBaseUrl', 'Site address for QR codes', input('publicBaseUrl', val(c, 'publicBaseUrl'), 'maxlength="300" placeholder="https://qa.becq.in"'), { hint: 'Equipment QR codes open this address' })}
-    </fieldset>
-    <div class="form-actions"><button class="btn pri">Save changes</button></div></form>`;
-  const form = $('form', host);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const v = formValues(form);
-    busy($('.btn.pri', form), async () => {
-      await put('/api/accounts/profile', { ...p, invoicePrefix: v.invoicePrefix, sacCode: v.sacCode, gstRate: Number(v.gstRate),
-        paymentDays: v.paymentDays === null ? null : Number(v.paymentDays) });
-      await put('/api/settings/company', { ...c, qaFrequencyMonths: Number(v.qaFrequencyMonths), dueSoonDays: Number(v.dueSoonDays),
-        publicBaseUrl: v.publicBaseUrl || '' });
-      toast('Numbering saved');
-    }, form);
   });
 }
 
