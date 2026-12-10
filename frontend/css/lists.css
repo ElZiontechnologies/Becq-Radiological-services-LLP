@@ -75,7 +75,7 @@
 
   #view.vx .tbl td a:not(.btn, .ra-btn) { color: var(--text); font-weight: 500; text-decoration: none; }
   #view.vx .tbl td a:not(.btn, .ra-btn):hover { text-decoration: none; }
-  #view.vx .tbl td:first-child a:not(.btn, .ra-btn), #view.vx .tbl td:first-child b { font-weight: 600; }
+  #view.vx .tbl :is(td:first-child, td.row-tick + td) a:not(.btn, .ra-btn), #view.vx .tbl :is(td:first-child, td.row-tick + td) b { font-weight: 600; }
   #view.vx .tbl td small { color: var(--mute); font-weight: 400; }
 }
 

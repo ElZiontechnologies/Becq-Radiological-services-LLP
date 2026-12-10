@@ -58,7 +58,7 @@
   .fit-list .tbl :is(th, td) { padding-left: 9px; padding-right: 9px; }
   .fit-list .tbl th, .fit-list .tbl td.num, .fit-list .vault-secret, .fit-list .co-file-actions, .fit-list .co-badge { overflow-wrap: normal; }
   .fit-list .tbl td.num, .fit-list .tbl .btn { white-space: nowrap; }
-  .fit-list.wide-list .tbl th:first-child { white-space: nowrap; }
+  .fit-list.wide-list .tbl :is(th:first-child, th.row-tick + th) { white-space: nowrap; }
 }
 
 /* Under a table that grows: how many are shown, and Show more in the middle */

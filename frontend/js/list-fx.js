@@ -2,6 +2,7 @@
    and ULR (css/lists.css). */
 import '../css/lists.css';
 import '../css/theme.css';
+import { addTicks, wireTicks } from './row-ticks.js';
 
 /** Pages, by route key, that use the shared list look. */
 // Compliance (AERB and NABL) uses the same table look as the other lists.
@@ -18,6 +19,8 @@ const EMPTY = '–';
 
 /** One pass over the tables and fact lists in `root`. */
 function tidy(root) {
+  // Every list table gets a tick box per row (js/row-ticks.js); first, so the column copying below lines up.
+  addTicks(root);
   // A cell with nothing in it ("–") is drawn faint, so the filled cells stand out.
   root.querySelectorAll('.tbl td, .tbl td small, .facts dd').forEach((el) => {
     el.classList.toggle('nil', el.childElementCount === 0 && el.textContent.trim() === EMPTY);
@@ -36,6 +39,7 @@ function tidy(root) {
 
 /** Wire once, with the page area: tables are tidied each time something is drawn in it. */
 export function tidyTables(view) {
+  wireTicks(view);
   let queued = false;
   new MutationObserver(() => {
     if (queued) return;

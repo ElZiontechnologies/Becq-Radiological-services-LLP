@@ -1,5 +1,5 @@
-/* ================= Dark mode: "deep forest" =================
-   A green-tinted near-black page, slightly lighter cards and a brighter logo green that reads on dark.
+/* ================= Dark mode: black and zinc =================
+   A near-black page, slightly lighter zinc cards and white for the accent; status colours (green, amber, red) stay.
    Everything here sits under html[data-theme="dark"] (set by public/theme-boot.js and js/theme-mode.js), so light
    mode is untouched. Most of the app takes its colours from variables; those are re-set first, then the few places
    that still use fixed colours are covered by name. The sign-in page stays light. */
@@ -260,6 +260,47 @@ html[data-theme="dark"] .imp .imp-formats em { background: #202023; border-color
 html[data-theme="dark"] .imp .imp-sheet { background: #18181b; border-color: #2e2e32; }
 html[data-theme="dark"] .imp .imp-sheet i { background: #27272a; }
 html[data-theme="dark"] .imp .imp-badge { border-color: var(--t-card); }
+
+/* ================= QA Testing and Reports (css/reports.css) =================
+   Its cards, tables, dialogs and fields were fixed white. The A4 report preview (.page) stays white like paper. */
+html[data-theme="dark"] .qa-mod :is(.card, .tw, .qcard, .dlg, .toast) { background: var(--t-card); border-color: var(--t-line); color: var(--t-ink); box-shadow: var(--t-shadow); }
+html[data-theme="dark"] .qa-mod :is(.dt th, .tt th) { background: #18181b; color: var(--t-mute); border-bottom-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod :is(.dt td, .tt td) { border-bottom-color: var(--t-line-2); }
+html[data-theme="dark"] .qa-mod .dt tr.click:hover td, html[data-theme="dark"] .qa-mod .qa-nav a:hover { background: #1c1c1f; }
+html[data-theme="dark"] .qa-mod .qcard > .hd { border-bottom-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod .qcard > .hd .no { background: #fafafa; color: #0a0a0a; }
+html[data-theme="dark"] .qa-mod .qcard .tol { background: #18181b; border-top-color: var(--t-line); color: var(--t-mute); }
+html[data-theme="dark"] .qa-mod :is(.toolbar input, .toolbar select, .tt input, .params input, .params select, .qi) { background: #0f0f10; border-color: #2e2e32; color: var(--t-ink); }
+html[data-theme="dark"] .qa-mod .form :is(input, select, textarea)[disabled] { background: #18181b; color: var(--t-mute); }
+html[data-theme="dark"] .qa-mod :is(.calc) { color: #9cc3f0; }
+html[data-theme="dark"] .qa-mod td.calc { background: #172a40; }
+html[data-theme="dark"] .qa-mod .dot:not(.pp-node, .pass, .fail, .na) { background: #52525b; }
+html[data-theme="dark"] .qa-mod .img-empty { border-color: #3f3f46; }
+html[data-theme="dark"] .qa-mod .paper-wrap { background: #050505; border-color: var(--t-line); }
+/* Badges and banners: deep tints with light text */
+html[data-theme="dark"] .qa-mod .b-ok { background: #15372a; color: #7fd8ad; border-color: #2f7a58; }
+html[data-theme="dark"] .qa-mod .b-warn { background: #352a14; color: #e9c27a; border-color: #6b5422; }
+html[data-theme="dark"] .qa-mod .b-bad { background: #3a1d1b; color: #f2a19a; border-color: #6b2b26; }
+html[data-theme="dark"] .qa-mod .b-info { background: #172a40; color: #9cc3f0; border-color: #3b6595; }
+html[data-theme="dark"] .qa-mod .b-mut { background: #202023; color: #d4d4d8; border-color: #3f3f46; }
+html[data-theme="dark"] .qa-mod .banner { background: #352a14; border-color: #6b5422; color: #e9c27a; }
+html[data-theme="dark"] .qa-mod .banner.info { background: #18181b; border-color: var(--t-line); color: var(--t-ink-2); }
+html[data-theme="dark"] .qa-mod .toast.bad { border-color: #6b2b26; color: #f2a19a; }
+html[data-theme="dark"] .qa-mod .btn.danger:hover { background: #3a1d1b; }
+html[data-theme="dark"] .qa-mod .tabs a.on { color: var(--t-ink); border-color: #fafafa; }
+
+/* QA form section pipeline */
+html[data-theme="dark"] .qa-mod .qa-nav.pipe { --pp-green: #22c55e; --pp-red: #ef4444; --pp-line: #2e2e32; --pp-node: #0a0a0a; }
+html[data-theme="dark"] .qa-mod .pp-node.pending { box-shadow: inset 0 0 0 2px #3f3f46; }
+html[data-theme="dark"] .qa-mod .pp-node.na { background: #52525b; }
+html[data-theme="dark"] .qa-mod .qa-nav.pipe a.here { background: rgb(255 255 255 / 5%); }
+html[data-theme="dark"] .qa-mod .qa-nav.pipe a.bad .pp-label, html[data-theme="dark"] .qa-mod .pp-progress.bad small { color: #f87171; }
+html[data-theme="dark"] .qa-mod .pp-bad { border-color: #7f1d1d !important; background-color: #2a1517 !important; }
+html[data-theme="dark"] .qa-mod .pp-blink { animation-name: pp-blink-dark; }
+@keyframes pp-blink-dark { 50% { background-color: #4c1d1d; box-shadow: 0 0 0 4px rgb(239 68 68 / 30%); } }
+
+/* Client timeline rail (client detail) */
+html[data-theme="dark"] .hl-rail { background: #27272a; }
 
 /* ================= Dashboard ================= */
 html[data-theme="dark"] .dash {
