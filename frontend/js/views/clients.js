@@ -54,9 +54,8 @@ function folderCard({ code, name, clients, mark = initials(name) }) {
 /** The first screen: only folders. Their clients are listed once one is opened. */
 async function folderPage(box, header) {
   const folders = await loadFolders();
-  const total = folders.reduce((sum, f) => sum + f.clients, 0);
   // "Other" is offered only while it still holds clients; new groups get their own names.
-  const cards = [{ code: 'ALL', name: 'All clients', clients: total }, ...folders.filter((f) => f.code !== 'OTHER' || f.clients),
+  const cards = [...folders.filter((f) => f.code !== 'OTHER' || f.clients),
     ...(can.editClients() ? [{ code: 'NEW', name: 'New folder', mark: '+' }] : [])];
   box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
