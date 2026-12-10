@@ -53,7 +53,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
 		var draft = controller.draft(id, accounts);
-		assertThat((String) draft.get("subject")).contains("BRS/RN/0001");
+		assertThat((String) draft.get("subject")).contains("BRS/26/RN/0001");
 		var mail = new SrfMail.Send("a@example.com", (String) draft.get("subject"), "Dear AGFA, please sign.");
 		controller.send(id, mail, accounts);
 		Mockito.verify(sender).send(Mockito.any(MimeMessage.class));
@@ -89,7 +89,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
 				if ("word/document.xml".equals(entry.getName())) {
 					assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8))
-						.contains("BRS/RN/0001", "MH4326P0037", "SECOND-2", "Sushrutha Hospital", "TN-101377")
+						.contains("BRS/26/RN/0001", "MH4326P0037", "SECOND-2", "Sushrutha Hospital", "TN-101377")
 						.doesNotContain("AGFA Healthcare", "17-02923");
 					return;
 				}
@@ -105,7 +105,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 	void aReplyFromTheClientIsKeptAndVerified() throws Exception {
 		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
-		controller.send(id, new SrfMail.Send("a@example.com", "SRF BRS/RN/0001", "Please sign"), accounts);
+		controller.send(id, new SrfMail.Send("a@example.com", "SRF BRS/26/RN/0001", "Please sign"), accounts);
 
 		assertThat(inbox.take(reply("stranger@example.com", "<1@x>"))).isZero();
 		assertThat(inbox.take(reply("A@example.com", "<2@x>"))).isEqualTo(1);
@@ -131,7 +131,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 			}
 		};
 		message.setFrom(from);
-		message.setSubject("Re: SRF BRS/RN/0001");
+		message.setSubject("Re: SRF BRS/26/RN/0001");
 		message.setHeader("In-Reply-To", "<sent@x>");
 		message.setContent(new MimeMultipart(body, file));
 		message.saveChanges();
@@ -155,12 +155,12 @@ class SrfModuleTest extends CrmIntegrationTest {
 	@Test
 	void numbersRunOnAndADraftCanBeEdited() {
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
-		assertThat(srfs.create(form("a@example.com", "S1"), accounts)).containsEntry("srfNo", "BRS/RN/0002");
+		assertThat(srfs.create(form("a@example.com", "S1"), accounts)).containsEntry("srfNo", "BRS/26/RN/0002");
 		srfs.update(id, form("a@example.com, b@example.com", "S1", "S2"), accounts);
-		assertThat(srfs.get(id, viewer)).containsEntry("srfNo", "BRS/RN/0001")
+		assertThat(srfs.get(id, viewer)).containsEntry("srfNo", "BRS/26/RN/0001")
 			.containsEntry("emails", "a@example.com, b@example.com")
 			.containsEntry("canEdit", false);
-		assertThat(srfs.defaults(admin)).containsEntry("srfNo", "BRS/RN/0003").containsEntry("conformityText", "c");
+		assertThat(srfs.defaults(admin)).containsEntry("srfNo", "BRS/26/RN/0003").containsEntry("conformityText", "c");
 	}
 
 	@Test
@@ -168,7 +168,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		long id = (long) srfs.create(form("a@example.com", "MH4326P0037"), accounts).get("id");
 		byte[] pdf = controller.pdf(id, viewer).getBody();
 		PdfReader reader = new PdfReader(pdf);
-		assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BRS/RN/0001", "MH4326P0037",
+		assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BRS/26/RN/0001", "MH4326P0037",
 				"Sushrutha Hospital", "TN-101377");
 		Files.write(Path.of("target", "srf-sample.pdf"), pdf);
 	}

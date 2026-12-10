@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
@@ -49,7 +49,7 @@ function folderCard({ code, name, subtitle, clients, canDelete, machines, overdu
       <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
         <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${esc(subtitle || 'Folder')}</span></div></div>
       <div class="hcard-body">${folderBody({ code, clients, overdue, dueSoon })}
-        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}${machines ? ` · ${esc(plural(machines, 'machine'))}` : ''}</span></div></div>
+        <div class="hcard-foot"><b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'} · ${esc(plural(machines, 'machine'))}</span></div></div>
     </div>
     ${canDelete ? `<button type="button" class="cd-del cd-rename" data-rename aria-label="Rename folder ${esc(name)}" title="Rename folder">${icon('edit')}</button>
     <button type="button" class="cd-del" data-delete aria-label="Delete folder ${esc(name)}" title="Delete folder">${icon('delete')}</button>` : ''}
@@ -101,7 +101,13 @@ async function folderPage(box, header) {
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const cards = [...folders.filter((f) => f.code !== 'OTHER' || f.clients),
     ...(can.editClients() ? [{ code: 'NEW', name: 'New folder' }] : [])];
-  box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
+    <div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  $('.cd-find', box).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('[data-search]', box).value.trim();
+    if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
+  });
   $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
     if (e.target.closest('[data-rename]')) {
       renameFolder(folders.find((f) => f.code === card.dataset.folder), () => folderPage(box, header));
@@ -134,8 +140,10 @@ function listPage(box, q) {
   const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
   const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  const header = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '');
-  if (!folder) return load(box, () => folderPage(box, header));
+  const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
+  const header = pageHead('Client Dashboard', edit ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
+  // The folders themselves need no New client button: it is inside each folder.
+  if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
   box.innerHTML = header + `<p class="cd-open"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <input type="hidden" data-f="type" value="${esc(state.type)}">
@@ -161,7 +169,7 @@ function listPage(box, q) {
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       <td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
-      <td class="nw center">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+      <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
@@ -210,15 +218,19 @@ function listPage(box, q) {
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
-/** How that date stands, as in the Equipment Register: overdue, due within 30 days, valid, or no QA yet. */
-const DUE_SOON_DAYS = 30;
+/** Which machines need QA, each with how it stands; the most urgent three, the rest counted. */
+const DUE_SHOWN = 3;
 const overdue = (c) => {
   if (!c.machines) return '–';
-  if (!c.earliestDue) return badge('No QA on record');
-  const days = daysBetween(today(), c.earliestDue);
-  if (days < 0) return badge(`Overdue ${plural(-days, 'day')}`, 'red');
-  if (days <= DUE_SOON_DAYS) return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
-  return badge('Valid', 'green');
+  if (!c.dueMachines.length) return badge('Valid', 'green');
+  const rows = c.dueMachines.slice(0, DUE_SHOWN).map((m) => {
+    const days = m.nextDueDate ? daysBetween(today(), m.nextDueDate) : null;
+    const [text, tone] = days === null ? ['No QA', 'grey'] : days < 0 ? [`Overdue ${plural(-days, 'day')}`, 'red']
+      : [days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber'];
+    return `<div class="cd-due-row" title="${esc(joined([m.make, m.model], ' '))}"><span><b>${esc(MODALITIES[m.modality] || m.modality)}</b><small>${esc(m.serialNo)}</small></span>${badge(text, tone)}</div>`;
+  }).join('');
+  const more = c.dueMachines.length - DUE_SHOWN;
+  return rows + (more > 0 ? `<a class="cd-more" href="#client-dashboard/${c.id}">+${more} more</a>` : '');
 };
 
 /** Copies a value and says so. True when it was copied. */
