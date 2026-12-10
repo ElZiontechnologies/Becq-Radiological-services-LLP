@@ -41,6 +41,17 @@ public class ClientController {
 		return clients.list(q, type, city, active, health, page);
 	}
 
+	@GetMapping("/folders")
+	public java.util.List<java.util.Map<String, Object>> folders() {
+		return clients.folders();
+	}
+
+	@PostMapping("/folders")
+	public java.util.Map<String, Object> addFolder(@RequestBody java.util.Map<String, String> folder,
+			@AuthenticationPrincipal SessionUser user) {
+		return clients.addFolder(folder.get("name"), user);
+	}
+
 	@GetMapping("/{id}")
 	public Map<String, Object> get(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		return clients.get(id, user);

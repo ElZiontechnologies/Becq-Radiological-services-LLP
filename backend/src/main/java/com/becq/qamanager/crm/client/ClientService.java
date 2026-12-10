@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClientService {
 
-	private static final Set<String> TYPES = Set.of("HOSPITAL", "DIAGNOSTIC_CENTRE", "DENTAL_CLINIC", "LAB", "OTHER");
 	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
 
 	/** One row per client with its machine counts; health: RED any overdue, AMBER any due soon or untested. */
@@ -217,6 +218,7 @@ public class ClientService {
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		Valid form = validate(raw);
+		requireFolder(form.type());
 		refuseDuplicate(form, 0);
 		String code = numbers.next("CLIENT", dates.today());
 		long id = bind(jdbc.sql("""
@@ -240,6 +242,7 @@ public class ClientService {
 		Access.require(user, Access.CLIENT_EDIT);
 		lock(id);
 		Valid form = validate(raw);
+		requireFolder(form.type());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
 				UPDATE client SET name = :name, name_norm = :nameNorm, type = :type, phone = :phone, email = :email,
@@ -341,12 +344,50 @@ public class ClientService {
 			List<ClientForm.Contact> contacts) {
 	}
 
+	/* ---------- Folders: the client types, and those the office adds ---------- */
+
+	public List<Map<String, Object>> folders() {
+		return jdbc.sql("""
+				SELECT f.code, f.name, count(c.id) AS "clients"
+				FROM client_folder f
+				LEFT JOIN client c ON c.type = f.code
+				GROUP BY f.id
+				ORDER BY f.id""")
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	@Transactional
+	public Map<String, Object> addFolder(String raw, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		String name = Checks.collapseSpaces(Checks.required(raw, 40, "name", "Folder name"));
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE lower(name) = lower(:name)")
+			.param("name", name)
+			.query(Integer.class)
+			.single() > 0) {
+			throw ApiException.invalid("name", "There is already a folder called " + name);
+		}
+		String code = "F" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+		jdbc.sql("INSERT INTO client_folder (code, name) VALUES (:code, :name)")
+			.param("code", code)
+			.param("name", name)
+			.update();
+		return Map.of("code", code, "name", name);
+	}
+
+	private void requireFolder(String code) {
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code").param("code", code).query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("type", "Choose a valid type");
+		}
+	}
+
 	private static Valid validate(ClientForm form) {
 		String name = Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name"));
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
-		String type = Checks.oneOf(TYPES, form.type(), "type", "Type");
+		String type = Checks.required(form.type(), 20, "type", "Type");
 		String city = Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City"));
 		String stateName = Checks.required(form.state(), 60, "state", "State");
 		IndianStates.State state = IndianStates.byName(stateName)

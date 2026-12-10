@@ -1,7 +1,7 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
   $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
+  fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, textarea, toast, today, undoToast, warning
 } from '../core.js';
 import { importWizard } from './importer.js';
@@ -35,36 +35,56 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
 
 /* ---------- Types, as folders ---------- */
 
-const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const ARROW = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
-/** One folder for all clients and one for each type; opening one lists what is in it. */
-const typeFolders = (open) => `<div class="cd-folders" role="group" aria-label="Client type">${[['', 'All clients'], ...Object.entries(CLIENT_TYPES)]
-  .map(([key, label]) => `<button type="button" class="cd-folder${key === open ? ' on' : ''}" data-folder="${key}" aria-pressed="${key === open}">${FOLDER}<b>${esc(label)}</b><small data-folder-count></small></button>`).join('')}</div>`;
+/** A folder drawn as the Equipment Register's notched cards are. */
+function folderCard({ code, name, clients, mark = initials(name) }) {
+  const open = code === 'NEW' ? '#client-dashboard' : `#client-dashboard?folder=${encodeURIComponent(code)}`;
+  return `<article class="hcard" data-folder="${esc(code)}">
+    <div class="hcard-cover" data-wm="${esc(mark)}">
+      <div class="hcard-head"><span class="hcard-mark" aria-hidden="true">${esc(mark)}</span>
+        <div class="hcard-title"><a class="hcard-name" href="${open}">${esc(name)}</a><span class="hcard-place">${code === 'NEW' ? 'Make your own group' : 'Folder'}</span></div></div>
+      <div class="hcard-body"><div class="hcard-foot">${code === 'NEW' ? '' : `<b>${clients}</b><span>${clients === 1 ? 'client' : 'clients'}</span>`}</div></div>
+    </div>
+    <i class="hcard-notch" aria-hidden="true"></i><i class="hcard-fillet hf-up" aria-hidden="true"></i><i class="hcard-fillet hf-side" aria-hidden="true"></i>
+    <a class="hcard-go" href="${open}" aria-label="${code === 'NEW' ? 'New folder' : `Open ${esc(name)}`}">${ARROW}</a>
+  </article>`;
+}
 
-function wireFolders(box) {
-  const type = $('[data-f="type"]', box);
-  $$('[data-folder]', box).forEach((folder) => {
-    folder.addEventListener('click', () => {
-      $$('[data-folder]', box).forEach((f) => {
-        f.classList.toggle('on', f === folder);
-        f.setAttribute('aria-pressed', String(f === folder));
-      });
-      type.value = folder.dataset.folder;
-      type.dispatchEvent(new Event('change'));
+/** The first screen: only folders. Their clients are listed once one is opened. */
+async function folderPage(box, header) {
+  const folders = await loadFolders();
+  const total = folders.reduce((sum, f) => sum + f.clients, 0);
+  // "Other" is offered only while it still holds clients; new groups get their own names.
+  const cards = [{ code: 'ALL', name: 'All clients', clients: total }, ...folders.filter((f) => f.code !== 'OTHER' || f.clients),
+    ...(can.editClients() ? [{ code: 'NEW', name: 'New folder', mark: '+' }] : [])];
+  box.innerHTML = header + `<div class="hcards cd-folders">${cards.map(folderCard).join('')}</div>`;
+  $$('[data-folder]', box).forEach((card) => card.addEventListener('click', (e) => {
+    if (card.dataset.folder !== 'NEW') {
+      if (!e.target.closest('a')) location.hash = $('.hcard-name', card).getAttribute('href');
+      return;
+    }
+    e.preventDefault();
+    modal({
+      title: 'New folder', submit: 'Create folder',
+      body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }),
+      onSubmit: async (v) => {
+        await post('/api/clients/folders', { name: v.name });
+        toast('Folder created. Choose it as the Type of a client to put the client in it');
+        await folderPage(box, header);
+      }
     });
-    // How many are in it; a count that cannot be read is left blank.
-    get('/api/clients' + query({ type: folder.dataset.folder, size: 5 }))
-      .then((r) => { $('[data-folder-count]', folder).textContent = plural(r.total, 'client'); })
-      .catch(() => {});
-  });
+  }));
 }
 
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
-  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
+  const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
+  const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
-    typeFolders(state.type) + `<div class="filters">
+  const header = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '');
+  if (!folder) return load(box, () => folderPage(box, header));
+  box.innerHTML = header + `<p class="cd-open"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
@@ -119,11 +139,10 @@ function listPage(box, q) {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
-    address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
+    address: () => ({ folder: state.type || 'ALL', q: state.q, active: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks.clear(),
     draw: drawList
   });
-  wireFolders(box);
   wireListTools($('.filters', box), {
     exportAs: async () => {
       // Ticked rows: the same columns as the server's export, from the rows on screen.

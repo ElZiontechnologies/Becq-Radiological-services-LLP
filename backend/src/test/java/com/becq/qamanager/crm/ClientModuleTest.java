@@ -1,6 +1,7 @@
 package com.becq.qamanager.crm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,6 +22,15 @@ import org.springframework.http.HttpStatus;
 class ClientModuleTest extends CrmIntegrationTest {
 
 	private static final String GSTIN = "33AABCK1234F1Z6";
+
+	@Test
+	void theOfficeCanAddItsOwnFolder() {
+		jdbc.sql("DELETE FROM client_folder WHERE name = 'Veterinary'").update();
+		String code = (String) clients.addFolder("  Veterinary ", admin).get("code");
+		assertThat(clients.folders()).anySatisfy((f) -> assertThat(f).containsEntry("code", code).containsEntry("name", "Veterinary"));
+		assertThatThrownBy(() -> clients.addFolder("veterinary", admin)).hasMessageContaining("already");
+		assertThatThrownBy(() -> clients.addFolder("Another", viewer)).isInstanceOf(RuntimeException.class);
+	}
 
 	@Test
 	void codesCountUp() {

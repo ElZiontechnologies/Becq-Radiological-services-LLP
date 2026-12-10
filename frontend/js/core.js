@@ -99,6 +99,12 @@ export const can = {
 
 /* ---------- Words ---------- */
 export const CLIENT_TYPES = { HOSPITAL: 'Hospital', DIAGNOSTIC_CENTRE: 'Diagnostic centre', DENTAL_CLINIC: 'Dental clinic', LAB: 'Lab', OTHER: 'Other' };
+/** Adds the office's own folders to the client types, so their names show everywhere; answers the folders. */
+export async function loadFolders() {
+  const folders = await get('/api/clients/folders').catch(() => []);
+  folders.forEach((f) => { CLIENT_TYPES[f.code] = f.name; });
+  return folders;
+}
 export const HEALTH = { RED: 'Overdue', AMBER: 'Needs attention', GREEN: 'All valid', NONE: 'No machines' };
 export const NABH = { NOT_ACCREDITED: 'Not accredited', ACCREDITED: 'Accredited', APPLIED: 'Applied' };
 export const MODALITIES = {
