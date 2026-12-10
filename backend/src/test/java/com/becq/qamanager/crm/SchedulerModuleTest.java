@@ -3,6 +3,8 @@ package com.becq.qamanager.crm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -44,6 +46,8 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		final List<Long> cancelledTasks = new CopyOnWriteArrayList<>();
 		List<String> warnings = List.of();
 		boolean refuse;
+		/** Work statuses Staff Management reports, by visit. */
+		Map<Long, String> work = Map.of();
 
 		@Override
 		public String upsertVisitTask(VisitTask task) {
@@ -63,6 +67,13 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		public List<String> certificateWarnings(long engineerUserId, LocalDate visitDate) {
 			checked.add(engineerUserId + "@" + visitDate);
 			return warnings;
+		}
+
+		@Override
+		public Map<Long, String> workStatuses(Collection<Long> visitIds) {
+			Map<Long, String> found = new HashMap<>();
+			visitIds.stream().filter(work::containsKey).forEach((id) -> found.put(id, work.get(id)));
+			return found;
 		}
 	}
 
@@ -98,6 +109,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		staff.cancelledTasks.clear();
 		staff.warnings = List.of();
 		staff.refuse = false;
+		staff.work = Map.of();
 		client = client("KG Hospital");
 		machine = machine(client, "CF-1", "2024-11-01");
 		request = request(client, machine);
@@ -425,6 +437,18 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 			.filter(v -> ((Number) v.get("id")).longValue() == visitId)
 			.findFirst()
 			.orElseThrow();
+	}
+
+	@Test
+	void historyShowsTheWorkStatusStaffManagementReports() {
+		long started = book();
+		long other = client("Erode Scans");
+		request = request(other, machine(other, "CF-2", null));
+		long waiting = book();
+		staff.work = Map.of(started, "IN_PROGRESS");
+
+		assertThat(historyRow(started)).containsEntry("workStatus", "IN_PROGRESS");
+		assertThat(historyRow(waiting)).containsEntry("workStatus", null);
 	}
 
 	@Test
