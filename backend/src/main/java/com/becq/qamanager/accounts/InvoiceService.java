@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.client.IndianStates;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
@@ -395,6 +396,9 @@ public class InvoiceService {
 			if (!SetupService.GSTIN.matcher(gstin).matches()) {
 				throw ApiException.invalid("clientGstin", "GSTIN must be 15 characters like 33AABCB1234F1Z5");
 			}
+			if (IndianStates.nameOf(gstin.substring(0, 2)).isEmpty()) {
+				throw ApiException.invalid("clientGstin", "The GSTIN's first two digits must be a state code, like 33 for Tamil Nadu");
+			}
 		}
 		// The SAC code is typed on the invoice itself; with GST every item needs one.
 		List<InvoiceForm.Line> clean = books.cleanLines(form.lines(), form.clientId(), null, "invoice", withGst);
@@ -413,14 +417,18 @@ public class InvoiceService {
 			.query(JsonRow.MAPPER)
 			.single();
 		String stateCode = (String) client.get("stateCode");
-		if (checked.withGst() && (stateCode == null || stateCode.isBlank())) {
-			throw ApiException.invalid("clientId", "Set the client's state in Client Dashboard first; GST depends on it");
+		String stateName = Objects.toString(client.get("state"), "");
+		if (checked.withGst()) {
+			// With GST the GSTIN on the invoice decides: its first two digits are the client's state, which is also the
+			// place of supply. Same state as BECQ → CGST + SGST; another state → IGST.
+			stateCode = checked.clientGstin().substring(0, 2);
+			stateName = IndianStates.nameOf(stateCode).orElse(stateName);
 		}
 		if (stateCode == null || stateCode.isBlank()) {
 			stateCode = "00";
 		}
 		// Without GST there is no tax at all.
-		boolean intra = !checked.withGst() || (form.igst() != null ? !form.igst() : stateCode.equals(profile.get("companyStateCode")));
+		boolean intra = !checked.withGst() || stateCode.equals(profile.get("companyStateCode"));
 		BigDecimal rate = checked.withGst() ? Books.gstRate(form.gstRate(), (BigDecimal) profile.get("gstRate")) : BigDecimal.ZERO;
 		List<InvoiceMath.Line> math = new ArrayList<>();
 		for (int n = 0; n < checked.lines().size(); n++) {
@@ -454,7 +462,7 @@ public class InvoiceService {
 			.param("email", client.get("email"), Types.VARCHAR)
 			.param("address", address(client), Types.VARCHAR)
 			.param("gstin", checked.clientGstin(), Types.VARCHAR)
-			.param("state", Objects.toString(client.get("state"), ""))
+			.param("state", stateName)
 			.param("stateCode", stateCode)
 			.param("intra", intra)
 			.param("rate", rate)

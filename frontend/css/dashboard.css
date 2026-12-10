@@ -387,7 +387,7 @@
 #view .dash .dash-becq .dash-kpi-label, #view .dash .dash-becq .dash-kpi small, #view .dash .dash-becq .dash-kpi small * { color: var(--becq-soft) !important; }
 /* One line each, so every card's icon, label and number sit on the same lines as its neighbours'. */
 #view .dash .dash-becq .dash-kpi-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .03em; }
-.dash .dash-becq .dash-kpi-value { color: var(--becq-ink) !important; font-size: clamp(30px, 3.6cqw, 40px); }
+.dash .dash-becq .dash-kpi-value { color: var(--becq-ink) !important; font-size: min(clamp(30px, 3.6cqw, 40px), calc(290px / var(--len, 1))); white-space: nowrap; }
 .dash .dash-becq .dash-kpi .dash-icon { background: var(--becq-chip, #edf8f3); color: var(--becq-ink); transition: background .25s, color .25s; }
 /* Touch or point at a letter and it turns green */
 #view .dash .dash-becq > .dash-kpi:is(:hover, :focus-visible, :active) { --becq-bg: #12855c; --becq-ink: #fff; --becq-soft: rgb(255 255 255 / 82%); --becq-chip: rgb(255 255 255 / 18%); }

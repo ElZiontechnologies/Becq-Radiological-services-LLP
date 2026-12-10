@@ -58,7 +58,7 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	private static InvoiceForm form(long clientId, Long requestId, LocalDate date, boolean issue, Integer version,
 			ReceiptForm payment, InvoiceForm.Line... lines) {
 		return new InvoiceForm(clientId, requestId, date, null, null, null, null, List.of(lines), issue, version, payment, null,
-				null, true, "33AABCK1234F1Z6");
+				true, "33AABCK1234F1Z6");
 	}
 
 	private Map<String, Object> issue(long clientId, String price) {
@@ -85,14 +85,15 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	@Test
 	void companyDetailsAreChecked() {
 		ProfileForm good = new ProfileForm("BECQ Radiological Service Provider LLP", "Coimbatore", null, null,
-				"33AABCB1234F1Z5", "AABCB1234F");
-		jdbc.sql("UPDATE accounts_profile SET bank_name = 'State Bank of India' WHERE id = 1").update();
-		assertThat(setup.saveProfile(good, accounts)).containsEntry("gstin", "33AABCB1234F1Z5")
-			.containsEntry("bankName", "State Bank of India");
-		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "32AABCB1234F1Z5", null),
-				accounts)).field()).isEqualTo("gstin");
-		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "33AABCB1234F1Z5", "AABCX1234F"),
-				accounts)).field()).isEqualTo("pan");
+				"33AABCB1234F1Z5", "AABCB1234F", "State Bank of India", "1234567890", "SBIN0001234", "RS Puram", null);
+		assertThat(setup.saveProfile(good, accounts)).containsEntry("gstin", "33AABCB1234F1Z5");
+		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "32AABCB1234F1Z5", null, null,
+				null, null, null, null), accounts)).field()).isEqualTo("gstin");
+		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, "33AABCB1234F1Z5", "AABCX1234F",
+				null, null, null, null, null), accounts)).field())
+			.isEqualTo("pan");
+		assertThat(refused(() -> setup.saveProfile(new ProfileForm(null, null, null, null, null, null, null, null, "SBIN123",
+				null, null), accounts)).field()).isEqualTo("bankIfsc");
 		assertThat(refused(() -> setup.saveProfile(good, engineer)).status().value()).isEqualTo(403);
 	}
 
@@ -134,12 +135,37 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	void anotherStateIsBilledWithIgst() {
 		long kerala = (long) clients.create(clientForm("Palakkad Medical Centre", "Palakkad", "Kerala", null), admin)
 			.get("id");
-		long id = (long) issue(kerala, "12800").get("id");
+		long id = (long) invoices.create(withGstin(kerala, "32AABCP1234F1Z5", "12800"), accounts).get("id");
 		Map<String, Object> invoice = invoice(id);
-		assertThat(invoice).containsEntry("intraState", false).containsEntry("billState", "Kerala");
+		assertThat(invoice).containsEntry("intraState", false).containsEntry("billState", "Kerala")
+			.containsEntry("billStateCode", "32");
 		assertThat((BigDecimal) invoice.get("igst")).isEqualByComparingTo("2304");
 		assertThat((BigDecimal) invoice.get("cgst")).isEqualByComparingTo("0");
 		assertThat((BigDecimal) invoice.get("total")).isEqualByComparingTo("15104");
+	}
+
+	@Test
+	void theGstinStateDecidesGstOrIgst() {
+		// The GSTIN typed on the invoice decides, not a switch: 33 (Tamil Nadu, BECQ's state) → CGST + SGST, 29 → IGST.
+		Map<String, Object> same = invoice((long) invoices.create(withGstin(client, "33AABCK1234F1Z6", "1000"), accounts).get("id"));
+		assertThat(same).containsEntry("intraState", true);
+		assertThat((BigDecimal) same.get("cgst")).isEqualByComparingTo("90");
+		assertThat((BigDecimal) same.get("igst")).isEqualByComparingTo("0");
+
+		Map<String, Object> other = invoice((long) invoices.create(withGstin(client, "29AABCK1234F1Z6", "1000"), accounts).get("id"));
+		assertThat(other).containsEntry("intraState", false).containsEntry("billState", "Karnataka")
+			.containsEntry("billStateCode", "29");
+		assertThat((BigDecimal) other.get("igst")).isEqualByComparingTo("180");
+		assertThat((BigDecimal) other.get("cgst")).isEqualByComparingTo("0");
+
+		// 99 is not a state code.
+		assertThat(refused(() -> invoices.create(withGstin(client, "99AABCK1234F1Z6", "1000"), accounts)).field())
+			.isEqualTo("clientGstin");
+	}
+
+	private static InvoiceForm withGstin(long clientId, String gstin, String price) {
+		return new InvoiceForm(clientId, null, TODAY, null, null, null, null, List.of(line("QA test", price)), true, null, null,
+				null, true, gstin);
 	}
 
 	@Test
@@ -205,11 +231,11 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	@Test
 	void withGstIsNumberedInvAndWithoutGstInvaEachFromOne() {
 		InvoiceForm with = new InvoiceForm(client, null, TODAY, null, null, null, null, List.of(line("QA test", "100")),
-				true, null, null, null, null, true, null);
+				true, null, null, null, true, null);
 		assertThat((String) invoices.create(with, accounts).get("invoiceNo")).startsWith("INV/");
 
 		InvoiceForm without = new InvoiceForm(client, null, TODAY, null, null, null, null, List.of(noSac("QA test", "100")),
-				true, null, null, null, null, false, null);
+				true, null, null, null, false, null);
 		Map<String, Object> made = invoices.create(without, accounts);
 		assertThat((String) made.get("invoiceNo")).startsWith("INVA/").endsWith("/0001");
 		Map<String, Object> bill = invoices.get((long) made.get("id"), accounts);
@@ -222,14 +248,14 @@ class AccountsModuleTest extends CrmIntegrationTest {
 	void anInvoiceWithGstNeedsTheClientGstinAndASacCode() {
 		long noGstin = client("No GSTIN Clinic");
 		InvoiceForm untyped = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
-				null, null, null, null, true, null);
+				null, null, null, true, null);
 		assertThat(refused(() -> invoices.create(untyped, accounts)).field()).isEqualTo("clientGstin");
 		InvoiceForm typed = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
-				null, null, null, null, true, "33AABCB1234F1Z5");
+				null, null, null, true, "33AABCB1234F1Z5");
 		long typedId = (long) invoices.create(typed, accounts).get("id");
 		assertThat(invoices.get(typedId, accounts)).containsEntry("billGstin", "33AABCB1234F1Z5");
 		InvoiceForm badGstin = new InvoiceForm(noGstin, null, TODAY, null, null, null, null, List.of(line("QA", "1")), true,
-				null, null, null, null, true, "123");
+				null, null, null, true, "123");
 		assertThat(refused(() -> invoices.create(badGstin, accounts)).field()).isEqualTo("clientGstin");
 		assertThat(refused(() -> invoices.create(form(client, null, TODAY, true, null, null, noSac("QA", "1")), accounts))
 			.getMessage()).contains("SAC");
@@ -322,7 +348,7 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		issue(client, "1000");
 		long kerala = (long) clients.create(clientForm("Palakkad Medical Centre", "Palakkad", "Kerala", null), admin)
 			.get("id");
-		issue(kerala, "2000");
+		invoices.create(withGstin(kerala, "32AABCP1234F1Z5", "2000"), accounts);
 		invoices.create(form(client, null, TODAY, false, null, null, line("Draft", "5000")), accounts);
 		long cancelled = (long) issue(client, "9000").get("id");
 		invoices.cancel(cancelled, 1, "Raised by mistake", accounts);
