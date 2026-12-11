@@ -75,6 +75,11 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   let vaultAllowed = false;
   /** Modules the signed-in user may open (from /api/settings/me). Dashboard and Staff Management are always open. */
   let myModules = new Set();
+  /** Work assigned to the signed-in user and not started yet. */
+  let newWork = 0;
+  const refreshNewWork = () => get('/api/staff/my-work/count').then((r) => {
+    if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
+  }).catch(() => {});
   const ALWAYS_OPEN = new Set(['dashboard', 'staff-management']);
   // Pages reached from a module rather than the sidebar.
   const PAGE_MODULES = { report: ['qa', 'reports'], 'qa-reports': ['reports'] };
@@ -107,7 +112,9 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
         if (k === 'grp') return `<div class="grp"><span class="lbl">${esc(l)}</span></div>`;
         if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}<span class="lbl">${esc(l)}</span></a>`;
+        // New work waiting for the signed-in user shows as a number beside Staff Management.
+        const count = k === 'staff-management' && newWork ? `<span class="nav-count" title="${newWork} new piece${newWork === 1 ? '' : 's'} of work for you">${newWork}</span>` : '';
+        if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}<span class="lbl">${esc(l)}</span>${count}</a>`;
         // No Compliance row of its own: AERB and NABL sit directly under Security & Compliance.
         const sub = complianceSub(route());
         return COMPLIANCE_SUBS.map(([sk, sl]) =>
@@ -120,6 +127,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   }
 
   function render() {
+    refreshNewWork();
     const to = route();
     const l = to.key === 'compliance' ? COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     // A QR page shows the reports and nothing else: no sidebar, no top bar (css/machine-reports.css).

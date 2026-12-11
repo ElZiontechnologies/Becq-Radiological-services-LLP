@@ -2,7 +2,7 @@
 // progress with completion photos, and certificate expiry.
 
 import { $, $$, ApiError, badge, busy, csrfToken, daysBetween, empty, esc, field, fmtDate, fmtTime, get, input, modal,
-  options, pageHead, post, put, del, select, skeleton, table, textarea, toast, today } from '../core.js';
+  options, pageHead, post, put, del, REQUEST_STATUS, select, skeleton, table, textarea, toast, today } from '../core.js';
 import { clientPicker } from '../views/shared.js';
 import '../../css/staff.css';
 
@@ -33,21 +33,30 @@ const photoLink = (t) => (t.hasPhoto ? `<button class="btn sm" data-photo="${t.i
 async function mine(host, me) {
   const r = await get('/api/staff/my-work');
   if (!r.linked) {
-    host.innerHTML = empty('Your sign-in is not linked to a staff record yet. Ask an administrator to link it under Staff Management → Staff.');
+    host.innerHTML = visitList(r.visits) + empty('Your sign-in is not linked to a staff record yet, so no work can be given to you here. Ask an administrator to link it under Staff Management → Staff.');
     return;
   }
   const reload = () => mine(host, me);
-  host.innerHTML = r.items.length ? `<div class="work-cards">${r.items.map((t) => `<article class="work-card">
+  host.innerHTML = visitList(r.visits) + `<h3 class="staff-h">Work</h3>` + (r.items.length ? `<div class="work-cards">${r.items.map((t) => `<article class="work-card">
       <header><b>${esc(t.title)}</b>${statusBadge(t)}</header>
+      ${t.reopenReason ? `<div class="note amber">Sent back: ${esc(t.reopenReason)}</div>` : ''}
       <div class="sub">${esc(TYPE[t.type])}${t.clientName ? ' · ' + esc(t.clientName) : ''} · Due ${esc(dueText(t))} · ${esc(PRIORITY[t.priority])}</div>
       ${t.notes ? `<p>${esc(t.notes)}</p>` : ''}
       ${t.status === 'DONE' ? `<div class="sub">Completed ${esc(fmtTime(t.completedAt))}${t.completionNote ? ' · ' + esc(t.completionNote) : ''}</div>` : ''}
       <footer>${t.status === 'OPEN' ? `<button class="btn" data-start="${t.id}">Start</button>` : ''}
         ${t.status !== 'DONE' ? `<button class="btn pri" data-complete="${t.id}">Complete with photo</button>` : photoLink(t)}</footer>
-    </article>`).join('')}</div>` : empty('No work assigned to you right now.');
+    </article>`).join('')}</div>` : empty('No work assigned to you right now.'));
   $$('[data-start]', host).forEach((b) => b.addEventListener('click', () => busy(b, async () => { await post(`/api/staff/tasks/${b.dataset.start}/start`); toast('Started'); reload(); })));
   $$('[data-complete]', host).forEach((b) => b.addEventListener('click', () => completeDialog(r.items.find((t) => String(t.id) === b.dataset.complete), me, reload)));
   wirePhotos(host);
+}
+
+/** Visits the Scheduler has booked for you; they are planned in the Scheduler and shown here so all your work is in one place. */
+function visitList(visits) {
+  if (!visits || !visits.length) return '';
+  return `<h3 class="staff-h">My visits (from the Scheduler)</h3>` + table(['Date', 'Client', 'Request', 'Status'], visits.map((v) => `<tr>
+    <td class="nw">${esc(fmtDate(v.visitDate))}${v.visitDate === today() ? ' ' + badge('Today', 'blue') : ''}</td><td><b>${esc(v.clientName)}</b><div class="sub">${esc(v.city || '')}</div></td>
+    <td class="mono">${esc(v.requestNo)}</td><td>${esc(REQUEST_STATUS[v.status] || v.status)}</td></tr>`));
 }
 
 function completeDialog(task, me, reload) {
@@ -65,8 +74,10 @@ function completeDialog(task, me, reload) {
       const form = new FormData();
       form.append('photo', stamped, 'completion.jpg');
       if (v.note) form.append('note', v.note);
-      // The phone's own time for the picture; the server keeps its own completion time beside it.
-      if (file.lastModified) form.append('photoTakenAt', new Date(file.lastModified).toISOString());
+      // The time the camera wrote into the photo. Files without it (screenshots, edited copies) send none, and only
+      // the server's own completion time is shown.
+      const taken = await exifTakenAt(file);
+      if (taken) form.append('photoTakenAt', taken);
       await upload(`/api/staff/tasks/${task.id}/complete`, form);
       toast('Work completed');
       reload();
@@ -79,6 +90,46 @@ function completeDialog(task, me, reload) {
     preview.src = URL.createObjectURL(await stampPhoto(fileInput.files[0], me.name));
     preview.hidden = false;
   });
+}
+
+/**
+ * DateTimeOriginal from a JPEG's EXIF, as an ISO time in India (cameras record local time without a zone), or null.
+ * Reads only the first 128 KB, where EXIF lives.
+ */
+async function exifTakenAt(file) {
+  try {
+    const view = new DataView(await file.slice(0, 131072).arrayBuffer());
+    if (view.getUint16(0) !== 0xffd8) return null;
+    let at = 2;
+    while (at + 4 < view.byteLength) {
+      const marker = view.getUint16(at);
+      const size = view.getUint16(at + 2);
+      if (marker === 0xffe1 && view.getUint32(at + 4) === 0x45786966) return readExif(view, at + 10);
+      if ((marker & 0xff00) !== 0xff00) return null;
+      at += 2 + size;
+    }
+  } catch (_) { /* not readable: no camera time */ }
+  return null;
+}
+
+function readExif(view, tiff) {
+  const little = view.getUint16(tiff) === 0x4949;
+  const u16 = (o) => view.getUint16(tiff + o, little);
+  const u32 = (o) => view.getUint32(tiff + o, little);
+  const find = (dir, tag) => {
+    const count = u16(dir);
+    for (let i = 0; i < count; i++) if (u16(dir + 2 + i * 12) === tag) return dir + 2 + i * 12;
+    return -1;
+  };
+  const exifPointer = find(u32(4), 0x8769);
+  if (exifPointer < 0) return null;
+  const entry = find(u32(exifPointer + 8), 0x9003);
+  if (entry < 0) return null;
+  const offset = u32(entry + 8);
+  let text = '';
+  for (let i = 0; i < 19; i++) text += String.fromCharCode(view.getUint8(tiff + offset + i));
+  const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(text);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+05:30` : null;
 }
 
 /** Draws the photo with a band showing date, time and name, and shrinks it to a JPEG under 2 MB. */
@@ -120,7 +171,8 @@ function wirePhotos(host) {
   $$('[data-photo]', host).forEach((b) => b.addEventListener('click', () => {
     const box = document.createElement('div');
     box.className = 'photo-viewer';
-    box.innerHTML = `<img src="/api/staff/tasks/${encodeURIComponent(b.dataset.photo)}/photo" alt="Completion photo"><button class="btn" type="button">Close</button>`;
+    const earlier = b.dataset.event ? `?eventId=${encodeURIComponent(b.dataset.event)}` : '';
+    box.innerHTML = `<img src="/api/staff/tasks/${encodeURIComponent(b.dataset.photo)}/photo${earlier}" alt="Completion photo"><button class="btn" type="button">Close</button>`;
     const close = () => box.remove();
     box.addEventListener('click', (e) => { if (e.target === box || e.target.tagName === 'BUTTON') close(); });
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
@@ -130,23 +182,25 @@ function wirePhotos(host) {
 
 /* ---------- Staff ---------- */
 
-async function people(host) {
+async function people(host, me) {
   const list = await get('/api/staff/people');
-  const reload = () => people(host);
+  const reload = () => people(host, me);
   host.innerHTML = '<div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add staff member</button></div>' +
     (list.length ? table(['Name', 'Category', 'Phone', 'Sign-in', 'RSO / QA certificate', 'TLD badge', 'Status', ''], list.map((s) => `<tr>
       <td><b>${esc(s.name)}</b><div class="sub">${esc(s.designation)}</div></td><td>${esc(CATEGORY[s.category])}</td><td>${esc(s.phone || '—')}</td>
       <td class="mono">${esc(s.username || '—')}</td><td>${certBadge(s.rsoValidUntil)}</td><td>${certBadge(s.tldNextExchange)}</td>
       <td>${s.active ? badge('Active', 'green') : badge('Inactive', 'grey')}</td><td><button class="btn sm" data-edit="${s.id}">Edit</button></td></tr>`))
       : empty('No staff added yet. Add engineers and office staff, with their RSO / QA certificate and TLD badge details.'));
-  $('[data-add]', host).addEventListener('click', () => staffDialog(null, reload));
-  $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => staffDialog(list.find((s) => String(s.id) === b.dataset.edit), reload)));
+  $('[data-add]', host).addEventListener('click', () => staffDialog(null, me, reload));
+  $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => staffDialog(list.find((s) => String(s.id) === b.dataset.edit), me, reload)));
 }
 
-async function staffDialog(s, reload) {
-  const logins = await get('/api/staff/logins' + (s ? `?staffId=${s.id}` : ''));
+async function staffDialog(s, me, reload) {
+  const canCreateLogin = !s && me.role === 'ADMIN';
+  const [logins, opts] = await Promise.all([get('/api/staff/logins' + (s ? `?staffId=${s.id}` : '')),
+    canCreateLogin ? get('/api/settings/options') : null]);
   const v = (k) => (s ? s[k] ?? '' : '');
-  const loginOptions = `<option value="">No sign-in</option>` + logins.map((u) => `<option value="${u.id}"${s && s.userId === u.id ? ' selected' : ''}>${esc(u.name)} (${esc(u.username)})</option>`).join('');
+  const loginOptions = `<option value="">No sign-in</option>` + (canCreateLogin ? '<option value="new">Create a new sign-in…</option>' : '') + logins.map((u) => `<option value="${u.id}"${s && s.userId === u.id ? ' selected' : ''}>${esc(u.name)} (${esc(u.username)})</option>`).join('');
   modal({
     title: s ? `Edit ${s.name}` : 'Add staff member', submit: 'Save',
     body: field('name', 'Full name', input('name', v('name'), 'maxlength="120"'), { required: true }) +
@@ -161,14 +215,27 @@ async function staffDialog(s, reload) {
       field('rsoValidUntil', 'Certificate valid until', input('rsoValidUntil', v('rsoValidUntil'), 'type="date"')) +
       field('tldBadge', 'TLD badge no.', input('tldBadge', v('tldBadge'), 'maxlength="60"')) +
       field('tldNextExchange', 'Next TLD exchange', input('tldNextExchange', v('tldNextExchange'), 'type="date"')) +
-      field('userId', 'Sign-in', select('userId', loginOptions), { hint: 'Links "My work" to this person. Create sign-ins, and choose their modules, under Settings → Users & access.', wide: true }),
+      field('userId', 'Sign-in', select('userId', loginOptions), { hint: 'Without a sign-in, work can\'t be given to this person: only they can complete it.', wide: true }) +
+      (canCreateLogin ? `<div class="new-login wide" hidden>
+        ${field('loginUsername', 'Username', input('loginUsername', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { hint: 'Lowercase letters, digits, dot, dash or underscore', required: true })}
+        ${field('loginPassword', 'Password', input('loginPassword', '', 'type="password" autocomplete="new-password" maxlength="128"'), { hint: 'At least 12 characters', required: true })}
+        ${field('loginRole', 'Role', select('loginRole', options(opts.roles, 'ENGINEER')))}
+        <div class="f wide" data-field="modules"><label>Modules this person can open</label><div class="module-ticks">${opts.modules.map((m) =>
+          `<label class="tick"><input type="checkbox" name="module" value="${esc(m.key)}"${['qa', 'reports'].includes(m.key) ? ' checked' : ''}> ${esc(m.label)}</label>`).join('')}</div>
+          <div class="hint">Dashboard and My work are always available.</div><div class="err" role="alert"></div></div></div>` : ''),
     onSubmit: async (f) => {
-      const body = { ...f, active: f.active === 'true', userId: f.userId ? Number(f.userId) : null };
-      if (s) await put(`/api/staff/people/${s.id}`, body); else await post('/api/staff/people', body);
+      const creating = f.userId === 'new';
+      const staff = { ...f, active: f.active === 'true', userId: f.userId && !creating ? Number(f.userId) : null };
+      if (s) await put(`/api/staff/people/${s.id}`, staff);
+      else await post('/api/staff/people', { staff, login: creating ? { username: f.loginUsername, password: $('#modal #f-loginPassword').value,
+        role: f.loginRole, modules: $$('#modal input[name=module]:checked').map((c) => c.value) } : null });
       toast('Staff member saved');
       reload();
     }
   });
+  const pick = $('#modal #f-userId');
+  const extra = $('#modal .new-login');
+  if (extra) pick.addEventListener('change', () => { extra.hidden = pick.value !== 'new'; });
 }
 
 /* ---------- Work assignments ---------- */
@@ -176,11 +243,15 @@ async function staffDialog(s, reload) {
 async function tasks(host) {
   const [list, staff] = await Promise.all([get('/api/staff/tasks'), get('/api/staff/people')]);
   const active = staff.filter((s) => s.active);
+  // Only the assignee can complete work, so only staff with a sign-in can be given it.
+  const assignable = active.filter((s) => s.userId);
   const reload = () => tasks(host);
   host.innerHTML = `<div class="toolbar"><select data-status><option value="">All statuses</option>${options(Object.fromEntries(Object.entries(STATUS).map(([k, [l]]) => [k, l])), '')}</select>
       <select data-assignee><option value="">Everyone</option>${active.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
       <label class="tick"><input type="checkbox" data-overdue> Overdue only</label><span class="sp"></span>
-      ${active.length ? '<button class="btn pri" data-add>Assign work</button>' : ''}</div><div data-list></div>`;
+      <button class="btn pri" data-add${assignable.length ? '' : ' disabled'}>Assign work</button></div>
+      ${assignable.length ? '' : `<div class="note">${active.length ? 'None of your staff has a sign-in yet. Link one under' : 'Add a staff member with a sign-in first, under'} <a href="#staff-management/people">Staff</a>, then assign work to them.</div>`}
+      <div data-list></div>`;
   const draw = () => {
     const st = $('[data-status]', host).value; const who = $('[data-assignee]', host).value; const late = $('[data-overdue]', host).checked;
     const rows = list.filter((t) => (!st || t.status === st) && (!who || String(t.assigneeId) === who) && (!late || t.overdue));
@@ -188,9 +259,18 @@ async function tasks(host) {
       <td><b>${esc(t.title)}</b><div class="sub">${esc(TYPE[t.type])}${t.clientName ? ' · ' + esc(t.clientName) : ''}</div></td>
       <td>${esc(t.assigneeName)}</td><td class="nw">${esc(dueText(t))}</td><td>${badge(PRIORITY[t.priority], t.priority === 'URGENT' ? 'red' : t.priority === 'HIGH' ? 'amber' : 'grey')}</td>
       <td>${statusBadge(t)}${t.status === 'DONE' ? `<div class="sub">${esc(fmtTime(t.completedAt))}</div>` : ''}</td>
-      <td class="nw">${t.status === 'DONE' ? photoLink(t) : `<button class="btn sm" data-edit="${t.id}">Edit</button> <button class="btn sm" data-del="${t.id}">Delete</button>`}</td></tr>`))
-      : empty(active.length ? 'No work matches.' : 'Add staff first, then assign work to them.');
-    $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => taskDialog(list.find((t) => String(t.id) === b.dataset.edit), active, reload)));
+      <td class="nw">${t.status === 'DONE' ? `${photoLink(t)} <button class="btn sm" data-reopen="${t.id}">Send back</button>` : `<button class="btn sm" data-edit="${t.id}">Edit</button> <button class="btn sm" data-del="${t.id}">Delete</button>`}
+        <button class="btn sm" data-history="${t.id}">History</button>${t.reopenCount ? `<div class="sub">Sent back ${t.reopenCount}×</div>` : ''}</td></tr>`))
+      : empty(list.length ? 'No work matches.' : 'No work assigned yet.');
+    $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => taskDialog(list.find((t) => String(t.id) === b.dataset.edit), assignable, reload)));
+    $$('[data-reopen]', host).forEach((b) => b.addEventListener('click', () => {
+      const t = list.find((x) => String(x.id) === b.dataset.reopen);
+      modal({ title: `Send back: ${t.title}`, submit: 'Send back',
+        body: `<p>${esc(t.assigneeName)} will see it in My work again, with your reason, and must complete it with a new photo. The earlier photo stays in the history.</p>` +
+          field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="500" placeholder="e.g. The photo does not show the machine\'s serial plate"'), { required: true, wide: true }),
+        onSubmit: async (v) => { await post(`/api/staff/tasks/${t.id}/reopen`, { reason: v.reason }); toast('Sent back'); reload(); } });
+    }));
+    $$('[data-history]', host).forEach((b) => b.addEventListener('click', () => historyDialog(list.find((t) => String(t.id) === b.dataset.history))));
     $$('[data-del]', host).forEach((b) => b.addEventListener('click', () => {
       const t = list.find((x) => String(x.id) === b.dataset.del);
       modal({ title: 'Delete this work?', submit: 'Delete', danger: true, body: `<p>${esc(t.title)} — assigned to ${esc(t.assigneeName)}.</p>`,
@@ -200,13 +280,14 @@ async function tasks(host) {
   };
   ['[data-status]', '[data-assignee]', '[data-overdue]'].forEach((sel) => $(sel, host).addEventListener('change', draw));
   const add = $('[data-add]', host);
-  if (add) add.addEventListener('click', () => taskDialog(null, active, reload));
+  if (add) add.addEventListener('click', () => taskDialog(null, assignable, reload));
   draw();
 }
 
 function taskDialog(t, staff, reload) {
   const v = (k) => (t ? t[k] ?? '' : '');
   let clientId = t ? t.clientId : null;
+  let requestId = t ? t.requestId : null;
   modal({
     title: t ? 'Edit work' : 'Assign work', submit: 'Save',
     body: field('title', 'Work to be done', input('title', v('title'), 'maxlength="200"'), { required: true, wide: true }) +
@@ -215,15 +296,38 @@ function taskDialog(t, staff, reload) {
       field('assigneeId', 'Assign to', select('assigneeId', staff.map((s) => `<option value="${s.id}"${t && t.assigneeId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')), { required: true }) +
       field('dueDate', 'Due date', input('dueDate', v('dueDate'), 'type="date"')) +
       `<div class="f wide" data-field="clientId"><label>Client (optional)</label><div data-client></div><div class="err" role="alert"></div></div>` +
+      field('requestId', 'Service request (optional)', select('requestId', '<option value="">Choose a client first</option>', 'disabled'), { wide: true }) +
       field('notes', 'Notes', textarea('notes', v('notes'), 'rows="3" maxlength="2000"'), { wide: true }),
     onSubmit: async (f) => {
-      const body = { ...f, assigneeId: Number(f.assigneeId), clientId, requestId: t ? t.requestId : null };
+      const body = { ...f, assigneeId: Number(f.assigneeId), clientId, requestId: $('#modal #f-requestId').value ? Number($('#modal #f-requestId').value) : null };
       if (t) await put(`/api/staff/tasks/${t.id}`, body); else await post('/api/staff/tasks', body);
       toast('Work saved');
       reload();
     }
   });
-  clientPicker($('#modal [data-client]'), { onPick: (c) => { clientId = c ? c.id : null; }, preset: t && t.clientId ? { id: t.clientId, name: t.clientName, city: '' } : null });
+  const requests = $('#modal #f-requestId');
+  const loadRequests = async () => {
+    if (!clientId) { requests.innerHTML = '<option value="">Choose a client first</option>'; requests.disabled = true; return; }
+    const r = await get(`/api/requests?clientId=${clientId}`);
+    requests.innerHTML = '<option value="">None</option>' + r.items.filter((x) => x.status !== 'CANCELLED')
+      .map((x) => `<option value="${x.id}"${x.id === requestId ? ' selected' : ''}>${esc(x.requestNo)} · ${esc(fmtDate(x.requestDate))} · ${esc(REQUEST_STATUS[x.status] || x.status)}</option>`).join('');
+    requests.disabled = false;
+  };
+  requests.addEventListener('change', () => { requestId = requests.value ? Number(requests.value) : null; });
+  clientPicker($('#modal [data-client]'), { onPick: (c) => { clientId = c ? c.id : null; requestId = null; loadRequests(); }, preset: t && t.clientId ? { id: t.clientId, name: t.clientName, city: '' } : null });
+  loadRequests();
+}
+
+const EVENT = { ASSIGNED: 'Assigned', STARTED: 'Started', COMPLETED: 'Completed with photo', REOPENED: 'Sent back' };
+
+/** Every step of a piece of work, with the photo of each completion, including those that were sent back. */
+async function historyDialog(t) {
+  const events = await get(`/api/staff/tasks/${t.id}/history`);
+  modal({ title: `History: ${t.title}`, submit: 'Close', onSubmit: async () => {},
+    body: `<ol class="work-history">${events.map((e) => `<li><b>${esc(EVENT[e.kind] || e.kind)}</b> · ${esc(e.userName)} · ${esc(fmtTime(e.at))}
+      ${e.note ? `<div class="sub">${esc(e.note)}</div>` : ''}${e.photoTakenAt ? `<div class="sub">Photo taken ${esc(fmtTime(e.photoTakenAt))}</div>` : ''}
+      ${e.hasPhoto ? `<button type="button" class="thumb" data-photo="${t.id}" data-event="${e.id}"><img src="/api/staff/tasks/${t.id}/photo?eventId=${e.id}" alt="Photo" loading="lazy"></button>` : ''}</li>`).join('')}</ol>` });
+  wirePhotos($('#modal'));
 }
 
 /* ---------- Progress ---------- */

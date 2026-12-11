@@ -9,6 +9,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.settings.ActivityLog;
+import com.becq.qamanager.settings.UserAdminService;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -39,10 +40,12 @@ public class StaffService {
 
 	private final JdbcClient jdbc;
 	private final ActivityLog activity;
+	private final UserAdminService users;
 
-	public StaffService(JdbcClient jdbc, ActivityLog activity) {
+	public StaffService(JdbcClient jdbc, ActivityLog activity, UserAdminService users) {
 		this.jdbc = jdbc;
 		this.activity = activity;
+		this.users = users;
 	}
 
 	static boolean isManager(SessionUser user) {
@@ -72,9 +75,21 @@ public class StaffService {
 			.list();
 	}
 
+	/**
+	 * Adds a staff member. With {@code login}, also creates their sign-in (username, password, role, modules) and
+	 * links it, in one step; creating sign-ins is for Administrators, as in Settings.
+	 */
 	@Transactional
-	public Map<String, Object> create(StaffForm f, SessionUser me) {
+	public Map<String, Object> create(StaffForm form, UserAdminService.UserForm login, SessionUser me) {
 		requireManager(me);
+		StaffForm f = form;
+		if (login != null) {
+			long userId = ((Number) users.create(new UserAdminService.UserForm(form.name(), login.username(), login.role(),
+					true, login.modules(), login.password()), me).get("id")).longValue();
+			f = new StaffForm(form.name(), form.designation(), form.category(), form.qualification(), form.phone(),
+					form.email(), form.joinedOn(), form.active(), form.rsoCertificate(), form.rsoValidUntil(), form.tldBadge(),
+					form.tldNextExchange(), userId);
+		}
 		long id;
 		try {
 			id = bind(jdbc.sql("""

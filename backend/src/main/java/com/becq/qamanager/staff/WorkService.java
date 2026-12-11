@@ -42,6 +42,7 @@ public class WorkService {
 			       s.name AS "assigneeName", t.due_date AS "dueDate", t.status, t.notes, t.started_at AS "startedAt",
 			       t.completed_at AS "completedAt", t.photo_taken_at AS "photoTakenAt", t.completion_note AS "completionNote",
 			       t.completion_photo_id IS NOT NULL AS "hasPhoto", t.created_at AS "createdAt",
+			       t.reopen_reason AS "reopenReason", t.reopen_count AS "reopenCount",
 			       (t.status <> 'DONE' AND t.due_date < CURRENT_DATE) AS overdue
 			FROM work_task t
 			JOIN staff s ON s.id = t.assignee_id
@@ -78,7 +79,7 @@ public class WorkService {
 	public Map<String, Object> mine(SessionUser me) {
 		Long staffId = staff.staffIdOf(me);
 		if (staffId == null) {
-			return Map.of("linked", false, "items", List.of());
+			return Map.of("linked", false, "items", List.of(), "visits", visits(me));
 		}
 		List<Map<String, Object>> items = jdbc.sql(SELECT + """
 				WHERE t.assignee_id = :staff AND (t.status <> 'DONE' OR t.completed_at > now() - INTERVAL '30 days')
@@ -86,7 +87,28 @@ public class WorkService {
 			.param("staff", staffId)
 			.query(JsonRow.MAPPER)
 			.list();
-		return Map.of("linked", true, "items", items);
+		return Map.of("linked", true, "items", items, "visits", visits(me));
+	}
+
+	/** Visits the Scheduler has given this user, from yesterday on and not cancelled. */
+	private List<Map<String, Object>> visits(SessionUser me) {
+		return jdbc.sql("""
+				SELECT v.id, v.visit_date AS "visitDate", r.id AS "requestId", r.request_no AS "requestNo", r.status,
+				       c.name AS "clientName", c.city
+				FROM visit v JOIN service_request r ON r.id = v.request_id JOIN client c ON c.id = r.client_id
+				WHERE v.engineer_id = :me AND v.cancelled_at IS NULL AND v.visit_date >= CURRENT_DATE - 1
+				ORDER BY v.visit_date, r.request_no LIMIT 50""")
+			.param("me", me.id())
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	/** Work assigned to the signed-in user and not started yet: the number shown beside Staff Management. */
+	public long newWorkCount(SessionUser me) {
+		return jdbc.sql("SELECT count(*) FROM work_task t JOIN staff s ON s.id = t.assignee_id WHERE s.user_id = :me AND t.status = 'OPEN'")
+			.param("me", me.id())
+			.query(Long.class)
+			.single();
 	}
 
 	@Transactional
@@ -98,6 +120,7 @@ public class WorkService {
 			.param("me", me.id())
 			.query(Long.class)
 			.single();
+		event(id, "ASSIGNED", "", null, null, me);
 		activity.record(me, "Assigned \"" + f.title().trim() + "\" to " + assigneeName(f.assigneeId()));
 		return Map.of("id", id);
 	}
@@ -137,6 +160,7 @@ public class WorkService {
 		if (changed == 0) {
 			throw ApiException.conflict(null, "This work has already been started or completed");
 		}
+		event(id, "STARTED", "", null, null, me);
 	}
 
 	/** Marks the work done with its photo. Only the person it is assigned to can complete it. */
@@ -157,7 +181,7 @@ public class WorkService {
 		OffsetDateTime taken = photoTakenAt != null && photoTakenAt.isBefore(OffsetDateTime.now().plusMinutes(10)) ? photoTakenAt : null;
 		jdbc.sql("""
 				UPDATE work_task SET status = 'DONE', completed_at = now(), completion_photo_id = :photo,
-				       photo_taken_at = :taken, completion_note = :note,
+				       photo_taken_at = :taken, completion_note = :note, reopen_reason = '',
 				       started_at = COALESCE(started_at, now()), updated_at = now()
 				WHERE id = :id""")
 			.param("photo", stored.id())
@@ -165,21 +189,88 @@ public class WorkService {
 			.param("note", StaffService.text(note, 1000, "note"))
 			.param("id", id)
 			.update();
+		event(id, "COMPLETED", StaffService.text(note, 1000, "note"), stored.id(), taken, me);
 		activity.record(me, "Completed work \"" + t.get("title") + "\" with a photo");
 	}
 
-	/** The completion photo, for managers and for the person who took it. */
-	public Optional<byte[]> photo(long id, SessionUser me) {
-		Map<String, Object> t = jdbc.sql("SELECT t.completion_photo_id AS photo, s.user_id AS owner FROM work_task t JOIN staff s ON s.id = t.assignee_id WHERE t.id = :id")
+	/**
+	 * Sends completed work back to the assignee, for example when the photo is wrong or unclear. The earlier photo
+	 * stays in the work's history.
+	 */
+	@Transactional
+	public void reopen(long id, String reason, SessionUser me) {
+		StaffService.requireManager(me);
+		Map<String, Object> t = task(id);
+		String why = StaffService.text(reason, 500, "reason");
+		if (why.isEmpty()) {
+			throw ApiException.invalid("reason", "Say why the work is being sent back");
+		}
+		int changed = jdbc.sql("""
+				UPDATE work_task SET status = 'IN_PROGRESS', completed_at = NULL, completion_photo_id = NULL,
+				       photo_taken_at = NULL, completion_note = '', reopen_reason = :why, reopen_count = reopen_count + 1,
+				       updated_at = now()
+				WHERE id = :id AND status = 'DONE'""")
+			.param("why", why)
+			.param("id", id)
+			.update();
+		if (changed == 0) {
+			throw ApiException.conflict(null, "Only completed work can be sent back");
+		}
+		event(id, "REOPENED", why, null, null, me);
+		activity.record(me, "Sent back work \"" + t.get("title") + "\": " + why);
+	}
+
+	/** Every step of the work, oldest first, for managers and the assignee. */
+	public List<Map<String, Object>> history(long id, SessionUser me) {
+		requireViewer(id, me);
+		return jdbc.sql("""
+				SELECT id, kind, note, photo_id IS NOT NULL AS "hasPhoto", photo_taken_at AS "photoTakenAt",
+				       user_name AS "userName", created_at AS "at"
+				FROM work_task_event WHERE task_id = :id ORDER BY created_at, id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	private void event(long taskId, String kind, String note, Long photoId, OffsetDateTime photoTakenAt, SessionUser me) {
+		jdbc.sql("""
+				INSERT INTO work_task_event (task_id, kind, note, photo_id, photo_taken_at, user_id, user_name)
+				VALUES (:task, :kind, :note, :photo, :taken, :user, :name)""")
+			.param("task", taskId)
+			.param("kind", kind)
+			.param("note", note)
+			.param("photo", photoId)
+			.param("taken", photoTakenAt)
+			.param("user", me.id())
+			.param("name", me.name())
+			.update();
+	}
+
+	/**
+	 * A photo of the work, for managers and the assignee: the current completion photo, or with {@code eventId} the
+	 * photo of an earlier completion that was sent back.
+	 */
+	public Optional<byte[]> photo(long id, Long eventId, SessionUser me) {
+		requireViewer(id, me);
+		Optional<Long> photoId = eventId == null
+				? jdbc.sql("SELECT completion_photo_id FROM work_task WHERE id = :id").param("id", id).query(Long.class).optional()
+				: jdbc.sql("SELECT photo_id FROM work_task_event WHERE id = :event AND task_id = :id")
+					.param("event", eventId).param("id", id).query(Long.class).optional();
+		return photoId.flatMap(files::content);
+	}
+
+	private void requireViewer(long id, SessionUser me) {
+		Long owner = jdbc.sql("SELECT s.user_id FROM work_task t JOIN staff s ON s.id = t.assignee_id WHERE t.id = :id")
+			.param("id", id)
+			.query(Long.class)
 			.optional()
-			.orElseThrow(() -> ApiException.notFound("Work not found"));
-		boolean own = t.get("owner") != null && ((Number) t.get("owner")).longValue() == me.id();
-		if (!own && !StaffService.isManager(me)) {
-			throw new ApiException(HttpStatus.FORBIDDEN, "You can only see your own photos", null);
+			.orElse(null);
+		if (!(owner != null && owner == me.id()) && !StaffService.isManager(me)) {
+			if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM work_task WHERE id = :id)").param("id", id).query(Boolean.class).single()) {
+				throw ApiException.notFound("Work not found");
+			}
+			throw new ApiException(HttpStatus.FORBIDDEN, "You can only see your own work", null);
 		}
-		return t.get("photo") == null ? Optional.empty() : files.content(((Number) t.get("photo")).longValue());
 	}
 
 	/** Per staff member: open, in progress, done in 30 days, overdue and on-time share; and the latest completions. */
@@ -242,6 +333,18 @@ public class WorkService {
 		if (f.assigneeId() == null || jdbc.sql("SELECT EXISTS (SELECT 1 FROM staff WHERE id = :id AND active)")
 			.param("id", f.assigneeId()).query(Boolean.class).single() == Boolean.FALSE) {
 			throw ApiException.invalid("assigneeId", "Choose an active staff member");
+		}
+		// Only the assignee can complete work, so it must go to someone who can sign in.
+		if (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM staff s JOIN app_user u ON u.id = s.user_id WHERE s.id = :id AND u.active)")
+			.param("id", f.assigneeId()).query(Boolean.class).single()) {
+			throw ApiException.invalid("assigneeId", "This staff member has no active sign-in, so they could not complete the work. Link a sign-in under Staff first.");
+		}
+		if (f.requestId() != null) {
+			Long requestClient = jdbc.sql("SELECT client_id FROM service_request WHERE id = :id").param("id", f.requestId())
+				.query(Long.class).optional().orElseThrow(() -> ApiException.invalid("requestId", "Service request not found"));
+			if (f.clientId() != null && !f.clientId().equals(requestClient)) {
+				throw ApiException.invalid("requestId", "This service request belongs to another client");
+			}
 		}
 		return sql.param("title", title)
 			.param("type", type)
