@@ -14,10 +14,10 @@ public enum AppModule {
 	EQUIPMENT("equipment-register", "Equipment Register"),
 	SRF("srf", "Service Request"),
 	CLIENT_FEEDBACK("client-feedback", "Client Feedback"),
-	SCHEDULER("scheduler", "Scheduler"),
 	QA_TESTING("qa", "QA Testing"),
 	REPORTS("reports", "Reports"),
 	ULR("service", "ULR"),
+	SCHEDULER("scheduler", "Scheduler"),
 	CREDENTIAL_MANAGER("credential-manager", "Credential Manager"),
 	COMPLIANCE("compliance", "Compliance"),
 	ACCOUNTS("accounts", "Accounts");
