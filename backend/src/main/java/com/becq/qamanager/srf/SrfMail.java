@@ -1,5 +1,6 @@
 package com.becq.qamanager.srf;
 
+import java.sql.Types;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -93,6 +94,7 @@ public class SrfMail {
 		if (!subject.contains(number)) {
 			throw ApiException.invalid("subject", "Keep " + number + " in the subject");
 		}
+		String messageId;
 		try {
 			var message = sender.createMimeMessage();
 			var helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -103,6 +105,7 @@ public class SrfMail {
 			helper.addAttachment(number.replaceAll("[^A-Za-z0-9-]", "-") + ".docx",
 					new ByteArrayResource(SrfWord.write(srf)), SrfWord.TYPE);
 			sender.send(message);
+			messageId = message.getMessageID();
 		}
 		catch (MailException | MessagingException ex) {
 			log.warn("SRF {} could not be mailed", number, ex);
@@ -111,9 +114,10 @@ public class SrfMail {
 		}
 		// Recorded only once the mail server has taken the message.
 		transaction.executeWithoutResult((tx) -> {
-			jdbc.sql("UPDATE srf SET status = 'SENT', sent_to = :to, sent_at = now(), version = version + 1, updated_at = now() WHERE id = :id")
+			jdbc.sql("UPDATE srf SET status = 'SENT', sent_to = :to, sent_at = now(), sent_message_id = :message, version = version + 1, updated_at = now() WHERE id = :id")
 				.param("id", id)
 				.param("to", String.join(", ", addresses))
+				.param("message", messageId, Types.VARCHAR)
 				.update();
 			remember("srf_mail_subject", template(subject, srf));
 			remember("srf_mail_body", template(body, srf));
