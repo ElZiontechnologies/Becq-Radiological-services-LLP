@@ -98,6 +98,12 @@
 .sw-sign { text-align: right; font-size: 12px; color: #444; }
 .sw-sign p { margin: 0; }
 .sw-sign .sw-signatory { margin-top: 56px; }
+/* The seal with the signature written across it. */
+.sw-stamp { position: relative; width: 170px; height: 96px; margin: 6px 0 4px auto; }
+.sw-stamp .seal { position: absolute; right: 30px; top: 0; height: 96px; width: auto; max-width: 110px; object-fit: contain; }
+.sw-stamp .sign { position: absolute; right: 0; top: 26px; height: 50px; width: auto; max-width: 170px; object-fit: contain; z-index: 1; }
+.sw-stamp + .sw-signatory { margin-top: 0; }
+.acc-dr-rows .sw-stamp { margin-left: 0; }
 .sw-page { margin-top: 28px; padding-top: 8px; border-top: 1px solid #e3e8f2; font-size: 10.5px; color: #666; text-align: center; }
 
 @media (max-width: 720px) {

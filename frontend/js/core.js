@@ -530,5 +530,8 @@ export function printHtml(html) {
     window.removeEventListener('afterprint', done);
   };
   window.addEventListener('afterprint', done);
-  window.print();
+  // Images (an invoice's signature and seal) are waited for, at most 3 s, so they are on the printed page.
+  const loading = [...box.querySelectorAll('img')].filter((img) => !img.complete)
+    .map((img) => new Promise((resolve) => { img.addEventListener('load', resolve); img.addEventListener('error', resolve); }));
+  Promise.race([Promise.all(loading), new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => window.print());
 }
