@@ -58,9 +58,20 @@ public class ReportController {
 	}
 
 	private final QaReportService service;
+	private final ReportChoices choices;
 
-	public ReportController(QaReportService service) {
+	public ReportController(QaReportService service, ReportChoices choices) {
 		this.service = service;
+		this.choices = choices;
+	}
+
+	/** The drop-downs of the QA test form (clients, machines of this type, open requests, engineers, instruments). */
+	@GetMapping("/choices")
+	public ReportChoices.Choices choices(@AuthenticationPrincipal SessionUser user, @RequestParam Modality modality) {
+		if (!ReportAccess.canTest(user)) {
+			throw new ReportExceptions.Forbidden("Only testers fill in QA tests");
+		}
+		return choices.forModality(modality);
 	}
 
 	@GetMapping("/modalities")

@@ -31,7 +31,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>
  * A row naming a client that is already registered (same name and city, or same GSTIN) is reported as a duplicate. The
  * dry run also tries updating that client, so the page can offer "Update" only where it would work. A row sent with
- * {@code _mode = update} fills the client's details from the file and keeps whatever the file leaves blank.
+ * {@code _mode = update} fills the client's details from the file and keeps whatever the file leaves blank. It keeps the
+ * client's folder too, unless the row also carries {@code _move = 1}.
+ * <p>
+ * Folders: an import opened inside a folder puts its new clients there; a row's Type cell decides only when the user
+ * says so, or when the import was opened from All clients. A Type is matched to the folders by name (the office's own
+ * folders too); one that names no folder is refused, never guessed into Hospital.
  */
 @Service
 public class ClientImportService {
@@ -61,6 +66,9 @@ public class ClientImportService {
 	/** The row key the page sets when the user chose to update an already registered client. */
 	static final String MODE = "_mode";
 
+	/** The row key the page sets when an updated client should also move to the row's folder. Without it the client stays put. */
+	static final String MOVE = "_move";
+
 	private final ClientService clients;
 	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
@@ -71,10 +79,73 @@ public class ClientImportService {
 		this.perRow = new TransactionTemplate(transactions);
 	}
 
-	record Existing(long id, String code, String name) {
+	record Existing(long id, String code, String name, String type) {
 	}
 
+	/** The folders as they are now: a row's Type is matched to one of these by name or code. */
+	record Folders(Map<String, String> byWord, Map<String, String> names) {
+
+		static String plain(String text) {
+			return text == null ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		}
+
+		String name(String code) {
+			return names.getOrDefault(code, code);
+		}
+
+		/** The folder a Type cell names, or null when there is no such folder. */
+		String resolve(String text) {
+			String exact = byWord.get(plain(text));
+			if (exact != null) {
+				return exact;
+			}
+			// "Multi speciality hospital" → Hospital: the built-in folder, or one the office made again with that name.
+			String word = type(text);
+			if (word == null) {
+				return null;
+			}
+			return names.containsKey(word) ? word : byWord.get(plain(word));
+		}
+	}
+
+	private Folders folders() {
+		Map<String, String> byWord = new java.util.HashMap<>();
+		Map<String, String> names = new LinkedHashMap<>();
+		jdbc.sql("SELECT code, name FROM client_folder ORDER BY id").query((rs, n) -> {
+			names.put(rs.getString("code"), rs.getString("name"));
+			byWord.putIfAbsent(Folders.plain(rs.getString("name")), rs.getString("code"));
+			byWord.putIfAbsent(Folders.plain(rs.getString("code")), rs.getString("code"));
+			return null;
+		}).list();
+		return new Folders(byWord, names);
+	}
+
+	/** Which folder a row goes into. */
+	record Target(Folders folders, String into, boolean sheetType) {
+
+		/** The folder's code, or null when the row's Type names no folder. */
+		String code(Map<String, String> f) {
+			String typed = f.get("type");
+			if (typed != null && sheetType) {
+				return folders.resolve(typed);
+			}
+			// A blank Type from All clients is a hospital, while that folder is still there.
+			return into != null ? into : folders.names().containsKey("HOSPITAL") ? "HOSPITAL" : folders.byWord().get("hospital");
+		}
+	}
+
+	/** Every row by its own Type (blank is a hospital), as before folders could be chosen. */
 	public Map<String, Object> importRows(List<Map<String, String>> rows, boolean dryRun, SessionUser user) {
+		return importRows(rows, dryRun, null, true, user);
+	}
+
+	/**
+	 * @param folder    the folder the import was opened in (its code), or null from All clients
+	 * @param sheetType whether a row's Type cell decides its folder; when false (or the cell is blank) the row goes into
+	 *                  {@code folder}. Without a folder the Type cell always decides, and a blank one means Hospital.
+	 */
+	public Map<String, Object> importRows(List<Map<String, String>> rows, boolean dryRun, String folder, boolean sheetType,
+			SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		if (rows == null || rows.isEmpty() || rows.stream().anyMatch(Objects::isNull)) {
 			throw ApiException.invalid("rows", "There are no rows to import");
@@ -82,6 +153,12 @@ public class ClientImportService {
 		if (rows.size() > MAX_ROWS) {
 			throw ApiException.invalid("rows", "Import at most " + MAX_ROWS + " rows at a time");
 		}
+		Folders folders = folders();
+		String into = folder == null || folder.isBlank() ? null : folder;
+		if (into != null && !folders.names().containsKey(into)) {
+			throw ApiException.invalid("folder", "This folder no longer exists. Open the Client Dashboard again");
+		}
+		Target target = new Target(folders, into, into == null || sheetType);
 		Set<String> seen = new HashSet<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
@@ -92,7 +169,8 @@ public class ClientImportService {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
 			boolean update = "update".equals(rows.get(i).get(MODE));
-			String error = importRow(fields(rows.get(i)), update, seen, dryRun, user, result);
+			boolean move = update && "1".equals(rows.get(i).get(MOVE));
+			String error = importRow(fields(rows.get(i)), target, update, move, seen, dryRun, user, result);
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -200,8 +278,8 @@ public class ClientImportService {
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> f, boolean update, Set<String> seen, boolean dryRun, SessionUser user,
-			Map<String, Object> result) {
+	private String importRow(Map<String, String> f, Target target, boolean update, boolean move, Set<String> seen,
+			boolean dryRun, SessionUser user, Map<String, Object> result) {
 		try {
 			result.put("name", f.get("name"));
 			result.put("city", f.get("city"));
@@ -212,26 +290,44 @@ public class ClientImportService {
 			if (seen.contains(key)) {
 				return "This client and city appear twice in the file";
 			}
+			String folder = target.code(f);
 			Existing existing = existing(f);
 			if (existing != null) {
 				seen.add(key);
 				result.put("duplicate", true);
 				result.put("existing", existing.code() + " · " + existing.name());
 				result.put("clientCode", existing.code());
+				// A registered client keeps its folder; it moves only when the user asked for it, row by row.
+				result.put("currentFolder", target.folders().name(existing.type()));
+				if (folder != null && !folder.equals(existing.type())) {
+					result.put("folder", target.folders().name(folder));
+				}
+				String moveTo = move && folder != null ? folder : null;
 				if (!update) {
 					if (dryRun) {
-						String updateError = attempt(() -> save(existing, f, true, user));
+						String updateError = attempt(() -> save(existing, f, null, true, user));
 						if (updateError != null) {
 							result.put("updateError", updateError);
 						}
 					}
 					return "This client is already registered as " + existing.code();
 				}
-				save(existing, f, dryRun, user);
+				save(existing, f, moveTo, dryRun, user);
 				result.put("action", "update");
+				if (moveTo != null && !moveTo.equals(existing.type())) {
+					result.put("moved", true);
+				}
 				return null;
 			}
-			ClientForm form = form(f);
+			if (folder == null && f.get("type") == null) {
+				return "This row has no Type. Fill it in, or import inside a folder";
+			}
+			if (folder == null) {
+				result.put("unknownType", f.get("type"));
+				return "\"" + f.get("type") + "\" is not a client type or folder. Create a folder with this name, or import inside a folder";
+			}
+			result.put("folder", target.folders().name(folder));
+			ClientForm form = form(f, folder);
 			perRow.executeWithoutResult(status -> {
 				Map<String, Object> saved = clients.create(form, user);
 				result.put("clientCode", saved.get("clientCode"));
@@ -270,7 +366,7 @@ public class ClientImportService {
 	/** The registered client this row repeats: the same rule as the form's duplicate check (name with city or GSTIN). */
 	private Existing existing(Map<String, String> f) {
 		return jdbc.sql("""
-				SELECT id, client_code, name
+				SELECT id, client_code, name, type
 				FROM client
 				WHERE name_norm = :name
 				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)))
@@ -279,24 +375,26 @@ public class ClientImportService {
 			.param("name", Checks.normName(f.get("name")))
 			.param("city", Objects.requireNonNullElse(f.get("city"), ""))
 			.param("gstin", f.get("gstin"), Types.VARCHAR)
-			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name")))
+			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
+					rs.getString("type")))
 			.optional()
 			.orElse(null);
 	}
 
-	/** Updates a registered client with the file's details, keeping what the file leaves blank. */
-	private void save(Existing existing, Map<String, String> f, boolean dryRun, SessionUser user) {
+	/** Updates a registered client with the file's details, keeping what the file leaves blank, and its folder unless moveTo. */
+	private void save(Existing existing, Map<String, String> f, String moveTo, boolean dryRun, SessionUser user) {
 		perRow.executeWithoutResult(status -> {
 			Map<String, Object> now = clients.get(existing.id(), user);
-			clients.update(existing.id(), merged(now, f), user);
+			clients.update(existing.id(), merged(now, f, moveTo), user);
 			if (dryRun) {
 				status.setRollbackOnly();
 			}
 		});
 	}
 
+	/** The file's details over the stored ones. The folder stays as stored unless moveTo names another. */
 	@SuppressWarnings("unchecked")
-	static ClientForm merged(Map<String, Object> now, Map<String, String> f) {
+	static ClientForm merged(Map<String, Object> now, Map<String, String> f, String moveTo) {
 		List<ClientForm.Contact> contacts = new ArrayList<>();
 		for (Map<String, Object> c : (List<Map<String, Object>>) now.getOrDefault("contacts", List.of())) {
 			contacts.add(new ClientForm.Contact(text(c.get("name")), text(c.get("designation")), text(c.get("phone")),
@@ -320,7 +418,7 @@ public class ClientImportService {
 						f.get("contactEmail"), contacts.isEmpty(), null));
 			}
 		}
-		return new ClientForm(text(now.get("name")), f.get("type") == null ? text(now.get("type")) : type(f.get("type")),
+		return new ClientForm(text(now.get("name")), moveTo != null ? moveTo : text(now.get("type")),
 				or(f.get("phone"), text(now.get("phone"))), or(f.get("email"), text(now.get("email"))),
 				or(f.get("address"), text(now.get("address"))), or(f.get("city"), text(now.get("city"))),
 				or(f.get("district"), text(now.get("district"))), or(f.get("state"), text(now.get("state"))),
@@ -342,18 +440,18 @@ public class ClientImportService {
 		return value == null ? null : LocalDate.parse(value.toString());
 	}
 
-	private static ClientForm form(Map<String, String> f) {
+	private static ClientForm form(Map<String, String> f, String folder) {
 		List<ClientForm.Contact> contacts = f.get("contact") == null ? List.of()
 				: List.of(new ClientForm.Contact(f.get("contact"), f.get("designation"), f.get("contactPhone"), f.get("contactEmail"), true, null));
-		return new ClientForm(f.get("name"), type(f.get("type")), f.get("phone"), f.get("email"), f.get("address"), f.get("city"),
+		return new ClientForm(f.get("name"), folder, f.get("phone"), f.get("email"), f.get("address"), f.get("city"),
 				f.get("district"), f.get("state"), f.get("pin"), f.get("gstin"), f.get("elora"),
 				f.get("rso"), f.get("rsoNo"), null, null, null, null, contacts);
 	}
 
-	/** A type in words or as the code; blank is a hospital. */
-	private static String type(String text) {
+	/** One of the built-in types, from words such as "Scan centre" or "Multi speciality hospital"; null when none fits. */
+	static String type(String text) {
 		if (text == null) {
-			return "HOSPITAL";
+			return null;
 		}
 		String plain = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
 		String word = TYPE_BY_WORD.get(plain);
@@ -365,9 +463,6 @@ public class ClientImportService {
 					: plain.matches(".*(lab|laborator).*") ? "LAB"
 					: TYPE_BY_WORD.values().stream().filter(t -> t.toLowerCase(Locale.ROOT).replace("_", "").equals(plain))
 						.findFirst().orElse(null);
-		}
-		if (word == null) {
-			throw new IllegalArgumentException("\"" + text + "\" is not a client type (Hospital, Diagnostic centre, Dental clinic, Lab, Other)");
 		}
 		return word;
 	}

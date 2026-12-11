@@ -1,0 +1,43 @@
+/* Suggestions under a text field (js/combo.js): a light card that unfolds from the field, rows that rise in one after
+   another, and a green ink that slides to the row the arrow keys or the pointer are on. */
+.cb-pop {
+  position: fixed; z-index: 1000; display: flex; flex-direction: column; max-height: min(330px, 56vh);
+  border: 1px solid var(--hair, #e4e4e7); border-radius: 14px; background: #fff; color: var(--fg, #18181b); font-size: 13.5px;
+  box-shadow: 0 1px 2px rgb(16 40 30 / 6%), 0 18px 40px -12px rgb(16 48 36 / 28%);
+  transform-origin: top center; animation: cb-in .26s cubic-bezier(.2, 1.1, .3, 1) both; overflow: hidden;
+}
+.cb-pop.up { transform-origin: bottom center; }
+.cb-pop.out { animation: cb-out .16s ease-in both; pointer-events: none; }
+@keyframes cb-in { from { opacity: 0; transform: translateY(-6px) scaleY(.9); clip-path: inset(0 0 60% 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
+@keyframes cb-out { to { opacity: 0; transform: translateY(-4px) scale(.98); } }
+
+/* A thin head: where the suggestions come from, and how many match. */
+.cb-head { display: flex; align-items: center; gap: 7px; padding: 8px 12px 6px; color: var(--mut, #71717a); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.cb-head .cb-count { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.cb-dot { width: 6px; height: 6px; border-radius: 50%; background: #12855c; box-shadow: 0 0 0 3px rgb(18 133 92 / 16%); animation: cb-pulse 1.6s ease-in-out infinite; }
+@keyframes cb-pulse { 50% { box-shadow: 0 0 0 5px rgb(18 133 92 / 6%); } }
+
+.cb-list { position: relative; margin: 0; padding: 0 6px 6px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.cb-list li { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px 7px 12px; border-radius: 9px; cursor: pointer;
+  animation: cb-row .3s cubic-bezier(.2, .9, .25, 1) both; animation-delay: calc(var(--d, 0) * 18ms); }
+.cb-list li b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.cb-list li small { overflow: hidden; color: var(--mut, #71717a); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.cb-list li[aria-selected="true"] b { font-weight: 650; }
+.cb-list li[aria-selected="true"]::after { content: ''; position: absolute; top: 50%; right: 12px; width: 6px; height: 10px; margin-top: -7px;
+  border: solid #12855c; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.cb-list li.on b { color: #0d6e4b; }
+.cb-list li.cb-none, .cb-list li.cb-more { color: var(--mut, #71717a); cursor: default; font-size: 12.5px; }
+@keyframes cb-row { from { opacity: 0; transform: translateY(6px); } }
+
+/* The ink behind the active row: a soft green pill with a bar on its left edge. */
+.cb-ink { position: absolute; z-index: 0; left: 6px; right: 6px; top: 0; height: var(--h, 36px); border-radius: 9px;
+  background: linear-gradient(90deg, rgb(18 133 92 / 13%), rgb(18 133 92 / 5%)); transform: translateY(var(--y, 0));
+  transition: transform .22s cubic-bezier(.3, 1.3, .4, 1), height .22s; pointer-events: none; }
+.cb-ink::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: #12855c; }
+
+@media (prefers-reduced-motion: reduce) { .cb-pop, .cb-pop.out, .cb-list li, .cb-dot { animation: none; } .cb-ink { transition: none; } }
+
+html[data-theme="dark"] .cb-pop { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); color: var(--t-ink, #f4f4f5); box-shadow: 0 18px 40px -12px rgb(0 0 0 / 60%); }
+html[data-theme="dark"] .cb-list li.on b { color: #7fe0b4; }
+html[data-theme="dark"] .cb-ink { background: linear-gradient(90deg, rgb(63 174 130 / 22%), rgb(63 174 130 / 8%)); }
+html[data-theme="dark"] .cb-ink::before, html[data-theme="dark"] .cb-dot { background: #3fae82; }

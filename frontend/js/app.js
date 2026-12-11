@@ -13,6 +13,7 @@ import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
 import { selectSearch } from './select-search.js';
+import { comboLists } from './combo.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -186,6 +187,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   scrubber($('#view'));
   dateFields(document.body);
   selectSearch();
+  comboLists();
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */
@@ -212,6 +214,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   function showLogin(message) {
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
+    // The tab no longer names the page that was open (Client Dashboard …): it is the sign-in page now.
+    document.title = 'Sign in · BECQ QA Manager';
     $('#lp').value = '';
     $('#lp').type = 'password';
     $('#lpShow').setAttribute('aria-pressed', 'false');
