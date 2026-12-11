@@ -43,6 +43,10 @@ public class QaReportService {
 	public record Page(List<ReportRepository.Summary> items, long total, int page, int size, Map<Tab, Long> counts) {
 	}
 
+	/** A machine and its latest issued reports, latest test first. */
+	public record MachineReports(ReportMachine.Header machine, List<ReportView> reports) {
+	}
+
 	/** Issue dates and QA numbers follow the date in India, wherever the server runs. */
 	private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 	private static final int MAX_READINGS_CHARS = 100_000;
@@ -51,14 +55,16 @@ public class QaReportService {
 	private final ReportSettingsRepository settings;
 	private final ReportEvaluator evaluator;
 	private final JsonMapper mapper;
+	private final ReportMachine machines;
 	private final RegisterLink register;
 
 	public QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
-			JsonMapper mapper, RegisterLink register) {
+			JsonMapper mapper, ReportMachine machines, RegisterLink register) {
 		this.reports = reports;
 		this.settings = settings;
 		this.evaluator = evaluator;
 		this.mapper = mapper;
+		this.machines = machines;
 		this.register = register;
 	}
 
@@ -104,23 +110,54 @@ public class QaReportService {
 		return evaluator.evaluate(modality, readings);
 	}
 
+	/**
+	 * Starts a draft. Started from a machine ({@code equipmentId}), the report is tied to that machine for good: its
+	 * type comes from the machine, its front page is filled from the register, and its client and serial no. cannot
+	 * be changed to another machine's.
+	 */
 	@Transactional
-	public ReportView create(SessionUser user, Modality modality) {
-		return create(user, modality, null);
+	public ReportView create(SessionUser user, Modality modality, Long equipmentId) {
+		requireTester(user);
+		ReportDetails details = ReportDetails.empty();
+		if (equipmentId != null) {
+			ReportMachine.Machine machine = machines.find(equipmentId)
+				.orElseThrow(() -> new ReportExceptions.BadRequest("That machine is not in the Equipment Register"));
+			if (machine.decommissioned()) {
+				throw new ReportExceptions.BadRequest("That machine is decommissioned");
+			}
+			if (machine.modality() == null) {
+				throw new ReportExceptions.BadRequest("QA tests do not cover this type of machine");
+			}
+			if (modality != null && modality != machine.modality()) {
+				throw new ReportExceptions.BadRequest("The test type does not match the machine");
+			}
+			modality = machine.modality();
+			details = machine.details();
+		}
+		if (modality == null) {
+			throw new ReportExceptions.BadRequest("Choose the type of test");
+		}
+		JsonNode readings = evaluator.defaults(modality);
+		long id = reports.insert(nextQaNo(), modality, details, readings,
+				evaluator.evaluate(modality, readings).overall(), null, null, equipmentId, user.id(), user.name());
+		return get(user, id);
 	}
 
-	@Transactional
-	public ReportView create(SessionUser user, Modality modality, ReportDetails details) {
-		requireTester(user);
-		JsonNode readings = evaluator.defaults(modality);
-		long id = reports.insert(nextQaNo(), modality, details == null ? ReportDetails.empty() : details, readings,
-				evaluator.evaluate(modality, readings).overall(), null, null, user.id(), user.name());
-		return get(user, id);
+	/** Header of a machine and its latest issued reports (at most {@code limit}), for its QR code. */
+	@Transactional(readOnly = true)
+	public MachineReports machineReports(SessionUser user, long equipmentId, int limit) {
+		ReportMachine.Header machine = machines.header(equipmentId).orElseThrow(ReportExceptions.NotFound::new);
+		List<ReportView> issued = reports.issuedForMachine(equipmentId, limit).stream()
+			.filter(r -> ReportAccess.canView(user, r))
+			.map(r -> view(user, r))
+			.toList();
+		return new MachineReports(machine, issued);
 	}
 
 	@Transactional
 	public ReportView save(SessionUser user, long id, int rowVersion, ReportDetails details, JsonNode readings) {
 		ReportRecord report = editable(user, id);
+		details = keepMachine(report, details);
 		JsonNode normalised = evaluator.normalise(report.modality(), readings);
 		if (mapper.writeValueAsString(normalised).length() > MAX_READINGS_CHARS) {
 			throw new ReportExceptions.BadRequest("The readings are too large to save");
@@ -180,7 +217,7 @@ public class QaReportService {
 		}
 		else {
 			if (current.ulrPrefix().isBlank()) {
-				throw new ReportExceptions.NotReady(List.of("Set the ULR prefix in Report settings before issuing reports"));
+				throw new ReportExceptions.NotReady(List.of("Set the ULR prefix in Settings → Report settings & ULR before issuing reports"));
 			}
 			ulr = settings.takeUlr();
 			version = 1;
@@ -210,7 +247,7 @@ public class QaReportService {
 		String qaNo = report.qaNo().replaceFirst("-A\\d+$", "") + "-A" + report.version();
 		long amendmentId = reports.insert(qaNo, report.modality(), report.details(), report.readings(),
 				evaluator.evaluate(report.modality(), report.readings()).overall(), report.id(), reason.trim(),
-				user.id(), user.name());
+				report.equipmentId(), user.id(), user.name());
 		return get(user, amendmentId);
 	}
 
@@ -324,7 +361,23 @@ public class QaReportService {
 				r.status(), r.isAmendment() ? "Amendment" : "Original", r.details(), r.readings(), evaluation,
 				r.ulr(), r.version(), r.amendOf(), r.amendOfUlr(), r.amendReason(), r.reviewNote(), r.issuedOn(),
 				nextDue, r.authorisedByName(), r.eloraUploadedOn(), r.createdByName(), r.createdAt(), r.updatedAt(),
-				r.rowVersion(), shownSettings, actions);
+				r.rowVersion(), shownSettings, actions, r.equipmentId());
+	}
+
+	/**
+	 * A report tied to a machine keeps the client and serial no. it was started with, whatever the form sends, so it
+	 * can never come to describe another machine.
+	 */
+	private static ReportDetails keepMachine(ReportRecord report, ReportDetails d) {
+		if (report.equipmentId() == null) {
+			return d;
+		}
+		ReportDetails kept = report.details();
+		return new ReportDetails(d.requestNo(), d.requestDate(), kept.customerName(), d.customerAddress(),
+				d.customerGstin(), d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(),
+				d.model(), d.equipmentId(), kept.serialNo(), d.maxKvp(), d.maxMas(), d.testDate(), d.engineerName(),
+				d.engineerDesignation(), d.temperature(), d.humidity(), d.placeOfSupply(), d.workingCondition(),
+				d.remarks(), d.instruments());
 	}
 
 	private static boolean blank(String value) {

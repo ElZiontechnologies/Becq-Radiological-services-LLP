@@ -42,9 +42,18 @@ export const listTools = (canExport, { importHref = '' } = {}) => {
 </div>`;
 };
 
-/** Opens and closes the menu (arrow keys move through it); `exportAs()` writes the CSV. */
-export function wireListTools(box, { exportAs = async () => {} } = {}) {
+/**
+ * Opens and closes the menu (arrow keys move through it); `exportAs()` writes the CSV. With `importWith(button)`,
+ * "Upload from Excel" opens the import over the list (the link's own page is kept for old bookmarks only).
+ */
+export function wireListTools(box, { exportAs = async () => {}, importWith = null } = {}) {
   const close = () => closeMenus(box);
+  const importItem = $('[data-import]', box);
+  if (importItem && importWith) importItem.addEventListener('click', (e) => {
+    e.preventDefault();
+    close();
+    importWith($('.io-btn', box) || importItem);
+  });
   $$('[data-menu]', box).forEach((button) => button.addEventListener('click', () => {
     const pop = button.nextElementSibling;
     const opening = pop.hidden;

@@ -12,6 +12,8 @@ import { feedbackPage } from './views/feedback.js';
 import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
+import { selectSearch } from './select-search.js';
+import { comboLists } from './combo.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -20,6 +22,7 @@ import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
 import { mayUseVault, passwordsPage } from './vault/index.js';
 import { settingsPage } from './settings/index.js';
+import { staffPage } from './staff/index.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
 (function () {
@@ -54,7 +57,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['client-feedback', feedbackPage], ['accounts', accountsPage],
-    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)], ['staff-management', (box, to) => staffPage(box, ME, to)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],
     ['report', (box, to) => reportPage(box, to, ME)], ['qa-reports', (box, to) => reportsPage(box, to, ME)]]);
@@ -79,10 +82,15 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   /* ---------- Navigation ---------- */
   /** "#key/params?query" */
+  /** A machine's QR code: "#equipment-register/{id}/scan". It shows only that machine's issued reports. */
+  const isScan = (key, params) => key === 'equipment-register' && params.length === 2 && params[1] === 'scan';
+
   function route() {
     const [path, search = ''] = location.hash.slice(1).split('?');
     const [key, ...params] = path.split('/');
-    const known = (PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp')) && (!ME || allowed(key));
+    // Issued reports are open to every signed-in role, so a QR code opens for any staff member, even one who cannot
+    // open the Equipment Register itself (the server decides what the page may show).
+    const known = (PENDING.has(key) || ROUTES.some((r) => r[0] === key && key !== 'grp')) && (!ME || allowed(key) || isScan(key, params));
     return known ? { key, params, query: new URLSearchParams(search) } : { key: 'dashboard', params: [], query: new URLSearchParams() };
   }
   const labelOf = (k) => PENDING.get(k) || ROUTES.find((r) => r[0] === k)[1];
@@ -114,8 +122,11 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   function render() {
     const to = route();
     const l = to.key === 'compliance' ? COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
+    // A QR page shows the reports and nothing else: no sidebar, no top bar (css/machine-reports.css).
+    const scan = isScan(to.key, to.params);
+    document.documentElement.classList.toggle('scan-only', scan);
     renderNav();
-    document.title = l + ' · BECQ QA Manager';
+    document.title = (scan ? 'QA reports' : l) + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
     closeMenu();
@@ -160,7 +171,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   /* ---------- Shortcuts ---------- */
   document.addEventListener('keydown', (e) => {
-    if (!ME) return;
+    if (!ME || document.documentElement.classList.contains('scan-only')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, #modal, #palette')) return;
     // A page marks its search box with data-search and its "new" link with data-new.
@@ -175,6 +186,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   tidyTables($('#view'));
   scrubber($('#view'));
   dateFields(document.body);
+  selectSearch();
+  comboLists();
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */
@@ -201,6 +214,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   function showLogin(message) {
     $('#app').style.display = 'none';
     $('#login').style.display = 'grid';
+    // The tab no longer names the page that was open (Client Dashboard …): it is the sign-in page now.
+    document.title = 'Sign in · BECQ QA Manager';
     $('#lp').value = '';
     $('#lp').type = 'password';
     $('#lpShow').setAttribute('aria-pressed', 'false');

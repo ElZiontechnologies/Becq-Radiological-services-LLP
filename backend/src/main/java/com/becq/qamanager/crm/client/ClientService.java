@@ -91,8 +91,28 @@ public class ClientService {
 			List<Map<String, Object>> items = rows(q, type, city, active, health, p.limit(), p.offset());
 			// Only there to sort by.
 			items.forEach(row -> row.remove("name_norm"));
+			addDueMachines(items);
 			return items;
 		});
+	}
+
+	/** Which machines of each listed client need QA: overdue, due soon or never tested, the most urgent first. */
+	private void addDueMachines(List<Map<String, Object>> items) {
+		if (items.isEmpty()) {
+			return;
+		}
+		List<Map<String, Object>> due = dates.bind(jdbc.sql("""
+				SELECT client_id AS "clientId", modality, make, model, serial_no AS "serialNo",
+				       next_due_date AS "nextDueDate"
+				FROM equipment
+				WHERE client_id IN (:ids) AND status <> 'DECOMMISSIONED'
+				  AND (next_due_date IS NULL OR next_due_date <= :soon)
+				ORDER BY next_due_date NULLS LAST, id"""))
+			.param("ids", items.stream().map((row) -> row.get("id")).toList())
+			.query(JsonRow.MAPPER)
+			.list();
+		items.forEach((row) -> row.put("dueMachines",
+				due.stream().filter((machine) -> machine.get("clientId").equals(row.get("id"))).toList()));
 	}
 
 	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {

@@ -3,7 +3,7 @@ import {
   $, $$, ApiError, MODALITIES, PAGE_SIZE, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
   skeleton, table, toast
 } from '../core.js';
-import { hospitalLink, makeModel } from '../domain.js';
+import { hospitalLink } from '../domain.js';
 
 /** Shows placeholders, runs `work`, and shows a plain message instead when the data can't be loaded. */
 export async function load(box, work, rows = 6) {
@@ -148,29 +148,24 @@ export function machineTable(rows, { client = true, pick = null, actions = null 
   const lastColumn = actions || last.some(Boolean);
   const heads = [
     ...(pick ? ['<input type="checkbox" data-all aria-label="Select all">'] : []),
-    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make / model', 'Location', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
+    'Modality', 'Serial no.', ...(client ? ['Client'] : []), 'Make', 'Model', 'Location', 'Next due', 'QA status', ...(lastColumn ? [actions ? 'Actions' : ''] : [])
   ];
   return table(heads, rows.map((m, i) => `<tr>
     ${pick ? `<td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}" ${pick(m) ? '' : 'disabled'}></td>` : ''}
     <td>${modality(m.modality)}</td>
     <td class="nw"><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td>
     ${client ? `<td>${hospitalLink(m)}<small>${esc(m.clientCity)}</small></td>` : ''}
-    <td>${esc(makeModel(m) || '–')}</td>
+    <td class="mt-make">${esc(m.make || '–')}</td>
+    <td class="mt-model">${esc(m.model || '–')}</td>
     <td>${esc(m.room || '–')}</td>
     <td class="nw">${fmtDate(m.nextDueDate)}</td>
     <td>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : m.status === 'DECOMMISSIONED' ? ' ' + badge('Decommissioned') : ''}</td>
     ${lastColumn ? `<td class="${actions ? 'act-cell' : 'right'}">${last[i]}</td>` : ''}</tr>`));
 }
 
-/** A machine's modality as QA Testing names its tabs. */
-const QA_TAB = {
-  FIXED_RADIOGRAPHY: 'FIXED', MOBILE_PORTABLE_RADIOGRAPHY: 'MOBILE', C_ARM: 'CARM', CATH_LAB: 'CATH', MAMMOGRAPHY: 'MAMMO',
-  IOPA: 'IOPA', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
-};
-/** QA Testing on the machine's own type of test (C-Arm, OPG, …), which opens that machine's test or starts one. */
-export const qaLink = (m) => '#qa' + (QA_TAB[m.modality] ? '/' + QA_TAB[m.modality] : '')
-  + query({ equipment: m.equipmentId || m.id, request: m.requestId });
-export const startQa = (m) => !hasPage('qa') || m.status === 'DECOMMISSIONED' ? ''
+/** The QA & Reports module owns this route. */
+export const qaLink = (m) => '#qa-reports/new' + query({ equipment: m.equipmentId || m.id, modality: m.modality });
+export const startQa = (m) => !hasPage('qa-reports') || m.status === 'DECOMMISSIONED' ? ''
   : `<a class="btn sm quiet" href="${qaLink(m)}">Start QA ${icon('arrow')}</a>`;
 
 /** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */

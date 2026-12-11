@@ -112,7 +112,11 @@ class RegisterLink {
 				+ report.details().serialNo().trim() + " is in the Equipment Register"));
 	}
 
+	/** The machine the test was started from, else the registered one with the report's serial no. and type. */
 	private Optional<Long> machine(ReportRecord report) {
+		if (report.equipmentId() != null) {
+			return Optional.of(report.equipmentId());
+		}
 		String serial = report.details().serialNo();
 		if (serial == null || serial.isBlank()) {
 			return Optional.empty();

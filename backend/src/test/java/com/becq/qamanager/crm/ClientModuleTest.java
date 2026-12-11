@@ -167,7 +167,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long request = request(id, machine(id, "A1", null));
 		ApiException ex = refused(() -> clients.deactivate(id, "Hospital closed", admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessageContaining("BRS/RN/0001");
+		assertThat(ex).hasMessageContaining("BRS/26/RN/0001");
 		requests.cancel(request, "Client asked to postpone", admin);
 		clients.deactivate(id, "Hospital closed", admin);
 		assertThat(clients.get(id, admin)).containsEntry("active", false);
@@ -386,6 +386,52 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat((List<Map<String, Object>>) now.get("contacts")).extracting(c -> c.get("name"), c -> c.get("isPrimary"))
 			.containsExactly(org.assertj.core.groups.Tuple.tuple("Anitha", true), org.assertj.core.groups.Tuple.tuple("Ravi", false));
 		assertThat(count("client")).isEqualTo(1);
+	}
+
+	/**
+	 * Folder-wise import: inside a folder new clients go there (blank Type included); the Type column decides only when
+	 * asked, matching the office's own folders by name; an unknown Type is refused, not put in Hospital; and a registered
+	 * client keeps its folder unless the row asks to move it.
+	 */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importPutsClientsInTheChosenFolder() {
+		String college = (String) clients.addFolder("Medical college", "", admin).get("code");
+		long kg = (long) clients.create(new ClientForm("KG Hospital", "LAB", null, null, null, "Coimbatore",
+				null, "Tamil Nadu", null, null, null, null, null, null, null, null, null, List.of()), admin).get("id");
+		List<Map<String, String>> rows = List.of(
+				Map.of("name", "Smile Dental", "city", "Salem", "state", "Tamil Nadu"),
+				Map.of("name", "Kovai Scans", "type", "Scan centre", "city", "Erode", "state", "Tamil Nadu"),
+				Map.of("name", "PSG Medical College", "type", "medical  COLLEGE", "city", "Coimbatore", "state", "Tamil Nadu"),
+				Map.of("name", "Odd Place", "type", "Casino", "city", "Erode", "state", "Tamil Nadu"),
+				Map.of("name", "KG Hospital", "type", "Hospital", "city", "Coimbatore", "state", "Tamil Nadu"));
+
+		// Inside Dental clinic, Type column ignored: every new row goes to Dental clinic.
+		List<Map<String, Object>> inside = (List<Map<String, Object>>) imports.importRows(rows, true, "DENTAL_CLINIC", false, accounts).get("rows");
+		assertThat(inside).extracting(r -> r.get("ok")).containsExactly(true, true, true, true, false);
+		assertThat(inside.subList(0, 4)).allSatisfy(r -> assertThat(r).containsEntry("folder", "Dental clinic"));
+		assertThat(inside.get(4)).containsEntry("currentFolder", "Lab").containsEntry("folder", "Dental clinic");
+
+		// Inside Dental clinic, Type column used: blank Type stays in Dental, the office's folder is found by name.
+		List<Map<String, Object>> byType = (List<Map<String, Object>>) imports.importRows(rows, true, "DENTAL_CLINIC", true, accounts).get("rows");
+		assertThat(byType).extracting(r -> r.get("folder"))
+			.containsExactly("Dental clinic", "Diagnostic centre", "Medical college", null, "Hospital");
+		assertThat(byType.get(3)).containsEntry("ok", false).containsEntry("unknownType", "Casino");
+		assertThat((String) byType.get(3).get("error")).contains("not a client type");
+		assertThat(count("client")).isEqualTo(1);
+
+		// Saved: the registered client is updated but stays in Lab; with _move it goes to the row's folder.
+		Map<String, String> update = new java.util.HashMap<>(rows.get(4));
+		update.put("_mode", "update");
+		assertThat(imports.importRows(List.of(rows.get(2), update), false, null, true, accounts))
+			.containsEntry("imported", 1).containsEntry("updated", 1);
+		assertThat(clients.get(kg, admin)).containsEntry("type", "LAB");
+		assertThat(items(clients.list("psg", null, null, null, null, 1)).getFirst()).containsEntry("type", college);
+		update.put("_move", "1");
+		Map<String, Object> moved = ((List<Map<String, Object>>) imports.importRows(List.of(update), false, null, true, accounts).get("rows")).getFirst();
+		assertThat(moved).containsEntry("moved", true);
+		assertThat(clients.get(kg, admin)).containsEntry("type", "HOSPITAL");
+		assertThat(refused(() -> imports.importRows(rows, true, "NO_SUCH", false, accounts)).status()).isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
 	/**

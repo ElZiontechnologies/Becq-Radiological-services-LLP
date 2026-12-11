@@ -274,6 +274,13 @@
 .pager-num { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s, border-color .15s; }
 .pager-num:hover { background: var(--blue-bg); }
 .pager-num.on { border-color: var(--blue); color: var(--blue); font-weight: 600; background: #fff; cursor: default; }
+.pager-gap { min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--mut); font: inherit; font-size: 13px; cursor: pointer; }
+.pager-gap:hover { background: var(--blue-bg); }
+:is(.pager-num, .pager-gap)[hidden] { display: none; }
+.pager-step { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+.pager-step .ic { width: 14px; height: 14px; }
+.pager-step.prev .ic { rotate: 180deg; }
+.pager-step:disabled { opacity: .4; cursor: default; }
 
 /* Export menu. */
 .dt-tools { display: flex; gap: 8px; margin-left: auto; }
@@ -323,6 +330,11 @@
 .cd-list tr:hover .cd-copy, .cd-copy:focus-visible { opacity: 1; transform: none; }
 .cd-copy:hover { color: var(--pri); background: var(--blue-bg); }
 .cd-over { color: var(--red) !important; font-weight: 500; }
+/* One line for each machine that needs QA: what it is, and how it stands. */
+.cd-due-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.cd-due-row b { display: block; font-size: 12.5px; font-weight: 500; }
+.cd-due-row small { display: block; font-size: 11px; color: var(--mut); }
+.cd-more { font-size: 12px; }
 
 /* "Actions": an ordinary last column with a "⋯" button. Pressed, the "⋯" spins away and its icons bloom in the same
    cell, so nothing next to it is ever covered. */
@@ -457,6 +469,14 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .imp-arrow { color: #b4bac4; width: 28px; }
 .imp-arrow .ic { width: 16px; height: 16px; }
 .imp-unused { font-size: 12.5px; }
+/* Which folder the imported clients go into. */
+.imp-fold { display: grid; gap: 8px; margin: 8px 0 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.imp-fold > p { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.imp-fold > p .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--blue); }
+.imp-fold-pick { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-left: 26px; }
+.imp-fold-counts { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 26px; }
+.imp-fold .note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.imp-fold .note > span { flex: 1; min-width: 200px; }
 .imp-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
 .imp-sum .badge { font-size: 12.5px; padding: 4px 12px; }
 .imp-sum .sp { flex: 1; }

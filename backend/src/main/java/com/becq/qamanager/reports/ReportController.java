@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -32,8 +33,8 @@ import tools.jackson.databind.JsonNode;
 @Validated
 public class ReportController {
 
-	/** details, when given, fill the new test from the machine it is for (Start QA); otherwise it starts empty. */
-	public record CreateRequest(@NotNull Modality modality, @Valid ReportDetails details) {
+	/** A new test: of a type, or for a machine of the Equipment Register (its type is then the machine's). */
+	public record CreateRequest(Modality modality, @Positive Long equipmentId) {
 	}
 
 	public record SaveRequest(int rowVersion, @Valid @NotNull ReportDetails details, @NotNull JsonNode readings) {
@@ -57,9 +58,20 @@ public class ReportController {
 	}
 
 	private final QaReportService service;
+	private final ReportChoices choices;
 
-	public ReportController(QaReportService service) {
+	public ReportController(QaReportService service, ReportChoices choices) {
 		this.service = service;
+		this.choices = choices;
+	}
+
+	/** The drop-downs of the QA test form (clients, machines of this type, open requests, engineers, instruments). */
+	@GetMapping("/choices")
+	public ReportChoices.Choices choices(@AuthenticationPrincipal SessionUser user, @RequestParam Modality modality) {
+		if (!ReportAccess.canTest(user)) {
+			throw new ReportExceptions.Forbidden("Only testers fill in QA tests");
+		}
+		return choices.forModality(modality);
 	}
 
 	@GetMapping("/modalities")
@@ -88,7 +100,14 @@ public class ReportController {
 
 	@PostMapping
 	public ReportView create(@AuthenticationPrincipal SessionUser user, @Valid @RequestBody CreateRequest body) {
-		return service.create(user, body.modality(), body.details());
+		return service.create(user, body.modality(), body.equipmentId());
+	}
+
+	/** A machine's two latest issued reports, for its QR code. Issued reports are open to every signed-in user. */
+	@GetMapping("/machine/{equipmentId}")
+	public QaReportService.MachineReports machineReports(@AuthenticationPrincipal SessionUser user,
+			@PathVariable @Positive long equipmentId) {
+		return service.machineReports(user, equipmentId, 2);
 	}
 
 	@GetMapping("/{id}")

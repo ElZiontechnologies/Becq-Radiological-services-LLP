@@ -8,7 +8,7 @@ import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urg
 import { PICK_ALL, allowed, clientPicker, exportPicks, filterList, load, pickCell, startQa } from './shared.js';
 import { onSave, studio, studioForm } from './studio.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
-import { importWizard } from './importer.js';
+import { importOverlay, importWizard } from './importer.js';
 import { ULR_IMPORT_FIELDS } from '../import-fields.js';
 
 export function servicePage(box, { params, query: q }) {
@@ -48,7 +48,9 @@ function listPage(box, q) {
   if (!board) {
     wireListTools($('.filters', box), {
       exportAs: async () => download('becq-ulr-register', ULR_CSV,
-        picks.rows.length ? picks.rows : await fetchAll('/api/requests/items', { ...state, page: '' }))
+        picks.rows.length ? picks.rows : await fetchAll('/api/requests/items', { ...state, page: '' })),
+      // Upload from Excel floats over the register; Done draws the register again with the new rows.
+      importWith: (from) => importOverlay(IMPORT, { from, onDone: () => dispatchEvent(new HashChangeEvent('hashchange')) })
     });
   }
 }
@@ -66,18 +68,21 @@ const ULR_SAMPLE = 'SRF NO\tREQUEST DATE\tINSTITUTE NAME\tADRESS\tDISTRICT\tSTAT
  * The ULR register from Excel, any layout: each row is one machine on a request (SRF). Its client and machine are
  * registered when new; with a ULR number the row is a report issued, without one the machine waits for QA.
  */
+const IMPORT = {
+  kind: 'ulr', title: 'Import ULR register', back: '#service', noun: 'ULR row', endpoint: '/api/requests/import',
+  fields: ULR_IMPORT_FIELDS, sample: ULR_SAMPLE, done: { href: '#service', label: 'Open the ULR register' },
+  hint: 'Upload your ULR sheet. New institutes and machines are registered too.',
+  columns: [
+    ['SRF / ULR', (r) => `${esc(r.srf || 'New SRF')}<small>${esc(r.ulrNo || 'Report pending')}</small>`],
+    ['Institute', (r) => `${esc(r.clientName || '–')}${r.newClient ? '<small>New client</small>' : ''}`],
+    ['Serial no.', (r) => `${esc(r.serialNo || '–')}${r.newMachine ? '<small>New machine</small>' : ''}`]
+  ]
+};
+
+/** The import as a page of its own: only for an old link to #service/import (the list opens it over itself). */
 function importPage(box) {
   if (!allowed(box, canImportUlr(), 'import the ULR register')) return;
-  importWizard(box, {
-    kind: 'ulr', title: 'Import ULR register', back: '#service', noun: 'ULR row', endpoint: '/api/requests/import',
-    fields: ULR_IMPORT_FIELDS, sample: ULR_SAMPLE, done: { href: '#service', label: 'Open the ULR register' },
-    hint: 'Upload your ULR sheet. New institutes and machines are registered too.',
-    columns: [
-      ['SRF / ULR', (r) => `${esc(r.srf || 'New SRF')}<small>${esc(r.ulrNo || 'Report pending')}</small>`],
-      ['Institute', (r) => `${esc(r.clientName || '–')}${r.newClient ? '<small>New client</small>' : ''}`],
-      ['Serial no.', (r) => `${esc(r.serialNo || '–')}${r.newMachine ? '<small>New machine</small>' : ''}`]
-    ]
-  });
+  importWizard(box, IMPORT);
 }
 
 /** Reminder of a register row (worked out by the server): its words and badge colour. */
@@ -275,7 +280,7 @@ async function requestPage(box, id) {
       const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
       return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
-        <td class="right">${pending ? startQa({ ...i, requestId: r.id }) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
+        <td class="right">${pending ? startQa(i) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
     }))}
     <div class="split even"><div><h3>Visit</h3>${visitFacts(r, booked, open)}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}

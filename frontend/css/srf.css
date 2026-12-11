@@ -3,3 +3,10 @@
 .srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .srf-cap > div { display: grid; gap: 6px; align-content: start; }
 .crm-form .wide { grid-column: 1 / -1; min-width: 0; }
+/* The client's signed copy: the files, each opened in a popup. */
+.srf-reply { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.srf-file { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--pri); cursor: pointer; font: inherit; text-align: left; }
+.srf-file:hover b { text-decoration: underline; }
+/* An SRF number reads as a link wherever it is listed, the dashboard included. */
+#view .srf-no, .dash .rq-title b.srf-no { flex: none; color: #2563eb; }
+html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b.srf-no { color: #60a5fa; }

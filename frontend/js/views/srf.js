@@ -3,9 +3,10 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
-  table, textarea, toast, warning, MODALITIES
+  $, $$, PAGE_SIZE, badge, busy, can, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
+  table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
+import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
 
 const TONES = { SENT: 'amber', RECEIVED: 'amber', SIGNED: 'green' };
@@ -19,9 +20,10 @@ const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Mod
 
 const pdfLink = (id, label) => `<a class="btn sm" href="/api/srf/${Number(id)}/pdf" target="_blank" rel="noopener">${label}</a>`;
 
-export function srfPage(box, { params }) {
+export function srfPage(box, { params, query: q }) {
   const [page] = params;
-  if (page === 'new') return load(box, () => formPage(box, null));
+  // From a hospital's page: the new SRF starts with that hospital picked (its details, email and machines filled).
+  if (page === 'new') return load(box, () => formPage(box, null, /^\d+$/.test((q && q.get('client')) || '') ? q.get('client') : null));
   if (/^\d+$/.test(page || '')) return load(box, () => formPage(box, page));
   return load(box, () => listPage(box));
 }
@@ -44,9 +46,9 @@ async function listPage(box) {
     if (!items.length) { list.innerHTML = empty('No SRF found'); return; }
     page = Math.min(Math.max(1, page), Math.ceil(items.length / PAGE_SIZE));
     const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-    list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status', 'Actions'], rows.map((s) => `<tr>
-      <td class="nw"><a href="#srf/${s.id}"><b>${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
-      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td><td class="act-cell">${pdfLink(s.id, 'Preview')}</td></tr>`))}</div>` +
+    list.innerHTML = `<div class="wide-list">${table(['SRF No.', 'Date', 'Requester', 'Test site', 'Status'], rows.map((s) => `<tr>
+      <td class="nw"><a href="#srf/${s.id}"><b class="srf-no">${esc(s.srfNo)}</b></a></td><td class="nw">${fmtDate(s.srfDate)}</td><td>${esc(s.requesterName)}</td>
+      <td>${esc(s.siteName)}</td><td>${badge(STATUS[s.status] || s.status, TONES[s.status] || 'grey')}</td></tr>`))}</div>` +
       pager({ total: items.length, pageSize: PAGE_SIZE, page });
     onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); });
   };
@@ -72,9 +74,40 @@ async function listPage(box) {
   $('[data-status]', box).addEventListener('change', again);
 }
 
+const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.id)}`;
+
 const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
-  ${srf.replies.map((r) => `<p><a href="/api/srf/${Number(id)}/replies/${Number(r.id)}" target="_blank" rel="noopener"><b>${esc(r.fileName)}</b></a> · ${esc(r.from)} · ${fmtDate(r.receivedAt)}</p>`).join('')}
+  ${srf.replies.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
+    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span></div>`).join('')}
   ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
+
+/** Opens a received file in a popup: a photo as it is, a PDF or Word file drawn page by page. */
+async function showReply(url, name) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'co-dialog co-viewer';
+  dialog.innerHTML = `<div class="co-preview"><div class="co-card-head"><h3>${esc(name)}</h3>
+    <div class="co-actions"><a class="btn sm pri" href="${url}" download="${esc(name)}">Download</a><button type="button" class="btn sm" data-close autofocus>Close</button></div></div>
+    <div data-file>Opening…</div></div>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove());
+  $('[data-close]', dialog).addEventListener('click', () => dialog.close());
+  // Leaving the page must not leave the popup open over the next one.
+  window.addEventListener('hashchange', () => dialog.close(), { once: true });
+  dialog.showModal();
+  const viewer = $('[data-file]', dialog);
+  try {
+    if (/\.(png|jpe?g)$/i.test(name)) {
+      viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
+    } else {
+      // A Word file is turned into a PDF by the server, so it reads as it does in Word.
+      const free = await drawPdf(viewer, /\.pdf$/i.test(name) ? url : `${url}/pdf`);
+      if (dialog.isConnected) dialog.addEventListener('close', free);
+      else free();
+    }
+  } catch {
+    viewer.textContent = 'This file cannot be shown here. Use the download button.';
+  }
+}
 
 // The saved SRF is what gets attached; changes still on the screen are not.
 async function sendDialog(id, sent) {
@@ -98,15 +131,20 @@ const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
-async function formPage(box, id) {
+async function formPage(box, id, presetClient = null) {
   const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
+  // Only an active hospital is offered; another one (or one not found) just leaves the picker empty.
+  const preset = presetClient ? await get(`/api/clients/${encodeURIComponent(presetClient)}`).then((c) => (c.active ? c : null)).catch(() => null) : null;
+  // Once the client's signed copy is verified, the ULR form for that hospital is the next step.
+  const ulrNext = id && srf.status === 'SIGNED' && srf.clientId && can.editRequests()
+    ? ` <a class="btn sm pri" href="#service/new?client=${Number(srf.clientId)}">Create ULR form</a>` : '';
   const editable = id ? srf.canEdit : true;
   const saved = Object.fromEntries((srf.capability || []).map((c) => [c.item, c]));
   const party = (key, title) => `<fieldset><legend>${title}</legend>
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') : '') +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + ulrNext : '') +
     (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
     `<form class="form crm-form" novalidate>
       <fieldset><legend>Request</legend>
@@ -138,6 +176,11 @@ async function formPage(box, id) {
       if (now && now.status !== 'SENT' && watched.isConnected) load(box, () => formPage(box, id));
     });
   }
+
+  $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
+    const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));
+    return showReply(replyUrl(id, reply), reply.fileName);
+  })));
 
   const verify = $('[data-verify]', box);
   if (verify) verify.addEventListener('click', () => busy(verify, async () => {
@@ -180,8 +223,7 @@ async function formPage(box, id) {
   const offer = (list, values) => { $('#' + list, form).innerHTML = [...new Set(values.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join(''); };
   let clientId = srf.clientId || null;
   const holder = $('[data-pick]', form);
-  clientPicker(holder, {
-    onPick: async (picked) => {
+  const fill = async (picked) => {
       if (!picked) return;
       try {
         const c = await get(`/api/clients/${picked.id}`);
@@ -203,8 +245,9 @@ async function formPage(box, id) {
         rows.replaceChildren();
         (full.length ? full.map(rowOf) : [{}]).forEach(addRow);
       } catch (error) { toast(error.message, 'bad'); }
-    }
-  });
+  };
+  clientPicker(holder, { onPick: fill, preset });
+  if (preset) fill(preset);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

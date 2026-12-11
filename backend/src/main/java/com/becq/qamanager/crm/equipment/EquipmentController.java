@@ -38,16 +38,18 @@ public class EquipmentController {
 
 	@GetMapping
 	public Map<String, Object> list(@RequestParam(required = false) Long clientId,
+			@RequestParam(required = false) String folder,
 			@RequestParam(required = false) String modality, @RequestParam(required = false) String status,
 			@RequestParam(required = false) String q, @RequestParam(required = false) Integer page) {
-		return equipment.list(clientId, modality, status, q, page);
+		return equipment.list(clientId, folder, modality, status, q, page);
 	}
 
 	@GetMapping("/cards")
-	public Map<String, Object> cards(@RequestParam(required = false) String modality,
+	public Map<String, Object> cards(@RequestParam(required = false) String folder,
+			@RequestParam(required = false) String modality,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String q,
 			@RequestParam(required = false) Integer page) {
-		return equipment.cards(modality, status, q, page);
+		return equipment.cards(folder, modality, status, q, page);
 	}
 
 	@GetMapping("/due")

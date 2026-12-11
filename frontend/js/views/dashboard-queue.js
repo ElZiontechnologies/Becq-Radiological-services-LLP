@@ -35,7 +35,7 @@ export function requestQueue() {
       </form>
     </dialog>`;
 
-  const state = { tab: 'NEW', rows: { NEW: [], SCHEDULED: [], IN_PROGRESS: [] }, totals: {}, selected: new Set(), active: null };
+  const state = { tab: 'NEW', rows: { NEW: [], SCHEDULED: [], IN_PROGRESS: [] }, totals: {}, srfs: [], selected: new Set(), active: null };
   const list = $('[data-list]', el);
   const dialog = $('.rq-dialog', el);
   const reason = $('textarea', dialog);
@@ -67,9 +67,22 @@ export function requestQueue() {
     </li>`;
   }
 
+  // A signed copy that has come in by mail and waits to be verified is new work too.
+  const srfHtml = (s) => `<li class="rq-row">
+      ${edit ? '<span class="rq-check" aria-hidden="true"></span>' : ''}
+      <span class="rq-ic" aria-hidden="true">${icon('file')}</span>
+      <a class="rq-main" href="#srf/${Number(s.id)}">
+        <span class="rq-title"><b class="srf-no">${esc(s.srfNo)}</b><b>${esc(s.requesterName)}</b><span class="rq-chip urgent">Reply received</span></span>
+        <small>${esc(s.siteName)}</small>
+      </a>
+      <span class="rq-side"></span>
+      <span class="rq-acts"><a class="rq-act" href="#srf/${Number(s.id)}" aria-label="Open ${esc(s.srfNo)}" title="Open SRF">${icon('arrow')}</a></span>
+    </li>`;
+
   function drawList(enter = true) {
     const rows = state.rows[state.tab];
-    list.innerHTML = rows.length ? `<ul>${rows.map(rowHtml).join('')}</ul><i class="rq-glow" aria-hidden="true"></i>`
+    const srfs = state.tab === 'NEW' ? state.srfs : [];
+    list.innerHTML = rows.length || srfs.length ? `<ul>${srfs.map(srfHtml).join('')}${rows.map(rowHtml).join('')}</ul><i class="rq-glow" aria-hidden="true"></i>`
       : `<div class="rq-empty">${icon('check')}<b>${state.tab === 'NEW' ? 'Queue is clear' : 'Nothing here'}</b><small>${state.tab === 'NEW' ? 'New service requests will show up here.' : 'No requests in this state right now.'}</small></div>`;
     if (enter && !calm()) $$('.rq-row', list).forEach((row, i) => row.animate(
       [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
@@ -82,7 +95,7 @@ export function requestQueue() {
     TABS.forEach(([key]) => {
       const tab = $(`[data-tab="${key}"]`, el);
       tab.setAttribute('aria-selected', String(key === state.tab));
-      tick($(`[data-count="${key}"]`, el), state.totals[key] ?? 0);
+      tick($(`[data-count="${key}"]`, el), (state.totals[key] ?? 0) + (key === 'NEW' ? state.srfs.length : 0));
     });
     const ink = $('.rq-ink', el);
     const on = $(`[data-tab="${state.tab}"]`, el);
@@ -124,7 +137,10 @@ export function requestQueue() {
   async function load() {
     list.innerHTML = '<div class="rq-loading"><i></i><i></i><i></i></div>';
     try {
+      // Someone without the Service Request module still gets the requests.
+      const replied = get('/api/srf' + query({ status: 'RECEIVED' })).then((r) => r.items, () => []);
       const results = await Promise.all(TABS.map(([key]) => get('/api/requests' + query({ status: key, page: 1, size: 50 }))));
+      state.srfs = await replied;
       TABS.forEach(([key], i) => { state.rows[key] = results[i].items; state.totals[key] = results[i].total ?? results[i].items.length; });
       drawList();
     } catch (error) {

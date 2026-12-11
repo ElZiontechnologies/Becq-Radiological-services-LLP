@@ -98,10 +98,12 @@ public class ClientController {
 	/** Checks only, unless the caller says dryRun: false. */
 	@PostMapping("/import")
 	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {
-		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), user);
+		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), body.folder(),
+				Boolean.TRUE.equals(body.sheetType()), user);
 	}
 
-	record Import(List<Map<String, String>> rows, Boolean dryRun) {
+	/** folder: the folder the import was opened in, if any; sheetType: each row's Type column chooses its folder instead. */
+	record Import(List<Map<String, String>> rows, Boolean dryRun, String folder, Boolean sheetType) {
 	}
 
 	@PostMapping("/{id}/reactivate")

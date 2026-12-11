@@ -83,8 +83,8 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ObjectNode readings = allNotApplicable();
 		readings.putObject("lowc").put("kvp", "70").put("val", "5");
 
-		ReportView draft = reports.create(engineer, Modality.CARM, details("A1", requestNo(request), TESTED));
-		ReportView saved = reports.save(admin, draft.id(), draft.rowVersion(), draft.details(), readings);
+		ReportView draft = reports.create(engineer, Modality.CARM, (Long) null);
+		ReportView saved = reports.save(admin, draft.id(), draft.rowVersion(), details("A1", requestNo(request), TESTED), readings);
 		reports.submit(admin, saved.id());
 
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("passed");
@@ -117,8 +117,9 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		long machine = machine(client, "A1", null);
 		long request = request(client, machine);
 
-		ReportView report = reports.create(engineer, Modality.CARM, details("A1", requestNo(request), TESTED));
-		ReportView saved = reports.save(engineer, report.id(), report.rowVersion(), report.details(), allNotApplicable());
+		ReportView report = reports.create(engineer, Modality.CARM, (Long) null);
+		ReportView saved = reports.save(engineer, report.id(), report.rowVersion(), details("A1", requestNo(request), TESTED),
+				allNotApplicable());
 		reports.submit(engineer, saved.id());
 
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("already used");
@@ -159,18 +160,32 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	@Test
 	void reportForAMachineNotInTheRegisterIsNotSubmitted() {
 		client("KG Hospital");
-		ReportView draft = reports.create(engineer, Modality.CARM, details("ZZ9", null, TESTED));
-		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), draft.details(), allNotApplicable());
+		ReportView draft = reports.create(engineer, Modality.CARM, (Long) null);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details("ZZ9", null, TESTED),
+				allNotApplicable());
 
 		assertThatThrownBy(() -> reports.submit(engineer, saved.id())).isInstanceOfSatisfying(RuntimeException.class,
 				ex -> assertThat(ex.getClass().getSimpleName()).isEqualTo("NotReady"));
 		assertThat(reports.get(engineer, saved.id()).status().name()).isEqualTo("DRAFT");
 	}
 
+	@Test
+	void reportStartedFromTheMachineIsRecordedOnIt() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		long request = request(client, machine);
+
+		ReportView draft = reports.create(engineer, null, machine);
+		ReportView issued = submitAndAuthorise(draft, details("A1", null, TESTED));
+
+		assertThat(items(requests.get(request)).getFirst()).containsEntry("ulrNo", issued.ulr());
+		assertThat(link(issued.id())).containsEntry("equipment_id", machine).containsEntry("request_id", request);
+	}
+
 	/* ---------- Helpers ---------- */
 
 	private ReportView issue(ReportDetails details) {
-		return submitAndAuthorise(reports.create(engineer, Modality.CARM, details), details);
+		return submitAndAuthorise(reports.create(engineer, Modality.CARM, (Long) null), details);
 	}
 
 	private ReportView submitAndAuthorise(ReportView draft, ReportDetails details) {

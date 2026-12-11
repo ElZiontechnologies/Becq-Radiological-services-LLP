@@ -6,15 +6,8 @@ import { modalities } from './modalities.js';
 
 const searches = {};
 
-export async function renderQaTesting(view, me, modKey, query) {
+export async function renderQaTesting(view, me, modKey) {
   const mods = await modalities();
-  const machineId = query && Number(query.get('equipment'));
-  if (machineId && mods.some((m) => m.key === modKey)) {
-    view.innerHTML = '<div class="banner">Opening the test…</div>';
-    const opened = await startForMachine(modKey, machineId, Number(query.get('request')) || null);
-    if (opened) return;
-    history.replaceState(null, '', '#qa/' + modKey);
-  }
   const counts = await api('/api/reports/modality-counts');
   if (!counts.ok) { view.innerHTML = `<div class="banner">${esc(errorText(counts))}</div>`; return; }
   const byMod = Object.fromEntries(counts.data.map((c) => [c.modality, c]));
@@ -96,40 +89,6 @@ function table(m, items) {
       <td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}</td></tr>`;
   }).join('');
   return `<div class="tw"><table class="dt"><thead><tr><th>Test</th><th>Client &amp; equipment</th><th>Engineer</th><th>Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-
-/**
- * Start QA from a machine: opens the machine's test still being written (same type, same serial number), or starts one
- * with the client, machine and request filled in. Returns false when it could not, and the list is shown instead.
- */
-async function startForMachine(modKey, machineId, requestId) {
-  const machine = await api(`/api/equipment/${machineId}`);
-  if (!machine.ok) { toast(errorText(machine), false); return false; }
-  const m = machine.data;
-  const drafts = await api('/api/reports?' + new URLSearchParams({ tab: 'ALL', modality: modKey, search: m.serialNo, size: '100' }));
-  const draft = drafts.ok && drafts.data.items.find((r) => ['DRAFT', 'RETURNED'].includes(r.status)
-    && String(r.serialNo || '').toUpperCase() === String(m.serialNo).toUpperCase());
-  if (draft) { location.replace('#report/' + draft.id); return true; }
-
-  const [client, request] = await Promise.all([api(`/api/clients/${m.clientId}`), requestId ? api(`/api/requests/${requestId}`) : null]);
-  const c = client.ok ? client.data : {};
-  const r = request && request.ok ? request.data : {};
-  const contact = (c.contacts || []).find((k) => k.isPrimary) || (c.contacts || [])[0] || {};
-  const text = (v) => (v == null || v === '' ? null : String(v));
-  const details = {
-    requestNo: text(r.requestNo), requestDate: text(r.requestDate),
-    customerName: text(c.name || m.clientName),
-    customerAddress: text([c.address, c.city, c.district !== c.city && c.district, c.state, c.pin].filter(Boolean).join(', ')),
-    customerGstin: text(c.gstin),
-    contactName: text(contact.name), contactPhone: text(contact.phone || c.phone),
-    contactDesignation: text(contact.designation), contactEmail: text(contact.email || c.email),
-    make: text(m.make), model: text(m.model), equipmentId: text(m.aerbEquipmentId), serialNo: text(m.serialNo),
-    maxKvp: text(m.maxKvp), maxMas: text(m.maxMas), placeOfSupply: text(c.city || m.clientCity), workingCondition: 'Good', instruments: []
-  };
-  const made = await api('/api/reports', { method: 'POST', body: { modality: modKey, details } });
-  if (!made.ok) { toast(errorText(made), false); return false; }
-  location.replace('#report/' + made.data.id);
-  return true;
 }
 
 async function newTest(button, key) {
