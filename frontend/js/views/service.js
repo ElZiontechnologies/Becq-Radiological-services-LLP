@@ -30,8 +30,7 @@ function listPage(box, q) {
   // The board asks for open requests and those completed in the last 30 days; the list comes in pages.
   const state = board ? { q: q.get('q') || '', board: 'true' }
     : { q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '', page: Number(q.get('page')) || 1 };
-  box.innerHTML = pageHead('ULR', `<div class="toggle icons" role="group" aria-label="View"><a class="${board ? '' : 'on'}" href="#service" aria-label="List" title="List" ${board ? '' : 'aria-current="page"'}>${icon('table')}</a><a class="${board ? 'on' : ''}" href="#service?view=board" aria-label="Board" title="Board" ${board ? 'aria-current="page"' : ''}>${icon('board')}</a></div>
-    ${can.editRequests() ? '<a class="btn pri" href="#service/new" data-new>+ New request</a>' : ''}`) +
+  box.innerHTML = pageHead('ULR', `<div class="toggle icons" role="group" aria-label="View"><a class="${board ? '' : 'on'}" href="#service" aria-label="List" title="List" ${board ? '' : 'aria-current="page"'}>${icon('table')}</a><a class="${board ? 'on' : ''}" href="#service?view=board" aria-label="Board" title="Board" ${board ? 'aria-current="page"' : ''}>${icon('board')}</a></div>`) +
     `<div class="filters">${searchBox(board ? 'Search request no., ULR no. or client  ( / )' : 'Search SRF no., ULR no., client or serial no.  ( / )', state.q)}
       ${board ? '' : `<select data-f="status" aria-label="Status">${options(REQUEST_STATUS, state.status, 'Any status')}</select>
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
