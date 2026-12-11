@@ -1,5 +1,6 @@
 package com.becq.qamanager.accounts;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -7,6 +8,7 @@ import com.becq.qamanager.auth.SessionUser;
 
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,6 +58,17 @@ public class AccountsController {
 	@GetMapping("/profile")
 	public Map<String, Object> profile(@AuthenticationPrincipal SessionUser user) {
 		return setup.profile(user);
+	}
+
+	/** The signature or seal printed on invoices. Images never change once stored, so the browser may keep them. */
+	@GetMapping("/images/{id}")
+	public ResponseEntity<byte[]> stampImage(@PathVariable long id) {
+		return setup.stampImage(id)
+			.map(image -> ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType((String) image.get("contentType")))
+				.cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+				.body((byte[]) image.get("data")))
+			.orElseGet(() -> ResponseEntity.notFound().build());
 	}
 
 	@PutMapping("/profile")

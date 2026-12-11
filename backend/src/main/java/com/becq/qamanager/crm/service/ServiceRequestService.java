@@ -297,6 +297,18 @@ public class ServiceRequestService {
 		return insert(form.clientId(), date, priority, notes, form.items(), machines, user);
 	}
 
+	/**
+	 * For QaReportHook: a request for one machine's QA test, made when its report is issued and no open request has
+	 * it. Like the hooks it does not check roles.
+	 */
+	long createForQaReport(long equipmentId, LocalDate requestDate, SessionUser user) {
+		Map<Long, Machine> machines = lockMachines(List.of(equipmentId));
+		Map<String, Object> created = insert(machines.get(equipmentId).clientId(), requestDate, "NORMAL",
+				"Made when the QA report was issued", List.of(new ServiceRequestForm.Item(equipmentId, QA_TEST)), machines,
+				user);
+		return (long) created.get("id");
+	}
+
 	/** One NEW request per client for the chosen machines. If one machine is refused, nothing is saved. */
 	@Transactional
 	public List<Map<String, Object>> createBulk(List<Long> equipmentIds, String rawNotes, SessionUser user) {

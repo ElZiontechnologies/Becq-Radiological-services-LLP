@@ -2,6 +2,7 @@ package com.becq.qamanager.accounts;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -52,7 +53,23 @@ public class SetupService {
 			.query(JsonRow.MAPPER)
 			.single();
 		row.put("companyStateCode", companyStateCode());
+		// The authorised signature and company seal uploaded in Settings → Report settings & ULR, printed on invoices too.
+		jdbc.sql("SELECT signature_image_id, seal_image_id FROM report_settings WHERE id = 1")
+			.query((rs, n) -> {
+				row.put("signatureImageId", rs.getObject("signature_image_id", Long.class));
+				row.put("sealImageId", rs.getObject("seal_image_id", Long.class));
+				return null;
+			})
+			.optional();
 		return row;
+	}
+
+	/** A signature or seal image (content type and bytes) for the printed invoice; never the other report images. */
+	public Optional<Map<String, Object>> stampImage(long id) {
+		return jdbc.sql("SELECT content_type, data FROM report_image WHERE id = :id AND kind IN ('SIGNATURE', 'SEAL')")
+			.param("id", id)
+			.query((rs, n) -> Map.<String, Object>of("contentType", rs.getString("content_type"), "data", rs.getBytes("data")))
+			.optional();
 	}
 
 	/** Same state as this decides CGST + SGST or IGST. The Settings module owns it; Accounts only reads it. */

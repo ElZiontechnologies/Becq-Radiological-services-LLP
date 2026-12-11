@@ -4,7 +4,7 @@ import {
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query,
   searchBox, select, table, textarea, toast, today
 } from '../core.js';
-import { importWizard } from './importer.js';
+import { importOverlay, importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
@@ -57,23 +57,45 @@ function deleteFolder(folder, folders, done) {
  * The first screen: only folders, as glass folders with their first clients as file sheets (worst QA health first).
  * The full list of a folder's clients opens from the folder.
  */
+/** Tiles on one page of folders: three rows of five. The New folder tile is the last tile of the last page. */
+const FOLDERS_PER_PAGE = 15;
+/** The page of folders on show, kept while the folders are drawn again (after an import, a rename, a delete). */
+let folderPageNo = 1;
+
 async function folderPage(box, header) {
   const folders = await loadFolders();
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const shown = folders.filter((f) => f.code !== 'OTHER' || f.clients);
-  const firsts = await Promise.all(shown.map((f) => f.clients
+  const tiles = shown.length + (can.editClients() ? 1 : 0);
+  const pages = Math.max(1, Math.ceil(tiles / FOLDERS_PER_PAGE));
+  folderPageNo = Math.min(pages, Math.max(1, folderPageNo));
+  const from = (folderPageNo - 1) * FOLDERS_PER_PAGE;
+  const onPage = shown.slice(from, from + FOLDERS_PER_PAGE);
+  const withNew = can.editClients() && folderPageNo === pages;
+  // Only this page's folders fetch their first clients (the sheets behind the glass).
+  const firsts = await Promise.all(onPage.map((f) => f.clients
     ? get('/api/clients' + query({ type: f.code })).then((r) => r.items.sort(bySheetOrder).slice(0, SHEETS)).catch(() => [])
     : []));
   const again = () => folderPage(box, header);
   box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
-    <div class="gfolders">${shown.map((f, i) =>
-    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${can.editClients() ? newFolder() : ''}</div>`;
+    <div class="gfolders">${onPage.map((f, i) =>
+    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${withNew ? newFolder() : ''}</div>
+    ${pages > 1 ? `<div class="gf-pages">${pager({ total: tiles, page: folderPageNo, pageSize: FOLDERS_PER_PAGE }, { go: 'data-gf-page' })}</div>` : ''}`;
+  $$('[data-gf-page]', box).forEach((b) => b.addEventListener('click', () => {
+    folderPageNo = Number(b.dataset.gfPage);
+    again().then(() => $('.gfolders', box)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }));
   $('.cd-find', box).addEventListener('submit', (e) => {
     e.preventDefault();
     const q = $('[data-search]', box).value.trim();
     if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
   });
+  // Import from Excel, here on the folders: from the header each row's Type picks its folder; from a folder's ··· menu
+  // every row goes into that folder. Done draws the folders again with the new counts.
+  const importAll = $('[data-import-all]', box);
+  if (importAll) importAll.addEventListener('click', () => openImport(importAll, again, ''));
   wireGlassFolders($('.gfolders', box), folders, {
+    importInto: (code) => openImport($(`.gf[data-folder="${CSS.escape(code)}"] [data-gf-menu]`, box), again, code),
     newFolder: () => createFolder(box, header),
     remove: (f) => deleteFolder(f, folders, again),
     removeEmpty: async (f) => {
@@ -97,6 +119,7 @@ function createFolder(box, header) {
     onSubmit: async (v) => {
       await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
       toast('Folder created. Choose it as the Type of a client to put the client in it');
+      folderPageNo = Infinity; // the new folder is the last one: show its page
       await folderPage(box, header);
     }
   });
@@ -110,14 +133,17 @@ function listPage(box, q) {
   const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
   const header = pageHead('Client Dashboard', edit ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
   // The folders themselves need no New client button: it is inside each folder (··· → Add a client here).
-  if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
+  if (!folder) {
+    return load(box, () => folderPage(box, pageHead('Client Dashboard',
+      edit ? `<button type="button" class="btn" data-import-all>${icon('upload')}Import from Excel</button>` : '')));
+  }
   // Opened from its glass folder: the folder's table unfolds the first time it is drawn.
   let arrive = arrivedFrom(folder);
   box.innerHTML = header + `<p class="cd-open${arrive ? ' gf-arrive' : ''}"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
       <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
-    </div><div class="imp-inline" data-import-panel hidden></div><div data-list></div>`;
+    </div><div data-list></div>`;
 
   const drawList = (list, r) => {
     if (!r.items.length) {
@@ -182,16 +208,9 @@ function listPage(box, q) {
       link.href = '/api/clients/export.csv' + query({ ...state, page: '' });
       link.download = '';
       link.click();
-    }
-  });
-  // Upload from Excel opens here, inline, not on a page of its own.
-  const panel = $('[data-import-panel]', box);
-  const importItem = $('[data-import]', box);
-  if (importItem) importItem.addEventListener('click', (e) => {
-    e.preventDefault();
-    const pop = importItem.closest('.dt-pop');
-    if (pop) { pop.hidden = true; pop.previousElementSibling.setAttribute('aria-expanded', 'false'); }
-    openImport(panel, refresh);
+    },
+    // Upload from Excel floats over this list, not on a page of its own; inside a folder, into that folder.
+    importWith: (from) => openImport(from, refresh, state.type)
   });
 }
 
@@ -246,7 +265,10 @@ const IMPORT = {
   kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
   fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
   hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
-  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
+  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')],
+    // A registered client shows the folder it is in; it stays there unless "Update and move" is chosen.
+    ['Folder', (r) => esc((r.duplicate ? r.currentFolder : r.folder) || '–')]],
+  folders: { create: (name) => post('/api/clients/folders', { name }) }
 };
 
 /** The import as a page of its own: only for an old link to #client-dashboard/import. */
@@ -255,15 +277,19 @@ function importPage(box) {
   importWizard(box, IMPORT);
 }
 
-/** The import opened inline, above the list; Close or Done puts the list back, Done with the new clients in it. */
-function openImport(panel, refresh) {
-  const close = () => { panel.innerHTML = ''; panel.hidden = true; };
-  panel.hidden = false;
-  importWizard(panel, {
-    ...IMPORT, inline: true, done: { label: 'Done' }, onClose: close,
-    onDone: () => { close(); refresh(); }
-  });
-  panel.scrollIntoView({ block: 'nearest' });
+/**
+ * The import floats over the list (from the button that opened it); Close puts it away, Done with the new clients drawn.
+ * Opened inside a folder, its new clients go into that folder; from All clients, each row's Type column decides.
+ */
+async function openImport(from, refresh, code) {
+  // The folders as they are now: an office folder's name, and whether Hospital (where a blank Type goes) is still there.
+  await loadFolders();
+  const blank = CLIENT_TYPES.HOSPITAL || Object.values(CLIENT_TYPES).find((n) => n.trim().toLowerCase() === 'hospital') || '';
+  importOverlay({
+    ...IMPORT,
+    title: code ? `Import clients into ${CLIENT_TYPES[code] || code}` : IMPORT.title,
+    folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank }
+  }, { from, onDone: refresh });
 }
 
 /* ---------- Form ---------- */

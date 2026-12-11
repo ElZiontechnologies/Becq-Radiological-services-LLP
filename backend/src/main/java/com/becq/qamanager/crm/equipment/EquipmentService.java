@@ -96,6 +96,11 @@ public class EquipmentService {
 	/* ---------- Reading ---------- */
 
 	public Map<String, Object> list(Long clientId, String modality, String status, String q, Integer page) {
+		return list(clientId, null, modality, status, q, page);
+	}
+
+	/** @param folder a Client Dashboard folder (client type) code: only machines of clients in that folder */
+	public Map<String, Object> list(Long clientId, String folder, String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
 		return page(jdbc.sql(ROW_SQL + """
 				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId) AND
@@ -103,15 +108,17 @@ public class EquipmentService {
 				ORDER BY c.client_code, (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
 				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
+			.param("folder", Checks.blankToNull(folder), Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.param("serial", Checks.like(serial), Types.VARCHAR), page);
 	}
 
-	/** The filters of the register, for machines (e) of a client (c). */
+	/** The filters of the register, for machines (e) of a client (c); the folder is the client's type. */
 	private static final String REGISTER_FILTER_SQL = """
-			(CAST(:modality AS text) IS NULL OR e.modality = :modality)
+			(CAST(:folder AS text) IS NULL OR c.type = :folder)
+			  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
 			  AND (CAST(:status AS text) IS NULL OR e.status = :status)
 			  AND (CAST(:q AS text) IS NULL OR c.name_norm LIKE :q OR lower(e.make) LIKE :q OR lower(e.model) LIKE :q
 			       OR lower(e.serial_norm) LIKE :serial OR lower(e.aerb_equipment_id) LIKE :q)
@@ -122,6 +129,10 @@ public class EquipmentService {
 	 * same order as the table. A page holds up to 50 hospitals.
 	 */
 	public Map<String, Object> cards(String modality, String status, String q, Integer page) {
+		return cards(null, modality, status, q, page);
+	}
+
+	public Map<String, Object> cards(String folder, String modality, String status, String q, Integer page) {
 		String serial = q == null || q.isBlank() ? null : Checks.normSerial(q);
 		Map<String, Object> result = Paging.of(page, MAX_ROWS).run(p -> jdbc.sql("""
 				SELECT c.id, c.client_code AS "clientCode", c.name, c.city, c.state, c.active, count(*) OVER () AS total
@@ -131,6 +142,7 @@ public class EquipmentService {
 				)
 				ORDER BY c.client_code, c.id
 				LIMIT :limit OFFSET :offset""")
+			.param("folder", Checks.blankToNull(folder), Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
@@ -153,6 +165,7 @@ public class EquipmentService {
 		dates.bind(jdbc.sql(ROW_SQL + "WHERE e.client_id IN (:ids) AND " + REGISTER_FILTER_SQL + """
 				ORDER BY (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id"""))
 			.param("ids", List.copyOf(byClient.keySet()))
+			.param("folder", Checks.blankToNull(folder), Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)
 			.param("status", Checks.blankToNull(status), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
@@ -521,6 +534,51 @@ public class EquipmentService {
 		}
 		audit.record(user, "QA_RESULT", CrmAudit.EQUIPMENT, equipmentId,
 				Map.of("result", overallResult, "testDate", testDate.toString()));
+	}
+
+	/**
+	 * For QaReportHook: an amended report replaces the test date and result of an issued one. When the machine's last
+	 * QA date came from the replaced report, it becomes the newest passed test now on record (the amended one
+	 * included), even if that is earlier; otherwise this is {@link #applyQaResult}.
+	 */
+	@Transactional
+	public void correctQaResult(long equipmentId, LocalDate replacedTestDate, LocalDate testDate, String overallResult,
+			SessionUser user) {
+		Stored stored = lock(equipmentId);
+		if (replacedTestDate == null || !replacedTestDate.equals(stored.lastQaDate())) {
+			applyQaResult(equipmentId, testDate, overallResult, user);
+			return;
+		}
+		if (past(testDate, "testDate", "Test date") == null) {
+			throw ApiException.invalid("testDate", "Test date is required");
+		}
+		if (!"PASS".equals(overallResult) && !"FAIL".equals(overallResult)) {
+			throw ApiException.invalid("overallResult", "The overall result must be PASS or FAIL");
+		}
+		LocalDate newest = jdbc.sql("""
+				SELECT max(test_date) FROM service_request_item
+				WHERE equipment_id = :id AND service_type = 'QA_TEST' AND item_status = 'REPORT_ISSUED'
+				  AND qa_result = 'PASS'""")
+			.param("id", equipmentId)
+			.query(LocalDate.class)
+			.optional()
+			.orElse(null);
+		if ("PASS".equals(overallResult) && (newest == null || testDate.isAfter(newest))) {
+			newest = testDate;
+		}
+		jdbc.sql("""
+				UPDATE equipment SET last_qa_date = :lastQa, next_due_date = :nextDue, qa_frequency_months = :months,
+				    updated_by = :userId, updated_at = now()
+				WHERE id = :id""")
+			.param("lastQa", newest, java.sql.Types.DATE)
+			.param("nextDue", newest == null ? null : DueCalculator.nextDue(newest, settings.qaFrequencyMonths()),
+					java.sql.Types.DATE)
+			.param("months", settings.qaFrequencyMonths())
+			.param("userId", user.id())
+			.param("id", equipmentId)
+			.update();
+		audit.record(user, "QA_RESULT", CrmAudit.EQUIPMENT, equipmentId,
+				Map.of("result", overallResult, "testDate", testDate.toString(), "replaces", replacedTestDate.toString()));
 	}
 
 	/** Settings' "Periodic QA frequency (months)": every next due date is worked out with it. */

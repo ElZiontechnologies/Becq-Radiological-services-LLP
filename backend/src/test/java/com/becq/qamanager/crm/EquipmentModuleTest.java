@@ -323,6 +323,11 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(found).hasSize(1);
 		assertThat(machinesOf(found.getFirst())).containsExactly("A1");
 		assertThat(items(equipment.cards("BMD", null, null, 1))).isEmpty();
+		// A Client Dashboard folder keeps only the hospitals filed in it, in the cards and in the table.
+		jdbc.sql("UPDATE client SET type = 'LAB' WHERE id = :id").param("id", second).update();
+		assertThat(items(equipment.cards("LAB", null, null, null, 1))).extracting(card -> card.get("name")).containsExactly("Alpha Hospital");
+		assertThat(items(equipment.list(null, "LAB", null, null, null, 1))).extracting(m -> m.get("serialNo")).containsExactly("B1");
+		assertThat(items(equipment.list(null, "DENTAL_CLINIC", null, null, null, 1))).isEmpty();
 	}
 
 	@SuppressWarnings("unchecked")

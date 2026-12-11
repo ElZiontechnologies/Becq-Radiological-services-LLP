@@ -1,7 +1,7 @@
 /*
  * Client Dashboard folders as glass folders: a painted back panel, the folder's clients as file sheets behind a pane of
  * frosted glass hinged at the bottom. The sheets stay hidden behind the glass; hovering leans the glass and three of them
- * rise into view. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, rename right on the glass,
+ * rise into view. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, import clients into it from Excel, rename right on the glass,
  * and delete by holding the key down (a folder with clients still asks where they go).
  */
 import '../../css/folders.css';
@@ -23,6 +23,7 @@ export function arrivedFrom(folder) {
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 const DOTS = svg('<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>');
 const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+const UPLOAD = svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>');
 const PEN = svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>');
 const BIN = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
 
@@ -51,13 +52,14 @@ export function glassFolder(f, sheets, open) {
   // The folder itself opens on a click, so the menu holds only the other actions (none for a viewer: no ··· then).
   const items = [
     can.editClients() && ['add', PLUS, 'Add a client here'],
+    can.editClients() && ['import', UPLOAD, 'Import into this folder'],
     f.canDelete && ['rename', PEN, 'Rename on the glass'],
     f.canDelete && ['delete', BIN, 'Hold to delete', 'danger']
   ].filter(Boolean);
   return `<article class="gf" data-folder="${esc(f.code)}" data-open="${open}" tabindex="0" role="link"
       aria-label="${esc(`${f.name} folder, ${plural(f.clients, 'client')}. Press Enter to open it`)}">
     <div class="gf-body">
-      <div class="gf-back"><canvas data-art="${art}" data-seed="${seed}" width="340" height="272" aria-hidden="true"></canvas></div>
+      <div class="gf-back"><canvas data-art="${art}" data-seed="${seed}" width="360" height="240" aria-hidden="true"></canvas></div>
       <div class="gf-sheets">${files}</div>
       <div class="gf-glass">
         <img class="gf-brand" src="/images/logo-mark.svg" alt="" width="20" height="20" aria-hidden="true">
@@ -179,6 +181,7 @@ export function wireGlassFolders(grid, folders, on) {
       closeMenu(card);
       if (act === 'add') location.hash = `#client-dashboard/new?type=${encodeURIComponent(card.dataset.folder)}`;
       if (act === 'rename') rename(card, folderOf(card), on.changed);
+      if (act === 'import' && on.importInto) on.importInto(card.dataset.folder);
       return;
     }
     if (e.target.closest('.gf-menu')) return;

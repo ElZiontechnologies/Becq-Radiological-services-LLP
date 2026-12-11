@@ -469,6 +469,14 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .imp-arrow { color: #b4bac4; width: 28px; }
 .imp-arrow .ic { width: 16px; height: 16px; }
 .imp-unused { font-size: 12.5px; }
+/* Which folder the imported clients go into. */
+.imp-fold { display: grid; gap: 8px; margin: 8px 0 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.imp-fold > p { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.imp-fold > p .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--blue); }
+.imp-fold-pick { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-left: 26px; }
+.imp-fold-counts { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 26px; }
+.imp-fold .note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.imp-fold .note > span { flex: 1; min-width: 200px; }
 .imp-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
 .imp-sum .badge { font-size: 12.5px; padding: 4px 12px; }
 .imp-sum .sp { flex: 1; }

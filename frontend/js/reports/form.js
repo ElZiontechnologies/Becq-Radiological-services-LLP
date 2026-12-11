@@ -35,7 +35,10 @@ export async function renderReportForm(view, me, id) {
   if (!report.actions.edit && !report.actions.review && ['ISSUED', 'SUPERSEDED'].includes(report.status)) { location.hash = `#report/${id}/print`; return; }
   const mod = await modality(report.modality);
   const editable = report.actions.edit;
-  const state = { details: report.details, readings: report.readings, rowVersion: report.rowVersion, evaluation: report.evaluation, conflict: false };
+  // The registers behind the drop-downs. Without them (offline, no rights) every field is still typed by hand.
+  const picked = editable ? await api('/api/reports/choices?modality=' + encodeURIComponent(report.modality)) : null;
+  const state = { details: report.details, readings: report.readings, rowVersion: report.rowVersion, evaluation: report.evaluation, conflict: false,
+    choices: picked && picked.ok ? picked.data : null };
 
   const draw = () => {
     view.innerHTML = page(report, mod, state, editable);
@@ -64,14 +67,23 @@ export async function renderReportForm(view, me, id) {
   function wire() {
     const root = $('.qa-wrap', view);
     if (editable) {
+      // A value chosen from a drop-down (or typed to match one exactly and left) fills the fields that go with it.
+      const fillFrom = (el) => {
+        const changed = el.dataset.detail ? fillDetails(state.details, el.dataset.detail, state.choices)
+          : el.dataset.inst ? fillInstrument(state.details.instruments, el.dataset.inst, state.choices) : false;
+        if (changed) { save(); draw(); }
+      };
       root.addEventListener('input', (e) => {
         const el = e.target;
         if (el.dataset.path) { const [key, path] = el.dataset.path.split('|'); setPath(state.readings[key], path, el.value); recalc(); save(); }
         else if (el.dataset.detail) { state.details[el.dataset.detail] = el.value; save(); paintPipeline(view, state, detailsDone); }
         else if (el.dataset.inst) { const [i, k] = el.dataset.inst.split('|'); state.details.instruments[+i][k] = el.value; save(); paintPipeline(view, state, detailsDone); }
+        // Picked from the list (not typed letter by letter): fill in at once.
+        if (el.dataset.list && (!e.inputType || e.inputType === 'insertReplacementText')) fillFrom(el);
       });
       root.addEventListener('change', (e) => {
         const el = e.target;
+        if (el.dataset.list) fillFrom(el);
         if (el.dataset.na !== undefined) { state.readings[el.dataset.na].na = el.value || null; save(); recalc.flush(); draw(); }
         else if (el.dataset.path && /\.c$/.test(el.dataset.path)) draw();
         else if (/\|validUntil$/.test(el.dataset.inst || '') || el.dataset.detail === 'testDate') draw();
@@ -133,7 +145,7 @@ function page(report, mod, state, editable) {
       ${a.edit ? '<button class="btn danger" data-delete>Delete draft</button>' : ''}
       <button class="btn" data-preview>Preview report</button>
       ${a.edit ? '<button class="btn pri" data-submit>Submit for review</button>' : ''}
-      ${a.review ? '<button class="btn" data-return>Return</button><button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}</div>
+      ${a.review ? `<button class="btn" data-return>Return</button>${report.evaluation.overall === 'PASS' ? '<button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}` : ''}</div>
     ${report.status === 'RETURNED' && report.reviewNote ? `<div class="banner">Returned by reviewer: ${esc(report.reviewNote)}</div>` : ''}
     ${report.amendReason ? `<div class="banner info">Amendment reason: ${esc(report.amendReason)}</div>` : ''}
     <div class="qa-wrap"><nav class="qa-nav pipe" aria-label="Sections">
@@ -143,8 +155,9 @@ function page(report, mod, state, editable) {
       ${tests.map((t) => `<a data-jump="sec-${t.key}" data-step="${t.key}">${NODE}<span class="pp-label">${esc(shortTitle(t))}</span></a>`).join('')}
       <a data-jump="sec-summary" data-step="summary">${NODE}<span class="pp-label">Summary</span></a></nav>
     <div>
-      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name, report.equipmentId)}</div></div></div>
-      <div class="qcard" id="sec-inst"><div class="hd"><h4>Equipment used during the QA &amp; RPS test</h4></div><div class="bd">${instruments(state.details.instruments, editable, state.details.testDate)}</div></div>
+      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name, report.equipmentId, state.choices)}</div></div></div>
+      <div class="qcard" id="sec-inst"><div class="hd"><h4>Equipment used during the QA &amp; RPS test</h4></div><div class="bd">${instruments(state.details.instruments, editable, state.details.testDate, state.choices)}</div></div>
+      ${editable && state.choices ? lists(state.details, state.choices) : ''}
       ${tests.map((t) => {
         const data = state.readings[t.key];
         const na = data.na || '';
@@ -166,10 +179,16 @@ function shortTitle(t) {
 // A test started from a machine keeps that machine's client and serial no. (the server keeps them too).
 const MACHINE_FIXED = new Set(['customerName', 'serialNo']);
 
-function detailsForm(d, editable, modName, equipmentId) {
+function detailsForm(d, editable, modName, equipmentId, choices) {
   const ro = editable ? '' : ' readonly disabled';
   const fixed = (k) => (equipmentId && editable && MACHINE_FIXED.has(k) ? ' readonly title="From the machine in the Equipment Register"' : '');
-  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}${fixed(k)}>`;
+  // A drop-down from the registers on the fields that have one; a machine-linked test keeps its machine's fields as they are.
+  const listOf = (k) => {
+    if (!editable || !choices || !DETAIL_LISTS[k]) return '';
+    if (equipmentId && (MACHINE_FIXED.has(k) || ['make', 'model'].includes(k))) return '';
+    return ` data-list="${DETAIL_LISTS[k]}" autocomplete="off"`;
+  };
+  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}${fixed(k)}${listOf(k)}>`;
   const req = ' <span class="req">*</span>';
   return DETAIL_FIELDS.map(([k, label, type = 'text', cls = '', ph = '', required]) => {
     if (type === 'equipment') {
@@ -194,15 +213,118 @@ function calibration(validUntil, testDate) {
   return days < 0 ? badge('bad', 'Expired') : days <= 45 ? badge('warn', `Due in ${days}d`) : badge('ok', 'Valid');
 }
 
-function instruments(list, editable, testDate) {
+function instruments(list, editable, testDate, choices) {
   const ro = editable ? '' : ' readonly disabled';
-  const row = (x, i) => `<tr><td><input class="txt" data-inst="${i}|name" value="${esc(x.name)}" maxlength="160"${ro}></td><td><input class="txt" data-inst="${i}|serialNo" value="${esc(x.serialNo)}" maxlength="80"${ro}></td>
+  const dl = (id) => (editable && choices ? ` data-list="${id}" autocomplete="off"` : '');
+  const row = (x, i) => `<tr><td><input class="txt" data-inst="${i}|name" value="${esc(x.name)}" maxlength="160"${ro}${dl('rc-inst')} placeholder="Choose or type"></td><td><input class="txt" data-inst="${i}|serialNo" value="${esc(x.serialNo)}" maxlength="80"${ro}${dl('rc-inst-serial')}></td>
     <td><input class="txt" data-inst="${i}|make" value="${esc(x.make)}" maxlength="120"${ro}></td><td><input type="date" data-inst="${i}|calibratedOn" value="${esc(x.calibratedOn || '')}"${ro}></td>
     <td><input type="date" data-inst="${i}|validUntil" value="${esc(x.validUntil || '')}"${ro}></td><td class="inst-status">${calibration(x.validUntil, testDate)}</td>${editable ? `<td><button class="btn sm ghost danger" data-remove-inst="${i}" title="Remove">✕</button></td>` : ''}</tr>`;
   return `<table class="tt"><thead><tr><th>Instrument</th><th>Serial no.</th><th>Make</th><th>Calibrated on</th><th>Valid until</th><th>Status</th>${editable ? '<th></th>' : ''}</tr></thead>
     <tbody>${list.map(row).join('') || `<tr><td colspan="7" class="muted">No instruments added.</td></tr>`}</tbody></table>
     ${editable && list.length < 10 ? '<button class="btn sm add-location" data-add-inst>+ Add instrument</button>' : ''}
     <div class="help">Instruments with expired calibration on the test date cannot be used.</div>`;
+}
+
+/* ---------- Drop-downs from the registers ----------
+ * Each one is a list under a field that still takes typing, so a value not on the registers is never lost. Choosing
+ * a client, machine, request or instrument copies in the details recorded with it, so the report says exactly what the
+ * registers say; nothing is copied when a choice is ambiguous (two clients or machines with that name or serial). */
+
+const DETAIL_LISTS = {
+  requestNo: 'rc-req', customerName: 'rc-clients', make: 'rc-makes', model: 'rc-models', serialNo: 'rc-serials',
+  engineerName: 'rc-eng', placeOfSupply: 'rc-cities'
+};
+
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+const only = (list) => (list.length === 1 ? list[0] : null);
+const uniq = (values) => [...new Set(values.filter((v) => v && String(v).trim()))].sort((a, b) => String(a).localeCompare(String(b)));
+const opt = (value, label = '') => `<option value="${esc(value)}"${label ? ` label="${esc(label)}"` : ''}></option>`;
+
+/** The client the form names now, by name; none when no client or two clients have that name. */
+const clientOf = (d, c) => only(c.clients.filter((k) => same(k.name, d.customerName)));
+
+/** The machines the form can choose from: the chosen client's, or every machine of this type. */
+const machinesFor = (d, c) => {
+  const client = clientOf(d, c);
+  return client ? c.machines.filter((m) => m.clientId === client.id) : c.machines;
+};
+
+function lists(d, c) {
+  const machines = machinesFor(d, c);
+  const client = clientOf(d, c);
+  const requests = client ? c.requests.filter((r) => r.clientId === client.id) : c.requests;
+  const models = d.make ? machines.filter((m) => same(m.make, d.make)) : machines;
+  return `<div hidden>
+    <datalist id="rc-clients">${c.clients.map((k) => opt(k.name, k.city || '')).join('')}</datalist>
+    <datalist id="rc-serials">${machines.map((m) => opt(m.serialNo, [m.make, m.model].filter(Boolean).join(' ') + (client ? '' : ' · ' + m.clientName))).join('')}</datalist>
+    <datalist id="rc-makes">${uniq(machines.map((m) => m.make)).map((v) => opt(v)).join('')}</datalist>
+    <datalist id="rc-models">${uniq(models.map((m) => m.model)).map((v) => opt(v)).join('')}</datalist>
+    <datalist id="rc-req">${requests.map((r) => opt(r.requestNo, `${r.clientName}${r.requestDate ? ' · ' + r.requestDate : ''}`)).join('')}</datalist>
+    <datalist id="rc-eng">${c.engineers.map((n) => opt(n)).join('')}</datalist>
+    <datalist id="rc-cities">${uniq(c.clients.map((k) => k.city)).map((v) => opt(v)).join('')}</datalist>
+    <datalist id="rc-inst">${c.instruments.map((i) => opt(i.name, [i.serialNo, i.make, i.validUntil ? 'valid till ' + i.validUntil : ''].filter(Boolean).join(' · '))).join('')}</datalist>
+    <datalist id="rc-inst-serial">${c.instruments.map((i) => opt(i.serialNo, [i.name, i.make].filter(Boolean).join(' · '))).join('')}</datalist>
+  </div>`;
+}
+
+/** Sets fields and says whether any of them changed. */
+function put(target, values) {
+  let changed = false;
+  Object.entries(values).forEach(([k, v]) => {
+    // Nothing on the register is kept as empty (null), as the form saves an untouched field.
+    if ((target[k] ?? '') !== (v ?? '')) { target[k] = v ?? null; changed = true; }
+  });
+  return changed;
+}
+
+const clientFields = (k) => ({
+  customerName: k.name, customerAddress: k.address, customerGstin: k.gstin, contactName: k.contactName,
+  contactPhone: k.contactPhone, contactDesignation: k.contactDesignation, contactEmail: k.contactEmail, placeOfSupply: k.city
+});
+const machineFields = (m) => ({ make: m.make, model: m.model, serialNo: m.serialNo, equipmentId: m.aerbEquipmentId, maxKvp: m.maxKvp, maxMas: m.maxMas });
+const MACHINE_KEYS = ['make', 'model', 'serialNo', 'equipmentId', 'maxKvp', 'maxMas'];
+
+/** After a drop-down choice in Test details: fills what goes with it. True when something changed. */
+export function fillDetails(d, key, c) {
+  if (!c) return false;
+  if (key === 'customerName') {
+    const client = clientOf(d, c);
+    if (!client) return false;
+    let changed = put(d, clientFields(client));
+    // A machine from the register that belongs to another client would not match: it is taken off (it came from the
+    // register as it is, so nothing typed is lost); a machine typed by hand stays.
+    const machine = only(c.machines.filter((m) => same(m.serialNo, d.serialNo)));
+    if (machine && machine.clientId !== client.id && same(machine.make, d.make) && same(machine.model, d.model)) {
+      changed = put(d, Object.fromEntries(MACHINE_KEYS.map((k) => [k, '']))) || changed;
+    }
+    return changed;
+  }
+  if (key === 'serialNo') {
+    const machine = only(machinesFor(d, c).filter((m) => same(m.serialNo, d.serialNo)));
+    if (!machine) return false;
+    const client = c.clients.find((k) => k.id === machine.clientId);
+    return put(d, { ...machineFields(machine), ...(client ? clientFields(client) : {}) });
+  }
+  if (key === 'requestNo') {
+    const request = only(c.requests.filter((r) => same(r.requestNo, d.requestNo)));
+    if (!request) return false;
+    const client = c.clients.find((k) => k.id === request.clientId);
+    // The request's client fills an empty Client; a different client already chosen is left for the user to see.
+    return put(d, { requestDate: request.requestDate, ...(client && !d.customerName ? clientFields(client) : {}) });
+  }
+  return false;
+}
+
+/** After a drop-down choice in an instrument row: its serial, make and certificate date from the register. */
+export function fillInstrument(rows, key, c) {
+  if (!c) return false;
+  const [i, field] = key.split('|');
+  const row = rows[+i];
+  if (!row) return false;
+  const found = field === 'name' ? only(c.instruments.filter((x) => same(x.name, row.name)))
+    : field === 'serialNo' ? only(c.instruments.filter((x) => same(x.serialNo, row.serialNo))) : null;
+  if (!found) return false;
+  return put(row, { name: found.name, serialNo: found.serialNo, make: found.make, validUntil: found.validUntil || '' });
 }
 
 /** Updates calculated cells, test chips and the summary from an evaluation. */
