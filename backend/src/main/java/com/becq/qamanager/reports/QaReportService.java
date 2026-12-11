@@ -208,7 +208,7 @@ public class QaReportService {
 		}
 		else {
 			if (current.ulrPrefix().isBlank()) {
-				throw new ReportExceptions.NotReady(List.of("Set the ULR prefix in Report settings before issuing reports"));
+				throw new ReportExceptions.NotReady(List.of("Set the ULR prefix in Settings → Report settings & ULR before issuing reports"));
 			}
 			ulr = settings.takeUlr();
 			version = 1;
