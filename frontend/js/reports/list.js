@@ -1,7 +1,6 @@
-// Reports: lists by stage, new QA test, and report settings.
+// Reports: lists by stage. Report settings live in Settings → Report settings & ULR.
 import { api, errorText } from './api.js';
 import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, debounce } from './ui.js';
-import { renderSettings } from './settings.js';
 import { PAGE_SIZE, pager } from '../core.js';
 import { modalities } from './modalities.js';
 
@@ -12,16 +11,17 @@ const filters = { search: '', modality: '' };
 export async function renderReports(view, me, tabName) {
   const tester = TESTER_ROLES.includes(me.role);
   const admin = me.role === 'ADMIN';
-  const tab = tabName === 'settings' && admin ? 'settings' : TABS.find((t) => t[0] === tabName) ? tabName : tester ? 'review' : 'issued';
+  // Old links to the settings tab go to where report settings now live.
+  if (tabName === 'settings') { location.hash = admin ? '#settings/report' : '#reports'; return; }
+  const tab = TABS.find((t) => t[0] === tabName) ? tabName : tester ? 'review' : 'issued';
   const mods = await modalities();
 
   view.innerHTML = `<div class="ph"><div><h2>Reports</h2></div></div>
     <div class="tabs">${TABS.filter((t) => tester || t[0] === 'issued').map(([k, , l]) => `<a href="#reports/${k}" class="${k === tab ? 'on' : ''}" data-tab="${k}">${esc(l)} <span class="n" data-count="${k}"></span></a>`).join('')}
-      ${admin ? `<a href="#reports/settings" class="${tab === 'settings' ? 'on' : ''}">Report settings</a>` : ''}</div>
+</div>
     <div id="tabBody"></div>`;
 
   const body = $('#tabBody', view);
-  if (tab === 'settings') { renderSettings(body); return; }
 
   body.innerHTML = `<div class="toolbar"><input type="search" placeholder="Search ULR, QA no., customer or serial no." value="${esc(filters.search)}" data-search maxlength="100">
       <select data-modality><option value="">All modalities</option>${mods.map((m) => `<option value="${m.key}"${m.key === filters.modality ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>

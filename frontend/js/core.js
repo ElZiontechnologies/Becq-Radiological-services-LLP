@@ -11,7 +11,7 @@ const readCookie = (name) => {
   return hit ? decodeURIComponent(hit.slice(name.length + 1)) : '';
 };
 
-async function csrfToken() {
+export async function csrfToken() {
   let token = readCookie('XSRF-TOKEN');
   if (!token) {
     const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', headers: { Accept: 'application/json' } });

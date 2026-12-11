@@ -36,7 +36,7 @@ class ReportExceptionHandler {
 	@ExceptionHandler(DuplicateKeyException.class)
 	ResponseEntity<Map<String, Object>> duplicate() {
 		return error(HttpStatus.CONFLICT, "This conflicts with an existing report. If the ULR is already used, "
-				+ "set the next ULR number in Report settings.");
+				+ "set the next ULR number in Settings → Report settings & ULR.");
 	}
 
 	@ExceptionHandler({ ReportExceptions.BadRequest.class, ReportEvaluator.InvalidReadingsException.class })
