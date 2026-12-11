@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.settings.UserAdminService;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -50,9 +51,13 @@ class StaffController {
 		return staff.logins(me, staffId);
 	}
 
+	/** A new staff member, and optionally a new sign-in for them in the same step. */
+	record AddStaff(StaffService.StaffForm staff, UserAdminService.UserForm login) {
+	}
+
 	@PostMapping("/people")
-	Map<String, Object> addPerson(@RequestBody StaffService.StaffForm form, @AuthenticationPrincipal SessionUser me) {
-		return staff.create(form, me);
+	Map<String, Object> addPerson(@RequestBody AddStaff body, @AuthenticationPrincipal SessionUser me) {
+		return staff.create(body.staff(), body.login(), me);
 	}
 
 	@PutMapping("/people/{id}")
@@ -64,6 +69,11 @@ class StaffController {
 	List<Map<String, Object>> tasks(@AuthenticationPrincipal SessionUser me, @RequestParam(required = false) String status,
 			@RequestParam(required = false) Long assigneeId) {
 		return work.list(me, status, assigneeId);
+	}
+
+	@GetMapping("/my-work/count")
+	Map<String, Object> myNewWork(@AuthenticationPrincipal SessionUser me) {
+		return Map.of("open", work.newWorkCount(me));
 	}
 
 	@GetMapping("/my-work")
@@ -98,9 +108,23 @@ class StaffController {
 		work.complete(id, photo, note, photoTakenAt, me);
 	}
 
+	record ReopenRequest(String reason) {
+	}
+
+	@PostMapping("/tasks/{id}/reopen")
+	void reopen(@PathVariable long id, @RequestBody ReopenRequest body, @AuthenticationPrincipal SessionUser me) {
+		work.reopen(id, body.reason(), me);
+	}
+
+	@GetMapping("/tasks/{id}/history")
+	List<Map<String, Object>> history(@PathVariable long id, @AuthenticationPrincipal SessionUser me) {
+		return work.history(id, me);
+	}
+
 	@GetMapping("/tasks/{id}/photo")
-	ResponseEntity<byte[]> photo(@PathVariable long id, @AuthenticationPrincipal SessionUser me) {
-		return work.photo(id, me)
+	ResponseEntity<byte[]> photo(@PathVariable long id, @RequestParam(required = false) Long eventId,
+			@AuthenticationPrincipal SessionUser me) {
+		return work.photo(id, eventId, me)
 			.map(bytes -> ResponseEntity.ok()
 				.cacheControl(CacheControl.noStore())
 				.contentType(bytes.length > 3 && (bytes[0] & 0xff) == 0x89 ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
