@@ -24,10 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Service Requests (SRF): the office fills them. Until one is verified or cancelled it can be corrected; a corrected
- * one is a draft again and has to be mailed again.
- */
+/** Service Requests (SRF): the office fills them; they stay editable while they are drafts. */
 @Service
 public class SrfService {
 
@@ -106,50 +103,15 @@ public class SrfService {
 			.list());
 		srf.put("capability", capabilities(id));
 		srf.put("replies", jdbc.sql("""
-				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt", rejected
+				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt"
 				FROM srf_reply_file WHERE srf_id = :id ORDER BY received_at DESC, id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
 		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
-		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
-		srf.put("canCancel", srf.get("canEdit"));
-		srf.put("canDelete", Access.has(user, EDIT) && "CANCELLED".equals(srf.get("status")));
+		srf.put("canEdit", Access.has(user, EDIT) && "DRAFT".equals(srf.get("status")));
 		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
-	}
-
-	/** For a form raised by mistake: it stays on record, and no reply is awaited for it. */
-	@Transactional
-	public Map<String, Object> cancel(long id, SessionUser user) {
-		require(user, EDIT);
-		int changed = jdbc.sql("""
-				UPDATE srf SET status = 'CANCELLED', version = version + 1, updated_at = now()
-				WHERE id = :id AND status IN ('DRAFT', 'SENT', 'RECEIVED')""").param("id", id).update();
-		if (changed == 0) {
-			throw ApiException.conflict(null, "This SRF can no longer be cancelled");
-		}
-		audit.record(user, "CANCEL", "SRF", id, Map.of("status", "CANCELLED"));
-		return Map.of("id", id);
-	}
-
-	/** Removes a cancelled form with its machines and any files received for it; the audit keeps its number. */
-	@Transactional
-	public Map<String, Object> delete(long id, SessionUser user) {
-		require(user, EDIT);
-		// Its rows go first; received files go with the form itself.
-		for (String table : List.of("srf_equipment", "srf_capability")) {
-			jdbc.sql("DELETE FROM " + table + " WHERE srf_id IN (SELECT id FROM srf WHERE id = :id AND status = 'CANCELLED')")
-				.param("id", id)
-				.update();
-		}
-		String number = jdbc.sql("DELETE FROM srf WHERE id = :id AND status = 'CANCELLED' RETURNING srf_no")
-			.param("id", id)
-			.query(String.class)
-			.optional()
-			.orElseThrow(() -> ApiException.conflict(null, "Only a cancelled SRF can be deleted"));
-		audit.record(user, "DELETE", "SRF", id, Map.of("srfNo", number));
-		return Map.of("id", id);
 	}
 
 	void requireEdit(SessionUser user) {
@@ -204,14 +166,14 @@ public class SrfService {
 		int changed = c.bind(jdbc.sql("""
 				UPDATE srf SET srf_date = :date, requester_name = :requesterName,
 				       requester_address = :requesterAddress, site_name = :siteName, site_address = :siteAddress,
-				       emails = :emails, conformity_text = :conformity, decision_rule = :rule, status = 'DRAFT',
+				       emails = :emails, conformity_text = :conformity, decision_rule = :rule,
 				       version = version + 1, updated_at = now()
-				WHERE id = :id AND version = :version AND status IN ('DRAFT', 'SENT', 'RECEIVED')"""))
+				WHERE id = :id AND version = :version AND status = 'DRAFT'"""))
 			.param("id", id)
 			.param("version", form.version() == null ? 0 : form.version())
 			.update();
 		if (changed == 0) {
-			throw ApiException.conflict(null, "This SRF changed or can no longer be edited. Open it again");
+			throw ApiException.conflict(null, "This SRF changed or is no longer a draft. Open it again");
 		}
 		jdbc.sql("DELETE FROM srf_equipment WHERE srf_id = :id").param("id", id).update();
 		jdbc.sql("DELETE FROM srf_capability WHERE srf_id = :id").param("id", id).update();
