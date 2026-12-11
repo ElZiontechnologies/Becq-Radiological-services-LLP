@@ -1,12 +1,20 @@
 /* Open service requests as a review queue: New / Scheduled / In progress tabs, select rows, book a visit or cancel
    with a reason. A cancel swipes the row out at once and is sent five seconds later unless Undo is pressed. */
-import { $, $$, api, can, esc, get, icon, plural, query, undoToast } from '../core.js';
+import { $, $$, api, can, esc, get, icon, plural, query, toast, undoToast } from '../core.js';
 
 const TABS = [['NEW', 'New'], ['SCHEDULED', 'Scheduled'], ['IN_PROGRESS', 'In progress']];
 const REASONS = ['Duplicate request', 'Client postponed', 'Machine not available', 'Raised by mistake'];
 const MIN_REASON = 10; // the server refuses shorter cancel reasons
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const dayLabel = (day) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(day + 'T00:00:00'));
+
+// Looking for replies keeps the login alive, so it stops once nobody has touched the page for a while.
+const WATCH_MS = 20_000;
+const AWAY_MS = 25 * 60_000;
+let touched = Date.now();
+for (const event of ['pointerdown', 'pointermove', 'keydown']) {
+  globalThis.addEventListener?.(event, () => { touched = Date.now(); }, { passive: true });
+}
 
 /** Builds the queue once; the dashboard moves the same element into each redraw, so its state survives filters. */
 export function requestQueue() {
@@ -134,11 +142,36 @@ export function requestQueue() {
   }
 
   /* ---------- Data ---------- */
+  const replies = () => get('/api/srf' + query({ status: 'RECEIVED' })).then((r) => r.items);
+
+  /** A reply that comes in while the dashboard is open is announced and listed under New, without a reload. */
+  async function watchReplies() {
+    if (document.hidden || Date.now() - touched > AWAY_MS) return;
+    // Someone without the Service Request module, or a lost connection, is simply left as it is.
+    const now = await replies().catch(() => null);
+    if (!now || !el.isConnected) return;
+    const fresh = now.filter((s) => !state.srfs.some((old) => old.id === s.id));
+    if (!fresh.length && now.length === state.srfs.length) return;
+    state.srfs = now;
+    drawList(false);
+    fresh.forEach((s) => toast(`Reply received for ${s.srfNo} · ${s.requesterName}`));
+    if (!calm()) fresh.forEach((s) => $(`.rq-row a[href="#srf/${Number(s.id)}"]`, list)?.closest('.rq-row').animate(
+      [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  }
+
+  let watcher = null;
+  /** Runs while the queue is on screen; leaving the dashboard ends it. */
+  function watch() {
+    watcher ??= setInterval(() => {
+      if (el.isConnected) watchReplies();
+      else { clearInterval(watcher); watcher = null; }
+    }, WATCH_MS);
+  }
+
   async function load() {
     list.innerHTML = '<div class="rq-loading"><i></i><i></i><i></i></div>';
     try {
-      // Someone without the Service Request module still gets the requests.
-      const replied = get('/api/srf' + query({ status: 'RECEIVED' })).then((r) => r.items, () => []);
+      const replied = replies().catch(() => []);
       const results = await Promise.all(TABS.map(([key]) => get('/api/requests' + query({ status: key, page: 1, size: 50 }))));
       state.srfs = await replied;
       TABS.forEach(([key], i) => { state.rows[key] = results[i].items; state.totals[key] = results[i].total ?? results[i].items.length; });
@@ -270,5 +303,5 @@ export function requestQueue() {
   });
 
   load();
-  return { el, refresh: () => drawChrome() };
+  return { el, refresh: () => { drawChrome(); watch(); } };
 }

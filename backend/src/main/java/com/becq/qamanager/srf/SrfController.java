@@ -73,6 +73,21 @@ public class SrfController {
 		return inbox.verify(id, user);
 	}
 
+	@PostMapping("/{id}/reject")
+	public Map<String, Object> reject(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return inbox.reject(id, user);
+	}
+
+	@PostMapping("/{id}/cancel")
+	public Map<String, Object> cancel(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return srfs.cancel(id, user);
+	}
+
+	@PostMapping("/{id}/delete")
+	public Map<String, Object> delete(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return srfs.delete(id, user);
+	}
+
 	@GetMapping("/{id}/email")
 	public Map<String, Object> draft(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		return mail.draft(id, user);
