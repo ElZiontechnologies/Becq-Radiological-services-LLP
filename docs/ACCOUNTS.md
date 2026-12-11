@@ -7,15 +7,15 @@ For developers of the other BECQ QA Manager modules: what Accounts does and how 
 One **Accounts** page: the title, "Quotations, GST invoices, receipts and outstanding.", and the tabs **Invoices** (count),
 **Quotations** (count), **Receipts**, **Outstanding** (count of invoices with money owed), **Credit / debit notes**, **Expenses**,
 **GST summary**. Each list has a search box with "x of y"; an empty list shows a ₹ mark, what belongs there and its add button.
-BECQ's name, address, phone, email, GSTIN and PAN are edited in **Business details** (`PUT /api/accounts/profile`).
-The bank (bank name, account number, IFSC, branch, UPI ID) is not edited in Accounts: it belongs to Settings.
-`PUT /api/accounts/profile` leaves the bank columns as they are; `GET /api/accounts/profile` still returns them for invoices.
+Accounts has no Business details tab. BECQ's own details (name, address, phone, email, GSTIN, PAN, bank) are entered in
+**Settings**, which saves them with `PUT /api/accounts/profile`; Accounts reads them with `GET /api/accounts/profile` for
+invoices, quotations and notes.
 
 ## What is built
 
 | PRD | Built |
 |---|---|
-| AC-03, AC-04 | GST invoices on a Swipe-style form: client, a completed request to bill (one item per machine with a report; the office enters the prices) or a manual invoice, dates, reference, items with quantity and discount, notes and terms, live totals. **Save as Draft** (no number), **Save**, **Save & Print**. **GST %** is typed on each invoice or quotation (0–28, default the company's 18%); same state as BECQ: half CGST + half SGST; other state: IGST. Notes use their invoice's rate |
+| AC-03, AC-04 | GST invoices on a Swipe-style form: client, a completed request to bill (one item per machine with a report; the office enters the prices) or a manual invoice, dates, reference, items with quantity and discount, notes and terms, live totals. **Save as Draft** (no number), **Save**, **Save & Print**. **GST %** is typed on each invoice or quotation (0–28, default the company's 18%); CGST + SGST or IGST is not chosen on the form: the first two digits of the client's GSTIN (its state) decide it. Same state as BECQ: half CGST + half SGST; other state: IGST. The GSTIN's state is also the Place of Supply. Notes use their invoice's rate |
 | AC-05 | Printed in BECQ's Swipe invoice layout: logo and TAX INVOICE, company name and GSTIN; **From** (BECQ: name, GSTIN, address, phone, email) and **Bill To** (client: name, GSTIN, phone, email, address) beside Invoice #, Invoice Date, Due Date, Place of Supply (33-TAMIL NADU), SAC and GST Rate; items under a blue header (#, Item, HSN/SAC, Amount); Taxable Amount, CGST, SGST and IGST with their rates, Total; items and quantity; amount in words ("INR … Rupees Only."); Amount Payable; bank account details; notes, terms; For BECQ / Authorized Signatory. Quotations and credit and debit notes use the same layout. The logo is `frontend/public/images/logo.png` |
 | AC-06 | Receipts: amount, TDS, mode (UPI, bank transfer, cheque, cash), UTR or cheque number. Can be recorded while saving the invoice |
 | AC-07 | Outstanding per client with ageing 0-30, 31-60, 61-90, over 90 days (from the invoice date) and overdue (past the due date) |

@@ -3,6 +3,7 @@ package com.becq.qamanager.srf;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.ApiException;
 
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -24,8 +25,63 @@ public class SrfController {
 
 	private final SrfService srfs;
 
-	public SrfController(SrfService srfs) {
+	private final SrfMail mail;
+
+	private final SrfInbox inbox;
+
+	private final WordPdf wordPdf;
+
+	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox, WordPdf wordPdf) {
 		this.srfs = srfs;
+		this.mail = mail;
+		this.inbox = inbox;
+		this.wordPdf = wordPdf;
+	}
+
+	@PostMapping("/check-replies")
+	public Map<String, Object> checkReplies(@AuthenticationPrincipal SessionUser user) {
+		return inbox.checkNow(user);
+	}
+
+	@GetMapping("/{id}/replies/{fileId}")
+	public ResponseEntity<byte[]> reply(@PathVariable long id, @PathVariable long fileId,
+			@AuthenticationPrincipal SessionUser user) {
+		SrfInbox.ReplyFile file = inbox.file(id, fileId, user);
+		// Word downloads; a PDF or photo can be looked at in the browser.
+		var disposition = SrfWord.TYPE.equals(file.type()) ? ContentDisposition.attachment()
+				: ContentDisposition.inline();
+		return ResponseEntity.ok()
+			.contentType(MediaType.parseMediaType(file.type()))
+			.header(HttpHeaders.CONTENT_DISPOSITION,
+					disposition.filename(file.name(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+			.body(file.content());
+	}
+
+	/** A received Word file as a PDF, to be read in the app. The download stays the client's own file. */
+	@GetMapping(value = "/{id}/replies/{fileId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+	public byte[] replyAsPdf(@PathVariable long id, @PathVariable long fileId,
+			@AuthenticationPrincipal SessionUser user) {
+		SrfInbox.ReplyFile file = inbox.file(id, fileId, user);
+		if (!SrfWord.TYPE.equals(file.type())) {
+			throw ApiException.notFound("File not found");
+		}
+		return wordPdf.convert(file.content());
+	}
+
+	@PostMapping("/{id}/verify")
+	public Map<String, Object> verify(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return inbox.verify(id, user);
+	}
+
+	@GetMapping("/{id}/email")
+	public Map<String, Object> draft(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return mail.draft(id, user);
+	}
+
+	@PostMapping("/{id}/send")
+	public Map<String, Object> send(@PathVariable long id, @RequestBody SrfMail.Send form,
+			@AuthenticationPrincipal SessionUser user) {
+		return mail.send(id, form, user);
 	}
 
 	@GetMapping
@@ -55,11 +111,13 @@ public class SrfController {
 			.body(SrfPdf.write(srf));
 	}
 
-	/** The signed form as the client would send it, as base64 PDF. Nothing is saved. */
-	@PostMapping("/{id}/signing-preview")
-	public Map<String, Object> signingPreview(@PathVariable long id, @RequestBody SigningPreview form,
-			@AuthenticationPrincipal SessionUser user) {
-		return Map.of("pdf", java.util.Base64.getEncoder().encodeToString(srfs.signingPreview(id, form, user)));
+	@GetMapping(value = "/{id}/word", produces = SrfWord.TYPE)
+	public ResponseEntity<byte[]> word(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		Map<String, Object> srf = srfs.get(id, user);
+		String name = srf.get("srfNo").toString().replaceAll("[^A-Za-z0-9-]", "-") + ".docx";
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
+			.body(SrfWord.write(srf));
 	}
 
 	@PostMapping

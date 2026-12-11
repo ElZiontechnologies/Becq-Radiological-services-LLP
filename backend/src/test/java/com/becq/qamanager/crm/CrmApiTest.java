@@ -80,7 +80,7 @@ class CrmApiTest extends CrmIntegrationTest {
 		Browser browser = new Browser().signIn("engineer");
 		HttpResponse<String> refused = browser.post("/api/clients", CLIENT_JSON);
 		assertThat(refused.statusCode()).isEqualTo(403);
-		assertThat(refused.body()).contains("Your role is not allowed");
+		assertThat(refused.body()).contains("have access to");
 		assertThat(browser.get("/api/clients/" + id).body()).contains("KG Hospital").doesNotContain("outstanding");
 		assertThat(new Browser().signIn("accounts").get("/api/clients/" + id).body()).doesNotContain("outstanding");
 		assertThat(new Browser().signIn("admin").get("/api/clients/" + id).body()).contains("outstanding");

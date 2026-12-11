@@ -24,9 +24,26 @@ import org.springframework.web.multipart.MultipartFile;
 public class AuthorisationController {
 
 	private final AuthorisationService service;
+	private final AuthorisationPicker picker;
 
-	public AuthorisationController(AuthorisationService service) {
+	public AuthorisationController(AuthorisationService service, AuthorisationPicker picker) {
 		this.service = service;
+		this.picker = picker;
+	}
+
+	/** The hospitals the add form offers. */
+	@GetMapping("/picker/clients")
+	public java.util.List<java.util.Map<String, Object>> pickClients(@RequestParam(name = "q", required = false) String search,
+			@AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return picker.clients(search);
+	}
+
+	/** One hospital's machines with their SRF number and open ULRs. */
+	@GetMapping("/picker/clients/{id}/machines")
+	public java.util.Map<String, Object> pickMachines(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		ComplianceAccess.require(user, ComplianceAccess.EDIT);
+		return picker.machines(id);
 	}
 
 	@GetMapping
@@ -38,12 +55,12 @@ public class AuthorisationController {
 
 	@PostMapping(consumes = "multipart/form-data")
 	@ResponseStatus(HttpStatus.CREATED)
-	public Authorisation create(@ModelAttribute AuthorisationForm form,
+	public Authorisation create(@ModelAttribute AuthorisationForm form, @ModelAttribute AuthorisationLink link,
 			@RequestPart(name = "file", required = false) MultipartFile file,
 			@RequestPart(name = "srfFile", required = false) MultipartFile srfFile,
 			@AuthenticationPrincipal SessionUser user) {
 		ComplianceAccess.require(user, ComplianceAccess.EDIT);
-		return service.create(form, file, srfFile, user);
+		return service.create(form, link, file, srfFile, user);
 	}
 
 	@PutMapping(path = "/{id}", consumes = "multipart/form-data")

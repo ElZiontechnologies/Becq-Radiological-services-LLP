@@ -18,6 +18,7 @@ class ModuleAccessInterceptorTest {
 			.contains(EnumSet.of(AppModule.QA_TESTING, AppModule.REPORTS));
 		assertThat(ModuleAccessInterceptor.required("GET", "/api/files/3")).contains(EnumSet.of(AppModule.COMPLIANCE));
 		assertThat(ModuleAccessInterceptor.required("POST", "/api/srf/5/send")).contains(EnumSet.of(AppModule.SRF));
+		assertThat(ModuleAccessInterceptor.required("GET", "/api/feedback")).contains(EnumSet.of(AppModule.CLIENT_FEEDBACK));
 	}
 
 	@Test

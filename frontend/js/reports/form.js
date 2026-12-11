@@ -3,6 +3,7 @@ import { api, errorText } from './api.js';
 import { $, $$, esc, resultBadge, statusBadge, badge, toast, confirmDialog, promptDialog, debounce } from './ui.js';
 import { modality } from './modalities.js';
 import { BODIES, cells } from './tests.js';
+import { NODE, paintPipeline, wirePipeline } from './pipeline.js';
 
 // Test details card, field for field as in the reference: [key, label, type, css class, placeholder, required].
 const DETAIL_FIELDS = [
@@ -40,11 +41,12 @@ export async function renderReportForm(view, me, id) {
     view.innerHTML = page(report, mod, state, editable);
     wire();
     showEvaluation(view, state.evaluation);
+    paintPipeline(view, state, detailsDone);
   };
 
   const recalc = debounce(async () => {
     const res = await api('/api/reports/calculate', { method: 'POST', body: { modality: report.modality, readings: state.readings } });
-    if (res.ok) { state.evaluation = res.data; showEvaluation(view, res.data); }
+    if (res.ok) { state.evaluation = res.data; showEvaluation(view, res.data); paintPipeline(view, state, detailsDone); }
   }, 300);
 
   const save = debounce(async () => {
@@ -65,8 +67,8 @@ export async function renderReportForm(view, me, id) {
       root.addEventListener('input', (e) => {
         const el = e.target;
         if (el.dataset.path) { const [key, path] = el.dataset.path.split('|'); setPath(state.readings[key], path, el.value); recalc(); save(); }
-        else if (el.dataset.detail) { state.details[el.dataset.detail] = el.value; save(); }
-        else if (el.dataset.inst) { const [i, k] = el.dataset.inst.split('|'); state.details.instruments[+i][k] = el.value; save(); }
+        else if (el.dataset.detail) { state.details[el.dataset.detail] = el.value; save(); paintPipeline(view, state, detailsDone); }
+        else if (el.dataset.inst) { const [i, k] = el.dataset.inst.split('|'); state.details.instruments[+i][k] = el.value; save(); paintPipeline(view, state, detailsDone); }
       });
       root.addEventListener('change', (e) => {
         const el = e.target;
@@ -82,6 +84,7 @@ export async function renderReportForm(view, me, id) {
       });
     }
     $$('[data-jump]', view).forEach((a) => { a.onclick = () => document.getElementById(a.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    wirePipeline(view);
 
     const on = (sel, fn) => { const b = $(sel, view); if (b) b.onclick = fn; };
     on('[data-delete]', async () => {
@@ -133,11 +136,14 @@ function page(report, mod, state, editable) {
       ${a.review ? '<button class="btn" data-return>Return</button><button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}</div>
     ${report.status === 'RETURNED' && report.reviewNote ? `<div class="banner">Returned by reviewer: ${esc(report.reviewNote)}</div>` : ''}
     ${report.amendReason ? `<div class="banner info">Amendment reason: ${esc(report.amendReason)}</div>` : ''}
-    <div class="qa-wrap"><nav class="qa-nav"><a data-jump="sec-details"><span class="dot ${detailsDone(state.details) ? 'pass' : ''}"></span>Details</a><a data-jump="sec-inst"><span class="dot ${state.details.instruments.length ? 'pass' : ''}"></span>Instruments</a>
-      ${tests.map((t) => `<a data-jump="sec-${t.key}"><span class="dot" data-dot="${t.key}"></span>${esc(shortTitle(t))}</a>`).join('')}
-      <a data-jump="sec-summary"><span class="dot"></span>Summary</a></nav>
+    <div class="qa-wrap"><nav class="qa-nav pipe" aria-label="Sections">
+      <div class="pp-progress"><span><b>0 / 0</b> <small>passed</small></span><i></i></div>
+      <a data-jump="sec-details" data-step="details">${NODE}<span class="pp-label">Details</span></a>
+      <a data-jump="sec-inst" data-step="inst">${NODE}<span class="pp-label">Instruments</span></a>
+      ${tests.map((t) => `<a data-jump="sec-${t.key}" data-step="${t.key}">${NODE}<span class="pp-label">${esc(shortTitle(t))}</span></a>`).join('')}
+      <a data-jump="sec-summary" data-step="summary">${NODE}<span class="pp-label">Summary</span></a></nav>
     <div>
-      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name)}</div></div></div>
+      <div class="qcard" id="sec-details"><div class="hd"><h4>Test details</h4></div><div class="bd"><div class="form two">${detailsForm(state.details, editable, mod.name, report.equipmentId)}</div></div></div>
       <div class="qcard" id="sec-inst"><div class="hd"><h4>Equipment used during the QA &amp; RPS test</h4></div><div class="bd">${instruments(state.details.instruments, editable, state.details.testDate)}</div></div>
       ${tests.map((t) => {
         const data = state.readings[t.key];
@@ -157,9 +163,13 @@ function shortTitle(t) {
   return t.title.replace(/^(Accuracy of |Radiation |Consistency of |Performance of |Effective |Linearity of )/, '').replace(' from Tube Housing and Collimator', '').replace(' from Tube Housing', '');
 }
 
-function detailsForm(d, editable, modName) {
+// A test started from a machine keeps that machine's client and serial no. (the server keeps them too).
+const MACHINE_FIXED = new Set(['customerName', 'serialNo']);
+
+function detailsForm(d, editable, modName, equipmentId) {
   const ro = editable ? '' : ' readonly disabled';
-  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}>`;
+  const fixed = (k) => (equipmentId && editable && MACHINE_FIXED.has(k) ? ' readonly title="From the machine in the Equipment Register"' : '');
+  const input = (k, type = 'text', ph = '') => `<input data-detail="${k}" type="${type}" value="${esc(d[k] ?? '')}" maxlength="${LIMITS[k] || 120}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ro}${fixed(k)}>`;
   const req = ' <span class="req">*</span>';
   return DETAIL_FIELDS.map(([k, label, type = 'text', cls = '', ph = '', required]) => {
     if (type === 'equipment') {

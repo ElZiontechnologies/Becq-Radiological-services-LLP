@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -32,7 +33,8 @@ import tools.jackson.databind.JsonNode;
 @Validated
 public class ReportController {
 
-	public record CreateRequest(@NotNull Modality modality) {
+	/** A new test: of a type, or for a machine of the Equipment Register (its type is then the machine's). */
+	public record CreateRequest(Modality modality, @Positive Long equipmentId) {
 	}
 
 	public record SaveRequest(int rowVersion, @Valid @NotNull ReportDetails details, @NotNull JsonNode readings) {
@@ -87,7 +89,14 @@ public class ReportController {
 
 	@PostMapping
 	public ReportView create(@AuthenticationPrincipal SessionUser user, @Valid @RequestBody CreateRequest body) {
-		return service.create(user, body.modality());
+		return service.create(user, body.modality(), body.equipmentId());
+	}
+
+	/** A machine's two latest issued reports, for its QR code. Issued reports are open to every signed-in user. */
+	@GetMapping("/machine/{equipmentId}")
+	public QaReportService.MachineReports machineReports(@AuthenticationPrincipal SessionUser user,
+			@PathVariable @Positive long equipmentId) {
+		return service.machineReports(user, equipmentId, 2);
 	}
 
 	@GetMapping("/{id}")

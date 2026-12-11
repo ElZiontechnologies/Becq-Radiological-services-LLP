@@ -1,6 +1,7 @@
 package com.becq.qamanager.crm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,6 +22,34 @@ import org.springframework.http.HttpStatus;
 class ClientModuleTest extends CrmIntegrationTest {
 
 	private static final String GSTIN = "33AABCK1234F1Z6";
+
+	@Test
+	void theOfficeCanAddItsOwnFolder() {
+		jdbc.sql("DELETE FROM client_folder WHERE name = 'Veterinary'").update();
+		String code = (String) clients.addFolder("  Veterinary ", "Animal care", admin).get("code");
+		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("code", code).containsEntry("name", "Veterinary"));
+		assertThatThrownBy(() -> clients.addFolder("veterinary", "", admin)).hasMessageContaining("already");
+		assertThatThrownBy(() -> clients.addFolder("Another", "", viewer)).isInstanceOf(RuntimeException.class);
+
+		jdbc.sql("""
+				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code)
+				VALUES ('FLD-T1', 'Folder Test', 'folder test', :type, 'Chennai', 'Tamil Nadu', '33')""")
+			.param("type", code).update();
+		assertThat(clients.folders(admin)).anySatisfy(
+				(f) -> assertThat(f).containsEntry("code", code).containsEntry("clients", 1L).containsEntry("machines", 0L));
+		clients.renameFolder(code, "Veterinary", "Pet hospitals", admin);
+		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("subtitle", "Pet hospitals"));
+		// The folders that came with the app can be renamed too; put back as the other tests expect it.
+		clients.renameFolder("LAB", "Labs", "", admin);
+		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("code", "LAB").containsEntry("name", "Labs"));
+		clients.renameFolder("LAB", "Lab", "", admin);
+		assertThatThrownBy(() -> clients.deleteFolder(code, null, admin)).hasMessageContaining("move");
+		assertThatThrownBy(() -> clients.deleteFolder(code, "LAB", viewer)).isInstanceOf(RuntimeException.class);
+		clients.deleteFolder(code, "LAB", admin);
+		assertThat(jdbc.sql("SELECT type FROM client WHERE client_code = 'FLD-T1'").query(String.class).single())
+			.isEqualTo("LAB");
+		jdbc.sql("DELETE FROM client WHERE client_code = 'FLD-T1'").update();
+	}
 
 	@Test
 	void codesCountUp() {

@@ -96,7 +96,12 @@ public class CompanySettings {
 			.param("upi", text(f.upiId(), 80, "upiId"))
 			.update();
 		put("company_state_code", stateCode);
-		put("qa_frequency_months", String.valueOf(positive(f.qaFrequencyMonths(), 1, 120, "qaFrequencyMonths")));
+		int frequency = positive(f.qaFrequencyMonths(), 1, 60, "qaFrequencyMonths");
+		put("qa_frequency_months", String.valueOf(frequency));
+		// Report settings shows the same "Periodic QA frequency"; both pages edit one value.
+		jdbc.sql("UPDATE report_settings SET qa_frequency_months = :months, updated_at = now() WHERE id = 1")
+			.param("months", frequency)
+			.update();
 		put("due_soon_days", String.valueOf(positive(f.dueSoonDays(), 1, 365, "dueSoonDays")));
 		put("public_base_url", baseUrl);
 		activity.record(me, "Updated company settings");

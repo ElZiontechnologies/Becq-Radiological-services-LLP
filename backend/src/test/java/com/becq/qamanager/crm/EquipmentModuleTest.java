@@ -89,12 +89,27 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void changingFrequencyMovesTheDueDate() {
+	void theDueDateFollowsTheSettingsFrequencyNotTheForm() {
 		long client = client("KG Hospital");
 		long id = machine(client, "A1", "2025-01-01");
 		equipment.update(id, new EquipmentForm(client, null, "C_ARM", null, null, "A1", null, null, null, null, null, null,
 				null, null, null, null, null, 12, null), admin);
-		assertThat(equipment.get(id)).containsEntry("nextDueDate", "2025-12-31").containsEntry("dueStatus", "OVERDUE");
+		assertThat(equipment.get(id)).containsEntry("qaFrequencyMonths", 24).containsEntry("nextDueDate", "2026-12-31");
+	}
+
+	@Test
+	void aNewQaResultUsesTheSettingsFrequencyOfThatTime() {
+		long client = client("KG Hospital");
+		long id = machine(client, "A1", "2025-01-01");
+		jdbc.sql("UPDATE app_setting SET value = '12' WHERE key = 'qa_frequency_months'").update();
+		try {
+			equipment.applyQaResult(id, LocalDate.parse("2025-06-01"), "PASS", admin);
+			assertThat(equipment.get(id)).containsEntry("qaFrequencyMonths", 12).containsEntry("lastQaDate", "2025-06-01")
+				.containsEntry("nextDueDate", "2026-05-31");
+		}
+		finally {
+			jdbc.sql("UPDATE app_setting SET value = '24' WHERE key = 'qa_frequency_months'").update();
+		}
 	}
 
 	@Test

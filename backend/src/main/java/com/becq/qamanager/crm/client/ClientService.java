@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,6 +23,7 @@ import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClientService {
 
-	private static final Set<String> TYPES = Set.of("HOSPITAL", "DIAGNOSTIC_CENTRE", "DENTAL_CLINIC", "LAB", "OTHER");
 	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
 
 	/** One row per client with its machine counts; health: RED any overdue, AMBER any due soon or untested. */
@@ -89,8 +91,28 @@ public class ClientService {
 			List<Map<String, Object>> items = rows(q, type, city, active, health, p.limit(), p.offset());
 			// Only there to sort by.
 			items.forEach(row -> row.remove("name_norm"));
+			addDueMachines(items);
 			return items;
 		});
+	}
+
+	/** Which machines of each listed client need QA: overdue, due soon or never tested, the most urgent first. */
+	private void addDueMachines(List<Map<String, Object>> items) {
+		if (items.isEmpty()) {
+			return;
+		}
+		List<Map<String, Object>> due = dates.bind(jdbc.sql("""
+				SELECT client_id AS "clientId", modality, make, model, serial_no AS "serialNo",
+				       next_due_date AS "nextDueDate"
+				FROM equipment
+				WHERE client_id IN (:ids) AND status <> 'DECOMMISSIONED'
+				  AND (next_due_date IS NULL OR next_due_date <= :soon)
+				ORDER BY next_due_date NULLS LAST, id"""))
+			.param("ids", items.stream().map((row) -> row.get("id")).toList())
+			.query(JsonRow.MAPPER)
+			.list();
+		items.forEach((row) -> row.put("dueMachines",
+				due.stream().filter((machine) -> machine.get("clientId").equals(row.get("id"))).toList()));
 	}
 
 	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {
@@ -217,6 +239,7 @@ public class ClientService {
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		Valid form = validate(raw);
+		requireFolder(form.type());
 		refuseDuplicate(form, 0);
 		String code = numbers.next("CLIENT", dates.today());
 		long id = bind(jdbc.sql("""
@@ -240,6 +263,7 @@ public class ClientService {
 		Access.require(user, Access.CLIENT_EDIT);
 		lock(id);
 		Valid form = validate(raw);
+		requireFolder(form.type());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
 				UPDATE client SET name = :name, name_norm = :nameNorm, type = :type, phone = :phone, email = :email,
@@ -341,12 +365,110 @@ public class ClientService {
 			List<ClientForm.Contact> contacts) {
 	}
 
+	/* ---------- Folders: the client types, and those the office adds ---------- */
+
+	public List<Map<String, Object>> folders(SessionUser user) {
+		boolean admin = "ADMIN".equals(user.role());
+		return dates.bind(jdbc.sql("""
+				SELECT f.code, f.name, f.subtitle, count(DISTINCT c.id) AS "clients", count(e.id) AS "machines",
+				""" + SharedSql.DUE_COUNTS + """
+				     , :admin AS "canDelete"
+				FROM client_folder f
+				LEFT JOIN client c ON c.type = f.code
+				LEFT JOIN equipment e ON e.client_id = c.id AND
+				""" + SharedSql.VISITED + """
+				GROUP BY f.id
+				ORDER BY f.id"""))
+			.param("admin", admin)
+			.query(JsonRow.MAPPER)
+			.list();
+	}
+
+	@Transactional
+	public Map<String, Object> addFolder(String raw, String second, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		String name = Checks.collapseSpaces(Checks.required(raw, 40, "name", "Folder name"));
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE lower(name) = lower(:name)")
+			.param("name", name)
+			.query(Integer.class)
+			.single() > 0) {
+			throw ApiException.invalid("name", "There is already a folder called " + name);
+		}
+		String subtitle = second == null ? "" : Checks.collapseSpaces(second);
+		if (subtitle.length() > 60) {
+			throw ApiException.invalid("subtitle", "Keep the sub name under 61 characters");
+		}
+		String code = "F" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+		jdbc.sql("INSERT INTO client_folder (code, name, subtitle) VALUES (:code, :name, :subtitle)")
+			.param("code", code)
+			.param("name", name)
+			.param("subtitle", subtitle)
+			.update();
+		return Map.of("code", code, "name", name);
+	}
+
+	/** Changes the name and sub name of a folder. */
+	@Transactional
+	public void renameFolder(String code, String raw, String second, SessionUser user) {
+		if (!"ADMIN".equals(user.role())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Only an administrator can rename a folder", null);
+		}
+		String name = Checks.collapseSpaces(Checks.required(raw, 40, "name", "Folder name"));
+		String subtitle = second == null ? "" : Checks.collapseSpaces(second);
+		if (subtitle.length() > 60) {
+			throw ApiException.invalid("subtitle", "Keep the sub name under 61 characters");
+		}
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE lower(name) = lower(:name) AND code <> :code")
+			.param("name", name)
+			.param("code", code)
+			.query(Integer.class)
+			.single() > 0) {
+			throw ApiException.invalid("name", "There is already a folder called " + name);
+		}
+		if (jdbc.sql("UPDATE client_folder SET name = :name, subtitle = :subtitle WHERE code = :code")
+			.param("name", name)
+			.param("subtitle", subtitle)
+			.param("code", code)
+			.update() == 0) {
+			throw ApiException.invalid("code", "Folder not found");
+		}
+	}
+
+	/** Removes a folder. Its clients are moved to another folder first; none is ever deleted. */
+	@Transactional
+	public void deleteFolder(String code, String moveTo, SessionUser user) {
+		if (!"ADMIN".equals(user.role())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Only an administrator can delete a folder", null);
+		}
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code").param("code", code).query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("code", "Folder not found");
+		}
+		int clients = jdbc.sql("SELECT count(*) FROM client WHERE type = :code").param("code", code).query(Integer.class)
+			.single();
+		if (clients > 0) {
+			if (moveTo == null || moveTo.isBlank() || code.equals(moveTo)) {
+				throw ApiException.invalid("moveTo", "Choose the folder to move the clients to");
+			}
+			requireFolder(moveTo);
+			jdbc.sql("UPDATE client SET type = :to WHERE type = :code").param("to", moveTo).param("code", code).update();
+		}
+		jdbc.sql("DELETE FROM client_folder WHERE code = :code").param("code", code).update();
+	}
+
+	private void requireFolder(String code) {
+		if (jdbc.sql("SELECT count(*) FROM client_folder WHERE code = :code").param("code", code).query(Integer.class)
+			.single() == 0) {
+			throw ApiException.invalid("type", "Choose a valid type");
+		}
+	}
+
 	private static Valid validate(ClientForm form) {
 		String name = Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name"));
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
-		String type = Checks.oneOf(TYPES, form.type(), "type", "Type");
+		String type = Checks.required(form.type(), 20, "type", "Type");
 		String city = Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City"));
 		String stateName = Checks.required(form.state(), 60, "state", "State");
 		IndianStates.State state = IndianStates.byName(stateName)

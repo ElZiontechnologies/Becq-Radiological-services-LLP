@@ -45,7 +45,10 @@ public class RenewalPlanner {
 				       e.next_due_date - CAST(:today AS date) AS "daysLeft",
 				       c.id AS "clientId", c.name AS "clientName", c.city AS "clientCity",
 				       o.id AS "openRequestId", o.request_no AS "openRequest", o.status AS "openStatus",
-				       ov.id AS "visitId", ov.visit_date AS "visitDate",
+				       ov.id AS "visitId", ov.visit_date AS "visitDate", lu.ulr_no AS "ulrNo",
+				       -- Who the reminder goes to, as on the ULR page: the primary contact, else the client's number / mail.
+				       k.name AS "contactName", COALESCE(NULLIF(k.phone, ''), c.phone) AS "contactPhone",
+				       COALESCE(NULLIF(k.email, ''), c.email) AS "contactEmail",
 				       count(*) OVER () AS total
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
@@ -58,6 +61,14 @@ public class RenewalPlanner {
 				    ORDER BY r.id
 				    LIMIT 1) o ON TRUE
 				LEFT JOIN visit ov ON ov.request_id = o.id AND ov.cancelled_at IS NULL
+				-- The ULR number of the machine's last QA report.
+				LEFT JOIN LATERAL (
+				    SELECT i.ulr_no
+				    FROM service_request_item i
+				    WHERE i.equipment_id = e.id AND i.service_type = 'QA_TEST' AND i.ulr_no IS NOT NULL
+				    ORDER BY i.report_date DESC NULLS LAST, i.id DESC
+				    LIMIT 1) lu ON TRUE
+				LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date <= :until
 				ORDER BY lower(btrim(c.city)), e.next_due_date, e.id
 				LIMIT :limit""")

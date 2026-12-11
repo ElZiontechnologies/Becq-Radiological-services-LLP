@@ -1,0 +1,24 @@
+/* The search box that opens under a long dropdown when you type (js/select-search.js). */
+.ss-pop {
+  position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  max-height: min(340px, 60vh); border: 1px solid var(--hair, #e4e4e7); border-radius: 12px; background: #fff;
+  box-shadow: var(--float, 0 12px 32px rgb(0 0 0 / 14%)); color: var(--fg, #18181b); font-size: 13.5px;
+  transform-origin: top; animation: ss-in .16s cubic-bezier(.32, .72, 0, 1);
+}
+@keyframes ss-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.ss-pop .ss-input {
+  width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line, #e4e4e7); border-radius: 8px;
+  background: #fff; color: inherit; font: inherit; outline: none;
+}
+.ss-pop .ss-input:focus { border-color: var(--accent, #12855c); box-shadow: 0 0 0 3px rgb(18 133 92 / 12%); }
+.ss-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.ss-list li { padding: 7px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-list li.on { background: #f2f2f4; }
+.ss-list li[aria-selected="true"] { font-weight: 600; }
+.ss-list li.ss-none { color: var(--mut, #71717a); cursor: default; }
+@media (prefers-reduced-motion: reduce) { .ss-pop { animation: none; } }
+
+html[data-theme="dark"] .ss-pop { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); color: var(--t-ink, #f4f4f5); }
+html[data-theme="dark"] .ss-pop .ss-input { background: #0f0f10; border-color: #2e2e32; }
+html[data-theme="dark"] .ss-pop .ss-input:focus { border-color: var(--t-green, #3fae82); box-shadow: 0 0 0 3px rgb(255 255 255 / 10%); }
+html[data-theme="dark"] .ss-list li.on { background: #26262a; }

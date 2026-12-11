@@ -508,17 +508,24 @@ public class EquipmentService {
 		boolean newest = stored.lastQaDate() == null || testDate.isAfter(stored.lastQaDate());
 		if (movesDueDate && newest) {
 			jdbc.sql("""
-					UPDATE equipment SET last_qa_date = :testDate, next_due_date = :nextDue,
+					UPDATE equipment SET last_qa_date = :testDate, next_due_date = :nextDue, qa_frequency_months = :months,
 					    updated_by = :userId, updated_at = now()
 					WHERE id = :id""")
 				.param("testDate", testDate)
-				.param("nextDue", DueCalculator.nextDue(testDate, stored.frequency()))
+				// The due period is always Settings' "Periodic QA frequency", whatever the machine was registered with.
+				.param("nextDue", DueCalculator.nextDue(testDate, settings.qaFrequencyMonths()))
+				.param("months", settings.qaFrequencyMonths())
 				.param("userId", user.id())
 				.param("id", equipmentId)
 				.update();
 		}
 		audit.record(user, "QA_RESULT", CrmAudit.EQUIPMENT, equipmentId,
 				Map.of("result", overallResult, "testDate", testDate.toString()));
+	}
+
+	/** Settings' "Periodic QA frequency (months)": every next due date is worked out with it. */
+	public int qaFrequencyMonths() {
+		return settings.qaFrequencyMonths();
 	}
 
 	/* ---------- Rules ---------- */
@@ -544,10 +551,8 @@ public class EquipmentService {
 		if (licence == null && (aerbStatus.equals("REGISTRATION") || aerbStatus.equals("LICENCE"))) {
 			throw ApiException.invalid("licenceRegNo", "Licence / registration number is required for this AERB status");
 		}
-		int frequency = form.qaFrequencyMonths() == null ? settings.qaFrequencyMonths() : form.qaFrequencyMonths();
-		if (frequency < 1 || frequency > 60) {
-			throw ApiException.invalid("qaFrequencyMonths", "QA frequency must be between 1 and 60 months");
-		}
+		// Every machine follows Settings' "Periodic QA frequency"; a frequency sent with the form is not used.
+		int frequency = settings.qaFrequencyMonths();
 		past(form.installationDate(), "installationDate", "Installation date");
 		String status = form.status() == null ? "IN_SERVICE" : Checks.oneOf(WORKING, form.status(), "status", "Status");
 		if (form.siteId() != null) {

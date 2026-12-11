@@ -36,6 +36,12 @@ public class ReportSettingsRepository {
 				WHERE id = 1""")
 			.paramSource(s)
 			.update();
+		// Company profile shows the same "Periodic QA frequency"; both pages edit one value, which sets every due date.
+		jdbc.sql("""
+				INSERT INTO app_setting (key, value) VALUES ('qa_frequency_months', :months)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""")
+			.param("months", String.valueOf(s.qaFrequencyMonths()))
+			.update();
 	}
 
 	/** Takes the next ULR. The row stays locked until the transaction ends, so ULRs are never duplicated or skipped. */

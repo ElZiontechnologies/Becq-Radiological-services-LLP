@@ -43,13 +43,24 @@ public class AuthorisationService {
 		}
 	}
 
-	private static final String SELECT = """
-			SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
-			       f.original_name, a.srf_file_id, sf.original_name AS srf_name, a.remarks
+	/** A ULR number is longer than a certificate number typed by hand; the column holds 60. */
+	static final int MAX_ULR_LENGTH = 60;
+
+	private static final String FROM = """
 			FROM becq_authorisation a
 			LEFT JOIN stored_file f ON f.id = a.file_id
 			LEFT JOIN stored_file sf ON sf.id = a.srf_file_id
+			LEFT JOIN client c ON c.id = a.client_id
+			LEFT JOIN equipment e ON e.id = a.equipment_id
 			""";
+
+	private static final String SELECT = """
+			SELECT a.id, a.authorisation_type, a.certificate_no, a.valid_from, a.valid_until, a.file_id,
+			       f.original_name, a.srf_file_id, sf.original_name AS srf_name, a.remarks,
+			       a.client_id, c.name AS client_name, a.equipment_id,
+			       concat_ws(' · ', nullif(concat_ws(' ', e.make, e.model), ''), 'S/N ' || e.serial_no) AS machine,
+			       a.request_item_id, a.srf_no, a.ulr_no
+			""" + FROM;
 
 	private final JdbcClient jdbc;
 	private final FileStorageService files;
@@ -63,11 +74,12 @@ public class AuthorisationService {
 		this.today = today;
 	}
 
-	/** The certificates, or those whose number, type or remarks contain the search text. */
+	/** The certificates, or those whose number, type, remarks, hospital or SRF number contain the search text. */
 	public Paged<Authorisation> list(int wanted, String search) {
 		String where = " WHERE (:all OR a.certificate_no ILIKE :like OR replace(a.authorisation_type, '_', ' ') ILIKE :like"
-				+ " OR coalesce(a.remarks, '') ILIKE :like)";
-		long total = jdbc.sql("SELECT count(*) FROM becq_authorisation a" + where)
+				+ " OR coalesce(a.remarks, '') ILIKE :like OR coalesce(c.name, '') ILIKE :like"
+				+ " OR coalesce(a.srf_no, '') ILIKE :like OR coalesce(e.serial_no, '') ILIKE :like)";
+		long total = jdbc.sql("SELECT count(*) " + FROM + where)
 			.param("all", Like.blank(search))
 			.param("like", Like.containing(search))
 			.query(Long.class)
@@ -95,33 +107,150 @@ public class AuthorisationService {
 				rs.getObject("valid_from", LocalDate.class), until, rs.getObject("file_id", Long.class),
 				rs.getString("original_name"), rs.getObject("srf_file_id", Long.class), rs.getString("srf_name"),
 				rs.getString("remarks"), ValidityStatus.of(until, now, ALERT_DAYS),
-				ChronoUnit.DAYS.between(now, until));
+				ChronoUnit.DAYS.between(now, until), rs.getObject("client_id", Long.class), rs.getString("client_name"),
+				rs.getObject("equipment_id", Long.class), rs.getString("machine"),
+				rs.getObject("request_item_id", Long.class), rs.getString("srf_no"), rs.getString("ulr_no"));
 	}
 
-	@Transactional
+	/** A certificate without a machine, as the form was before V37. */
 	public Authorisation create(AuthorisationForm form, MultipartFile file, MultipartFile srfFile, SessionUser user) {
-		Clean c = validate(form);
+		return create(form, null, file, srfFile, user);
+	}
+
+	/**
+	 * A new certificate. With a link it is for one machine: the hospital, machine and ULR are checked against each
+	 * other here, the machine's type is the certificate's type and the ULR number is its number.
+	 */
+	@Transactional
+	public Authorisation create(AuthorisationForm form, AuthorisationLink link, MultipartFile file, MultipartFile srfFile,
+			SessionUser user) {
+		Picked picked = link != null && link.present() ? pick(link) : null;
+		Clean c = picked == null ? validate(form)
+				: validate(new AuthorisationForm(picked.modality(), picked.ulrNo(), form.validFrom(), form.validUntil(),
+						form.remarks()), MAX_ULR_LENGTH);
+		if (picked != null && form.authorisationType() != null && !form.authorisationType().isBlank()
+				&& !picked.modality().equals(form.authorisationType().strip())) {
+			throw ComplianceException.invalid("authorisationType", "The machine is not of this type. Choose the machine again");
+		}
+		if (jdbc.sql("SELECT count(*) FROM becq_authorisation WHERE upper(certificate_no) = upper(:no)")
+			.param("no", c.no()).query(Long.class).single() > 0) {
+			throw ComplianceException.invalid(picked == null ? "certificateNo" : "requestItemId",
+					picked == null ? "There is already a certificate with this number"
+							: "A certificate is already saved for ULR " + c.no());
+		}
 		Long fileId = upload(file, user);
 		Long srfFileId = upload(srfFile, user);
 		long id = jdbc.sql("""
 				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until, file_id,
-				                                srf_file_id, remarks, created_by, updated_by)
-				VALUES (:type, :no, :from, :until, :file, :srf, :remarks, :user, :user) RETURNING id""")
+				                                srf_file_id, remarks, client_id, equipment_id, request_item_id, srf_no,
+				                                ulr_no, created_by, updated_by)
+				VALUES (:type, :no, :from, :until, :file, :srf, :remarks, :client, :equipment, :item, :srfNo, :ulr,
+				        :user, :user) RETURNING id""")
 			.param("type", c.type()).param("no", c.no()).param("from", form.validFrom())
 			.param("until", form.validUntil()).param("file", fileId, java.sql.Types.BIGINT)
 			.param("srf", srfFileId, java.sql.Types.BIGINT).param("remarks", c.remarks())
+			.param("client", picked == null ? null : picked.clientId(), java.sql.Types.BIGINT)
+			.param("equipment", picked == null ? null : picked.equipmentId(), java.sql.Types.BIGINT)
+			.param("item", picked == null ? null : picked.requestItemId(), java.sql.Types.BIGINT)
+			.param("srfNo", picked == null ? null : picked.srfNo(), java.sql.Types.VARCHAR)
+			.param("ulr", picked == null ? null : picked.ulrNo(), java.sql.Types.VARCHAR)
 			.param("user", user.id())
 			.query(Long.class).single();
-		audit.record(user.id(), "CREATED", "becq_authorisation", id, details(c, form, fileId, srfFileId));
+		Map<String, Object> d = details(c, form, fileId, srfFileId);
+		if (picked != null) {
+			d.put("clientId", picked.clientId());
+			d.put("equipmentId", picked.equipmentId());
+			d.put("requestItemId", picked.requestItemId());
+			d.put("srfNo", picked.srfNo());
+			d.put("ulrNo", picked.ulrNo());
+		}
+		audit.record(user.id(), "CREATED", "becq_authorisation", id, d);
 		return get(id);
 	}
 
+	/** The hospital, machine and ULR of a new certificate, as they are in the database now. */
+	record Picked(long clientId, long equipmentId, long requestItemId, String modality, String srfNo, String ulrNo) {
+	}
+
+	/**
+	 * Checks that the machine belongs to the hospital, that the ULR is that machine's, on a request that was not
+	 * cancelled, and that it is still open (its next QA date has not passed). Locks the request item so two saves
+	 * for the same ULR wait for each other.
+	 */
+	private Picked pick(AuthorisationLink link) {
+		if (link.clientId() == null) {
+			throw ComplianceException.invalid("clientId", "Choose the hospital");
+		}
+		if (link.equipmentId() == null) {
+			throw ComplianceException.invalid("equipmentId", "Choose the machine");
+		}
+		if (link.requestItemId() == null) {
+			throw ComplianceException.invalid("requestItemId", "This machine has no open ULR");
+		}
+		Map<String, Object> row = jdbc.sql("""
+				SELECT e.client_id, e.modality, e.status AS equipment_status, i.equipment_id, i.ulr_no,
+				       i.next_due_date, i.item_status, r.status AS request_status, r.request_no, cl.srf_no
+				FROM service_request_item i
+				JOIN service_request r ON r.id = i.request_id
+				JOIN equipment e ON e.id = i.equipment_id
+				JOIN client cl ON cl.id = e.client_id
+				WHERE i.id = :item
+				FOR UPDATE OF i""")
+			.param("item", link.requestItemId())
+			.query((rs, n) -> {
+				Map<String, Object> m = new LinkedHashMap<>();
+				m.put("clientId", rs.getLong("client_id"));
+				m.put("equipmentId", rs.getLong("equipment_id"));
+				m.put("modality", rs.getString("modality"));
+				m.put("equipmentStatus", rs.getString("equipment_status"));
+				m.put("ulrNo", rs.getString("ulr_no"));
+				m.put("nextDue", rs.getObject("next_due_date", LocalDate.class));
+				m.put("itemStatus", rs.getString("item_status"));
+				m.put("requestStatus", rs.getString("request_status"));
+				m.put("requestNo", rs.getString("request_no"));
+				m.put("clientSrf", rs.getString("srf_no"));
+				return m;
+			})
+			.optional()
+			.orElseThrow(() -> ComplianceException.invalid("requestItemId", "This ULR was not found. Choose the machine again"));
+		if (!link.equipmentId().equals(row.get("equipmentId"))) {
+			throw ComplianceException.invalid("requestItemId", "This ULR is not for the chosen machine. Choose the machine again");
+		}
+		if (!link.clientId().equals(row.get("clientId"))) {
+			throw ComplianceException.invalid("equipmentId", "This machine is not at the chosen hospital. Choose the machine again");
+		}
+		if ("DECOMMISSIONED".equals(row.get("equipmentStatus"))) {
+			throw ComplianceException.invalid("equipmentId", "This machine is decommissioned");
+		}
+		String ulr = trim((String) row.get("ulrNo"));
+		LocalDate nextDue = (LocalDate) row.get("nextDue");
+		if (ulr == null || "CANCELLED".equals(row.get("requestStatus")) || "NOT_TESTED".equals(row.get("itemStatus"))) {
+			throw ComplianceException.invalid("requestItemId", "This machine has no open ULR");
+		}
+		if (nextDue != null && nextDue.isBefore(today.date())) {
+			throw ComplianceException.invalid("requestItemId", "ULR " + ulr + " expired on " + nextDue + ". Choose an open ULR");
+		}
+		String srfNo = trim((String) row.get("requestNo"));
+		if (srfNo == null) {
+			srfNo = trim((String) row.get("clientSrf"));
+		}
+		return new Picked(link.clientId(), link.equipmentId(), link.requestItemId(), (String) row.get("modality"), srfNo,
+				ulr);
+	}
+
+	/**
+	 * Saves the dates, remarks and files. A certificate for a machine keeps its type, number (the ULR), hospital and
+	 * machine; one without a machine can change them as before.
+	 */
 	@Transactional
 	public Authorisation update(long id, AuthorisationForm form, MultipartFile file, MultipartFile srfFile,
 			SessionUser user) {
 		lock(id);
 		Authorisation existing = get(id);
-		Clean c = validate(form);
+		Clean c = existing.forMachine()
+				? validate(new AuthorisationForm(existing.authorisationType(), existing.certificateNo(), form.validFrom(),
+						form.validUntil(), form.remarks()), MAX_ULR_LENGTH)
+				: validate(form);
 		Long fileId = file != null && !file.isEmpty() ? upload(file, user) : existing.fileId();
 		Long srfFileId = srfFile != null && !srfFile.isEmpty() ? upload(srfFile, user) : existing.srfFileId();
 		jdbc.sql("""
@@ -223,6 +352,10 @@ public class AuthorisationService {
 
 	/** Package-private for tests. */
 	static Clean validate(AuthorisationForm f) {
+		return validate(f, MAX_NUMBER_LENGTH);
+	}
+
+	private static Clean validate(AuthorisationForm f, int maxNumberLength) {
 		String type = trim(f.authorisationType());
 		String no = trim(f.certificateNo());
 		String remarks = trim(f.remarks());
@@ -232,8 +365,8 @@ public class AuthorisationService {
 		if (no == null) {
 			throw ComplianceException.invalid("certificateNo", "Enter the certificate number");
 		}
-		if (no.length() > MAX_NUMBER_LENGTH) {
-			throw ComplianceException.invalid("certificateNo", "Use at most " + MAX_NUMBER_LENGTH + " characters");
+		if (no.length() > maxNumberLength) {
+			throw ComplianceException.invalid("certificateNo", "Use at most " + maxNumberLength + " characters");
 		}
 		if (f.validFrom() == null) {
 			throw ComplianceException.invalid("validFrom", "Enter the valid-from date");

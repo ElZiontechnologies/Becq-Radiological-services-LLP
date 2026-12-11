@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
  * @param settings    the settings it was issued with, or the current settings while it is not issued
  * @param nextDueDate test date + the QA frequency − 1 day
  * @param actions     what the signed-in user may do with it
+ * @param equipmentId the Equipment Register machine it is for, when it was started from one
  */
 public record ReportView(
 		long id,
@@ -41,7 +42,8 @@ public record ReportView(
 		Instant updatedAt,
 		int rowVersion,
 		ReportSettings settings,
-		Actions actions) {
+		Actions actions,
+		Long equipmentId) {
 
 	/** {@code edit} covers saving, deleting and submitting; {@code review} covers returning and authorising. */
 	public record Actions(boolean edit, boolean review, boolean amend, boolean elora) {

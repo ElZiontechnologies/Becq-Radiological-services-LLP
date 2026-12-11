@@ -1,28 +1,12 @@
-/* Send Request Form. Uses the theme's own colours (--t-*), which dark.css swaps, so light and dark both follow the other pages. */
-.srf-form { display: flex; flex-direction: column; gap: 16px; }
-.srf-card {
-  display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 14px;
-  background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); color: var(--t-ink);
-}
-.srf-card h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--t-green); letter-spacing: -.01em; }
-.srf-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.srf-card.srf-two { background: var(--t-card); }
-.srf-card .f { margin: 0; }
-.srf-card .hint, .srf-card .sub { color: var(--t-mute); }
-.srf-card :is(input:not([type=checkbox]), select, textarea) {
-  background: var(--t-card); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 10px;
-}
-.srf-card :is(input:not([type=checkbox]), select, textarea):focus { border-color: var(--t-green); box-shadow: 0 0 0 3px var(--t-green-soft); outline: none; }
-.srf-card :is(input, textarea):disabled { background: var(--t-hover); color: var(--t-mute); }
-.srf-card input::placeholder { color: var(--t-faint); }
+/* Service Request. Lists and forms use the shared styles (crm.css); only the machine table and the capability grid are its own. */
 .srf-eq input { width: 100%; min-width: 120px; }
-.srf-card .tbl-wrap { box-shadow: none; }
-.srf-card > .btn { align-self: flex-start; }
-.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
-.srf-cap > div { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--t-line-2); border-radius: 10px; background: var(--t-hover); }
-
-/* The page the client opens from the link */
-.srf-sign { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
-.srf-sign-doc iframe { width: 100%; height: 78vh; border: 1px solid var(--t-line); border-radius: 10px; background: #fff; }
-.srf-sign-form button.btn { align-self: flex-start; }
-@media (max-width: 900px) { .srf-sign { grid-template-columns: 1fr; } .srf-sign-doc iframe { height: 60vh; } }
+.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.srf-cap > div { display: grid; gap: 6px; align-content: start; }
+.crm-form .wide { grid-column: 1 / -1; min-width: 0; }
+/* The client's signed copy: the files, each opened in a popup. */
+.srf-reply { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.srf-file { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--pri); cursor: pointer; font: inherit; text-align: left; }
+.srf-file:hover b { text-decoration: underline; }
+/* An SRF number reads as a link wherever it is listed, the dashboard included. */
+#view .srf-no, .dash .rq-title b.srf-no { flex: none; color: #2563eb; }
+html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b.srf-no { color: #60a5fa; }

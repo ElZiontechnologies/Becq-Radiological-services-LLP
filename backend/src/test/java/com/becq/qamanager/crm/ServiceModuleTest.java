@@ -40,6 +40,8 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		long kg = client("KG Hospital");
 		Map<String, Object> first = requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
 		assertThat(first).containsEntry("requestNo", "BRS/26/RN/0001");
+		// The client list names the machine that needs QA.
+		assertThat(clients.list("KG Hospital", null, null, null, null, 1).get("items").toString()).contains("dueMachines", "A1");
 		long other = client("Other Hospital");
 		ServiceRequestForm lastYear = new ServiceRequestForm(other, LocalDate.of(2025, 12, 31), "URGENT", null,
 				List.of(new ServiceRequestForm.Item(machine(other, "B1", null), "QA_TEST")));

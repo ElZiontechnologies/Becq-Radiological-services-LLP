@@ -35,6 +35,54 @@
 
 .co-form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; box-shadow: var(--sh); }
 
+/* Add certificate for a machine: client search, the machines of a type, and the machine's SRF and open ULRs */
+.co-dialog:has(.co-form-wide) { width: min(760px, calc(100vw - 32px)); }
+.co-client-pick { position: relative; }
+.co-client-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; display: grid; max-height: 260px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 18px 36px -16px rgb(24 24 27 / 35%); }
+.co-client-list[hidden] { display: none; }
+.co-client-list button { display: grid; gap: 1px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.co-client-list button:hover, .co-client-list button:focus-visible { background: #f4f4f5; outline: none; }
+.co-client-list button span, .co-client-chosen span { color: var(--mut); font-size: 12px; }
+.co-client-none { padding: 10px; }
+.co-client-chosen { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafafa; }
+.co-client-chosen[hidden] { display: none; }
+.co-client-chosen > div { display: grid; gap: 1px; }
+
+.co-machines { display: grid; gap: 8px; max-height: 300px; overflow-y: auto; padding: 2px; }
+.co-form label:is(.co-machine, .co-ulr) { display: flex; margin: 0; font-weight: 400; }
+.co-ulr-no { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.co-machine, .co-ulr { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.co-machine:hover, .co-ulr:hover { border-color: #a1a1aa; }
+.co-machine:has(input:checked), .co-ulr:has(input:checked) { border-color: #18181b; background: #fafafa; box-shadow: 0 0 0 1px #18181b; }
+.co-machine input, .co-ulr input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #18181b; box-shadow: none; }
+.co-machine-body { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.co-machine-body b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-machine .co-badge { flex: none; }
+
+.co-ulr-box { display: grid; gap: 8px; padding: 12px; border: 1px dashed #d4d4d8; border-radius: 12px; animation: pop .25s var(--ease); }
+.co-ulr-box[hidden] { display: none; }
+.co-ulr-head, .co-fixed { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.co-ulr-head > div, .co-fixed > div { display: grid; gap: 2px; min-width: 0; }
+.co-ulr-head span, .co-fixed span { color: var(--mut); font-size: 12px; }
+.co-ulr-head b, .co-fixed b { overflow-wrap: anywhere; }
+.co-fixed { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fafafa; }
+.co-ulrs { display: grid; gap: 6px; }
+.co-ulr > span { display: grid; gap: 2px; }
+.co-ulr em { padding: 1px 7px; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 11px; font-style: normal; font-weight: 600; }
+.co-ulr.done { cursor: not-allowed; opacity: .6; }
+.co-ulr-none { padding: 10px 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 13px; }
+
+html[data-theme="dark"] .co-client-list { border-color: #27272a; background: #18181b; box-shadow: 0 18px 36px -16px rgb(0 0 0 / 80%); }
+html[data-theme="dark"] .co-client-list button:hover, html[data-theme="dark"] .co-client-list button:focus-visible { background: #27272a; }
+html[data-theme="dark"] :is(.co-client-chosen, .co-fixed) { border-color: #27272a; background: #141416; }
+html[data-theme="dark"] :is(.co-machine, .co-ulr) { border-color: #27272a; background: #141416; }
+html[data-theme="dark"] :is(.co-machine, .co-ulr):hover { border-color: #52525b; }
+html[data-theme="dark"] :is(.co-machine, .co-ulr):has(input:checked) { border-color: #f4f4f5; background: #1c1c1f; box-shadow: 0 0 0 1px #f4f4f5; }
+html[data-theme="dark"] :is(.co-machine, .co-ulr) input { accent-color: #f4f4f5; }
+html[data-theme="dark"] .co-ulr-box { border-color: #3f3f46; }
+html[data-theme="dark"] .co-ulr em { background: #15372a; color: #7fd8ad; }
+html[data-theme="dark"] .co-ulr-none { background: #3a1d1b; color: #f2a19a; }
+
 /* Uploaded file in a table */
 .co-file-actions { display: flex; gap: 6px; }
 .co-download { text-decoration: none; color: var(--pri); }
@@ -58,7 +106,7 @@
   .fit-list .tbl :is(th, td) { padding-left: 9px; padding-right: 9px; }
   .fit-list .tbl th, .fit-list .tbl td.num, .fit-list .vault-secret, .fit-list .co-file-actions, .fit-list .co-badge { overflow-wrap: normal; }
   .fit-list .tbl td.num, .fit-list .tbl .btn { white-space: nowrap; }
-  .fit-list.wide-list .tbl th:first-child { white-space: nowrap; }
+  .fit-list.wide-list .tbl :is(th:first-child, th.row-tick + th) { white-space: nowrap; }
 }
 
 /* Under a table that grows: how many are shown, and Show more in the middle */

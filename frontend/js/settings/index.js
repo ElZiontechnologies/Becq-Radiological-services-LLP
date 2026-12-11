@@ -56,7 +56,7 @@ async function company(host) {
       ${field('upiId', 'UPI ID', input('upiId', val(c, 'upiId'), 'maxlength="80"'))}
     </fieldset>
     <fieldset><legend>QA defaults</legend>
-      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="120"'), { required: true })}
+      ${field('qaFrequencyMonths', 'Periodic QA frequency (months)', input('qaFrequencyMonths', val(c, 'qaFrequencyMonths'), 'type="number" min="1" max="60"'), { required: true })}
       ${field('dueSoonDays', 'Show "due soon" within (days)', input('dueSoonDays', val(c, 'dueSoonDays'), 'type="number" min="1" max="365"'), { required: true })}
       ${field('publicBaseUrl', 'Site address for QR codes', input('publicBaseUrl', val(c, 'publicBaseUrl'), 'maxlength="300" placeholder="https://qa.becq.in"'), { hint: 'Equipment QR codes open this address' })}
     </fieldset>
@@ -88,11 +88,12 @@ async function users(host, me) {
     : u.modules.length ? u.modules.map((k) => (opts.modules.find((m) => m.key === k) || { label: k }).label).join(', ') : 'Dashboard and My work only';
   host.innerHTML = `<div class="note">${esc('Administrators see everything. For everyone else, tick the modules they may open: the others are hidden and refused. Dashboard and Staff Management → My work are always available.')}</div>
     <div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add user</button></div>` +
-    table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', ''], list.map((u) => `<tr>
+    // The lists' table look (css/lists.css), without their buttons.
+    '<div class="wide-list vx-table">' + table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', 'Actions'], list.map((u) => `<tr>
       <td><b>${esc(u.name)}</b><div class="sub mono">${esc(u.username)}</div></td><td>${esc(roleName(u.role))}</td>
       <td class="sub">${esc(moduleNames(u))}</td><td>${esc(u.lastLoginAt ? fmtTime(u.lastLoginAt) : 'Never')}</td>
       <td>${u.active ? badge(u.locked ? 'Locked' : 'Active', u.locked ? 'amber' : 'green') : badge('Disabled', 'grey')}</td>
-      <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`));
+      <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`)) + '</div>';
   const reload = () => users(host, me);
   $('[data-add]', host).addEventListener('click', () => userDialog(null, opts, reload));
   $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
@@ -146,7 +147,7 @@ async function audit(host) {
     const r = await get(`/api/settings/audit?page=${page}&size=50${q ? '&q=' + encodeURIComponent(q) : ''}`);
     $('[data-count]', host).textContent = `${r.total} entr${r.total === 1 ? 'y' : 'ies'}`;
     $('[data-list]', host).innerHTML = r.items.length
-      ? table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td><td>${esc(x.user)}</td><td>${esc(x.action)}</td></tr>`)) +
+      ? '<div class="wide-list">' + table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td><td>${esc(x.user)}</td><td>${esc(x.action)}</td></tr>`)) + '</div>' +
         `<div class="pager">${page > 0 ? '<button class="btn sm" data-prev>Newer</button>' : ''}${(page + 1) * 50 < r.total ? '<button class="btn sm" data-next>Older</button>' : ''}</div>`
       : empty('No activity found.');
     const prev = $('[data-prev]', host); if (prev) prev.addEventListener('click', () => { page--; draw(); });
@@ -156,10 +157,38 @@ async function audit(host) {
   draw();
 }
 
-/* ---------- Security: the Credential Manager's authenticator and vault access ---------- */
+/* ---------- Security: the Credential Manager's authenticator and vault access, and the feedback form's sheet ---------- */
 
 function security(host) {
-  host.innerHTML = '<div data-authenticator></div><div data-access></div>';
+  host.innerHTML = '<div data-authenticator></div><div data-access></div><div data-feedback></div>';
   drawAuthenticator($('[data-authenticator]', host));
   drawAccess($('[data-access]', host));
+  drawFeedbackSheet($('[data-feedback]', host));
+}
+
+/** The Google Sheet the feedback form writes to; Client Feedback shows it. The server reads it once before saving. */
+async function drawFeedbackSheet(host) {
+  let saved;
+  try {
+    saved = await get('/api/feedback/link');
+  } catch (error) {
+    host.innerHTML = empty(error.message);
+    return;
+  }
+  host.innerHTML = `<section class="vault-card"><h3>Client feedback sheet</h3>
+    <form class="form" novalidate>
+      ${field('link', 'Responses sheet link', input('link', saved.link, 'maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…"'))}
+      <p class="set-inline"><button class="btn pri">${saved.connected ? 'Save' : 'Connect sheet'}</button>
+        ${saved.connected ? '<span class="sub">Connected</span>' : ''}</p>
+    </form></section>`;
+  const form = $('form', host);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('.btn.pri', form), async () => {
+      const { link } = formValues(form);
+      await put('/api/feedback/link', { link });
+      toast(link ? 'Feedback sheet connected' : 'Feedback sheet disconnected');
+      drawFeedbackSheet(host);
+    }, form);
+  });
 }

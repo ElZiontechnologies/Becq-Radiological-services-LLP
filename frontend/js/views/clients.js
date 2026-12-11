@@ -1,25 +1,26 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, NABH, STATES, ago, badge, busy, can, daysBetween, debounce, empty, esc, facts, field,
-  fmtDate, formValues, get, icon, input, modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
-  searchBox, select, table, textarea, toast, today, undoToast, warning
+  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, can, daysBetween, debounce, empty, esc, facts, field,
+  fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query,
+  searchBox, select, table, textarea, toast, today
 } from '../core.js';
 import { importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalTimeline } from './client-timeline.js';
-import { confirmDelete, download, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
+import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
-import { clientScan, qrBox } from '../qr.js';
-import { clientScanPage } from './scan.js';
+import { printStickers } from '../qr.js';
 import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell, wireBundles } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
+import { SHEETS, arrivedFrom, bySheetOrder, glassFolder, newFolder, wireGlassFolders } from './glass-folders.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
-  if (id === 'new') return load(box, () => formPage(box, null));
+  if (id === 'new') return load(box, () => formPage(box, null, q.get('type')));
   if (id === 'import') return importPage(box);
   if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
-  if (id && action === 'scan') return clientScanPage(box, id);
+  // Hospitals no longer carry a QR code (machines do); an old hospital sticker opens the hospital page.
+  if (id && action === 'scan') { location.replace(`#client-dashboard/${encodeURIComponent(id)}`); return undefined; }
   if (id) return load(box, () => clientPage(box, id));
   return listPage(box, q);
 }
@@ -33,16 +34,90 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
   .map(([label, key]) => [label, (c) => c[key]]);
 
+/* ---------- Types, as folders ---------- */
+
+/** A folder with clients asks where they go; the clients themselves are never deleted. */
+function deleteFolder(folder, folders, done) {
+  const others = Object.fromEntries(folders.filter((f) => f.code !== folder.code).map((f) => [f.code, f.name]));
+  modal({
+    title: `Delete folder ${folder.name}`, submit: 'Delete folder', danger: true,
+    body: folder.clients
+      ? `<p class="sub">It holds ${esc(plural(folder.clients, 'client'))}. They are moved, not deleted.</p>` +
+        field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true })
+      : '<p class="sub">The folder is empty.</p>',
+    onSubmit: async (v) => {
+      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: v.moveTo || '' });
+      toast('Folder deleted');
+      await done();
+    }
+  });
+}
+
+/**
+ * The first screen: only folders, as glass folders with their first clients as file sheets (worst QA health first).
+ * The full list of a folder's clients opens from the folder.
+ */
+async function folderPage(box, header) {
+  const folders = await loadFolders();
+  // "Other" is offered only while it still holds clients; new groups get their own names.
+  const shown = folders.filter((f) => f.code !== 'OTHER' || f.clients);
+  const firsts = await Promise.all(shown.map((f) => f.clients
+    ? get('/api/clients' + query({ type: f.code })).then((r) => r.items.sort(bySheetOrder).slice(0, SHEETS)).catch(() => [])
+    : []));
+  const again = () => folderPage(box, header);
+  box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
+    <div class="gfolders">${shown.map((f, i) =>
+    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${can.editClients() ? newFolder() : ''}</div>`;
+  $('.cd-find', box).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('[data-search]', box).value.trim();
+    if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
+  });
+  wireGlassFolders($('.gfolders', box), folders, {
+    newFolder: () => createFolder(box, header),
+    remove: (f) => deleteFolder(f, folders, again),
+    removeEmpty: async (f) => {
+      try {
+        await post(`/api/clients/folders/${encodeURIComponent(f.code)}/delete`, { moveTo: '' });
+        toast('Folder deleted');
+      } catch (error) {
+        toast(error.message, 'bad');
+      }
+      await again();
+    },
+    changed: again
+  });
+}
+
+function createFolder(box, header) {
+  modal({
+    title: 'New folder', submit: 'Create folder',
+    body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }) +
+      field('subtitle', 'Sub folder name', input('subtitle', '', 'maxlength="60" placeholder="e.g. Coimbatore district"')),
+    onSubmit: async (v) => {
+      await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
+      toast('Folder created. Choose it as the Type of a client to put the client in it');
+      await folderPage(box, header);
+    }
+  });
+}
+
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
-  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
+  const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
+  const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
   const edit = can.editClients();
-  box.innerHTML = pageHead('Client Dashboard', edit ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
-    `<div class="filters">
+  const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
+  const header = pageHead('Client Dashboard', edit ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
+  // The folders themselves need no New client button: it is inside each folder (··· → Add a client here).
+  if (!folder) return load(box, () => folderPage(box, pageHead('Client Dashboard')));
+  // Opened from its glass folder: the folder's table unfolds the first time it is drawn.
+  let arrive = arrivedFrom(folder);
+  box.innerHTML = header + `<p class="cd-open${arrive ? ' gf-arrive' : ''}"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
-      <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
+      <input type="hidden" data-f="type" value="${esc(state.type)}">
       ${listTools(can.exportClients(), { importHref: edit ? '#client-dashboard/import' : '' })}
-    </div><div data-list></div>`;
+    </div><div class="imp-inline" data-import-panel hidden></div><div data-list></div>`;
 
   const drawList = (list, r) => {
     if (!r.items.length) {
@@ -63,11 +138,12 @@ function listPage(box, q) {
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       <td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
-      <td class="nw center">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
+      <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         { icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` },
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         { icon: 'delete', label: 'Delete' }])}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
+    if (arrive) { $('.wide-list', list).classList.add('gf-arrive'); arrive = false; }
     resizableColumns(list, 'clients');
     if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
     onClick(list, '[data-copy]', async (b) => {
@@ -93,7 +169,7 @@ function listPage(box, q) {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
-    address: () => ({ ...state, active: '', page: state.page > 1 ? state.page : '' }),
+    address: () => ({ folder: state.type || 'ALL', q: state.q, active: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks.clear(),
     draw: drawList
   });
@@ -108,19 +184,32 @@ function listPage(box, q) {
       link.click();
     }
   });
+  // Upload from Excel opens here, inline, not on a page of its own.
+  const panel = $('[data-import-panel]', box);
+  const importItem = $('[data-import]', box);
+  if (importItem) importItem.addEventListener('click', (e) => {
+    e.preventDefault();
+    const pop = importItem.closest('.dt-pop');
+    if (pop) { pop.hidden = true; pop.previousElementSibling.setAttribute('aria-expanded', 'false'); }
+    openImport(panel, refresh);
+  });
 }
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
-/** How that date stands, as in the Equipment Register: overdue, due within 30 days, valid, or no QA yet. */
-const DUE_SOON_DAYS = 30;
+/** Which machines need QA, each with how it stands; the most urgent three, the rest counted. */
+const DUE_SHOWN = 3;
 const overdue = (c) => {
   if (!c.machines) return '–';
-  if (!c.earliestDue) return badge('No QA on record');
-  const days = daysBetween(today(), c.earliestDue);
-  if (days < 0) return badge(`Overdue ${plural(-days, 'day')}`, 'red');
-  if (days <= DUE_SOON_DAYS) return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
-  return badge('Valid', 'green');
+  if (!c.dueMachines.length) return badge('Valid', 'green');
+  const rows = c.dueMachines.slice(0, DUE_SHOWN).map((m) => {
+    const days = m.nextDueDate ? daysBetween(today(), m.nextDueDate) : null;
+    const [text, tone] = days === null ? ['No QA', 'grey'] : days < 0 ? [`Overdue ${plural(-days, 'day')}`, 'red']
+      : [days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber'];
+    return `<div class="cd-due-row" title="${esc(joined([m.make, m.model], ' '))}"><span><b>${esc(MODALITIES[m.modality] || m.modality)}</b><small>${esc(m.serialNo)}</small></span>${badge(text, tone)}</div>`;
+  }).join('');
+  const more = c.dueMachines.length - DUE_SHOWN;
+  return rows + (more > 0 ? `<a class="cd-more" href="#client-dashboard/${c.id}">+${more} more</a>` : '');
 };
 
 /** Copies a value and says so. True when it was copied. */
@@ -153,14 +242,28 @@ const CLIENT_SAMPLE = 'Hospital name\tType\tAddress\tCity\tDistrict\tState\tPinc
  * Clients from Excel, any layout: the columns are matched to our fields, Check runs every row through the client form's
  * own rules without saving, and clients that are already registered can be skipped or updated.
  */
+const IMPORT = {
+  kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
+  fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
+  hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
+  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
+};
+
+/** The import as a page of its own: only for an old link to #client-dashboard/import. */
 function importPage(box) {
   if (!allowed(box, can.editClients(), 'import clients')) return;
-  importWizard(box, {
-    kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
-    fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
-    hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
-    columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')]]
+  importWizard(box, IMPORT);
+}
+
+/** The import opened inline, above the list; Close or Done puts the list back, Done with the new clients in it. */
+function openImport(panel, refresh) {
+  const close = () => { panel.innerHTML = ''; panel.hidden = true; };
+  panel.hidden = false;
+  importWizard(panel, {
+    ...IMPORT, inline: true, done: { label: 'Done' }, onClose: close,
+    onDone: () => { close(); refresh(); }
   });
+  panel.scrollIntoView({ block: 'nearest' });
 }
 
 /* ---------- Form ---------- */
@@ -177,9 +280,9 @@ function profile(c, hasPrimary) {
   return { percent: Math.round(100 * (wanted.length - missing.length) / wanted.length), missing };
 }
 
-function formPage(box, client) {
+function formPage(box, client, folder) {
   if (!allowed(box, can.editClients(), 'change clients')) return;
-  const c = client || { type: 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const c = client || { type: folder || 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
   const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`
@@ -286,11 +389,11 @@ function formPage(box, client) {
       const body = { ...values, contacts: contacts() };
       return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
     },
-    done: (saved) => client ? 'Changes saved' : `Client ${saved.clientCode} added`
+    done: (saved) => client ? 'Changes saved' : `${saved.name} added`
   });
   const v = form.elements;
   studio(box, {
-    eyebrow: client ? client.clientCode : 'Client Dashboard',
+    eyebrow: 'Client Dashboard',
     title: client ? `Edit ${client.name}` : 'New client',
     back,
     side: $('.meter', form),
@@ -315,16 +418,19 @@ async function clientPage(box, id) {
   const p = profile(c, !!primary);
   const k = c.cards;
   const health = healthOf(k);
+  // A new request starts with the Service Request form (SRF) for this hospital; once its signed copy is verified,
+  // the SRF page offers the ULR form. View machines opens this hospital's machines in the Equipment Register.
   const actions = [
-    can.editRequests() && c.active ? `<a class="btn" href="#service/new?client=${c.id}">+ New request</a>` : '',
+    `<a class="btn" href="#equipment-register/hospital/${c.id}">View machines</a>`,
+    can.editRequests() && c.active ? `<a class="btn" href="#srf/new?client=${c.id}">+ New request</a>` : '',
     can.editEquipment() && c.active ? `<a class="btn" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
-    can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : '',
-    can.editClients() ? (c.active ? '<button class="btn" data-off>Mark inactive</button>' : '<button class="btn pri" data-on>Reactivate</button>') : ''
+    k.equipment ? '<button type="button" class="btn" data-stickers>Print QR stickers</button>' : '',
+    can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : ''
   ].join('');
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${esc(c.clientCode)}${c.srfNo ? ` · SRF ${esc(c.srfNo)}` : ''} · ${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
+    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
@@ -334,30 +440,28 @@ async function clientPage(box, id) {
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
-    '<div class="split"><div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
+    '<div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
-      `<div data-line></div></div>${qrBox(clientScan(c.id), `#client-dashboard/${c.id}/scan`)}</div>`;
+      '<div data-line></div></div>';
 
   wireBundles(box, bundles);
+  onClick(box, '[data-stickers]', (b) => machineStickers(b, c));
   hospitalTimeline($('[data-line]', box), c);
+}
 
-  const reload = () => { if (box.isConnected) load(box, () => clientPage(box, id)); };
-  onClick(box, '[data-off]', () => modal({
-    title: `Mark ${c.name} inactive`, submit: 'Mark inactive', danger: true,
-    body: '<p class="sub">It leaves the due lists and can\'t get new machines or requests. Its history stays.</p>' + (k.openRequests ? warning(`${plural(k.openRequests, 'request')} ${k.openRequests === 1 ? 'is' : 'are'} still open. Finish or cancel ${k.openRequests === 1 ? 'it' : 'them'} first.`) : '') + reasonField(300),
-    onSubmit: ({ reason }) => {
-      requireReason(reason, 5);
-      undoToast(`${c.name} marked inactive`, async (how) => {
-        await post(`/api/clients/${c.id}/deactivate`, { reason }, how);
-        reload();
-      });
-    }
-  }));
-  onClick(box, '[data-on]', (button) => busy(button, async () => {
-    await post(`/api/clients/${c.id}/reactivate`);
-    toast(`${c.name} is active again`);
-    reload();
-  }));
+/** QR stickers for every machine of the hospital that is still in use, on one sheet. */
+async function machineStickers(button, c) {
+  button.disabled = true;
+  try {
+    // Every page of the list, so a hospital with many machines gets all of its stickers.
+    const machines = (await fetchAll('/api/equipment', { clientId: c.id })).filter((m) => m.status !== 'DECOMMISSIONED');
+    if (machines.length) printStickers(machines);
+    else toast('No machines in use to print stickers for', 'bad');
+  } catch (error) {
+    toast(error.message, 'bad');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function nabhNote(c) {

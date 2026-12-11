@@ -14,12 +14,16 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** BECQ's invoice details, kept here until the Settings module exists. */
+/**
+ * BECQ's invoice details (name, address, GSTIN, PAN, bank). Settings is where they are entered: it saves them through
+ * PUT /api/accounts/profile. Accounts has no screen for them and only reads them for invoices, quotations and notes.
+ */
 @Service
 public class SetupService {
 
 	static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
 	private static final Pattern PAN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]$");
+	private static final Pattern IFSC = Pattern.compile("^[A-Z]{4}0[A-Z0-9]{6}$");
 
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
@@ -59,7 +63,6 @@ public class SetupService {
 			.orElse("33");
 	}
 
-	/** Saves the business details. The bank columns are left as they are: Settings owns them; invoices still read them through {@link #profile()}. */
 	@Transactional
 	public Map<String, Object> saveProfile(ProfileForm form, SessionUser user) {
 		AccountsAccess.requireManage(user);
@@ -77,9 +80,14 @@ public class SetupService {
 		if (pan != null && gstin != null && !gstin.substring(2, 12).equals(pan)) {
 			throw ApiException.invalid("pan", "PAN must match characters 3 to 12 of the GSTIN");
 		}
+		String ifsc = upper(Checks.text(form.bankIfsc(), 11, "bankIfsc", "IFSC"));
+		if (ifsc != null && !IFSC.matcher(ifsc).matches()) {
+			throw ApiException.invalid("bankIfsc", "IFSC must be 11 characters like SBIN0001234");
+		}
 		jdbc.sql("""
 				UPDATE accounts_profile SET company_name = :name, address = :address, phone = :phone, email = :email,
-				    gstin = :gstin, pan = :pan, updated_at = now()
+				    gstin = :gstin, pan = :pan, bank_name = :bankName, bank_account = :bankAccount, bank_ifsc = :ifsc,
+				    bank_branch = :branch, upi_id = :upi, updated_at = now()
 				WHERE id = 1""")
 			.param("name", orEmpty(Checks.text(form.companyName(), 160, "companyName", "Company name")))
 			.param("address", orEmpty(Checks.text(form.address(), 400, "address", "Address")))
@@ -87,6 +95,11 @@ public class SetupService {
 			.param("email", orEmpty(Checks.text(form.email(), 120, "email", "Email")))
 			.param("gstin", orEmpty(gstin))
 			.param("pan", orEmpty(pan))
+			.param("bankName", orEmpty(Checks.text(form.bankName(), 120, "bankName", "Bank name")))
+			.param("bankAccount", orEmpty(Checks.text(form.bankAccount(), 40, "bankAccount", "Account number")))
+			.param("ifsc", orEmpty(ifsc))
+			.param("branch", orEmpty(Checks.text(form.bankBranch(), 120, "bankBranch", "Branch")))
+			.param("upi", orEmpty(Checks.text(form.upiId(), 80, "upiId", "UPI ID")))
 			.update();
 		audit.record(user, "UPDATE", "ACCOUNTS_PROFILE", 1, Map.of());
 		return profile();

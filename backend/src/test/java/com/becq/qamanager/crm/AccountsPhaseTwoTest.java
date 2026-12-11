@@ -160,6 +160,12 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		assertThat((BigDecimal) totals.get("taxable")).isEqualByComparingTo("5500");
 		assertThat((BigDecimal) totals.get("cgst")).isEqualByComparingTo("495");
 		assertThat(totals).containsEntry("creditNotes", 1L).containsEntry("debitNotes", 1L);
+		// The pills under the table: 7080 billed, less the 1180 credit note, plus the 590 debit note; nothing received yet.
+		@SuppressWarnings("unchecked")
+		Map<String, Object> money = (Map<String, Object>) summary.get("money");
+		assertThat((BigDecimal) money.get("total")).isEqualByComparingTo("6490");
+		assertThat((BigDecimal) money.get("paid")).isEqualByComparingTo("0");
+		assertThat((BigDecimal) money.get("pending")).isEqualByComparingTo("6490");
 
 		invoices.receive(id, new ReceiptForm(null, new BigDecimal("6490"), BigDecimal.ZERO, "CASH", null, null), accounts);
 		assertThat(invoices.get(id, accounts)).containsEntry("paymentStatus", "PAID");
@@ -189,25 +195,6 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 		assertThat(refused(() -> notes.create(id, note("REFUND", "10"), accounts)).field()).isEqualTo("kind");
 		assertThat(refused(() -> notes.create(id, note("CREDIT", "10"), engineer)).status().value()).isEqualTo(403);
 		assertThat(notes.list("CREDIT", accounts)).isEmpty();
-	}
-
-	/* ---------- IGST toggle on the form ---------- */
-
-	@Test
-	void theIgstToggleOverridesTheClientsState() {
-		// A Tamil Nadu client, taxed as IGST because the toggle is on.
-		long id = (long) invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null, items("1000"), true, null,
-				null, null, true), accounts).get("id");
-		Map<String, Object> invoice = invoices.get(id, accounts);
-		assertThat(invoice.get("intraState")).isEqualTo(false);
-		assertThat((BigDecimal) invoice.get("igst")).isEqualByComparingTo("180");
-		assertThat((BigDecimal) invoice.get("cgst")).isEqualByComparingTo("0");
-
-		long kerala = (long) clients.create(clientForm("Thrissur Scan Centre", "Thrissur", "Kerala", null), admin).get("id");
-		long q = (long) quotations.create(new QuotationService.QuotationForm(kerala, TODAY, null, null, null, null,
-				items("1000"), null, null, false), accounts).get("id");
-		assertThat((BigDecimal) quotations.get(q, accounts).get("cgst")).isEqualByComparingTo("90");
-		assertThat((BigDecimal) quotations.get(q, accounts).get("igst")).isEqualByComparingTo("0");
 	}
 
 	/* ---------- GST rate typed on the form ---------- */

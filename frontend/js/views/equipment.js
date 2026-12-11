@@ -1,15 +1,15 @@
 /* Equipment Register: list, hospital view, due tracking, Excel import, form and the machine page. */
 import {
   $, $$, AERB, CLIENT_TYPES, EQUIPMENT_STATUS, MODALITIES, SERVICE_TYPES, badge, busy, can, debounce, dueBadge, empty, esc, facts, field, fmtDate, fmtMonth, get, icon,
-  input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, printHtml, put, query, reasonField, refuse, requireReason,
+  input, itemBadge, modal, modality, nextDue, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason,
   searchBox, select, table, timeline, toast, today, undoToast, warning
 } from '../core.js';
 import { importWizard } from './importer.js';
 import { EQUIPMENT_IMPORT_FIELDS } from '../import-fields.js';
 import { hospitalLink, initials, joined, mailLink, makeModel, primaryContact, rsoOf, telLink } from '../domain.js';
-import { machineScan, qrBox, qrSvg } from '../qr.js';
+import { machineScan, printStickers, qrBox, qrSvg } from '../qr.js';
 import { dayLabel, dayMs, mountSkyline } from '../widgets/skyline.js';
-import { machineScanPage } from './scan.js';
+import { machineReportsPage } from './scan.js';
 import {
   confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions
 } from './datatable.js';
@@ -27,8 +27,11 @@ export function equipmentPage(box, { params, query: q }) {
     const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
     formPage(box, null, client, settings.qaFrequencyMonths);
   });
-  if (id && action === 'edit') return load(box, async () => formPage(box, await get(`/api/equipment/${encodeURIComponent(id)}`), null));
-  if (id && action === 'scan') return machineScanPage(box, id);
+  if (id && action === 'edit') return load(box, async () => {
+    const [machine, settings] = await Promise.all([get(`/api/equipment/${encodeURIComponent(id)}`), get('/api/crm/settings')]);
+    formPage(box, machine, null, settings.qaFrequencyMonths);
+  });
+  if (id && action === 'scan') return machineReportsPage(box, id);
   if (id) return load(box, () => machinePage(box, id));
   return listPage(box, q);
 }
@@ -41,7 +44,7 @@ async function presetClient(id) {
 
 /* ---------- QR stickers ---------- */
 
-const printStickers = (machines) => printHtml(`<div class="stickers">${machines.map((m) => `<div class="sticker">${qrSvg(machineScan(m.id))}<div><b>${esc(MODALITIES[m.modality])}</b><span>${esc(m.clientName)}</span><span>S/N ${esc(m.serialNo)}</span><span>Next QA: ${m.nextDueDate ? fmtDate(m.nextDueDate) : 'not on record'}</span></div></div>`).join('')}</div>`);
+// printStickers (qr.js): one sticker per machine; the Client Dashboard prints a hospital's with it too.
 
 /* ---------- List ---------- */
 
@@ -393,7 +396,7 @@ function formPage(box, machine, client, months) {
     </fieldset>
     <fieldset><legend>QA</legend>
       ${field('lastQaDate', 'Last QA date', input('lastQaDate', m.lastQaDate, `type="date" max="${today()}" ${machine ? 'disabled' : ''}`), { hint: machine ? 'Only an authorised QA report changes this' : 'From old records. Leave empty if never tested' })}
-      ${field('qaFrequencyMonths', 'QA every (months)', input('qaFrequencyMonths', m.qaFrequencyMonths, 'type="number" min="1" max="60" step="1"'))}
+      <input type="hidden" name="qaFrequencyMonths" value="${esc(months)}">
       <div class="f"><label>Next due</label><div class="computed" data-next aria-live="polite"></div></div>
     </fieldset>`, machine ? 'Save changes' : 'Save machine', back);
 
@@ -442,7 +445,6 @@ function formPage(box, machine, client, months) {
   onSave(form, {
     path: 'equipment-register',
     save: async (values) => {
-      if (!/^\d*$/.test(values.qaFrequencyMonths || '')) refuse('qaFrequencyMonths', 'QA frequency must be a whole number of months');
       const body = { ...values, clientId };
       if (licenceBox.hidden) body.licenceRegNo = null;
       if (machine) body.siteId = machine.siteId;
