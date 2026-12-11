@@ -523,6 +523,51 @@ public class EquipmentService {
 				Map.of("result", overallResult, "testDate", testDate.toString()));
 	}
 
+	/**
+	 * For QaReportHook: an amended report replaces the test date and result of an issued one. When the machine's last
+	 * QA date came from the replaced report, it becomes the newest passed test now on record (the amended one
+	 * included), even if that is earlier; otherwise this is {@link #applyQaResult}.
+	 */
+	@Transactional
+	public void correctQaResult(long equipmentId, LocalDate replacedTestDate, LocalDate testDate, String overallResult,
+			SessionUser user) {
+		Stored stored = lock(equipmentId);
+		if (replacedTestDate == null || !replacedTestDate.equals(stored.lastQaDate())) {
+			applyQaResult(equipmentId, testDate, overallResult, user);
+			return;
+		}
+		if (past(testDate, "testDate", "Test date") == null) {
+			throw ApiException.invalid("testDate", "Test date is required");
+		}
+		if (!"PASS".equals(overallResult) && !"FAIL".equals(overallResult)) {
+			throw ApiException.invalid("overallResult", "The overall result must be PASS or FAIL");
+		}
+		LocalDate newest = jdbc.sql("""
+				SELECT max(test_date) FROM service_request_item
+				WHERE equipment_id = :id AND service_type = 'QA_TEST' AND item_status = 'REPORT_ISSUED'
+				  AND qa_result = 'PASS'""")
+			.param("id", equipmentId)
+			.query(LocalDate.class)
+			.optional()
+			.orElse(null);
+		if ("PASS".equals(overallResult) && (newest == null || testDate.isAfter(newest))) {
+			newest = testDate;
+		}
+		jdbc.sql("""
+				UPDATE equipment SET last_qa_date = :lastQa, next_due_date = :nextDue, qa_frequency_months = :months,
+				    updated_by = :userId, updated_at = now()
+				WHERE id = :id""")
+			.param("lastQa", newest, java.sql.Types.DATE)
+			.param("nextDue", newest == null ? null : DueCalculator.nextDue(newest, settings.qaFrequencyMonths()),
+					java.sql.Types.DATE)
+			.param("months", settings.qaFrequencyMonths())
+			.param("userId", user.id())
+			.param("id", equipmentId)
+			.update();
+		audit.record(user, "QA_RESULT", CrmAudit.EQUIPMENT, equipmentId,
+				Map.of("result", overallResult, "testDate", testDate.toString(), "replaces", replacedTestDate.toString()));
+	}
+
 	/** Settings' "Periodic QA frequency (months)": every next due date is worked out with it. */
 	public int qaFrequencyMonths() {
 		return settings.qaFrequencyMonths();

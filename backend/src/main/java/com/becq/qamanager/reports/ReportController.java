@@ -32,7 +32,8 @@ import tools.jackson.databind.JsonNode;
 @Validated
 public class ReportController {
 
-	public record CreateRequest(@NotNull Modality modality) {
+	/** details, when given, fill the new test from the machine it is for (Start QA); otherwise it starts empty. */
+	public record CreateRequest(@NotNull Modality modality, @Valid ReportDetails details) {
 	}
 
 	public record SaveRequest(int rowVersion, @Valid @NotNull ReportDetails details, @NotNull JsonNode readings) {
@@ -87,7 +88,7 @@ public class ReportController {
 
 	@PostMapping
 	public ReportView create(@AuthenticationPrincipal SessionUser user, @Valid @RequestBody CreateRequest body) {
-		return service.create(user, body.modality());
+		return service.create(user, body.modality(), body.details());
 	}
 
 	@GetMapping("/{id}")

@@ -9,7 +9,7 @@ import { renderReportDocument } from './document.js';
 const scoped = (box) => { box.classList.add('qa-mod'); return box; };
 
 /** #qa, #qa/{modality} */
-export const qaTestingPage = (box, to, me) => renderQaTesting(scoped(box), me, to.params[0]);
+export const qaTestingPage = (box, to, me) => renderQaTesting(scoped(box), me, to.params[0], to.query);
 
 /** #reports, #reports/{tab} */
 export const reportsPage = (box, to, me) => renderReports(scoped(box), me, to.params[0]);

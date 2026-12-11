@@ -46,8 +46,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   const ROUTES = [
     ['grp', 'Overview'], ['dashboard', 'Dashboard'],
-    ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['service', 'ULR'], ['srf', 'Service Request'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
-    ['grp', 'QA & Reports'], ['qa', 'QA Testing'], ['reports', 'Reports'],
+    ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['srf', 'Service Request'], ['client-feedback', 'Client Feedback'], ['scheduler', 'Scheduler'],
+    ['grp', 'QA & Reports'], ['qa', 'QA Testing'], ['reports', 'Reports'], ['service', 'ULR'],
     ['grp', 'Security & Compliance'], ['credential-manager', 'Credential Manager'], ['compliance', 'Compliance'],
     ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
   ];

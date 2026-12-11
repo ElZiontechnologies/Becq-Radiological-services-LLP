@@ -275,7 +275,7 @@ async function requestPage(box, id) {
       const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
       return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
         <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
-        <td class="right">${pending ? startQa(i) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
+        <td class="right">${pending ? startQa({ ...i, requestId: r.id }) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
     }))}
     <div class="split even"><div><h3>Visit</h3>${visitFacts(r, booked, open)}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}

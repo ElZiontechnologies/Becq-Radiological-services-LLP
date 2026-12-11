@@ -41,7 +41,7 @@ export const machineScanPage = (box, id) => scanPage(box, async () => {
         ['AERB status', AERB[m.aerbStatus]], ['Licence / registration', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
         ['Tube serial', m.tubeSerial], ['Max kVp / mA', m.maxKvp || m.maxMa ? `${m.maxKvp ?? '–'} / ${m.maxMa ?? '–'}` : null]]) +
       (m.openRequestId ? row(`#service/${m.openRequestId}`, m.openRequest, 'Open service request') : ''),
-    actions: (!hasPage('qa-reports') || m.status === 'DECOMMISSIONED' ? '' : `<a class="btn pri" href="${qaLink(m)}">Start QA</a>`) +
+    actions: (!hasPage('qa') || m.status === 'DECOMMISSIONED' ? '' : `<a class="btn pri" href="${qaLink(m)}">Start QA</a>`) +
       (requestable ? `<a class="btn" href="#service/new?client=${m.clientId}&equipment=${m.id}">New request</a>` : '') +
       `<a class="btn" href="#equipment-register/${m.id}">Full page</a>`
   };

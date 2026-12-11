@@ -162,9 +162,15 @@ export function machineTable(rows, { client = true, pick = null, actions = null 
     ${lastColumn ? `<td class="${actions ? 'act-cell' : 'right'}">${last[i]}</td>` : ''}</tr>`));
 }
 
-/** The QA & Reports module owns this route. */
-export const qaLink = (m) => '#qa-reports/new' + query({ equipment: m.equipmentId || m.id, modality: m.modality });
-export const startQa = (m) => !hasPage('qa-reports') || m.status === 'DECOMMISSIONED' ? ''
+/** A machine's modality as QA Testing names its tabs. */
+const QA_TAB = {
+  FIXED_RADIOGRAPHY: 'FIXED', MOBILE_PORTABLE_RADIOGRAPHY: 'MOBILE', C_ARM: 'CARM', CATH_LAB: 'CATH', MAMMOGRAPHY: 'MAMMO',
+  IOPA: 'IOPA', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
+};
+/** QA Testing on the machine's own type of test (C-Arm, OPG, …), which opens that machine's test or starts one. */
+export const qaLink = (m) => '#qa' + (QA_TAB[m.modality] ? '/' + QA_TAB[m.modality] : '')
+  + query({ equipment: m.equipmentId || m.id, request: m.requestId });
+export const startQa = (m) => !hasPage('qa') || m.status === 'DECOMMISSIONED' ? ''
   : `<a class="btn sm quiet" href="${qaLink(m)}">Start QA ${icon('arrow')}</a>`;
 
 /** Wires the row checkboxes of a machineTable. Calls onChange(ids) after every change. */

@@ -130,7 +130,7 @@ function page(report, mod, state, editable) {
       ${a.edit ? '<button class="btn danger" data-delete>Delete draft</button>' : ''}
       <button class="btn" data-preview>Preview report</button>
       ${a.edit ? '<button class="btn pri" data-submit>Submit for review</button>' : ''}
-      ${a.review ? '<button class="btn" data-return>Return</button><button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}</div>
+      ${a.review ? `<button class="btn" data-return>Return</button>${report.evaluation.overall === 'PASS' ? '<button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}` : ''}</div>
     ${report.status === 'RETURNED' && report.reviewNote ? `<div class="banner">Returned by reviewer: ${esc(report.reviewNote)}</div>` : ''}
     ${report.amendReason ? `<div class="banner info">Amendment reason: ${esc(report.amendReason)}</div>` : ''}
     <div class="qa-wrap"><nav class="qa-nav"><a data-jump="sec-details"><span class="dot ${detailsDone(state.details) ? 'pass' : ''}"></span>Details</a><a data-jump="sec-inst"><span class="dot ${state.details.instruments.length ? 'pass' : ''}"></span>Instruments</a>

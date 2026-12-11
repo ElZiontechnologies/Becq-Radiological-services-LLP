@@ -31,4 +31,30 @@ public class QaReportHook {
 		equipment.applyQaResult(equipmentId, testDate, overallResult, user);
 		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult);
 	}
+
+	/**
+	 * A report issued for a machine that no open request has for QA (a retest a year or two later, say): a request is
+	 * made for it on the test date, and the report recorded on it as above. Earlier reports of the machine stay.
+	 *
+	 * @return the new request's id
+	 */
+	@Transactional
+	public long recordQaReportWithNewRequest(long equipmentId, String ulrNo, LocalDate reportDate, LocalDate testDate,
+			String overallResult, SessionUser user) {
+		long requestId = requests.createForQaReport(equipmentId, testDate, user);
+		recordQaReport(requestId, equipmentId, ulrNo, reportDate, testDate, overallResult, user);
+		return requestId;
+	}
+
+	/**
+	 * An amendment of a report already in the register, under the same ULR: the item keeps its status and report date,
+	 * and takes the amended test date and result; the machine's due date follows them, also back to an earlier date
+	 * when the replaced test date was wrong.
+	 */
+	@Transactional
+	public void recordAmendedQaReport(long requestId, long equipmentId, String ulrNo, LocalDate replacedTestDate,
+			LocalDate testDate, String overallResult, SessionUser user) {
+		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult);
+		equipment.correctQaResult(equipmentId, replacedTestDate, testDate, overallResult, user);
+	}
 }
