@@ -488,7 +488,7 @@ async function docForm(box, kind, id, q) {
             ${field('receiptDate', 'Payment Date', input('receiptDate', today(), `type="date" max="${today()}"`))}
             ${field('mode', 'Payment Mode', select('mode', options(MODES, 'UPI')))}
           </div><div data-field="payment"><div class="err" role="alert"></div></div></section>`}
-        <section class="acc-sw-card acc-sw-sign"><b>Signature</b><div><small>For ${esc(profile.companyName || 'BECQ')}</small><span>Authorized Signatory</span></div></section>
+        <section class="acc-sw-card acc-sw-sign"><b>Signature</b><div><small>For ${esc(profile.companyName || 'BECQ')}</small>${sealAndSign(profile)}<span>Authorized Signatory</span></div></section>
       </div>
     </div>
 
@@ -619,6 +619,11 @@ const DOC_LOGO = '/images/logo.png';
 /** "33-TAMIL NADU", as Swipe prints the place of supply. */
 const placeOfSupply = (code, state) => `${code || ''}-${String(state || '').toUpperCase()}`;
 
+/** The company seal with the authorised signature over it, from Settings → Report settings & ULR. */
+const sealAndSign = (c) => (c.sealImageId || c.signatureImageId ? `<div class="sw-stamp">${
+  c.sealImageId ? `<img class="seal" src="/api/accounts/images/${Number(c.sealImageId)}" alt="Company seal">` : ''}${
+  c.signatureImageId ? `<img class="sign" src="/api/accounts/images/${Number(c.signatureImageId)}" alt="Authorised signature">` : ''}</div>` : '');
+
 /**
  * One A4 document laid out like BECQ's Swipe invoices: logo and title on the left, the company on the right, a blue
  * rule, "Bill To" beside the document's numbers, the items under a blue header, the totals, the amount in words, the
@@ -667,7 +672,7 @@ function swipeDocument({ title, keys, company: c, bill, lines, money, payable, s
     ${payable ? `<div class="sw-payable"><span>${esc(payable[0])}:</span><b>${rupees(payable[1]).replace("₹", "₹ ")}</b></div>` : ''}
     <section class="sw-foot">
       <div>${bank}${notes ? `<div class="sw-block"><h4>Notes</h4><p>${esc(notes)}</p></div>` : ''}${terms ? `<div class="sw-block"><h4>Terms and Conditions</h4><p>${esc(terms)}</p></div>` : ''}</div>
-      <div class="sw-sign"><p>For ${esc(c.companyName || 'BECQ')}</p><p class="sw-signatory">Authorized Signatory</p></div>
+      <div class="sw-sign"><p>For ${esc(c.companyName || 'BECQ')}</p>${sealAndSign(c)}<p class="sw-signatory">Authorized Signatory</p></div>
     </section>
     <footer class="sw-page">This is a computer generated document.</footer>
     </div>
@@ -775,7 +780,7 @@ async function openInvoice(id, { reopen, print = false }) {
         <section class="acc-dr-card">${drawerItems(inv)}</section>
         <section class="acc-dr-card acc-dr-rows">
           <div><span>Bank</span><div>${c.bankName ? `<b>${esc(c.bankName)}</b>${c.bankAccount ? ` (${esc(c.bankAccount)})` : ''}${c.bankIfsc ? `<small>IFSC ${esc(c.bankIfsc)}${c.bankBranch ? ` · ${esc(c.bankBranch)}` : ''}</small>` : ''}` : '<i>Not set: add it in <a href="#settings">Settings</a></i>'}</div></div>
-          <div><span>Signature</span><div><small>For ${esc(c.companyName || 'BECQ')}</small><b>Authorized Signatory</b></div></div>
+          <div><span>Signature</span><div><small>For ${esc(c.companyName || 'BECQ')}</small>${sealAndSign(c)}<b>Authorized Signatory</b></div></div>
           ${inv.notes ? `<div><span>Notes</span><div class="acc-pre">${esc(inv.notes)}</div></div>` : ''}
           ${inv.terms ? `<div><span>Terms</span><div class="acc-pre">${esc(inv.terms)}</div></div>` : ''}
         </section>

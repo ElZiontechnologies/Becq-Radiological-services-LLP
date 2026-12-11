@@ -56,14 +56,16 @@ public class QaReportService {
 	private final ReportEvaluator evaluator;
 	private final JsonMapper mapper;
 	private final ReportMachine machines;
+	private final RegisterLink register;
 
 	public QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
-			JsonMapper mapper, ReportMachine machines) {
+			JsonMapper mapper, ReportMachine machines, RegisterLink register) {
 		this.reports = reports;
 		this.settings = settings;
 		this.evaluator = evaluator;
 		this.mapper = mapper;
 		this.machines = machines;
+		this.register = register;
 	}
 
 	@Transactional(readOnly = true)
@@ -177,6 +179,7 @@ public class QaReportService {
 	public ReportView submit(SessionUser user, long id) {
 		ReportRecord report = editable(user, id);
 		requireReady(report);
+		register.requireMachine(report);
 		reports.submit(id);
 		return get(user, id);
 	}
@@ -188,11 +191,17 @@ public class QaReportService {
 		return get(user, id);
 	}
 
-	/** Authorises a submitted report: assigns the ULR (or the next version of the amended ULR) and locks it. */
+	/**
+	 * Authorises a submitted report: assigns the ULR (or the next version of the amended ULR), locks it and records it
+	 * in the ULR register with the machine's new due date.
+	 */
 	@Transactional
 	public ReportView authorise(SessionUser user, long id) {
 		ReportRecord report = reviewable(user, id);
 		Evaluation evaluation = requireReady(report);
+		if (evaluation.overall() != Overall.PASS) {
+			throw new ReportExceptions.Conflict("Only a QA test that passed is issued with a ULR. Return it to the engineer.");
+		}
 		ReportSettings current = settings.get();
 
 		String ulr;
@@ -213,8 +222,15 @@ public class QaReportService {
 			ulr = settings.takeUlr();
 			version = 1;
 		}
-		reports.issue(id, ulr, version, LocalDate.now(INDIA), evaluation.overall(), mapper.valueToTree(evaluation),
+		LocalDate issuedOn = LocalDate.now(INDIA);
+		reports.issue(id, ulr, version, issuedOn, evaluation.overall(), mapper.valueToTree(evaluation),
 				current, user.id(), user.name());
+		if (report.isAmendment()) {
+			register.amended(report, report.amendOf(), ulr, evaluation.overall(), user);
+		}
+		else {
+			register.issued(report, ulr, issuedOn, evaluation.overall(), user);
+		}
 		return get(user, id);
 	}
 

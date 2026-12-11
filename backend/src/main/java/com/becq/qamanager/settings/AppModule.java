@@ -12,12 +12,12 @@ public enum AppModule {
 
 	CLIENT("client-dashboard", "Client Dashboard"),
 	EQUIPMENT("equipment-register", "Equipment Register"),
-	ULR("service", "ULR"),
 	SRF("srf", "Service Request"),
 	CLIENT_FEEDBACK("client-feedback", "Client Feedback"),
 	SCHEDULER("scheduler", "Scheduler"),
 	QA_TESTING("qa", "QA Testing"),
 	REPORTS("reports", "Reports"),
+	ULR("service", "ULR"),
 	CREDENTIAL_MANAGER("credential-manager", "Credential Manager"),
 	COMPLIANCE("compliance", "Compliance"),
 	ACCOUNTS("accounts", "Accounts");
