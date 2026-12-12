@@ -62,8 +62,6 @@ const lines = (text) => esc(text || '').split(/ · |, /).join('<br>');
 /** Rough height of a detailed test, in table rows, to fill the detail pages without measuring them. */
 const weight = (html) => 5 + (html.match(/<tr/g) || []).length + (html.match(/class="params"/g) || []).length * 2;
 const DETAIL_PAGE_ROWS = 40;
-/** A table row with nothing entered in any cell (a spare row of the entry form): not printed. */
-const EMPTY_ROW = /<tr>(?:\s*<td[^>]*>\s*(?:<span class="v">—<\/span>|<span data-calc="[^"]*">—<\/span>|—)\s*<\/td>)+\s*<\/tr>/g;
 
 /** Values of the detailed tests wrapped, so the printed parameters read "FFD (cm) = 100". */
 function printCells(key, data, calcs) {
@@ -72,6 +70,138 @@ function printCells(key, data, calcs) {
   const select = c.select.bind(c);
   return { ...c, input: (...a) => `<span class="v">${input(...a)}</span>`, select: (...a) => `<span class="v">${select(...a)}</span>` };
 }
+
+/* ---------- Detailed tests, laid out as BECQ's Excel sheets. Values only: every result is the server's. ---------- */
+
+const val = (x) => (x == null || String(x).trim() === '' ? '—' : esc(x));
+const range = (n) => [...Array(n).keys()];
+/** The operating parameters as one boxed row: "FFD (cm) = 100 | kVp = 60". */
+const ops = (list, right = false) => {
+  const shown = list.filter(([, v]) => v != null && String(v).trim() !== '');
+  return shown.length ? `<table class="ops${right ? ' right' : ''}"><tr>${shown.map(([k, v]) => `<th>${k} = ${esc(v)}</th>`).join('')}</tr></table>` : '';
+};
+/** The worst result of a test: FAIL over PENDING over PASS; NA only when every result is NA. */
+const verdict = (results) => {
+  const st = results.map((r) => r.status);
+  const worst = st.includes('FAIL') ? 'FAIL' : st.includes('PENDING') ? 'PENDING' : st.every((x) => x === 'NA') ? 'NA' : 'PASS';
+  return PRINTED[worst] || '—';
+};
+/** "Maximum leakage = workload X level / 60 X current", as the sheets write the working. */
+const working = (label, top, bottom) => `<table class="frac"><tr><td rowspan="2" class="lbl">${label}</td><td rowspan="2">=</td><td class="num">${top}</td></tr>
+  <tr><td class="den">${bottom}</td></tr></table>`;
+
+const PRINT = {
+  congruence: (d, c, R) => ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], ['mAs', d.mas]]) +
+    `<table class="fp"><tr><th colspan="5">Shift in the edges of the radiation field</th></tr>
+      <tr><th>Dimensions (cm)</th><th>Observed Shift</th><th>% of FFD</th><th>Tolerence</th><th>Remarks</th></tr>
+      <tr><td class="c">Ι X Ι + Ι X’ Ι</td><td class="c">${val(d.x)}</td><td class="c">${val(c.px)}</td><td class="c b">2% of FFD</td><td rowspan="2" class="c b">${verdict(R)}</td></tr>
+      <tr><td class="c">Ι Y Ι + Ι Y’ Ι</td><td class="c">${val(d.y)}</td><td class="c">${val(c.py)}</td><td class="c b">2% of FFD</td></tr></table>`,
+
+  beam: (d, c, R, t) => ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], ['mAs', d.mas]]) +
+    `<table class="fp"><tr><td colspan="3">Observe the images of the two steel balls on the radiograph and evaluate tilt in the central beam.</td></tr>
+      <tr><td class="c">Observed Tilt</td><td class="c">${d.tilt ? esc(d.tilt) + '°' : '—'}</td><td class="c">Remarks</td></tr>
+      <tr><td colspan="2" class="b">Tolerance : Central Beam Alignment ${esc(t.tolerance.replace(/^Tilt\s*/, ''))}</td><td class="c b">${verdict(R)}</td></tr></table>`,
+
+  focal: (d, c, R, t) => ops([['FFD (cm)', d.ffd]]) +
+    `<table class="fp"><tr><th class="w18"></th><th>Stated value of Focal Spot Size (mm x mm)</th><th>Measured value of Focal Spot Size (mm x mm)</th><th class="w24">Tolerence:</th><th class="w9">Remarks</th></tr>
+      <tr><td class="c b">Small Focus</td><td class="c">${d.ss ? `${esc(d.ss)} mm X ${esc(d.ss)} mm` : '—'}</td><td class="c">${d.sm ? `${esc(d.sm)} mm x ${esc(d.sm)} mm` : '—'}</td>
+        <td rowspan="2" class="b">${t.tolerance.split(' · ').map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</td><td rowspan="2" class="c b">${verdict(R)}</td></tr>
+      <tr><td class="c b">Large Focus</td><td class="c">${d.ls ? `${esc(d.ls)} mm X ${esc(d.ls)} mm` : '—'}</td><td class="c">${d.lm ? `${esc(d.lm)} mm x ${esc(d.lm)} mm` : '—'}</td></tr></table>`,
+
+  /** Operating potential and irradiation time; the total filtration joins the same table when it follows (as in the sheets). */
+  kvptime: (d, c, R, t, f) => {
+    const timed = d.timeApplies === 'Measured';
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.kvp || x.time || x.m.some((m) => m.kv || m.t));
+    const stations = range(3).filter((s) => (d.st && d.st[s]) || rows.some(({ x }) => x.m[s] && (x.m[s].kv || x.m[s].t)));
+    const cols = 4 + stations.length * 2 + 1;
+    const time = (x) => (timed ? val(x) : 'NA');
+    const tol = R.map((r) => `Tolerence for ${/time/i.test(r.name) ? 'Irradiation Time' : 'kVp'} : ${esc(r.tolerance)}`).join('&nbsp;&nbsp;&nbsp;&nbsp;');
+    return ops([['FFD (cm)', d.ffd]], true) +
+      `<table class="fp"><tr><th rowspan="3">Applied kVp</th><th rowspan="3">Set Time (s)</th><th colspan="${stations.length * 2 + 2}">Measured values</th><th rowspan="3">Remarks</th></tr>
+        <tr>${stations.map((s) => `<th colspan="2">${val(d.st && d.st[s])}</th>`).join('')}<th rowspan="2">Avg Value</th><th rowspan="2">Avg Time</th></tr>
+        <tr>${stations.map(() => '<th>kVp</th><th>Time (s)</th>').join('')}</tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${time(x.time)}</td>${stations.map((s) => `<td class="c">${val(x.m[s].kv)}</td><td class="c">${time(x.m[s].t)}</td>`).join('')}
+          <td class="c">${val(c['a' + r])}</td><td class="c">${timed ? val(c['t' + r]) : 'NA'}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="${cols}" class="b">${tol}</td></tr>
+        ${f ? `<tr><td colspan="${cols}">Total Filteration (measurement at ${esc(f.d.kvp || '')} kVp): &nbsp; ${val(f.d.tf)} mm of Al${f.d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(f.d.hvl)} mm of Al` : ''} &nbsp;&nbsp; <b>${verdict(f.R)}</b></td></tr>
+          <tr><td colspan="${cols}" class="b">Tolerence for Minimum Total Filteration: ${esc(f.t.tolerance)}</td></tr>` : ''}</table>`;
+  },
+
+  filtration: (d, c, R, t) => ops([['Measured at kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Total Filteration (measurement at ${esc(d.kvp || '')} kVp): &nbsp; ${val(d.tf)} mm of Al${d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(d.hvl)} mm of Al` : ''}</td><td class="c b w9">${verdict(R)}</td></tr>
+      <tr><td colspan="2" class="b">Tolerence for Minimum Total Filteration: ${esc(t.tolerance)}</td></tr></table>`,
+
+  linearity: (d, c, R, t, f, o) => {
+    const timer = o.unit === 'Timer';
+    const unit = esc(o.readingUnit || 'mGy');
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.x || x.r.some(Boolean));
+    return ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], [timer ? 'mA' : 'Time', d.time ? d.time + (timer ? '' : 'sec') : '']]) +
+      `<table class="fp"><tr><th rowspan="2">${timer ? 'Time (s)' : esc(o.unit) + ' Applied'}</th><th colspan="3">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
+        <th rowspan="2">${unit}/${timer ? 's' : esc(o.unit)}</th><th rowspan="2">Coefficient of Linearity (CoL)</th><th rowspan="2">Remarks</th></tr><tr><th>1</th><th>2</th><th>3</th></tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.x)}</td>${range(3).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}<td class="c">${val(c['m' + r])}</td><td class="c">${val(c['q' + r])}</td>
+          ${i === 0 ? `<td rowspan="${rows.length}" class="c b">${val(c.col)}</td><td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="8" class="c b">CoL = (Xmax - Xmin) ÷ (Xmax + Xmin)<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
+  },
+
+  consistency: (d, c, R, t, f, o) => {
+    const n = o.readings || 3;
+    const unit = esc(o.readingUnit || 'mGy');
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.r.some(Boolean));
+    return ops([['FFD (cm)', d.ffd]], true) +
+      `<table class="fp"><tr><th rowspan="2">Applied kVp</th><th rowspan="2">mAs</th><th colspan="${n}">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
+        <th rowspan="2">Coefficient of Variation (CoV)</th><th rowspan="2">Remarks</th></tr><tr>${range(n).map((k) => `<th>${k + 1}</th>`).join('')}</tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${val(x.mas)}</td>${range(n).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}
+          <td class="c">${val(c['m' + r])}</td><td class="c">${val(c['v' + r])}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="${n + 5}" class="c b">CoV = X⁻ˡ [Ʃ (Xi -X )² /n-1]½<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
+  },
+
+  leakage: (d, c, R, t, f, o) => {
+    const current = o.currentUnit === 'mAs' ? 'mAs' : 'mA';
+    const side = (k) => `<td class="c">${val(d.tube[k])}</td>`;
+    const line = (name, max, leak) => working('Maximum leakage', `${esc(d.workload || '')} mA-min in 1 hr X&nbsp;&nbsp; ${val(max)}&nbsp;&nbsp; Max Radiation level (mR/hr)`,
+      `60 X&nbsp;&nbsp; ${esc(d.ma || '')}&nbsp;&nbsp; ${current} used for measurement`);
+    return ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], [current, d.ma], ['Time', d.time ? d.time + ' sec' : '']]) +
+      `<table class="fp"><tr><th rowspan="2">Location<br>( at ${o.at5cm ? '5 cm from the housing' : '1.0 m from the focus'})</th><th colspan="5">Radiation Level (mR/hr)</th><th rowspan="2">Result</th></tr>
+        <tr><th>Left</th><th>Right</th><th>Front</th><th>Back</th><th>Top</th></tr>
+        <tr><td class="c b">Tube Housing</td>${range(5).map(side).join('')}<td class="c b"${o.collimator ? ' rowspan="2"' : ''}>${verdict(R)}</td></tr>
+        ${o.collimator ? `<tr><td class="c b">Collimator</td>${range(5).map((k) => `<td class="c">${val(d.coll[k])}</td>`).join('')}</tr>` : ''}
+        <tr><td colspan="7" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>
+      <p>Work Load = ${esc(d.workload || '')} mA-min in one hr</p>
+      ${line('Tube Housing', c.mt)}${o.collimator ? line('Collimator', c.mc) : ''}
+      <table class="kv res"><tr><td>Maximum radiation leakage from Tube Housing</td><td>=</td><td class="b">${val(c.lt)}</td><td>mR in one hour</td></tr>
+        ${o.collimator ? `<tr><td>Maximum radiation leakage from Tube Collimator</td><td>=</td><td class="b">${val(c.lc)}</td><td>mR in one hour</td></tr>` : ''}</table>`;
+  },
+
+  lowc: (d, c, R, t) => ops([['kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Diameter of the smallest size hole clearly resolved on the monitor</td><td class="c w22 b">${d.val ? esc(d.val) + ' mm' : '—'}</td><td class="c b w9" rowspan="2">${verdict(R)}</td></tr>
+      <tr><td>Recommended performance standard</td><td class="c">${esc(t.tolerance)}</td></tr></table>`,
+
+  highc: (d, c, R, t) => ops([['kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Bar strips resolved on the monitor</td><td class="c w22 b">${d.val ? esc(d.val) + ' lp/mm' : '—'}</td><td class="c b w9" rowspan="2">${verdict(R)}</td></tr>
+      <tr><td>Recommended performance standard</td><td class="c">${esc(t.tolerance)}</td></tr></table>`,
+
+  tabletop: (d, c, R, t) =>
+    `<table class="fp"><tr><th>Distance from Focus to Table top (cm)</th><th>Applied kVp</th><th>Applied mA</th><th>Exposure rate at table top (cGy/Min)</th><th>Remarks</th></tr>
+      <tr><td class="c">${d.dist ? esc(d.dist) + ' cm' : '—'}</td><td class="c">${val(d.kvp)}</td><td class="c">${val(d.ma)}</td><td class="c">${d.rate ? esc(d.rate) + ' cGy/Min' : '—'}</td>
+        <td class="c">${esc((d.aec || 'Without AEC') + ' Mode')}<br><b>${verdict(R)}</b></td></tr>
+      <tr><td colspan="5" class="b">Tolerence:<br>${t.tolerance.split(' · ').map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</td></tr></table>`,
+
+  hvlm: (d, c, R, t) => ops([['kVp', d.kvp], ['mAs', d.mas], ['Target / Filter', d.target]]) +
+    `<table class="fp"><tr><th>Parameter</th><th>Measured</th><th>Required minimum</th><th>Remarks</th></tr>
+      <tr><td>First HVL (mm Al)</td><td class="c">${val(d.hvl)}</td><td class="c">${val(c.req)}</td><td class="c b" rowspan="${d.comp ? 2 : 1}">${verdict(R)}</td></tr>
+      ${d.comp ? `<tr><td>Compression device Al equivalence (mm)</td><td class="c">${esc(d.comp)}</td><td class="c">—</td></tr>` : ''}
+      <tr><td colspan="4" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>`,
+
+  phantom: (d, c, R, t) => `<p class="b">IMAGING PERFORMANCE EVALUATION:</p>
+    <p>Equipment Used: Mammographic Imaging Phantom${d.kvp ? ` &nbsp;&nbsp; kVp: ${esc(d.kvp)}` : ''}${d.mas ? ` &nbsp;&nbsp; mAs: ${esc(d.mas)}` : ''}</p>
+    <table class="fp"><tr><th class="w9">Sr.No</th><th>Name of the object in Mammography phantom</th><th>Number of object visible in the film exposed with Mammography Phantom</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
+      ${[['Fibers', d.fib, 4], ['Micro Calcification', d.cal, 3], ['Masses', d.mass, 3]].map(([n, v, min], i) => `<tr><td class="c">${i + 1}</td><td>${n}</td><td class="c">${val(v)}</td>
+        <td>At least ${min} ${n.toLowerCase()} must be clearly visible</td>${i === 0 ? `<td rowspan="3" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}</table>`,
+
+  ctdi: (d, c, R, t) => ops([['kVp', d.kvp], ['mA', d.ma]]) +
+    `<table class="fp"><tr><th>Stated CTDIw (mGy)</th><th>Measured CTDIw (mGy)</th><th>Deviation</th><th>Tolerence</th><th>Remarks</th></tr>
+      <tr><td class="c">${val(d.stated)}</td><td class="c">${val(d.measured)}</td><td class="c">${val(c.dev)}</td><td class="c b">${esc(t.tolerance)}</td><td class="c b">${verdict(R)}</td></tr></table>`
+};
 
 function pages(rep, mod, issued) {
   const S = rep.settings;
@@ -137,14 +267,25 @@ function pages(rep, mod, issued) {
     <p class="undertake">I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
     ${authorised(d.placeOfSupply)}${institution}${pageNo(no, of)}</div>`;
 
-  // Detailed tests, packed into pages in order.
-  const blocks = mod.tests.filter((t) => t.key !== 'survey').map((t, i) => {
-    const data = rep.readings[t.key];
-    const section = ev.tests.find((x) => x.key === t.key) || { calcs: {} };
-    const html = `<div class="detail"><h2><span>${i + 1}</span>${esc(t.title.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>${data.na ? `<p>${esc(data.na)}</p>` : BODIES[t.key](printCells(t.key, data, section.calcs), t.options)}
-      <div class="tolerance"><b>Tolerence:</b> ${esc(t.tolerance)}</div></div>`;
-    const printed = html.replace(EMPTY_ROW, '');
-    return { html: printed, rows: weight(printed) };
+  // Detailed tests, packed into pages in order, numbered as the summary's rows. The filtration joins the operating
+  // potential's table when it follows it, as on the sheets.
+  const tests = mod.tests.filter((t) => t.key !== 'survey');
+  const blocks = [];
+  let row = 0;
+  tests.forEach((t, i) => {
+    if (t.key === 'filtration' && tests[i - 1] && tests[i - 1].key === 'kvptime' && !rep.readings.kvptime.na) return;
+    const part = (x) => ({ t: x, d: rep.readings[x.key], section: ev.tests.find((e) => e.key === x.key) || { calcs: {}, results: [] } });
+    const own = part(t);
+    const next = tests[i + 1];
+    const joined = t.key === 'kvptime' && !own.d.na && next && next.key === 'filtration' ? part(next) : null;
+    const results = [...own.section.results, ...(joined ? joined.section.results : [])];
+    const heads = (results.length ? results.map((r) => r.name) : [t.title]).map((name) => `<h2><span>${++row}</span>${esc(name.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>`).join('');
+    const render = PRINT[t.key];
+    const body = own.d.na ? `<p>${esc(own.d.na)}</p>`
+      : render ? render(own.d, own.section.calcs, own.section.results, t, joined && { d: joined.d, R: joined.section.results, t: joined.t }, t.options || {})
+        : BODIES[t.key](printCells(t.key, own.d, own.section.calcs), t.options) + `<div class="tolerance"><b>Tolerence:</b> ${esc(t.tolerance)}</div>`;
+    const html = `<div class="detail">${heads}${body}</div>`;
+    blocks.push({ html, rows: weight(html) });
   });
   const detailGroups = [];
   blocks.forEach((b) => {

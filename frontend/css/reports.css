@@ -243,6 +243,12 @@
 .qa-mod .page .help { font-size: 11px; color: #111; margin: 6px 0; }
 .qa-mod .page .help + .tolerance { border-top: 1px solid #111; }
 .qa-mod .page .scroll { overflow: visible; }
+.qa-mod .page .ops { margin: 6px 0 12px; }
+.qa-mod .page .ops th { font-weight: 700; }
+.qa-mod .page .ops.right { width: 40%; margin-left: auto; }
+.qa-mod .page .detail h2 { margin: 0 0 2px; }
+.qa-mod .page .detail h2 + :not(h2) { margin-top: 10px; }
+.qa-mod .page .detail .fp { margin-bottom: 6px; }
 /* Survey page */
 .qa-mod .page .svhead { display: flex; justify-content: space-between; align-items: flex-start; }
 .qa-mod .page .svhead .ulrbox { margin: 0; }
