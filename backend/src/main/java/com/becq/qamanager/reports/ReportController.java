@@ -33,7 +33,7 @@ import tools.jackson.databind.JsonNode;
 @Validated
 public class ReportController {
 
-	/** A new test: of a type, or for a machine of the Equipment Register (its type is then the machine's). */
+	/** A new test, for a machine of the Equipment Register on the visit booked for it (its type is the machine's). */
 	public record CreateRequest(Modality modality, @Positive Long equipmentId) {
 	}
 
@@ -72,6 +72,13 @@ public class ReportController {
 			throw new ReportExceptions.Forbidden("Only testers fill in QA tests");
 		}
 		return choices.forModality(modality);
+	}
+
+	/** The machines of a type the signed-in engineer is to test on their visits: a test is started from one of them. */
+	@GetMapping("/my-visits")
+	public List<VisitLink.Assigned> myVisits(@AuthenticationPrincipal SessionUser user,
+			@RequestParam(required = false) Modality modality) {
+		return service.assignedVisits(user, modality);
 	}
 
 	@GetMapping("/modalities")

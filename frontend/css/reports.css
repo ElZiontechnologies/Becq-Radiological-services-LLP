@@ -56,6 +56,8 @@
 .qa-mod .dlg h3 { margin: 0 0 6px; font-size: 16px; }
 .qa-mod .dlg p { margin: 0 0 14px; color: var(--mut); line-height: 1.5; }
 .qa-mod .dlg .f { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.qa-mod .dlg .pick-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.qa-mod .dlg .pick-item { display: block; width: 100%; height: auto; padding: 10px 12px; text-align: left; line-height: 1.4; white-space: normal; }
 .qa-mod .toast { position: fixed; bottom: 22px; right: 22px; max-width: 460px; background: #fff; border: 1px solid var(--line); padding: 11px 16px; border-radius: 12px; opacity: 0; transform: translateY(10px); transition: .2s; z-index: 60; pointer-events: none; box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .2); font-weight: 500; }
 .qa-mod .toast.on { opacity: 1; transform: none; }
 .qa-mod .toast.bad { border-color: #fecaca; color: #b91c1c; }
