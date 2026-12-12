@@ -265,6 +265,9 @@
 .qa-mod .page .frac .den { padding-left: 30px; }
 .qa-mod .page .res { margin: 12px 0; }
 .qa-mod .page .limit { margin: 10px 0; }
+.qa-mod .page { isolation: isolate; }
+.qa-mod .page .logo-wm { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: -1; }
+.qa-mod .page .logo-wm img { width: 125mm; opacity: .07; }
 .qa-mod .watermark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 90px; font-weight: 800; color: rgba(220, 38, 38, .08); transform: rotate(-28deg); }
 
 @media (max-width: 1100px) { .qa-mod .qa-wrap { grid-template-columns: 1fr; } .qa-mod .qa-nav { display: none; } .qa-mod .form.two { grid-template-columns: 1fr; } }

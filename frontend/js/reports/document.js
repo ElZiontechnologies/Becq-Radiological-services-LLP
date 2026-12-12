@@ -211,7 +211,7 @@ function pages(rep, mod, issued) {
   const d = rep.details;
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
-  const watermark = issued ? '' : '<div class="watermark">DRAFT</div>';
+  const watermark = '<div class="logo-wm"><img src="/images/logo.png" alt=""></div>' + (issued ? '' : '<div class="watermark">DRAFT</div>');
   const img = (imgId, cls) => (issued && imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
   const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
   const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
