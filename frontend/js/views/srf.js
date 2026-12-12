@@ -3,7 +3,7 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, PAGE_SIZE, badge, busy, can, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
+  $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
   table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
@@ -38,7 +38,7 @@ async function listPage(box) {
   const add = first.canEdit ? '<button type="button" class="btn" data-check>Check replies</button> <a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
   box.innerHTML = pageHead('Service Request', add) +
     `<div class="filters">${searchBox('Search SRF no., requester or test site  ( / )')}
-      <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-list></div>`;
+      <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-left></div><div data-list></div>`;
   const list = $('[data-list]', box);
   let items = [];
   let page = 1;
@@ -66,6 +66,7 @@ async function listPage(box) {
   if (check) check.addEventListener('click', () => busy(check, async () => {
     const r = await post('/api/srf/check-replies');
     toast(r.found ? `${r.found} reply file(s) received` : 'No new reply');
+    $('[data-left]', box).innerHTML = r.left.map((why) => warning(esc(why))).join('');
     await refresh();
   }));
   whileShown(list, refresh);
@@ -78,8 +79,8 @@ const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.i
 
 const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
   ${srf.replies.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
-    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span></div>`).join('')}
-  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button></p>' : ''}</div></fieldset></div>` : '';
+    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span>${r.rejected ? badge('Rejected', 'red') : ''}</div>`).join('')}
+  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button> <button type="button" class="btn" data-reject>Reject</button></p>' : ''}</div></fieldset></div>` : '';
 
 /** Opens a received file in a popup: a photo as it is, a PDF or Word file drawn page by page. */
 async function showReply(url, name) {
@@ -135,17 +136,16 @@ async function formPage(box, id, presetClient = null) {
   const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
   // Only an active hospital is offered; another one (or one not found) just leaves the picker empty.
   const preset = presetClient ? await get(`/api/clients/${encodeURIComponent(presetClient)}`).then((c) => (c.active ? c : null)).catch(() => null) : null;
-  // Once the client's signed copy is verified, the ULR form for that hospital is the next step.
-  const ulrNext = id && srf.status === 'SIGNED' && srf.clientId && can.editRequests()
-    ? ` <a class="btn sm pri" href="#service/new?client=${Number(srf.clientId)}">Create ULR form</a>` : '';
   const editable = id ? srf.canEdit : true;
   const saved = Object.fromEntries((srf.capability || []).map((c) => [c.item, c]));
   const party = (key, title) => `<fieldset><legend>${title}</legend>
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + ulrNext : '') +
-    (editable ? '' : warning('This SRF can only be viewed.')) + repliesCard(id, srf) +
+  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') + (srf.canDelete ? ' <button type="button" class="btn sm danger" data-delete-srf>Delete SRF</button>' : '') : '') +
+    (editable ? '' : warning(srf.status === 'CANCELLED' ? 'This SRF is cancelled.' : 'This SRF can only be viewed.')) +
+    (editable && id && srf.status !== 'DRAFT' ? warning('This SRF has been sent. If you change and save it, send it to the client again.') : '') +
+    repliesCard(id, srf) +
     `<form class="form crm-form" novalidate>
       <fieldset><legend>Request</legend>
         ${editable ? '<div class="f wide"><label>Hospital</label><div data-pick></div><div class="hint">Fills the details, email and machines from the client record. Or type them below.</div></div>' : ''}
@@ -170,10 +170,14 @@ async function formPage(box, id, presetClient = null) {
 
   // A sent form is watched for the client's reply.
   const watched = $('form', box);
+  // Typing that is not saved yet is neither lost to a reload nor left out of a mail unnoticed.
+  let dirty = false;
+  ['input', 'change'].forEach((type) => watched.addEventListener(type, () => { dirty = true; }));
+  watched.addEventListener('click', (e) => { if (e.target.closest('[data-add], [data-remove]')) dirty = true; }, true);
   if (srf.status === 'SENT') {
     whileShown(watched, async () => {
       const now = await get(`/api/srf/${id}`).catch(() => null);
-      if (now && now.status !== 'SENT' && watched.isConnected) load(box, () => formPage(box, id));
+      if (now && now.status !== 'SENT' && !dirty && watched.isConnected) load(box, () => formPage(box, id));
     });
   }
 
@@ -190,7 +194,23 @@ async function formPage(box, id, presetClient = null) {
   }));
 
   const send = $('[data-send]', box);
-  if (send) send.addEventListener('click', () => busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)))));
+  if (send) send.addEventListener('click', () => {
+    if (dirty) { toast('Save your changes first; the mail carries the saved SRF', 'bad'); return; }
+    busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id))));
+  });
+
+  // Both are asked about first, as neither can be undone.
+  const confirmThen = (button, title, text, path, done, after = () => load(box, () => formPage(box, id))) => button && button.addEventListener('click', () => modal({
+    title, submit: title, danger: true, body: `<p class="sub">${text}</p>`,
+    onSubmit: async () => {
+      await post(`/api/srf/${id}/${path}`);
+      toast(done);
+      after();
+    }
+  }));
+  confirmThen($('[data-reject]', box), 'Reject file', 'The file is marked as rejected and the SRF waits for another reply. Use Send to client to ask again.', 'reject', 'Reply rejected');
+  confirmThen($('[data-cancel-srf]', box), 'Cancel SRF', 'It stays in the list as Cancelled and can no longer be edited or sent.', 'cancel', 'SRF cancelled');
+  confirmThen($('[data-delete-srf]', box), 'Delete SRF', 'The SRF and any files received for it are removed for good.', 'delete', 'SRF deleted', () => go('srf'));
 
   const form = $('form', box);
   const rows = $('[data-rows]', form);

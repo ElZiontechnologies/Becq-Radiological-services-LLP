@@ -117,6 +117,34 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "SIGNED");
 	}
 
+	@Test
+	void aWrongReplyIsRejectedACorrectedFormIsSentAgainAndAMistakeCancelled() throws Exception {
+		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		var mail = new SrfMail.Send("a@example.com", "SRF BRS/26/RN/0001", "Please sign");
+		controller.send(id, mail, accounts);
+		assertThat(inbox.take(reply("a@example.com", "<1@x>"))).isEqualTo(1);
+		controller.reject(id, accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "SENT");
+		// The rejected mail is not taken a second time.
+		assertThat(inbox.take(reply("a@example.com", "<1@x>"))).isZero();
+
+		assertThat(inbox.take(reply("a@example.com", "<2@x>"))).isEqualTo(1);
+		int version = (int) srfs.get(id, accounts).get("version");
+		SrfForm f = form("a@example.com", "S1", "S2");
+		srfs.update(id, new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(),
+				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), version, null), accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "DRAFT");
+
+		assertThatThrownBy(() -> controller.delete(id, accounts)).hasMessageContaining("cancelled");
+		controller.cancel(id, accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "CANCELLED").containsEntry("canSend", false);
+		assertThatThrownBy(() -> controller.cancel(id, viewer)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> controller.delete(id, viewer)).isInstanceOf(ApiException.class);
+		controller.delete(id, accounts);
+		assertThatThrownBy(() -> srfs.get(id, accounts)).hasMessageContaining("not found");
+	}
+
 	private static MimeMessage reply(String from, String messageId) throws Exception {
 		var body = new MimeBodyPart();
 		body.setText("Signed copy attached");
