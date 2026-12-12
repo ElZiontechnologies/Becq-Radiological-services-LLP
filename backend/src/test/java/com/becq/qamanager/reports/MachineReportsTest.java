@@ -405,6 +405,24 @@ class MachineReportsTest {
 		assertThat(service.get(admin, first.id()).status()).isEqualTo(ReportStatus.WITHDRAWN);
 	}
 
+	/** The front page takes the client's primary contact from the CRM; the letterhead the Company profile's GSTIN and NABL no. */
+	@Test
+	void frontPageTakesThePrimaryContactAndTheCompanyProfile() {
+		jdbc.sql("""
+				INSERT INTO client_contact (client_id, name, designation, phone, email, is_primary)
+				VALUES (:client, 'Mr Ayyappan', 'MD', '9003695883', 'md@hospital.test', TRUE)""").param("client", hospital).update();
+		jdbc.sql("UPDATE accounts_profile SET gstin = '33ABCFB1661P1ZE', nabl_certificate = 'NABLT0926TN19488' WHERE id = 1").update();
+
+		ReportView r = service.create(admin, null, carm);
+
+		assertThat(r.details().contactName()).isEqualTo("Mr Ayyappan");
+		assertThat(r.details().contactDesignation()).isEqualTo("MD");
+		assertThat(r.details().contactPhone()).isEqualTo("9003695883");
+		assertThat(r.details().contactEmail()).isEqualTo("md@hospital.test");
+		assertThat(r.settings().companyGstin()).isEqualTo("33ABCFB1661P1ZE");
+		assertThat(r.settings().nablCertificate()).isEqualTo("NABLT0926TN19488");
+	}
+
 	@Test
 	void anUnknownMachineHasNoReportsPage() {
 		assertThatThrownBy(() -> service.machineReports(viewer, 999_999_999L, 2)).isInstanceOf(ReportExceptions.NotFound.class);

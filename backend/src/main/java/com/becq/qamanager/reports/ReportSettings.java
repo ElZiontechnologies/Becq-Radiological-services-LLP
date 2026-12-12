@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 /**
  * Company details, numbering and fixed text printed on every report. Issued reports keep a copy of
  * the settings they were issued with. The image ids are changed only through the image endpoints.
+ * {@code companyGstin} and {@code nablCertificate} come from Settings → Company profile and are not changed here.
  *
  * @param ulrPrefix everything in the ULR before the running number
  * @param ulrNext   running number of the next ULR
@@ -33,7 +34,10 @@ public record ReportSettings(
 		@NotNull @Size(max = 160) String signatoryDesignation,
 		Long qrImageId,
 		Long signatureImageId,
-		Long sealImageId) {
+		Long sealImageId,
+		Long nablImageId,
+		String companyGstin,
+		String nablCertificate) {
 
-	public enum Image { QR, SIGNATURE, SEAL }
+	public enum Image { QR, SIGNATURE, SEAL, NABL }
 }

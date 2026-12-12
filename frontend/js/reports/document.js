@@ -52,85 +52,140 @@ export async function renderReportDocument(view, me, id) {
 /** The printed pages of an issued report, exactly as #report/{id}/print shows them (used by a machine's QR page). */
 export const issuedReportPages = (rep, mod) => pages(rep, mod, true);
 
+/** A date as the reports print it: 18-11-2026. */
+const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('-') : '');
+/** A calibration date: 21.06.2025. */
+const dotted = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('.') : '');
+/** Several values in one summary cell, one per line. */
+const lines = (text) => esc(text || '').split(/ · |, /).join('<br>');
+
+/** Rough height of a detailed test, in table rows, to fill the detail pages without measuring them. */
+const weight = (html) => 5 + (html.match(/<tr/g) || []).length + (html.match(/class="params"/g) || []).length * 2;
+const DETAIL_PAGE_ROWS = 40;
+/** A table row with nothing entered in any cell (a spare row of the entry form): not printed. */
+const EMPTY_ROW = /<tr>(?:\s*<td[^>]*>\s*(?:<span class="v">—<\/span>|<span data-calc="[^"]*">—<\/span>|—)\s*<\/td>)+\s*<\/tr>/g;
+
+/** Values of the detailed tests wrapped, so the printed parameters read "FFD (cm) = 100". */
+function printCells(key, data, calcs) {
+  const c = cells(key, data, false, calcs);
+  const input = c.input.bind(c);
+  const select = c.select.bind(c);
+  return { ...c, input: (...a) => `<span class="v">${input(...a)}</span>`, select: (...a) => `<span class="v">${select(...a)}</span>` };
+}
+
 function pages(rep, mod, issued) {
   const S = rep.settings;
   const d = rep.details;
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
   const watermark = issued ? '' : '<div class="watermark">DRAFT</div>';
-  const img = (imgId, cls) => (imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  const img = (imgId, cls) => (issued && imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
+  const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
+  const ulrBox = `<table class="ulrbox"><tr><th>ULR NO:</th><td>${esc(ulr)}</td></tr></table>`;
+  const sealFoot = issued && S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
+  const institution = `<div class="instn">Signature of Institution's Representative:<br>Name of Institution:<br>Seal of the Institution:</div>`;
+  const authorised = (place) => `<div class="auth"><div class="pd">Place : ${esc(place || '')}<br>Date : ${dmy(d.testDate)}</div>
+    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign')}</div>
+      <table class="kv"><tr><td>Name of the Engineer</td><td>: ${esc(signatory)}</td></tr><tr><td>Designation</td><td>: ${esc(S.signatoryDesignation || '')}</td></tr>
+      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal')}</td></tr></table></div></div>`;
 
-  const letterhead = `<div class="lh"><img src="/images/logo.png" alt=""><div class="c"><b>${esc(S.companyName)}</b><span>${S.companyTagline ? '(' + esc(S.companyTagline) + ')' : ''}</span><br>
-      <span>${esc(S.companyAddress)}</span><br><span>${esc([S.companyPhone, S.companyEmail, S.companyWebsite].filter(Boolean).join(' · '))}</span></div>
-      <div class="ulr"><b>ULR No:</b> <span class="mono">${esc(ulr)}</span>${issued && rep.reportType !== 'Original' ? `<br><b>${esc(rep.reportType)} (v${rep.version})</b>` : ''}</div></div>`;
-  const foot = (p) => `<div class="foot"><span>ULR ${esc(ulr)} · ${esc(rep.qaNo)}</span><span>${p}</span></div>`;
-  const signature = `<div class="sig"><div><b>Tested, Reported, Reviewed &amp; Authorised By</b><br>${issued ? img(S.signatureImageId, 'sign') : '<div class="sign blank"></div>'}<br>
-      Name: ${esc(issued ? rep.authorisedByName : S.signatoryName || '—')}${S.signatoryTitle ? ', ' + esc(S.signatoryTitle) : ''}<br>Designation: ${esc(S.signatoryDesignation)}</div>
-      <div class="r">${issued ? img(S.sealImageId, 'seal') : '<div class="seal blank"></div>'}<br>Seal of the Service Agency</div></div>`;
-  const overall = ev.overall === 'INCOMPLETE' ? 'Incomplete' : ev.overall;
+  const letterhead = `<div class="lh"><img class="logo" src="/images/logo.png" alt="">
+      <div class="c"><b>${esc(S.companyName)}</b>${S.companyTagline ? `<i>(${esc(S.companyTagline)})</i>` : ''}<span>${esc(S.companyAddress)}</span>
+        <span>${[S.companyPhone ? 'Ph: ' + esc(S.companyPhone) : '', S.companyEmail ? 'Email: ' + esc(S.companyEmail) : ''].filter(Boolean).join('&nbsp; ')}</span>
+        ${S.companyGstin ? `<span>GST No: ${esc(S.companyGstin)}</span>` : ''}</div>
+      <div class="nabl">${S.nablImageId ? `<img src="/api/reports/images/${S.nablImageId}" alt="">` : ''}${S.nablCertificate ? `<b>${esc(S.nablCertificate)}</b>` : ''}</div></div>`;
 
-  const front = `<div class="page">${watermark}${letterhead}
-    <table><tr><th class="w22">ULR No</th><td class="mono">${esc(ulr)}</td><th class="w18">Request No</th><td class="mono">${esc(d.requestNo || '—')}</td></tr></table>
-    <h1>QUALITY ASSURANCE TEST REPORT FOR DIAGNOSTIC X-RAY EQUIPMENT</h1>
-    <table><tr><th colspan="2">Customer Name &amp; Location of Testing Activities</th><th colspan="2">Contact Details of Customer</th></tr>
-      <tr><td colspan="2" rowspan="4"><b>${esc(d.customerName || '—')}</b><br>${esc(d.customerAddress || '')}${d.customerGstin ? '<br>GSTIN: ' + esc(d.customerGstin) : ''}</td><td class="w18">Name</td><td>${esc(d.contactName || '—')}</td></tr>
-      <tr><td>Phone</td><td>${esc(d.contactPhone || '—')}</td></tr><tr><td>Designation</td><td>${esc(d.contactDesignation || '—')}</td></tr><tr><td>Mail</td><td>${esc(d.contactEmail || '—')}</td></tr></table>
-    <table><tr><th class="w20">Equipment Type</th><td>${esc(mod.equipmentType)}</td><th class="w22">Request Date</th><td>${fmtDate(d.requestDate)}</td></tr>
-      <tr><th>Make</th><td>${esc(d.make || '—')}</td><th>QA Test Done Date</th><td>${fmtDate(d.testDate)}</td></tr>
-      <tr><th>Model</th><td>${esc(d.model || '—')}</td><th>QA Test Next Due Date</th><td>${fmtDate(rep.nextDueDate)}</td></tr>
-      <tr><th>Equipment ID</th><td>${esc(d.equipmentId || '—')}</td><th>Report Issuance Date</th><td>${fmtDate(rep.issuedOn)}</td></tr>
-      <tr><th>Serial No</th><td>${esc(d.serialNo || '—')}</td><th>Temperature</th><td>${esc(d.temperature ? d.temperature + ' °C' : '—')}</td></tr>
-      <tr><th>Max kVp / mAs</th><td>${esc((d.maxKvp || '—') + ' / ' + (d.maxMas || '—'))}</td><th>Humidity</th><td>${esc(d.humidity ? d.humidity + ' %' : '—')}</td></tr>
-      <tr><th>Report Type</th><td>${esc(rep.reportType)}</td><th>Place of Supply</th><td>${esc(d.placeOfSupply || '—')}</td></tr>
-      <tr><th>Working Condition</th><td>${esc(d.workingCondition || '—')}</td><th>QA &amp; RPS Test Result</th><td><b>${esc(overall.toUpperCase())}</b> (refer the report)</td></tr></table>
-    <table><tr><th>QA &amp; RPS Test Standards</th></tr><tr><td>${esc(S.testStandard)}</td></tr></table>
-    <h2>Equipment used during the QA &amp; RPS Test</h2>
-    <table><tr><th class="w7">S.No</th><th>Equipment</th><th>Equ. S.No</th><th>Make</th><th>Calibration Status</th></tr>
-      ${d.instruments.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.name)}</td><td>${esc(x.serialNo)}</td><td>${esc(x.make)}</td><td>${fmtDate(x.calibratedOn)} – ${fmtDate(x.validUntil)}</td></tr>`).join('') || '<tr><td colspan="5">—</td></tr>'}</table>
-    ${issued && rep.reportType === 'Amendment' ? `<table><tr><th>Amendment</th></tr><tr><td>Supersedes the earlier issue of this ULR. Reason: ${esc(rep.amendReason || '—')}</td></tr></table>` : ''}
-    ${signature}
-    <div class="notes-row"><div class="notes"><b>Note</b><br>${(S.reportNotes || '').split('\n').filter(Boolean).map((t, i) => `${i + 1}. ${esc(t)}`).join('<br>')}</div>
-      ${S.qrImageId ? `<div class="qr"><img src="/api/reports/images/${S.qrImageId}" alt=""><br>Scan QR for BECQ</div>` : ''}</div>
-    ${foot('Page 1')}</div>`;
+  const types = ['Original', 'Correction', 'Amendment'];
+  const reportType = types.map((t) => (t === rep.reportType ? esc(t) : `<s>${esc(t)}</s>`)).join(' /');
+  const instruments = d.instruments.map((x, k) => `<tr><td class="c">${k + 1}</td><td>${esc(x.name)}</td><td class="c">${esc(x.serialNo)}</td><td class="c">${esc(x.make)}</td>
+      <td class="c">${x.calibratedOn || x.validUntil ? `${dotted(x.calibratedOn)}-${dotted(x.validUntil)}` : ''}</td></tr>`).join('');
+
+  const front = (no, of) => `<div class="page">${watermark}${letterhead}
+    <table class="fp"><tr><td class="w14">ULR NO</td><td class="w40 c">${esc(ulr)}</td><td class="w18">Request No</td><td class="c">${esc(d.requestNo || '')}</td></tr>
+      <tr><td colspan="4" class="title">QUALITY ASSURANCE TEST REPORT FOR DIAGNOSTIC X RAY EQUIPMENT</td></tr>
+      <tr><td colspan="2" class="cust"><b>Customer Name &amp; Location of Testing Activities:</b><span class="v">${esc(d.customerName || '')}</span><span class="v">${esc(d.customerAddress || '')}</span></td>
+        <td colspan="2" class="cust"><b>Contact Details of Customer;</b><b>Name : <span class="v">${esc(d.contactName || '')}</span></b><b>Phone Number: <span class="v">${esc(d.contactPhone || '')}</span></b>
+          <b>Designation : <span class="v">${esc(d.contactDesignation || '')}</span></b><b>Mail : <span class="v">${esc(d.contactEmail || '')}</span></b></td></tr></table>
+    <table class="fp eq"><tr><td class="w14">Equipment Type</td><td class="v w40">${esc(mod.equipmentType)}</td><td class="w18">Request Date</td><td class="v">${dmy(d.requestDate)}</td></tr>
+      <tr><td>Make</td><td class="v">${esc(d.make || '')}</td><td>QA Test Done Date</td><td class="v">${dmy(d.testDate)}</td></tr>
+      <tr><td>Model</td><td class="v">${esc(d.model || '')}</td><td>QA Test Next Due Date</td><td class="v">${rep.nextDueDate ? dmy(rep.nextDueDate) : '—'}</td></tr>
+      <tr><td>Equipment Id</td><td class="v">${esc(d.equipmentId || '')}</td><td>Report Issuance Date</td><td class="v">${dmy(rep.issuedOn)}</td></tr>
+      <tr><td>Serial No</td><td class="v">${esc(d.serialNo || '')}</td><td>Temperature</td><td class="v">${d.temperature ? esc(d.temperature) + '<sup>o</sup>C' : ''}</td></tr>
+      <tr><td>Max&nbsp; kVp / mAs</td><td class="v">${esc([d.maxKvp, d.maxMas].filter(Boolean).join('/'))}</td><td>Humidity</td><td class="v">${d.humidity ? esc(d.humidity) + '%' : ''}</td></tr>
+      <tr><td>Report Type</td><td class="v">${reportType}</td><td>Place Of Supply</td><td class="v">${esc(d.placeOfSupply || '')}</td></tr>
+      <tr><td colspan="2" class="b">Working Condition of Machine: <span class="v">${esc(d.workingCondition || '')}</span></td><td class="b r">QA &amp; RPS Test Conditions</td>
+        <td class="v">${esc(overall)} (Refer the Report)</td></tr>
+      <tr><td colspan="4" class="b">QA &amp; RPS Test Standards:</td></tr><tr><td colspan="4">${esc(S.testStandard)}</td></tr>
+      <tr><td colspan="4" class="b c">Equipment used during the QA &amp; RPS Test</td></tr></table>
+    <table class="fp inst"><tr><th class="w9">S.NO</th><th>EQUIPMENT</th><th class="w18">EQU.S.NO</th><th class="w14">MAKE</th><th class="w22">Calibration Status</th></tr>${instruments}</table>
+    ${issued && rep.reportType === 'Amendment' ? `<table class="fp"><tr><td><b>Amendment:</b> supersedes the earlier issue of this ULR. Reason: ${esc(rep.amendReason || '')}</td></tr></table>` : ''}
+    <table class="fp sg"><tr><td colspan="2">Tested ,Reported, Reviewed &amp; Authorized By</td><td class="w22">(Signature)</td><td class="w22">Seal of the Institution</td></tr>
+      <tr><td class="w14">Name</td><td class="b">${esc(signatory)}</td><td rowspan="2" class="c">${img(S.signatureImageId, 'sign')}</td><td rowspan="2" class="c">${img(S.sealImageId, 'seal')}</td></tr>
+      <tr><td>Designation</td><td class="b">${esc(S.signatoryDesignation || '')}</td></tr></table>
+    <table class="fp notes"><tr><td class="b">Note</td><td class="w22 c">Scan QR for BECQ</td></tr>
+      <tr><td>${(S.reportNotes || '').split('\n').filter(Boolean).map((t, i) => `<div>${i + 1}. ${esc(t)}</div>`).join('')}</td>
+        <td class="c">${S.qrImageId ? `<img class="qr" src="/api/reports/images/${S.qrImageId}" alt="">` : ''}</td></tr></table>
+    ${pageNo(no, of)}</div>`;
 
   const results = ev.tests.filter((t) => !t.survey).flatMap((t) => t.results);
-  const summary = `<div class="page">${watermark}${letterhead}<h1>SUMMARY OF RADIATION SAFETY PERFORMANCE TEST REPORT</h1>
-    <table><tr><th class="w5">Sr.</th><th class="w24">Parameters tested</th><th class="w18">Specified values</th><th class="w18">Measured values</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
-      ${results.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${esc(x.specified)}</td><td>${esc(x.measured)}</td><td>${esc(x.tolerance)}</td><td>${PRINTED[x.status] || '—'}</td></tr>`).join('')
+  const summary = (no, of) => `<div class="page">${watermark}${ulrBox}<div class="heading">B. SUMMARY OF RADIATION SAFETY PERFORMANCE TEST REPORT:</div>
+    <table class="fp sum"><tr><th class="w7">Sr. No.</th><th class="w24">Parameters tested</th><th class="w14">Specified values</th><th class="w14">Measured values</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
+      ${results.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.name)}</td><td class="c">${lines(x.specified)}</td><td class="c b">${lines(x.measured)}</td><td class="c b">${esc(x.tolerance)}</td><td class="c b">${PRINTED[x.status] || '—'}</td></tr>`).join('')
         || '<tr><td colspan="6">This modality has no performance tests; see the radiation protection survey.</td></tr>'}</table>
-    ${d.remarks ? `<table><tr><th>Remarks</th></tr><tr><td>${esc(d.remarks)}</td></tr></table>` : ''}
-    <p>I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
-    <table><tr><td class="w50">Place: ${esc(d.placeOfSupply || '—')}<br>Date: ${fmtDate(d.testDate)}</td><td>Name of the Engineer: ${esc(d.engineerName || '—')}<br>Designation: ${esc(d.engineerDesignation || '—')}<br>Name of Service Agency: ${esc(S.companyName)}<br>Seal of Service Agency:</td></tr>
-      <tr><td colspan="2">Signature of Institution's Representative:<br><br>Name of Institution: ${esc(d.customerName || '')}<br>Seal of the Institution:</td></tr></table>${foot('Page 2')}</div>`;
+    ${d.remarks ? `<table class="fp"><tr><td><b>Remarks:</b> ${esc(d.remarks)}</td></tr></table>` : ''}
+    <p class="undertake">I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
+    ${authorised(d.placeOfSupply)}${institution}${pageNo(no, of)}</div>`;
 
-  let n = 0;
-  const detailTests = mod.tests.filter((t) => t.key !== 'survey');
-  const details = detailTests.map((t) => {
+  // Detailed tests, packed into pages in order.
+  const blocks = mod.tests.filter((t) => t.key !== 'survey').map((t, i) => {
     const data = rep.readings[t.key];
     const section = ev.tests.find((x) => x.key === t.key) || { calcs: {} };
-    n++;
-    return `<div class="detail"><h2>${n}. ${esc(t.title.toUpperCase())}</h2>${data.na ? `<p>${esc(data.na)}</p>` : BODIES[t.key](cells(t.key, data, false, section.calcs), t.options)}
-      <div class="tolerance"><b>Tolerance:</b> ${esc(t.tolerance)}</div></div>`;
-  }).join('');
-  const detailPage = details ? `<div class="page grow">${watermark}${letterhead}<div class="small">Detailed test results · ULR <span class="mono">${esc(ulr)}</span></div>${details}</div>` : '';
+    const html = `<div class="detail"><h2><span>${i + 1}</span>${esc(t.title.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>${data.na ? `<p>${esc(data.na)}</p>` : BODIES[t.key](printCells(t.key, data, section.calcs), t.options)}
+      <div class="tolerance"><b>Tolerence:</b> ${esc(t.tolerance)}</div></div>`;
+    const printed = html.replace(EMPTY_ROW, '');
+    return { html: printed, rows: weight(printed) };
+  });
+  const detailGroups = [];
+  blocks.forEach((b) => {
+    const last = detailGroups[detailGroups.length - 1];
+    if (last && last.rows + b.rows <= DETAIL_PAGE_ROWS) { last.html += b.html; last.rows += b.rows; } else detailGroups.push({ ...b });
+  });
+  const detail = (group) => (no, of) => `<div class="page">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
 
   const surveyTest = mod.tests.find((t) => t.key === 'survey');
-  let survey = '';
+  let survey = null;
   if (surveyTest) {
     const s = rep.readings.survey;
     const section = ev.tests.find((x) => x.key === 'survey');
-    const result = section.results[0];
-    survey = `<div class="page">${watermark}${letterhead}<h1>RADIATION PROTECTION SURVEY REPORT</h1>
-      <table><tr><th class="w40">Name of the X-ray unit</th><td>${esc([d.make, d.model].filter(Boolean).join(' ') || '—')}</td></tr><tr><th>Date of radiation protection survey</th><td>${fmtDate(d.testDate)}</td></tr>
-        <tr><th>Survey meter has valid calibration certificate</th><td>${esc(s.valid || '—')}</td></tr><tr><th>Make &amp; survey meter type</th><td>${esc(s.meter || '—')}</td></tr></table>
-      <table><tr><th colspan="2">Equipment settings</th></tr><tr><td class="w40">Applied current (mA)</td><td>${esc(s.ma || '—')}</td></tr><tr><td>Applied voltage (kVp)</td><td>${esc(s.kvp || '—')}</td></tr>
-        <tr><td>Exposure time (s)</td><td>${esc(s.time || '—')}</td></tr><tr><td>Workload (mA·min/week)</td><td>${esc(s.workload || '—')}</td></tr></table>
-      <table><tr><th>Location</th><th>Category</th><th>Max radiation level (mR/h)</th><th>Max level per week (mR/week)</th></tr>
-        ${s.rows.map((x, i) => `<tr><td>${esc(x.n || '—')}</td><td>${x.c === 'worker' ? 'Radiation worker' : 'Member of public'}</td><td>${esc(x.v || '—')}</td><td>${esc(section.calcs['w' + i] || '—')}</td></tr>`).join('')}</table>
-      <table><tr><th>Permissible limit</th><th>Result</th></tr><tr><td>Location of radiation worker: 20 mSv in a year (40 mR/week)<br>Location of member of public: 1 mSv in a year (2 mR/week)</td>
-        <td>${PRINTED[result.status] || '—'}<br>${esc(result.measured)}</td></tr></table>
-      ${signature}<table class="spaced"><tr><td>Signature of Institution's Representative:<br><br>Name of Institution: ${esc(d.customerName || '')}<br>Seal of the Institution:</td></tr></table>
-      <p class="end">*** End of the Report ***</p>${foot('Survey')}</div>`;
+    // The highest level of each kind of location, with its weekly level.
+    const highest = (kind) => s.rows.map((x, i) => ({ ...x, i, level: Number(x.v) })).filter((x) => x.c === kind && String(x.v).trim() !== '' && Number.isFinite(x.level))
+      .sort((a, b) => b.level - a.level)[0];
+    const formula = (x) => (x ? `<table class="frac"><tr><td rowspan="2" class="lbl">Maximum Radiation<br>level/ week (mR/week)</td><td rowspan="2">=</td>
+        <td class="num">${esc(s.workload || '')} mAmin/week X&nbsp;&nbsp; ${esc(x.v)}&nbsp; Max Radiation level (mR/hr)</td></tr>
+        <tr><td class="den">60 X&nbsp;&nbsp; ${esc(s.ma || '')}&nbsp;&nbsp; mA used for measurement</td></tr></table>` : '');
+    const worker = highest('worker');
+    const pub = highest('public');
+    survey = (no, of) => `<div class="page">${watermark}<div class="svhead"><b>RADIATION PROTECTION SURVEY REPORT</b>${ulrBox}</div>
+      <table class="kv sv"><tr><td>Name of the X - Ray Unit</td><td class="b">${esc(d.model || d.make || '')}</td></tr>
+        <tr><td>Date of Radiation Protection Survey</td><td>${dmy(d.testDate)}</td></tr>
+        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<b>No</b>' : '<b>Yes</b>/No'}</span></td></tr>
+        <tr><td>Make &amp; Survey Meter Type</td><td>${esc(s.meter || '')}</td></tr></table>
+      <div class="b">Equipment Settings :-</div>
+      <table class="kv sv set"><tr><td>Applied Current (mA)</td><td>:</td><td>${esc(s.ma || '')}</td><td>mA</td></tr><tr><td>Applied Voltage (kVp)</td><td>:</td><td>${esc(s.kvp || '')}</td><td>kVp</td></tr>
+        <tr><td>Exposure time (s)</td><td>:</td><td>${esc(s.time || '')}</td><td>sec</td></tr><tr><td>Workload</td><td>:</td><td>${esc(s.workload || '')}</td><td>mAmin/week</td></tr></table>
+      <div class="ask">Provide the measured maximum radiation levels (mR/hr) at different locations</div>
+      <table class="fp loc"><tr><th>Location</th><th>Max. Radiation level (mR/hr)</th></tr>
+        ${s.rows.map((x) => `<tr><td class="c">${esc(x.n || '')}</td><td class="c">${esc(x.v || 'NA')}</td></tr>`).join('')}</table>
+      ${formula(worker)}${formula(pub)}
+      <table class="kv res">${worker ? `<tr><td>Maximum radiation level/week (${esc(worker.n)})</td><td>=</td><td class="b">${esc(section.calcs['w' + worker.i] || '')}</td><td>mR/week</td></tr>` : ''}
+        ${pub ? `<tr><td>Maximum radiation level/week (${esc(pub.n)})</td><td>=</td><td class="b">${esc(section.calcs['w' + pub.i] || '')}</td><td>mR/week</td></tr>` : ''}</table>
+      <div class="limit"><b>Permissible Limit</b><br><b>For Location of Radiation Worker: 20 mSv in a year (40 mR/week)</b><br><b>For Location of Member of Public: 1 mSv in a year ( 2 mR/week)</b></div>
+      ${authorised(d.placeOfSupply)}${institution}${pageNo(no, of)}<p class="end">*End of The Report*</p></div>`;
   }
-  return front + summary + detailPage + survey;
+
+  const all = [front, summary, ...detailGroups.map(detail), ...(survey ? [survey] : [])];
+  return all.map((p, i) => p(i + 1, all.length)).join('');
 }
+
+const pageNo = (no, of) => `<div class="pno">Page ${no} of ${of}</div>`;

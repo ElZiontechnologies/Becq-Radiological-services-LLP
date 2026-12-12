@@ -193,7 +193,8 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		return new ReportSettings(s.companyName(), s.companyTagline(), s.companyAddress(), s.companyPhone(),
 				s.companyEmail(), s.companyWebsite(), s.ulrPrefix(), next, s.ulrDigits(), s.qaPrefix(),
 				s.qaFrequencyMonths(), s.testStandard(), s.reportNotes(), s.signatoryName(), s.signatoryTitle(),
-				s.signatoryDesignation(), s.qrImageId(), s.signatureImageId(), s.sealImageId());
+				s.signatoryDesignation(), s.qrImageId(), s.signatureImageId(), s.sealImageId(), s.nablImageId(),
+				s.companyGstin(), s.nablCertificate());
 	}
 
 	@Test

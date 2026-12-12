@@ -21,8 +21,15 @@ public class ReportSettingsRepository {
 	}
 
 	public ReportSettings get() {
-		return jdbc.sql("SELECT * FROM report_settings WHERE id = 1").query(ReportSettingsRepository::map).single();
+		return jdbc.sql(SELECT).query(ReportSettingsRepository::map).single();
 	}
+
+	/** The report settings with the GSTIN and NABL certificate no. of the Company profile. */
+	private static final String SELECT = """
+			SELECT s.*, p.gstin AS company_gstin, p.nabl_certificate
+			FROM report_settings s
+			LEFT JOIN accounts_profile p ON p.id = 1
+			WHERE s.id = 1""";
 
 	public void update(ReportSettings s) {
 		jdbc.sql("""
@@ -47,7 +54,7 @@ public class ReportSettingsRepository {
 
 	/** Loads the settings and locks the row until the transaction ends, so no ULR is taken meanwhile. */
 	public ReportSettings getForUpdate() {
-		return jdbc.sql("SELECT * FROM report_settings WHERE id = 1 FOR UPDATE").query(ReportSettingsRepository::map).single();
+		return jdbc.sql(SELECT + " FOR UPDATE OF s").query(ReportSettingsRepository::map).single();
 	}
 
 	/**
@@ -128,6 +135,7 @@ public class ReportSettingsRepository {
 			case QR -> "qr_image_id";
 			case SIGNATURE -> "signature_image_id";
 			case SEAL -> "seal_image_id";
+			case NABL -> "nabl_image_id";
 		};
 		jdbc.sql("UPDATE report_settings SET " + column + " = :id, updated_at = now() WHERE id = 1")
 			.param("id", id, java.sql.Types.BIGINT)
@@ -143,6 +151,11 @@ public class ReportSettingsRepository {
 				rs.getString("test_standard"), rs.getString("report_notes"),
 				rs.getString("signatory_name"), rs.getString("signatory_title"), rs.getString("signatory_designation"),
 				rs.getObject("qr_image_id", Long.class), rs.getObject("signature_image_id", Long.class),
-				rs.getObject("seal_image_id", Long.class));
+				rs.getObject("seal_image_id", Long.class), rs.getObject("nabl_image_id", Long.class),
+				blankToNull(rs.getString("company_gstin")), blankToNull(rs.getString("nabl_certificate")));
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.trim();
 	}
 }
