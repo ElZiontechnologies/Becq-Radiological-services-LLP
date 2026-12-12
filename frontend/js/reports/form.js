@@ -105,8 +105,8 @@ export async function renderReportForm(view, me, id) {
     on('[data-withdraw]', async () => {
       const reason = await promptDialog(`Withdraw ${report.qaNo}`, 'Reason');
       if (!reason) return;
-      // The last edits are saved first, so the withdrawn report keeps them.
-      if (await save.flush() === false) return;
+      // The engineer's last edits are saved first, so the withdrawn report keeps them. A reviewer cannot edit it: nothing to save.
+      if (editable && await save.flush() === false) return;
       const res = await api(`/api/reports/${id}/withdraw`, { method: 'POST', body: { text: reason } });
       if (res.ok) { toast('Withdrawn'); renderReportForm(view, me, id); } else toast(errorText(res), false);
     });

@@ -86,6 +86,8 @@ const verdict = (results) => {
   const worst = st.includes('FAIL') ? 'FAIL' : st.includes('PENDING') ? 'PENDING' : st.every((x) => x === 'NA') ? 'NA' : 'PASS';
   return PRINTED[worst] || '—';
 };
+/** A measured station of a kVp row; a row may hold fewer stations than the table shows. */
+const station = (row, s) => (row.m && row.m[s]) || {};
 /** "Maximum leakage = workload X level / 60 X current", as the sheets write the working. */
 const working = (label, top, bottom) => `<table class="frac"><tr><td rowspan="2" class="lbl">${label}</td><td rowspan="2">=</td><td class="num">${top}</td></tr>
   <tr><td class="den">${bottom}</td></tr></table>`;
@@ -111,8 +113,8 @@ const PRINT = {
   /** Operating potential and irradiation time; the total filtration joins the same table when it follows (as in the sheets). */
   kvptime: (d, c, R, t, f) => {
     const timed = d.timeApplies === 'Measured';
-    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.kvp || x.time || x.m.some((m) => m.kv || m.t));
-    const stations = range(3).filter((s) => (d.st && d.st[s]) || rows.some(({ x }) => x.m[s] && (x.m[s].kv || x.m[s].t)));
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.kvp || x.time || (x.m || []).some((m) => m && (m.kv || m.t)));
+    const stations = range(3).filter((s) => (d.st && d.st[s]) || rows.some(({ x }) => station(x, s).kv || station(x, s).t));
     const cols = 4 + stations.length * 2 + 1;
     const time = (x) => (timed ? val(x) : 'NA');
     const tol = R.map((r) => `Tolerence for ${/time/i.test(r.name) ? 'Irradiation Time' : 'kVp'} : ${esc(r.tolerance)}`).join('&nbsp;&nbsp;&nbsp;&nbsp;');
@@ -120,10 +122,11 @@ const PRINT = {
       `<table class="fp"><tr><th rowspan="3">Applied kVp</th><th rowspan="3">Set Time (s)</th><th colspan="${stations.length * 2 + 2}">Measured values</th><th rowspan="3">Remarks</th></tr>
         <tr>${stations.map((s) => `<th colspan="2">${val(d.st && d.st[s])}</th>`).join('')}<th rowspan="2">Avg Value</th><th rowspan="2">Avg Time</th></tr>
         <tr>${stations.map(() => '<th>kVp</th><th>Time (s)</th>').join('')}</tr>
-        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${time(x.time)}</td>${stations.map((s) => `<td class="c">${val(x.m[s].kv)}</td><td class="c">${time(x.m[s].t)}</td>`).join('')}
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${time(x.time)}</td>${stations.map((s) => `<td class="c">${val(station(x, s).kv)}</td><td class="c">${time(station(x, s).t)}</td>`).join('')}
           <td class="c">${val(c['a' + r])}</td><td class="c">${timed ? val(c['t' + r]) : 'NA'}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
         <tr><td colspan="${cols}" class="b">${tol}</td></tr>
-        ${f ? `<tr><td colspan="${cols}">Total Filteration (measurement at ${esc(f.d.kvp || '')} kVp): &nbsp; ${val(f.d.tf)} mm of Al${f.d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(f.d.hvl)} mm of Al` : ''} &nbsp;&nbsp; <b>${verdict(f.R)}</b></td></tr>
+        ${f && f.d.na ? `<tr><td colspan="${cols}">Total Filteration: ${esc(f.d.na)}</td></tr>` : ''}
+        ${f && !f.d.na ? `<tr><td colspan="${cols}">Total Filteration (measurement at ${esc(f.d.kvp || '')} kVp): &nbsp; ${val(f.d.tf)} mm of Al${f.d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(f.d.hvl)} mm of Al` : ''} &nbsp;&nbsp; <b>${verdict(f.R)}</b></td></tr>
           <tr><td colspan="${cols}" class="b">Tolerence for Minimum Total Filteration: ${esc(f.t.tolerance)}</td></tr>` : ''}</table>`;
   },
 
