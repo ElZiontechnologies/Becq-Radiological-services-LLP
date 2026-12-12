@@ -14,10 +14,8 @@ import jakarta.validation.constraints.Size;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.reports.calculation.Evaluation;
 import com.becq.qamanager.reports.calculation.Modality;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,7 +41,7 @@ public class ReportController {
 	public record CalculateRequest(@NotNull Modality modality, @NotNull JsonNode readings) {
 	}
 
-	/** {@code text}: the review note or the reason for an amendment, printed for the reader. */
+	/** {@code text}: the review note, the reason for an amendment (printed for the reader) or for a withdrawal. */
 	public record NoteRequest(@NotBlank @Size(max = 1000) String text) {
 	}
 
@@ -128,10 +126,11 @@ public class ReportController {
 		return service.save(user, id, body.rowVersion(), body.details(), body.readings());
 	}
 
-	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@AuthenticationPrincipal SessionUser user, @PathVariable long id) {
-		service.delete(user, id);
-		return ResponseEntity.noContent().build();
+	/** A report is never deleted: one that will not be issued is withdrawn, with the reason. */
+	@PostMapping("/{id}/withdraw")
+	public ReportView withdraw(@AuthenticationPrincipal SessionUser user, @PathVariable long id,
+			@Valid @RequestBody NoteRequest body) {
+		return service.withdraw(user, id, body.text());
 	}
 
 	/** Results for readings as they are typed. Nothing is saved. */

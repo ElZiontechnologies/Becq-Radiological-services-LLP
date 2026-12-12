@@ -8,12 +8,14 @@ import com.becq.qamanager.auth.SessionUser;
  * Who may do what with QA reports. The same rules decide which buttons the screen shows and what the
  * API allows.
  * <ul>
- * <li>Administrators and Technical Managers: everything, including review, issue and amendments.</li>
+ * <li>Administrators and Technical Managers: everything, including review, issue and amendments, but never authorise
+ * a report they tested themselves.</li>
  * <li>QA Engineers: start a test on a visit they are assigned to, edit and submit the tests of their visits, see every
  * report, record eLORA uploads.</li>
  * <li>Only the engineer a test's visit is assigned to edits and submits it, whatever their role, and not once the
  * visit is cancelled; an amendment has no visit and is edited and submitted by an administrator or technical
  * manager.</li>
+ * <li>A report is never deleted: one that will not be issued is withdrawn.</li>
  * <li>Accounts and Viewers: see and print issued reports.</li>
  * <li>Only administrators change the report settings.</li>
  * </ul>
@@ -45,7 +47,11 @@ final class ReportAccess {
 	}
 
 	static boolean canView(SessionUser user, ReportRecord report) {
-		return canTest(user) || ReportStatus.ISSUED_OR_SUPERSEDED.contains(report.status());
+		return canView(user, report.status());
+	}
+
+	static boolean canView(SessionUser user, ReportStatus status) {
+		return canTest(user) || ReportStatus.ISSUED_OR_SUPERSEDED.contains(status);
 	}
 
 	/**
@@ -63,10 +69,12 @@ final class ReportAccess {
 		return canAuthorise(user) || (report.createdBy() != null && report.createdBy() == user.id());
 	}
 
-	/** Delete a draft or a returned report: whoever may edit it, and a reviewer once its visit is cancelled. */
-	static boolean canDelete(SessionUser user, ReportRecord report) {
-		return canEdit(user, report)
-				|| (ReportStatus.EDITABLE.contains(report.status()) && report.visitCancelled() && canAuthorise(user));
+	/**
+	 * Withdraw a draft or a returned report (it is never deleted: it keeps its number): whoever may edit it, and a
+	 * reviewer.
+	 */
+	static boolean canWithdraw(SessionUser user, ReportRecord report) {
+		return canEdit(user, report) || (ReportStatus.EDITABLE.contains(report.status()) && canAuthorise(user));
 	}
 
 	/** Submit a draft or a returned report for review: only the visit's engineer, or a reviewer for an amendment. */
@@ -84,9 +92,20 @@ final class ReportAccess {
 		return report.visitEngineerId() != null && report.visitEngineerId() == user.id();
 	}
 
-	/** Return or authorise a submitted report. */
+	/** Return a submitted report. */
 	static boolean canReview(SessionUser user, ReportRecord report) {
 		return report.status() == ReportStatus.SUBMITTED && canAuthorise(user);
+	}
+
+	/** Authorise a submitted report: a reviewer who did not test it. */
+	static boolean canIssue(SessionUser user, ReportRecord report) {
+		return canReview(user, report) && !isTester(user, report);
+	}
+
+	/** Submitted the report, or is the engineer of its visit. */
+	static boolean isTester(SessionUser user, ReportRecord report) {
+		Long submittedBy = report.submittedBy() != null ? report.submittedBy() : report.createdBy();
+		return (submittedBy != null && submittedBy == user.id()) || isAssigned(user, report);
 	}
 
 	static boolean canAmend(SessionUser user, ReportRecord report) {

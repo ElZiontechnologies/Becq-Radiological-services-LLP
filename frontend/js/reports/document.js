@@ -6,6 +6,16 @@ import { BODIES, cells } from './tests.js';
 
 const PRINTED = { PASS: '<span class="pass">PASS</span>', FAIL: '<span class="fail">FAIL</span>', NA: 'N/A' };
 
+/** The failed report a retest repeats, and the retests of a failed report. */
+function retestLinks(rep) {
+  const parts = [];
+  if (rep.retestOf) parts.push(`Retest of <a href="#report/${rep.retestOf}/print" class="mono">${esc(rep.retestOfUlr)}</a>`);
+  if (rep.retests && rep.retests.length) {
+    parts.push('Retested by ' + rep.retests.map((t) => `<a href="#report/${t.id}${['ISSUED', 'SUPERSEDED'].includes(t.status) ? '/print' : ''}" class="mono">${esc(t.ulr || t.qaNo)}</a>`).join(', '));
+  }
+  return parts.length ? `<p class="xs">${parts.join(' · ')}</p>` : '';
+}
+
 export async function renderReportDocument(view, me, id) {
   view.innerHTML = '<div class="muted">Loading…</div>';
   const r = await api('/api/reports/' + id);
@@ -17,7 +27,7 @@ export async function renderReportDocument(view, me, id) {
 
   view.innerHTML = `<div class="ph no-print"><div><a href="${back}" class="btn ghost sm back">← Back</a>
       <h2>${issued ? `Report <span class="mono">${esc(rep.ulr)}</span>` : 'Report preview (draft)'}</h2>
-      <p>${esc(mod.name)} · ${esc(rep.details.customerName || '—')} ${statusBadge(rep.status)} ${issued ? badge('info', rep.reportType + ' v' + rep.version) : ''}</p></div>
+      <p>${esc(mod.name)} · ${esc(rep.details.customerName || '—')} ${statusBadge(rep.status)} ${issued ? badge('info', rep.reportType + ' v' + rep.version) : ''}</p>${retestLinks(rep)}</div>
       <span class="sp"></span>
       ${rep.actions.amend ? '<button class="btn" data-amend>Create amendment</button>' : ''}
       ${rep.actions.elora ? `<button class="btn" data-elora>${rep.eloraUploadedOn ? '✓ eLORA uploaded ' + fmtDate(rep.eloraUploadedOn) : 'Mark uploaded to eLORA'}</button>` : ''}

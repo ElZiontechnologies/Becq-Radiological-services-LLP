@@ -102,11 +102,12 @@ export async function renderReportForm(view, me, id) {
     wirePipeline(view);
 
     const on = (sel, fn) => { const b = $(sel, view); if (b) b.onclick = fn; };
-    on('[data-delete]', async () => {
-      if (!(await confirmDialog('Delete this draft?', `QA test ${report.qaNo} and all its readings will be removed.`, 'Delete', true))) return;
+    on('[data-withdraw]', async () => {
+      const reason = await promptDialog(`Withdraw ${report.qaNo}`, 'Reason');
+      if (!reason) return;
       save.cancel();
-      const res = await api('/api/reports/' + id, { method: 'DELETE' });
-      if (res.ok) { toast('Draft deleted'); location.hash = '#qa/' + report.modality; } else toast(errorText(res), false);
+      const res = await api(`/api/reports/${id}/withdraw`, { method: 'POST', body: { text: reason } });
+      if (res.ok) { toast('Withdrawn'); renderReportForm(view, me, id); } else toast(errorText(res), false);
     });
     on('[data-preview]', async () => { if (await save.flush() !== false) location.hash = `#report/${id}/print`; });
     on('[data-submit]', async () => {
@@ -122,7 +123,8 @@ export async function renderReportForm(view, me, id) {
     });
     on('[data-authorise]', async () => {
       const what = report.amendOf ? `as an amendment of ${report.amendOfUlr}` : 'with the next ULR';
-      if (!(await confirmDialog('Authorise and issue report?', `The report will be issued ${what}. Issued reports are locked.`, 'Authorise & issue'))) return;
+      const result = state.evaluation.overall === 'FAIL' ? ' as FAIL' : '';
+      if (!(await confirmDialog('Authorise and issue report?', `The report will be issued${result} ${what}. Issued reports are locked.`, 'Authorise & issue'))) return;
       const res = await api(`/api/reports/${id}/authorise`, { method: 'POST' });
       if (res.ok) { toast('Report issued: ' + res.data.ulr); location.hash = `#report/${id}/print`; } else toast(errorText(res), false);
     });
@@ -145,12 +147,14 @@ function page(report, mod, state, editable) {
       <h2>${esc(mod.name)} QA test <span class="mono muted">${esc(report.qaNo)}</span></h2>
       <p>${statusBadge(report.status)} <span id="overallChip"></span> ${report.amendOf ? badge('info', 'Amendment of ' + report.amendOfUlr) : ''} <span class="xs muted" id="saveState"></span></p></div>
       <span class="sp"></span>
-      ${a.delete ? '<button class="btn danger" data-delete>Delete draft</button>' : ''}
+      ${a.withdraw ? '<button class="btn danger" data-withdraw>Withdraw</button>' : ''}
       <button class="btn" data-preview>Preview report</button>
       ${a.submit ? '<button class="btn pri" data-submit>Submit for review</button>' : ''}
-      ${a.review ? `<button class="btn" data-return>Return</button>${report.evaluation.overall === 'PASS' ? '<button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}` : ''}</div>
+      ${a.review ? '<button class="btn" data-return>Return</button>' : ''}${a.authorise && report.evaluation.overall !== 'INCOMPLETE' ? '<button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}</div>
     ${report.status === 'RETURNED' && report.reviewNote ? `<div class="banner">Returned by reviewer: ${esc(report.reviewNote)}</div>` : ''}
     ${report.amendReason ? `<div class="banner info">Amendment reason: ${esc(report.amendReason)}</div>` : ''}
+    ${report.status === 'WITHDRAWN' ? `<div class="banner">Withdrawn${report.withdrawnByName ? ' by ' + esc(report.withdrawnByName) : ''}: ${esc(report.withdrawnReason || '')}</div>` : ''}
+    ${report.retestOf ? `<div class="banner info">Retest of <a href="#report/${report.retestOf}/print" class="mono">${esc(report.retestOfUlr)}</a></div>` : ''}
     <div class="qa-wrap"><nav class="qa-nav pipe" aria-label="Sections">
       <div class="pp-progress"><span><b>0 / 0</b> <small>passed</small></span><i></i></div>
       <a data-jump="sec-details" data-step="details">${NODE}<span class="pp-label">Details</span></a>

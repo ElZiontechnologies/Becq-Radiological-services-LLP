@@ -10,6 +10,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,8 +41,18 @@ public class ReportSettingsController {
 	}
 
 	@PutMapping("/settings")
+	@Transactional
 	public ReportSettings update(@AuthenticationPrincipal SessionUser user, @Valid @RequestBody ReportSettings body) {
 		requireAdmin(user);
+		// Locked while checked and saved, so no report takes a ULR in between.
+		settings.getForUpdate();
+		settings.highestUlrNumber(body.ulrPrefix(), body.ulrDigits())
+			.filter(used -> body.ulrNext() <= used)
+			.ifPresent(used -> {
+				throw new ReportExceptions.BadRequest("ULR " + body.ulrPrefix()
+						+ String.format("%0" + body.ulrDigits() + "d", used) + " is already used. The next ULR must be "
+						+ (used + 1) + " or higher");
+			});
 		settings.update(body);
 		return settings.get();
 	}

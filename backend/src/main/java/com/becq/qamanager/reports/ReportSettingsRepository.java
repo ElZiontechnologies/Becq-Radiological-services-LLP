@@ -44,6 +44,28 @@ public class ReportSettingsRepository {
 			.update();
 	}
 
+	/** Loads the settings and locks the row until the transaction ends, so no ULR is taken meanwhile. */
+	public ReportSettings getForUpdate() {
+		return jdbc.sql("SELECT * FROM report_settings WHERE id = 1 FOR UPDATE").query(ReportSettingsRepository::map).single();
+	}
+
+	/**
+	 * The highest running number already used under this prefix and number of digits, on a QA report or in the ULR
+	 * register (imported reports included).
+	 */
+	public Optional<Long> highestUlrNumber(String prefix, int digits) {
+		return jdbc.sql("""
+				SELECT max(CAST(substr(u, length(:prefix) + 1) AS bigint))
+				FROM (SELECT ulr AS u FROM qa_report WHERE ulr IS NOT NULL
+				      UNION SELECT ulr_no FROM service_request_item WHERE ulr_no IS NOT NULL) used
+				WHERE left(u, length(:prefix)) = :prefix AND length(u) = length(:prefix) + :digits
+				  AND substr(u, length(:prefix) + 1) ~ '^[0-9]+$'""")
+			.param("prefix", prefix)
+			.param("digits", digits)
+			.query(Long.class)
+			.optional();
+	}
+
 	/** Takes the next ULR. The row stays locked until the transaction ends, so ULRs are never duplicated or skipped. */
 	public String takeUlr() {
 		return jdbc.sql("""
