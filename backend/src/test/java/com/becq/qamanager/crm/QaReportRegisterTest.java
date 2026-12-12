@@ -107,6 +107,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		assertThat(items(requests.get(request)).getFirst()).containsEntry("itemStatus", "REPORT_ISSUED")
 			.containsEntry("ulrNo", "TST0001");
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2024-11-22");
+		assertThat(issued.nextDueDate()).isNull();
 
 		// The retest, on a new request, names the report that failed.
 		request(client, machine);
@@ -135,6 +136,57 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		assertThat(settingsController.update(admin, withNextUlr(current, 40)).ulrNext()).isEqualTo(40L);
 		// Set too high by mistake, it may come down again while those numbers are unused.
 		assertThat(settingsController.update(admin, withNextUlr(current, 6)).ulrNext()).isEqualTo(6L);
+	}
+
+	@Test
+	void nextUlrWithMoreDigitsThanSetIsRefused() {
+		ReportSettings current = settingsController.get();
+		assertThatThrownBy(() -> settingsController.update(admin, withNextUlr(current, 10005)))
+			.hasMessageContaining("more digits");
+		assertThat(settingsController.update(admin, withNextUlr(current, 9999)).ulrNext()).isEqualTo(9999L);
+	}
+
+	/** A counter past its digits (set before this was checked) stops the issue instead of cutting the number. */
+	@Test
+	void ulrPastItsDigitsIsNotIssuedCut() {
+		jdbc.sql("UPDATE report_settings SET ulr_next = 10005").update();
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), measured());
+		reports.submit(engineer, saved.id());
+
+		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).extracting("problems").asString()
+			.contains("more than 4 digits");
+		assertThat(reports.get(admin, saved.id()).ulr()).isNull();
+	}
+
+	/**
+	 * Submitted before submitters were recorded: no one may authorise it, since who tested it is not known. Returned and
+	 * submitted again, it is authorised by another reviewer.
+	 */
+	@Test
+	void reportWithNoRecordedSubmitterIsSubmittedAgainBeforeTheIssue() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView first = issue(machine, details(TESTED.minusDays(5)));
+		ReportView amendment = reports.amend(admin, first.id(), "Test date typed wrong");
+		ReportView saved = reports.save(admin, amendment.id(), amendment.rowVersion(), details(TESTED), measured());
+		SessionUser manager = manager();
+		reports.submit(manager, saved.id());
+		jdbc.sql("UPDATE qa_report SET submitted_by = NULL WHERE id = :id").param("id", saved.id()).update();
+
+		assertThat(reports.get(manager, saved.id()).actions().authorise()).isFalse();
+		assertThat(reports.get(manager, saved.id()).actions().review()).isTrue();
+		assertThatThrownBy(() -> reports.authorise(manager, saved.id())).hasMessageContaining("submitted again");
+		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("submitted again");
+
+		reports.returnToEngineer(admin, saved.id(), "Submit again");
+		reports.submit(manager, saved.id());
+		assertThatThrownBy(() -> reports.authorise(manager, saved.id())).hasMessageContaining("You tested");
+		assertThat(reports.authorise(admin, saved.id()).ulr()).isEqualTo("TST0001");
 	}
 
 	private static ReportSettings withNextUlr(ReportSettings s, long next) {

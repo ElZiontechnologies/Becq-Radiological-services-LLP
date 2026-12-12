@@ -46,12 +46,14 @@ public class ReportSettingsController {
 		requireAdmin(user);
 		// Locked while checked and saved, so no report takes a ULR in between.
 		settings.getForUpdate();
+		if (!ReportSettingsRepository.fits(body.ulrNext(), body.ulrDigits())) {
+			throw new ReportExceptions.BadRequest("The next ULR number has more digits than set");
+		}
 		settings.highestUlrNumber(body.ulrPrefix(), body.ulrDigits())
 			.filter(used -> body.ulrNext() <= used)
 			.ifPresent(used -> {
-				throw new ReportExceptions.BadRequest("ULR " + body.ulrPrefix()
-						+ String.format("%0" + body.ulrDigits() + "d", used) + " is already used. The next ULR must be "
-						+ (used + 1) + " or higher");
+				throw new ReportExceptions.BadRequest("ULR " + ReportSettingsRepository.ulr(body.ulrPrefix(), used,
+						body.ulrDigits()) + " is already used. The next ULR must be " + (used + 1) + " or higher");
 			});
 		settings.update(body);
 		return settings.get();

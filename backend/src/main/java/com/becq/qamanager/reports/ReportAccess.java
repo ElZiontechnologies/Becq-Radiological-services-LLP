@@ -97,15 +97,21 @@ final class ReportAccess {
 		return report.status() == ReportStatus.SUBMITTED && canAuthorise(user);
 	}
 
-	/** Authorise a submitted report: a reviewer who did not test it. */
+	/**
+	 * Authorise a submitted report: a reviewer who did not test it. A report submitted before submitters were recorded
+	 * is not authorised by anyone: it is returned and submitted again.
+	 */
 	static boolean canIssue(SessionUser user, ReportRecord report) {
-		return canReview(user, report) && !isTester(user, report);
+		return canReview(user, report) && submitterKnown(report) && !isTester(user, report);
+	}
+
+	static boolean submitterKnown(ReportRecord report) {
+		return report.submittedBy() != null;
 	}
 
 	/** Submitted the report, or is the engineer of its visit. */
 	static boolean isTester(SessionUser user, ReportRecord report) {
-		Long submittedBy = report.submittedBy() != null ? report.submittedBy() : report.createdBy();
-		return (submittedBy != null && submittedBy == user.id()) || isAssigned(user, report);
+		return (report.submittedBy() != null && report.submittedBy() == user.id()) || isAssigned(user, report);
 	}
 
 	static boolean canAmend(SessionUser user, ReportRecord report) {

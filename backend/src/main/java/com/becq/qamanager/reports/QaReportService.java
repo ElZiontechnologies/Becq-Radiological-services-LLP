@@ -255,6 +255,9 @@ public class QaReportService {
 	@Transactional
 	public ReportView authorise(SessionUser user, long id) {
 		ReportRecord report = reviewable(user, id);
+		if (!ReportAccess.submitterKnown(report)) {
+			throw new ReportExceptions.Conflict("Who submitted this report is not recorded. Return it so it is submitted again");
+		}
 		if (!ReportAccess.canIssue(user, report)) {
 			throw new ReportExceptions.Forbidden("You tested this report. Another administrator or technical manager must authorise it");
 		}
@@ -434,7 +437,8 @@ public class QaReportService {
 		Evaluation evaluation = issued ? mapper.treeToValue(r.evaluation(), Evaluation.class)
 				: evaluator.evaluate(r.modality(), r.readings());
 		ReportSettings shownSettings = issued ? mapper.treeToValue(r.issuedSettings(), ReportSettings.class) : settings.get();
-		LocalDate nextDue = r.details().testDate() == null ? null
+		// A failed test does not move the machine's due date, so its report gives none.
+		LocalDate nextDue = r.details().testDate() == null || evaluation.overall() == Overall.FAIL ? null
 				: r.details().testDate().plusMonths(shownSettings.qaFrequencyMonths()).minusDays(1);
 		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canWithdraw(user, r),
 				ReportAccess.canSubmit(user, r), ReportAccess.canReview(user, r), ReportAccess.canIssue(user, r),

@@ -2,6 +2,7 @@ package com.becq.qamanager.reports;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -71,9 +72,28 @@ public class ReportSettingsRepository {
 		return jdbc.sql("""
 				UPDATE report_settings SET ulr_next = ulr_next + 1, updated_at = now()
 				WHERE id = 1
-				RETURNING ulr_prefix || lpad((ulr_next - 1)::text, ulr_digits, '0')""")
-			.query(String.class)
+				RETURNING ulr_prefix, ulr_next - 1 AS number, ulr_digits""")
+			.query((rs, n) -> {
+				long number = rs.getLong("number");
+				int digits = rs.getInt("ulr_digits");
+				if (!fits(number, digits)) {
+					// Thrown inside the issue: the counter goes back with it and nothing is issued.
+					throw new ReportExceptions.NotReady(List.of("The next ULR number " + number + " has more than " + digits
+							+ " digits. Raise the digits in Settings → Report settings & ULR"));
+				}
+				return ulr(rs.getString("ulr_prefix"), number, digits);
+			})
 			.single();
+	}
+
+	/** Whether a running number is written in the digits without being cut. */
+	public static boolean fits(long number, int digits) {
+		return String.valueOf(number).length() <= digits;
+	}
+
+	/** A ULR as it is issued: the prefix and the running number padded with zeros to the digits. */
+	public static String ulr(String prefix, long number, int digits) {
+		return prefix + String.format("%0" + digits + "d", number);
 	}
 
 	/** Stores a new image and points the settings at it. Earlier images stay for the reports issued with them. */

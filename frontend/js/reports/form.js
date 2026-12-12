@@ -105,7 +105,8 @@ export async function renderReportForm(view, me, id) {
     on('[data-withdraw]', async () => {
       const reason = await promptDialog(`Withdraw ${report.qaNo}`, 'Reason');
       if (!reason) return;
-      save.cancel();
+      // The last edits are saved first, so the withdrawn report keeps them.
+      if (await save.flush() === false) return;
       const res = await api(`/api/reports/${id}/withdraw`, { method: 'POST', body: { text: reason } });
       if (res.ok) { toast('Withdrawn'); renderReportForm(view, me, id); } else toast(errorText(res), false);
     });
