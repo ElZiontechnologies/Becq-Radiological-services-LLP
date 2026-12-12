@@ -2,6 +2,7 @@ package com.becq.qamanager.reports;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,8 +21,15 @@ public class ReportSettingsRepository {
 	}
 
 	public ReportSettings get() {
-		return jdbc.sql("SELECT * FROM report_settings WHERE id = 1").query(ReportSettingsRepository::map).single();
+		return jdbc.sql(SELECT).query(ReportSettingsRepository::map).single();
 	}
+
+	/** The report settings with the GSTIN and NABL certificate no. of the Company profile. */
+	private static final String SELECT = """
+			SELECT s.*, p.gstin AS company_gstin, p.nabl_certificate
+			FROM report_settings s
+			LEFT JOIN accounts_profile p ON p.id = 1
+			WHERE s.id = 1""";
 
 	public void update(ReportSettings s) {
 		jdbc.sql("""
@@ -44,14 +52,55 @@ public class ReportSettingsRepository {
 			.update();
 	}
 
+	/** Loads the settings and locks the row until the transaction ends, so no ULR is taken meanwhile. */
+	public ReportSettings getForUpdate() {
+		return jdbc.sql(SELECT + " FOR UPDATE OF s").query(ReportSettingsRepository::map).single();
+	}
+
+	/**
+	 * The highest running number already used under this prefix and number of digits, on a QA report or in the ULR
+	 * register (imported reports included).
+	 */
+	public Optional<Long> highestUlrNumber(String prefix, int digits) {
+		return jdbc.sql("""
+				SELECT max(CAST(substr(u, length(:prefix) + 1) AS bigint))
+				FROM (SELECT ulr AS u FROM qa_report WHERE ulr IS NOT NULL
+				      UNION SELECT ulr_no FROM service_request_item WHERE ulr_no IS NOT NULL) used
+				WHERE left(u, length(:prefix)) = :prefix AND length(u) = length(:prefix) + :digits
+				  AND substr(u, length(:prefix) + 1) ~ '^[0-9]+$'""")
+			.param("prefix", prefix)
+			.param("digits", digits)
+			.query(Long.class)
+			.optional();
+	}
+
 	/** Takes the next ULR. The row stays locked until the transaction ends, so ULRs are never duplicated or skipped. */
 	public String takeUlr() {
 		return jdbc.sql("""
 				UPDATE report_settings SET ulr_next = ulr_next + 1, updated_at = now()
 				WHERE id = 1
-				RETURNING ulr_prefix || lpad((ulr_next - 1)::text, ulr_digits, '0')""")
-			.query(String.class)
+				RETURNING ulr_prefix, ulr_next - 1 AS number, ulr_digits""")
+			.query((rs, n) -> {
+				long number = rs.getLong("number");
+				int digits = rs.getInt("ulr_digits");
+				if (!fits(number, digits)) {
+					// Thrown inside the issue: the counter goes back with it and nothing is issued.
+					throw new ReportExceptions.NotReady(List.of("The next ULR number " + number + " has more than " + digits
+							+ " digits. Raise the digits in Settings → Report settings & ULR"));
+				}
+				return ulr(rs.getString("ulr_prefix"), number, digits);
+			})
 			.single();
+	}
+
+	/** Whether a running number is written in the digits without being cut. */
+	public static boolean fits(long number, int digits) {
+		return String.valueOf(number).length() <= digits;
+	}
+
+	/** A ULR as it is issued: the prefix and the running number padded with zeros to the digits. */
+	public static String ulr(String prefix, long number, int digits) {
+		return prefix + String.format("%0" + digits + "d", number);
 	}
 
 	/** Stores a new image and points the settings at it. Earlier images stay for the reports issued with them. */
@@ -86,6 +135,7 @@ public class ReportSettingsRepository {
 			case QR -> "qr_image_id";
 			case SIGNATURE -> "signature_image_id";
 			case SEAL -> "seal_image_id";
+			case NABL -> "nabl_image_id";
 		};
 		jdbc.sql("UPDATE report_settings SET " + column + " = :id, updated_at = now() WHERE id = 1")
 			.param("id", id, java.sql.Types.BIGINT)
@@ -101,6 +151,11 @@ public class ReportSettingsRepository {
 				rs.getString("test_standard"), rs.getString("report_notes"),
 				rs.getString("signatory_name"), rs.getString("signatory_title"), rs.getString("signatory_designation"),
 				rs.getObject("qr_image_id", Long.class), rs.getObject("signature_image_id", Long.class),
-				rs.getObject("seal_image_id", Long.class));
+				rs.getObject("seal_image_id", Long.class), rs.getObject("nabl_image_id", Long.class),
+				blankToNull(rs.getString("company_gstin")), blankToNull(rs.getString("nabl_certificate")));
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.trim();
 	}
 }

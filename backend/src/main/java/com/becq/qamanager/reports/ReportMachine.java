@@ -27,12 +27,18 @@ class ReportMachine {
 	/** One machine with its client. {@code modality} is null for a type QA tests do not cover. */
 	record Machine(long id, Modality modality, String make, String model, String serialNo, String aerbEquipmentId,
 			BigDecimal maxKvp, BigDecimal maxMas, String room, boolean decommissioned, long clientId, String clientName,
-			String clientAddress, String clientCity, String clientGstin, String clientEmail) {
+			String clientAddress, String clientCity, String clientGstin, String clientEmail, String contactName,
+			String contactPhone, String contactDesignation, String contactEmail) {
 
-		/** A new report's front page, from the register. The engineer fills in the rest. */
+		/**
+		 * A new report's front page, from the register: the client and its primary contact (CRM) and the machine
+		 * (Equipment Register). The engineer fills in the rest.
+		 */
 		ReportDetails details() {
 			return new ReportDetails(null, null, cut(clientName, 200), cut(clientAddress, 1000), cut(clientGstin, 20),
-					null, null, null, cut(clientEmail, 200), cut(make, 120), cut(model, 120), cut(aerbEquipmentId, 80),
+					cut(contactName, 120), cut(contactPhone, 40), cut(contactDesignation, 120),
+					cut(contactEmail != null && !contactEmail.isBlank() ? contactEmail : clientEmail, 200), cut(make, 120),
+					cut(model, 120), cut(aerbEquipmentId, 80),
 					cut(serialNo, 80), number(maxKvp), number(maxMas), null, null, null, null, null, cut(clientCity, 120),
 					"Good", null, List.of());
 		}
@@ -53,9 +59,12 @@ class ReportMachine {
 		return jdbc.sql("""
 				SELECT e.id, e.modality, e.make, e.model, e.serial_no, e.aerb_equipment_id, e.max_kvp, e.max_mas, e.room,
 				       e.status = 'DECOMMISSIONED' AS decommissioned, c.id AS client_id, c.name AS client_name,
-				       c.address, c.city, c.district, c.state, c.pin, c.gstin, c.email
+				       c.address, c.city, c.district, c.state, c.pin, c.gstin, c.email,
+				       k.name AS contact_name, k.phone AS contact_phone, k.designation AS contact_designation,
+				       k.email AS contact_email
 				FROM equipment e
 				JOIN client c ON c.id = e.client_id
+				LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 				WHERE e.id = :id""")
 			.param("id", id)
 			.query((rs, n) -> new Machine(rs.getLong("id"), BY_EQUIPMENT_MODALITY.get(rs.getString("modality")),
@@ -64,7 +73,8 @@ class ReportMachine {
 					rs.getBoolean("decommissioned"), rs.getLong("client_id"), rs.getString("client_name"),
 					join(", ", rs.getString("address"), rs.getString("city"), rs.getString("district"),
 							join(" - ", rs.getString("state"), rs.getString("pin"))),
-					rs.getString("city"), rs.getString("gstin"), rs.getString("email")))
+					rs.getString("city"), rs.getString("gstin"), rs.getString("email"), rs.getString("contact_name"),
+					rs.getString("contact_phone"), rs.getString("contact_designation"), rs.getString("contact_email")))
 			.optional();
 	}
 

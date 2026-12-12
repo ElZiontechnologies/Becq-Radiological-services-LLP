@@ -13,7 +13,8 @@ const FIELDS = [
 
 const IMAGES = [['QR', 'qrImageId', 'NABL QR code', 'Printed on the front page with “Scan QR for BECQ”.'],
   ['SIGNATURE', 'signatureImageId', 'Authorised signature', 'Printed on issued reports only.'],
-  ['SEAL', 'sealImageId', 'Company seal', 'Printed on issued reports only.']];
+  ['SEAL', 'sealImageId', 'Company seal', 'Printed on issued reports only.'],
+  ['NABL', 'nablImageId', 'NABL logo', 'Printed at the right of the letterhead.']];
 
 export async function renderSettings(el) {
   const r = await api('/api/reports/settings');

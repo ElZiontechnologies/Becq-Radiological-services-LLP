@@ -19,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** QA report workflow: draft → submitted → (returned →) issued → superseded by an amendment. */
+/**
+ * QA report workflow: draft → submitted → (returned →) issued → superseded by an amendment. A report that will not be
+ * issued is withdrawn, never deleted. A PASS or a FAIL is issued with a ULR, by a reviewer who did not test it.
+ */
 @Service
 public class QaReportService {
 
@@ -27,13 +30,25 @@ public class QaReportService {
 	public enum Tab {
 		ALL(EnumSet.allOf(ReportStatus.class)),
 		REVIEW(EnumSet.of(ReportStatus.SUBMITTED)),
-		ISSUED(EnumSet.copyOf(ReportStatus.ISSUED_OR_SUPERSEDED)),
-		DRAFTS(EnumSet.copyOf(ReportStatus.EDITABLE));
+		ISSUED(EnumSet.of(ReportStatus.ISSUED)),
+		DRAFTS(EnumSet.of(ReportStatus.DRAFT)),
+		RETURNED(EnumSet.of(ReportStatus.RETURNED)),
+		CLOSED(EnumSet.of(ReportStatus.SUPERSEDED, ReportStatus.WITHDRAWN));
 
 		private final Set<ReportStatus> statuses;
 
 		Tab(Set<ReportStatus> statuses) {
 			this.statuses = statuses;
+		}
+
+		/** The statuses of this tab the user may see: those who do not test see issued and superseded reports only. */
+		Set<ReportStatus> statusesFor(boolean tester) {
+			if (tester) {
+				return statuses;
+			}
+			Set<ReportStatus> shown = EnumSet.copyOf(statuses);
+			shown.retainAll(ReportStatus.ISSUED_OR_SUPERSEDED);
+			return shown;
 		}
 	}
 
@@ -76,18 +91,20 @@ public class QaReportService {
 	@Transactional(readOnly = true)
 	public Page list(SessionUser user, Tab tab, Modality modality, String search, int page, int size) {
 		boolean tester = ReportAccess.canTest(user);
-		if (!tester && tab != Tab.ISSUED) {
+		Set<ReportStatus> statuses = tab.statusesFor(tester);
+		if (statuses.isEmpty()) {
 			return new Page(List.of(), 0, page, size, Map.of());
 		}
 		Map<ReportStatus, Long> byStatus = reports.countByStatus();
 		Map<Tab, Long> counts = new java.util.EnumMap<>(Tab.class);
 		for (Tab t : Tab.values()) {
-			if (tester || t == Tab.ISSUED) {
-				counts.put(t, t.statuses.stream().mapToLong(s -> byStatus.getOrDefault(s, 0L)).sum());
+			Set<ReportStatus> shown = t.statusesFor(tester);
+			if (!shown.isEmpty()) {
+				counts.put(t, shown.stream().mapToLong(s -> byStatus.getOrDefault(s, 0L)).sum());
 			}
 		}
-		return new Page(reports.search(tab.statuses, modality, search, page, size),
-				reports.count(tab.statuses, modality, search), page, size, counts);
+		return new Page(reports.search(statuses, modality, search, page, size),
+				reports.count(statuses, modality, search), page, size, counts);
 	}
 
 	@Transactional(readOnly = true)
@@ -146,9 +163,11 @@ public class QaReportService {
 		modality = machine.modality();
 		ReportDetails details = withVisit(machine.details(), visit);
 		JsonNode readings = evaluator.defaults(modality);
+		// After a failed issue, the machine's next test is its retest and names the report that failed.
+		Long retestOf = reports.failedIssue(equipmentId).orElse(null);
 		long id = reports.insert(nextQaNo(), modality, details, readings,
-				evaluator.evaluate(modality, readings).overall(), null, null, equipmentId, visit.id(), user.id(),
-				user.name());
+				evaluator.evaluate(modality, readings).overall(), null, null, equipmentId, visit.id(), retestOf,
+				user.id(), user.name());
 		return get(user, id);
 	}
 
@@ -185,15 +204,17 @@ public class QaReportService {
 		return get(user, id);
 	}
 
+	/** A draft or returned report that will not be issued: it stays, with its number and the reason, as withdrawn. */
 	@Transactional
-	public void delete(SessionUser user, long id) {
+	public ReportView withdraw(SessionUser user, long id, String reason) {
 		ReportRecord report = visible(user, id);
-		if (!ReportAccess.canDelete(user, report)) {
+		if (!ReportAccess.canWithdraw(user, report)) {
 			throw ReportStatus.EDITABLE.contains(report.status())
-					? new ReportExceptions.Forbidden("Only the engineer assigned to this test's visit can delete it")
-					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
+					? new ReportExceptions.Forbidden("Only the engineer assigned to this test's visit or a reviewer can withdraw it")
+					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be withdrawn");
 		}
-		reports.delete(id);
+		reports.withdraw(id, reason.trim(), user.name());
+		return get(user, id);
 	}
 
 	@Transactional
@@ -216,7 +237,7 @@ public class QaReportService {
 		requireReady(report, details);
 		register.requireMachine(report);
 		reports.saveDetails(id, details);
-		reports.submit(id);
+		reports.submit(id, user.id());
 		return get(user, id);
 	}
 
@@ -228,12 +249,18 @@ public class QaReportService {
 	}
 
 	/**
-	 * Authorises a submitted report: assigns the ULR (or the next version of the amended ULR), locks it and records it
-	 * in the ULR register with the machine's new due date.
+	 * Authorises a submitted report, passed or failed: assigns the ULR (or the next version of the amended ULR), locks
+	 * it and records it in the ULR register (a pass also moves the machine's due date). Whoever tested it may not.
 	 */
 	@Transactional
 	public ReportView authorise(SessionUser user, long id) {
 		ReportRecord report = reviewable(user, id);
+		if (!ReportAccess.submitterKnown(report)) {
+			throw new ReportExceptions.Conflict("Who submitted this report is not recorded. Return it so it is submitted again");
+		}
+		if (!ReportAccess.canIssue(user, report)) {
+			throw new ReportExceptions.Forbidden("You tested this report. Another administrator or technical manager must authorise it");
+		}
 		if (report.visitCancelled()) {
 			throw new ReportExceptions.Conflict("The visit of this test was cancelled in the Scheduler. Return it to the engineer.");
 		}
@@ -241,9 +268,6 @@ public class QaReportService {
 		ReportDetails details = instruments.fromRegister(report.details());
 		Evaluation evaluation = requireReady(report, details);
 		reports.saveDetails(id, details);
-		if (evaluation.overall() != Overall.PASS) {
-			throw new ReportExceptions.Conflict("Only a QA test that passed is issued with a ULR. Return it to the engineer.");
-		}
 		ReportSettings current = settings.get();
 
 		String ulr;
@@ -286,10 +310,15 @@ public class QaReportService {
 		if (reports.hasOpenAmendment(id)) {
 			throw new ReportExceptions.Conflict("An amendment of this report is already in progress");
 		}
-		String qaNo = report.qaNo().replaceFirst("-A\\d+$", "") + "-A" + report.version();
+		// A withdrawn amendment keeps its number, so another one of the same issue is numbered -2, -3…
+		String base = report.qaNo().replaceFirst("-A\\d+(-\\d+)?$", "") + "-A" + report.version();
+		String qaNo = base;
+		for (int n = 2; reports.qaNoUsed(qaNo); n++) {
+			qaNo = base + "-" + n;
+		}
 		long amendmentId = reports.insert(qaNo, report.modality(), report.details(), report.readings(),
 				evaluator.evaluate(report.modality(), report.readings()).overall(), report.id(), reason.trim(),
-				report.equipmentId(), null, user.id(), user.name());
+				report.equipmentId(), null, report.retestOf(), user.id(), user.name());
 		return get(user, amendmentId);
 	}
 
@@ -408,17 +437,20 @@ public class QaReportService {
 		Evaluation evaluation = issued ? mapper.treeToValue(r.evaluation(), Evaluation.class)
 				: evaluator.evaluate(r.modality(), r.readings());
 		ReportSettings shownSettings = issued ? mapper.treeToValue(r.issuedSettings(), ReportSettings.class) : settings.get();
-		LocalDate nextDue = r.details().testDate() == null ? null
+		// A failed test does not move the machine's due date, so its report gives none.
+		LocalDate nextDue = r.details().testDate() == null || evaluation.overall() == Overall.FAIL ? null
 				: r.details().testDate().plusMonths(shownSettings.qaFrequencyMonths()).minusDays(1);
-		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canDelete(user, r),
-				ReportAccess.canSubmit(user, r),
-				ReportAccess.canReview(user, r),
+		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canWithdraw(user, r),
+				ReportAccess.canSubmit(user, r), ReportAccess.canReview(user, r), ReportAccess.canIssue(user, r),
 				ReportAccess.canAmend(user, r), ReportAccess.canRecordElora(user, r));
+		List<ReportRepository.Retest> retests = r.ulr() == null ? List.of()
+				: reports.retestsOf(r.ulr()).stream().filter(t -> ReportAccess.canView(user, t.status())).toList();
 		return new ReportView(r.id(), r.qaNo(), r.modality(), r.modality().displayName(), r.modality().equipmentType(),
 				r.status(), r.isAmendment() ? "Amendment" : "Original", r.details(), r.readings(), evaluation,
 				r.ulr(), r.version(), r.amendOf(), r.amendOfUlr(), r.amendReason(), r.reviewNote(), r.issuedOn(),
 				nextDue, r.authorisedByName(), r.eloraUploadedOn(), r.createdByName(), r.createdAt(), r.updatedAt(),
-				r.rowVersion(), shownSettings, actions, r.equipmentId(), r.visitId());
+				r.rowVersion(), shownSettings, actions, r.equipmentId(), r.visitId(), r.retestOf(), r.retestOfUlr(),
+				retests, r.withdrawnReason(), r.withdrawnByName());
 	}
 
 	/**

@@ -19,7 +19,7 @@ const RESULT_TONES = { PASS: 'ok', FAIL: 'bad', INCOMPLETE: 'warn', PENDING: 'wa
 const RESULT_TEXT = { PASS: 'Pass', FAIL: 'Fail', INCOMPLETE: 'Incomplete', PENDING: 'Pending', NA: 'N/A' };
 export const resultBadge = (r) => badge(RESULT_TONES[r] || 'mut', RESULT_TEXT[r] || r || '—');
 
-const STATUS = { DRAFT: ['mut', 'Draft'], SUBMITTED: ['info', 'Awaiting review'], RETURNED: ['warn', 'Returned'], ISSUED: ['ok', 'Issued'], SUPERSEDED: ['mut', 'Superseded'] };
+const STATUS = { DRAFT: ['mut', 'Draft'], SUBMITTED: ['info', 'Awaiting review'], RETURNED: ['warn', 'Returned'], ISSUED: ['ok', 'Issued'], SUPERSEDED: ['mut', 'Superseded'], WITHDRAWN: ['mut', 'Withdrawn'] };
 export const statusBadge = (s) => badge(...(STATUS[s] || ['mut', s]));
 
 /** The module's own overlay, dialog and toast, added to the page the first time they are needed. */

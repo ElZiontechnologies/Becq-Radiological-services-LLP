@@ -6,6 +6,16 @@ import { BODIES, cells } from './tests.js';
 
 const PRINTED = { PASS: '<span class="pass">PASS</span>', FAIL: '<span class="fail">FAIL</span>', NA: 'N/A' };
 
+/** The failed report a retest repeats, and the retests of a failed report. */
+function retestLinks(rep) {
+  const parts = [];
+  if (rep.retestOf) parts.push(`Retest of <a href="#report/${rep.retestOf}/print" class="mono">${esc(rep.retestOfUlr)}</a>`);
+  if (rep.retests && rep.retests.length) {
+    parts.push('Retested by ' + rep.retests.map((t) => `<a href="#report/${t.id}${['ISSUED', 'SUPERSEDED'].includes(t.status) ? '/print' : ''}" class="mono">${esc(t.ulr || t.qaNo)}</a>`).join(', '));
+  }
+  return parts.length ? `<p class="xs">${parts.join(' · ')}</p>` : '';
+}
+
 export async function renderReportDocument(view, me, id) {
   view.innerHTML = '<div class="muted">Loading…</div>';
   const r = await api('/api/reports/' + id);
@@ -17,7 +27,7 @@ export async function renderReportDocument(view, me, id) {
 
   view.innerHTML = `<div class="ph no-print"><div><a href="${back}" class="btn ghost sm back">← Back</a>
       <h2>${issued ? `Report <span class="mono">${esc(rep.ulr)}</span>` : 'Report preview (draft)'}</h2>
-      <p>${esc(mod.name)} · ${esc(rep.details.customerName || '—')} ${statusBadge(rep.status)} ${issued ? badge('info', rep.reportType + ' v' + rep.version) : ''}</p></div>
+      <p>${esc(mod.name)} · ${esc(rep.details.customerName || '—')} ${statusBadge(rep.status)} ${issued ? badge('info', rep.reportType + ' v' + rep.version) : ''}</p>${retestLinks(rep)}</div>
       <span class="sp"></span>
       ${rep.actions.amend ? '<button class="btn" data-amend>Create amendment</button>' : ''}
       ${rep.actions.elora ? `<button class="btn" data-elora>${rep.eloraUploadedOn ? '✓ eLORA uploaded ' + fmtDate(rep.eloraUploadedOn) : 'Mark uploaded to eLORA'}</button>` : ''}
@@ -42,85 +52,284 @@ export async function renderReportDocument(view, me, id) {
 /** The printed pages of an issued report, exactly as #report/{id}/print shows them (used by a machine's QR page). */
 export const issuedReportPages = (rep, mod) => pages(rep, mod, true);
 
+/** A date as the reports print it: 18-11-2026. */
+const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('-') : '');
+/** A calibration date: 21.06.2025. */
+const dotted = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('.') : '');
+/** Several values in one summary cell, one per line. */
+const lines = (text) => esc(text || '').split(/ · |, /).join('<br>');
+
+/** Rough height of a detailed test, in table rows, to fill the detail pages without measuring them. */
+const weight = (html) => 5 + (html.match(/<tr/g) || []).length + (html.match(/class="params"/g) || []).length * 2;
+const DETAIL_PAGE_ROWS = 40;
+
+/** Values of the detailed tests wrapped, so the printed parameters read "FFD (cm) = 100". */
+function printCells(key, data, calcs) {
+  const c = cells(key, data, false, calcs);
+  const input = c.input.bind(c);
+  const select = c.select.bind(c);
+  return { ...c, input: (...a) => `<span class="v">${input(...a)}</span>`, select: (...a) => `<span class="v">${select(...a)}</span>` };
+}
+
+/* ---------- Detailed tests, laid out as BECQ's Excel sheets. Values only: every result is the server's. ---------- */
+
+const val = (x) => (x == null || String(x).trim() === '' ? '—' : esc(x));
+const range = (n) => [...Array(n).keys()];
+/** The operating parameters as one boxed row: "FFD (cm) = 100 | kVp = 60". */
+const ops = (list, right = false) => {
+  const shown = list.filter(([, v]) => v != null && String(v).trim() !== '');
+  return shown.length ? `<table class="ops${right ? ' right' : ''}"><tr>${shown.map(([k, v]) => `<th>${k} = ${esc(v)}</th>`).join('')}</tr></table>` : '';
+};
+/** The worst result of a test: FAIL over PENDING over PASS; NA only when every result is NA. */
+const verdict = (results) => {
+  const st = results.map((r) => r.status);
+  const worst = st.includes('FAIL') ? 'FAIL' : st.includes('PENDING') ? 'PENDING' : st.every((x) => x === 'NA') ? 'NA' : 'PASS';
+  return PRINTED[worst] || '—';
+};
+/** A measured station of a kVp row; a row may hold fewer stations than the table shows. */
+const station = (row, s) => (row.m && row.m[s]) || {};
+/** "Maximum leakage = workload X level / 60 X current", as the sheets write the working. */
+const working = (label, top, bottom) => `<table class="frac"><tr><td rowspan="2" class="lbl">${label}</td><td rowspan="2">=</td><td class="num">${top}</td></tr>
+  <tr><td class="den">${bottom}</td></tr></table>`;
+
+const PRINT = {
+  congruence: (d, c, R) => ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], ['mAs', d.mas]]) +
+    `<table class="fp"><tr><th colspan="5">Shift in the edges of the radiation field</th></tr>
+      <tr><th>Dimensions (cm)</th><th>Observed Shift</th><th>% of FFD</th><th>Tolerence</th><th>Remarks</th></tr>
+      <tr><td class="c">Ι X Ι + Ι X’ Ι</td><td class="c">${val(d.x)}</td><td class="c">${val(c.px)}</td><td class="c b">2% of FFD</td><td rowspan="2" class="c b">${verdict(R)}</td></tr>
+      <tr><td class="c">Ι Y Ι + Ι Y’ Ι</td><td class="c">${val(d.y)}</td><td class="c">${val(c.py)}</td><td class="c b">2% of FFD</td></tr></table>`,
+
+  beam: (d, c, R, t) => ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], ['mAs', d.mas]]) +
+    `<table class="fp"><tr><td colspan="3">Observe the images of the two steel balls on the radiograph and evaluate tilt in the central beam.</td></tr>
+      <tr><td class="c">Observed Tilt</td><td class="c">${d.tilt ? esc(d.tilt) + '°' : '—'}</td><td class="c">Remarks</td></tr>
+      <tr><td colspan="2" class="b">Tolerance : Central Beam Alignment ${esc(t.tolerance.replace(/^Tilt\s*/, ''))}</td><td class="c b">${verdict(R)}</td></tr></table>`,
+
+  focal: (d, c, R, t) => ops([['FFD (cm)', d.ffd]]) +
+    `<table class="fp"><tr><th class="w18"></th><th>Stated value of Focal Spot Size (mm x mm)</th><th>Measured value of Focal Spot Size (mm x mm)</th><th class="w24">Tolerence:</th><th class="w9">Remarks</th></tr>
+      <tr><td class="c b">Small Focus</td><td class="c">${d.ss ? `${esc(d.ss)} mm X ${esc(d.ss)} mm` : '—'}</td><td class="c">${d.sm ? `${esc(d.sm)} mm x ${esc(d.sm)} mm` : '—'}</td>
+        <td rowspan="2" class="b">${t.tolerance.split(' · ').map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</td><td rowspan="2" class="c b">${verdict(R)}</td></tr>
+      <tr><td class="c b">Large Focus</td><td class="c">${d.ls ? `${esc(d.ls)} mm X ${esc(d.ls)} mm` : '—'}</td><td class="c">${d.lm ? `${esc(d.lm)} mm x ${esc(d.lm)} mm` : '—'}</td></tr></table>`,
+
+  /** Operating potential and irradiation time; the total filtration joins the same table when it follows (as in the sheets). */
+  kvptime: (d, c, R, t, f) => {
+    const timed = d.timeApplies === 'Measured';
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.kvp || x.time || (x.m || []).some((m) => m && (m.kv || m.t)));
+    const stations = range(3).filter((s) => (d.st && d.st[s]) || rows.some(({ x }) => station(x, s).kv || station(x, s).t));
+    const cols = 4 + stations.length * 2 + 1;
+    const time = (x) => (timed ? val(x) : 'NA');
+    const tol = R.map((r) => `Tolerence for ${/time/i.test(r.name) ? 'Irradiation Time' : 'kVp'} : ${esc(r.tolerance)}`).join('&nbsp;&nbsp;&nbsp;&nbsp;');
+    return ops([['FFD (cm)', d.ffd]], true) +
+      `<table class="fp"><tr><th rowspan="3">Applied kVp</th><th rowspan="3">Set Time (s)</th><th colspan="${stations.length * 2 + 2}">Measured values</th><th rowspan="3">Remarks</th></tr>
+        <tr>${stations.map((s) => `<th colspan="2">${val(d.st && d.st[s])}</th>`).join('')}<th rowspan="2">Avg Value</th><th rowspan="2">Avg Time</th></tr>
+        <tr>${stations.map(() => '<th>kVp</th><th>Time (s)</th>').join('')}</tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${time(x.time)}</td>${stations.map((s) => `<td class="c">${val(station(x, s).kv)}</td><td class="c">${time(station(x, s).t)}</td>`).join('')}
+          <td class="c">${val(c['a' + r])}</td><td class="c">${timed ? val(c['t' + r]) : 'NA'}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="${cols}" class="b">${tol}</td></tr>
+        ${f && f.d.na ? `<tr><td colspan="${cols}">Total Filteration: ${esc(f.d.na)}</td></tr>` : ''}
+        ${f && !f.d.na ? `<tr><td colspan="${cols}">Total Filteration (measurement at ${esc(f.d.kvp || '')} kVp): &nbsp; ${val(f.d.tf)} mm of Al${f.d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(f.d.hvl)} mm of Al` : ''} &nbsp;&nbsp; <b>${verdict(f.R)}</b></td></tr>
+          <tr><td colspan="${cols}" class="b">Tolerence for Minimum Total Filteration: ${esc(f.t.tolerance)}</td></tr>` : ''}</table>`;
+  },
+
+  filtration: (d, c, R, t) => ops([['Measured at kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Total Filteration (measurement at ${esc(d.kvp || '')} kVp): &nbsp; ${val(d.tf)} mm of Al${d.hvl ? ` &nbsp;&nbsp;&nbsp; HVL : ${esc(d.hvl)} mm of Al` : ''}</td><td class="c b w9">${verdict(R)}</td></tr>
+      <tr><td colspan="2" class="b">Tolerence for Minimum Total Filteration: ${esc(t.tolerance)}</td></tr></table>`,
+
+  linearity: (d, c, R, t, f, o) => {
+    const timer = o.unit === 'Timer';
+    const unit = esc(o.readingUnit || 'mGy');
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.x || x.r.some(Boolean));
+    return ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], [timer ? 'mA' : 'Time', d.time ? d.time + (timer ? '' : 'sec') : '']]) +
+      `<table class="fp"><tr><th rowspan="2">${timer ? 'Time (s)' : esc(o.unit) + ' Applied'}</th><th colspan="3">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
+        <th rowspan="2">${unit}/${timer ? 's' : esc(o.unit)}</th><th rowspan="2">Coefficient of Linearity (CoL)</th><th rowspan="2">Remarks</th></tr><tr><th>1</th><th>2</th><th>3</th></tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.x)}</td>${range(3).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}<td class="c">${val(c['m' + r])}</td><td class="c">${val(c['q' + r])}</td>
+          ${i === 0 ? `<td rowspan="${rows.length}" class="c b">${val(c.col)}</td><td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="8" class="c b">CoL = (Xmax - Xmin) ÷ (Xmax + Xmin)<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
+  },
+
+  consistency: (d, c, R, t, f, o) => {
+    const n = o.readings || 3;
+    const unit = esc(o.readingUnit || 'mGy');
+    const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.r.some(Boolean));
+    return ops([['FFD (cm)', d.ffd]], true) +
+      `<table class="fp"><tr><th rowspan="2">Applied kVp</th><th rowspan="2">mAs</th><th colspan="${n}">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
+        <th rowspan="2">Coefficient of Variation (CoV)</th><th rowspan="2">Remarks</th></tr><tr>${range(n).map((k) => `<th>${k + 1}</th>`).join('')}</tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${val(x.mas)}</td>${range(n).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}
+          <td class="c">${val(c['m' + r])}</td><td class="c">${val(c['v' + r])}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="${n + 5}" class="c b">CoV = X⁻ˡ [Ʃ (Xi -X )² /n-1]½<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
+  },
+
+  leakage: (d, c, R, t, f, o) => {
+    const current = o.currentUnit === 'mAs' ? 'mAs' : 'mA';
+    const side = (k) => `<td class="c">${val(d.tube[k])}</td>`;
+    const line = (name, max, leak) => working('Maximum leakage', `${esc(d.workload || '')} mA-min in 1 hr X&nbsp;&nbsp; ${val(max)}&nbsp;&nbsp; Max Radiation level (mR/hr)`,
+      `60 X&nbsp;&nbsp; ${esc(d.ma || '')}&nbsp;&nbsp; ${current} used for measurement`);
+    return ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], [current, d.ma], ['Time', d.time ? d.time + ' sec' : '']]) +
+      `<table class="fp"><tr><th rowspan="2">Location<br>( at ${o.at5cm ? '5 cm from the housing' : '1.0 m from the focus'})</th><th colspan="5">Radiation Level (mR/hr)</th><th rowspan="2">Result</th></tr>
+        <tr><th>Left</th><th>Right</th><th>Front</th><th>Back</th><th>Top</th></tr>
+        <tr><td class="c b">Tube Housing</td>${range(5).map(side).join('')}<td class="c b"${o.collimator ? ' rowspan="2"' : ''}>${verdict(R)}</td></tr>
+        ${o.collimator ? `<tr><td class="c b">Collimator</td>${range(5).map((k) => `<td class="c">${val(d.coll[k])}</td>`).join('')}</tr>` : ''}
+        <tr><td colspan="7" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>
+      <p>Work Load = ${esc(d.workload || '')} mA-min in one hr</p>
+      ${line('Tube Housing', c.mt)}${o.collimator ? line('Collimator', c.mc) : ''}
+      <table class="kv res"><tr><td>Maximum radiation leakage from Tube Housing</td><td>=</td><td class="b">${val(c.lt)}</td><td>mR in one hour</td></tr>
+        ${o.collimator ? `<tr><td>Maximum radiation leakage from Tube Collimator</td><td>=</td><td class="b">${val(c.lc)}</td><td>mR in one hour</td></tr>` : ''}</table>`;
+  },
+
+  lowc: (d, c, R, t) => ops([['kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Diameter of the smallest size hole clearly resolved on the monitor</td><td class="c w22 b">${d.val ? esc(d.val) + ' mm' : '—'}</td><td class="c b w9" rowspan="2">${verdict(R)}</td></tr>
+      <tr><td>Recommended performance standard</td><td class="c">${esc(t.tolerance)}</td></tr></table>`,
+
+  highc: (d, c, R, t) => ops([['kVp', d.kvp]]) +
+    `<table class="fp"><tr><td>Bar strips resolved on the monitor</td><td class="c w22 b">${d.val ? esc(d.val) + ' lp/mm' : '—'}</td><td class="c b w9" rowspan="2">${verdict(R)}</td></tr>
+      <tr><td>Recommended performance standard</td><td class="c">${esc(t.tolerance)}</td></tr></table>`,
+
+  tabletop: (d, c, R, t) =>
+    `<table class="fp"><tr><th>Distance from Focus to Table top (cm)</th><th>Applied kVp</th><th>Applied mA</th><th>Exposure rate at table top (cGy/Min)</th><th>Remarks</th></tr>
+      <tr><td class="c">${d.dist ? esc(d.dist) + ' cm' : '—'}</td><td class="c">${val(d.kvp)}</td><td class="c">${val(d.ma)}</td><td class="c">${d.rate ? esc(d.rate) + ' cGy/Min' : '—'}</td>
+        <td class="c">${esc((d.aec || 'Without AEC') + ' Mode')}<br><b>${verdict(R)}</b></td></tr>
+      <tr><td colspan="5" class="b">Tolerence:<br>${t.tolerance.split(' · ').map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</td></tr></table>`,
+
+  hvlm: (d, c, R, t) => ops([['kVp', d.kvp], ['mAs', d.mas], ['Target / Filter', d.target]]) +
+    `<table class="fp"><tr><th>Parameter</th><th>Measured</th><th>Required minimum</th><th>Remarks</th></tr>
+      <tr><td>First HVL (mm Al)</td><td class="c">${val(d.hvl)}</td><td class="c">${val(c.req)}</td><td class="c b" rowspan="${d.comp ? 2 : 1}">${verdict(R)}</td></tr>
+      ${d.comp ? `<tr><td>Compression device Al equivalence (mm)</td><td class="c">${esc(d.comp)}</td><td class="c">—</td></tr>` : ''}
+      <tr><td colspan="4" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>`,
+
+  phantom: (d, c, R, t) => `<p class="b">IMAGING PERFORMANCE EVALUATION:</p>
+    <p>Equipment Used: Mammographic Imaging Phantom${d.kvp ? ` &nbsp;&nbsp; kVp: ${esc(d.kvp)}` : ''}${d.mas ? ` &nbsp;&nbsp; mAs: ${esc(d.mas)}` : ''}</p>
+    <table class="fp"><tr><th class="w9">Sr.No</th><th>Name of the object in Mammography phantom</th><th>Number of object visible in the film exposed with Mammography Phantom</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
+      ${[['Fibers', d.fib, 4], ['Micro Calcification', d.cal, 3], ['Masses', d.mass, 3]].map(([n, v, min], i) => `<tr><td class="c">${i + 1}</td><td>${n}</td><td class="c">${val(v)}</td>
+        <td>At least ${min} ${n.toLowerCase()} must be clearly visible</td>${i === 0 ? `<td rowspan="3" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}</table>`,
+
+  ctdi: (d, c, R, t) => ops([['kVp', d.kvp], ['mA', d.ma]]) +
+    `<table class="fp"><tr><th>Stated CTDIw (mGy)</th><th>Measured CTDIw (mGy)</th><th>Deviation</th><th>Tolerence</th><th>Remarks</th></tr>
+      <tr><td class="c">${val(d.stated)}</td><td class="c">${val(d.measured)}</td><td class="c">${val(c.dev)}</td><td class="c b">${esc(t.tolerance)}</td><td class="c b">${verdict(R)}</td></tr></table>`
+};
+
 function pages(rep, mod, issued) {
   const S = rep.settings;
   const d = rep.details;
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
-  const watermark = issued ? '' : '<div class="watermark">DRAFT</div>';
-  const img = (imgId, cls) => (imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  const watermark = '<div class="logo-wm"><img src="/images/logo.png" alt=""></div>' + (issued ? '' : '<div class="watermark">DRAFT</div>');
+  const img = (imgId, cls) => (issued && imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
+  const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
+  const ulrBox = `<table class="ulrbox"><tr><th>ULR NO:</th><td>${esc(ulr)}</td></tr></table>`;
+  const sealFoot = issued && S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
+  const institution = `<div class="instn">Signature of Institution's Representative:<br>Name of Institution:<br>Seal of the Institution:</div>`;
+  const authorised = (place) => `<div class="auth"><div class="pd">Place : ${esc(place || '')}<br>Date : ${dmy(d.testDate)}</div>
+    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign')}</div>
+      <table class="kv"><tr><td>Name of the Engineer</td><td>: ${esc(signatory)}</td></tr><tr><td>Designation</td><td>: ${esc(S.signatoryDesignation || '')}</td></tr>
+      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal')}</td></tr></table></div></div>`;
 
-  const letterhead = `<div class="lh"><img src="/images/logo.png" alt=""><div class="c"><b>${esc(S.companyName)}</b><span>${S.companyTagline ? '(' + esc(S.companyTagline) + ')' : ''}</span><br>
-      <span>${esc(S.companyAddress)}</span><br><span>${esc([S.companyPhone, S.companyEmail, S.companyWebsite].filter(Boolean).join(' · '))}</span></div>
-      <div class="ulr"><b>ULR No:</b> <span class="mono">${esc(ulr)}</span>${issued && rep.reportType !== 'Original' ? `<br><b>${esc(rep.reportType)} (v${rep.version})</b>` : ''}</div></div>`;
-  const foot = (p) => `<div class="foot"><span>ULR ${esc(ulr)} · ${esc(rep.qaNo)}</span><span>${p}</span></div>`;
-  const signature = `<div class="sig"><div><b>Tested, Reported, Reviewed &amp; Authorised By</b><br>${issued ? img(S.signatureImageId, 'sign') : '<div class="sign blank"></div>'}<br>
-      Name: ${esc(issued ? rep.authorisedByName : S.signatoryName || '—')}${S.signatoryTitle ? ', ' + esc(S.signatoryTitle) : ''}<br>Designation: ${esc(S.signatoryDesignation)}</div>
-      <div class="r">${issued ? img(S.sealImageId, 'seal') : '<div class="seal blank"></div>'}<br>Seal of the Service Agency</div></div>`;
-  const overall = ev.overall === 'INCOMPLETE' ? 'Incomplete' : ev.overall;
+  const letterhead = `<div class="lh"><img class="logo" src="/images/logo.png" alt="">
+      <div class="c"><b>${esc(S.companyName)}</b>${S.companyTagline ? `<i>(${esc(S.companyTagline)})</i>` : ''}<span>${esc(S.companyAddress)}</span>
+        <span>${[S.companyPhone ? 'Ph: ' + esc(S.companyPhone) : '', S.companyEmail ? 'Email: ' + esc(S.companyEmail) : ''].filter(Boolean).join('&nbsp; ')}</span>
+        ${S.companyGstin ? `<span>GST No: ${esc(S.companyGstin)}</span>` : ''}</div>
+      <div class="nabl">${S.nablImageId ? `<img src="/api/reports/images/${S.nablImageId}" alt="">` : ''}${S.nablCertificate ? `<b>${esc(S.nablCertificate)}</b>` : ''}</div></div>`;
 
-  const front = `<div class="page">${watermark}${letterhead}
-    <table><tr><th class="w22">ULR No</th><td class="mono">${esc(ulr)}</td><th class="w18">Request No</th><td class="mono">${esc(d.requestNo || '—')}</td></tr></table>
-    <h1>QUALITY ASSURANCE TEST REPORT FOR DIAGNOSTIC X-RAY EQUIPMENT</h1>
-    <table><tr><th colspan="2">Customer Name &amp; Location of Testing Activities</th><th colspan="2">Contact Details of Customer</th></tr>
-      <tr><td colspan="2" rowspan="4"><b>${esc(d.customerName || '—')}</b><br>${esc(d.customerAddress || '')}${d.customerGstin ? '<br>GSTIN: ' + esc(d.customerGstin) : ''}</td><td class="w18">Name</td><td>${esc(d.contactName || '—')}</td></tr>
-      <tr><td>Phone</td><td>${esc(d.contactPhone || '—')}</td></tr><tr><td>Designation</td><td>${esc(d.contactDesignation || '—')}</td></tr><tr><td>Mail</td><td>${esc(d.contactEmail || '—')}</td></tr></table>
-    <table><tr><th class="w20">Equipment Type</th><td>${esc(mod.equipmentType)}</td><th class="w22">Request Date</th><td>${fmtDate(d.requestDate)}</td></tr>
-      <tr><th>Make</th><td>${esc(d.make || '—')}</td><th>QA Test Done Date</th><td>${fmtDate(d.testDate)}</td></tr>
-      <tr><th>Model</th><td>${esc(d.model || '—')}</td><th>QA Test Next Due Date</th><td>${fmtDate(rep.nextDueDate)}</td></tr>
-      <tr><th>Equipment ID</th><td>${esc(d.equipmentId || '—')}</td><th>Report Issuance Date</th><td>${fmtDate(rep.issuedOn)}</td></tr>
-      <tr><th>Serial No</th><td>${esc(d.serialNo || '—')}</td><th>Temperature</th><td>${esc(d.temperature ? d.temperature + ' °C' : '—')}</td></tr>
-      <tr><th>Max kVp / mAs</th><td>${esc((d.maxKvp || '—') + ' / ' + (d.maxMas || '—'))}</td><th>Humidity</th><td>${esc(d.humidity ? d.humidity + ' %' : '—')}</td></tr>
-      <tr><th>Report Type</th><td>${esc(rep.reportType)}</td><th>Place of Supply</th><td>${esc(d.placeOfSupply || '—')}</td></tr>
-      <tr><th>Working Condition</th><td>${esc(d.workingCondition || '—')}</td><th>QA &amp; RPS Test Result</th><td><b>${esc(overall.toUpperCase())}</b> (refer the report)</td></tr></table>
-    <table><tr><th>QA &amp; RPS Test Standards</th></tr><tr><td>${esc(S.testStandard)}</td></tr></table>
-    <h2>Equipment used during the QA &amp; RPS Test</h2>
-    <table><tr><th class="w7">S.No</th><th>Equipment</th><th>Equ. S.No</th><th>Make</th><th>Calibration Status</th></tr>
-      ${d.instruments.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.name)}</td><td>${esc(x.serialNo)}</td><td>${esc(x.make)}</td><td>${fmtDate(x.calibratedOn)} – ${fmtDate(x.validUntil)}</td></tr>`).join('') || '<tr><td colspan="5">—</td></tr>'}</table>
-    ${issued && rep.reportType === 'Amendment' ? `<table><tr><th>Amendment</th></tr><tr><td>Supersedes the earlier issue of this ULR. Reason: ${esc(rep.amendReason || '—')}</td></tr></table>` : ''}
-    ${signature}
-    <div class="notes-row"><div class="notes"><b>Note</b><br>${(S.reportNotes || '').split('\n').filter(Boolean).map((t, i) => `${i + 1}. ${esc(t)}`).join('<br>')}</div>
-      ${S.qrImageId ? `<div class="qr"><img src="/api/reports/images/${S.qrImageId}" alt=""><br>Scan QR for BECQ</div>` : ''}</div>
-    ${foot('Page 1')}</div>`;
+  const types = ['Original', 'Correction', 'Amendment'];
+  const reportType = types.map((t) => (t === rep.reportType ? esc(t) : `<s>${esc(t)}</s>`)).join(' /');
+  const instruments = d.instruments.map((x, k) => `<tr><td class="c">${k + 1}</td><td>${esc(x.name)}</td><td class="c">${esc(x.serialNo)}</td><td class="c">${esc(x.make)}</td>
+      <td class="c">${x.calibratedOn || x.validUntil ? `${dotted(x.calibratedOn)}-${dotted(x.validUntil)}` : ''}</td></tr>`).join('');
+
+  const front = (no, of) => `<div class="page">${watermark}${letterhead}
+    <table class="fp"><tr><td class="w14">ULR NO</td><td class="w40 c">${esc(ulr)}</td><td class="w18">Request No</td><td class="c">${esc(d.requestNo || '')}</td></tr>
+      <tr><td colspan="4" class="title">QUALITY ASSURANCE TEST REPORT FOR DIAGNOSTIC X RAY EQUIPMENT</td></tr>
+      <tr><td colspan="2" class="cust"><b>Customer Name &amp; Location of Testing Activities:</b><span class="v">${esc(d.customerName || '')}</span><span class="v">${esc(d.customerAddress || '')}</span></td>
+        <td colspan="2" class="cust"><b>Contact Details of Customer;</b><b>Name : <span class="v">${esc(d.contactName || '')}</span></b><b>Phone Number: <span class="v">${esc(d.contactPhone || '')}</span></b>
+          <b>Designation : <span class="v">${esc(d.contactDesignation || '')}</span></b><b>Mail : <span class="v">${esc(d.contactEmail || '')}</span></b></td></tr></table>
+    <table class="fp eq"><tr><td class="w14">Equipment Type</td><td class="v w40">${esc(mod.equipmentType)}</td><td class="w18">Request Date</td><td class="v">${dmy(d.requestDate)}</td></tr>
+      <tr><td>Make</td><td class="v">${esc(d.make || '')}</td><td>QA Test Done Date</td><td class="v">${dmy(d.testDate)}</td></tr>
+      <tr><td>Model</td><td class="v">${esc(d.model || '')}</td><td>QA Test Next Due Date</td><td class="v">${rep.nextDueDate ? dmy(rep.nextDueDate) : '—'}</td></tr>
+      <tr><td>Equipment Id</td><td class="v">${esc(d.equipmentId || '')}</td><td>Report Issuance Date</td><td class="v">${dmy(rep.issuedOn)}</td></tr>
+      <tr><td>Serial No</td><td class="v">${esc(d.serialNo || '')}</td><td>Temperature</td><td class="v">${d.temperature ? esc(d.temperature) + '<sup>o</sup>C' : ''}</td></tr>
+      <tr><td>Max&nbsp; kVp / mAs</td><td class="v">${esc([d.maxKvp, d.maxMas].filter(Boolean).join('/'))}</td><td>Humidity</td><td class="v">${d.humidity ? esc(d.humidity) + '%' : ''}</td></tr>
+      <tr><td>Report Type</td><td class="v">${reportType}</td><td>Place Of Supply</td><td class="v">${esc(d.placeOfSupply || '')}</td></tr>
+      <tr><td colspan="2" class="b">Working Condition of Machine: <span class="v">${esc(d.workingCondition || '')}</span></td><td class="b r">QA &amp; RPS Test Conditions</td>
+        <td class="v">${esc(overall)} (Refer the Report)</td></tr>
+      <tr><td colspan="4" class="b">QA &amp; RPS Test Standards:</td></tr><tr><td colspan="4">${esc(S.testStandard)}</td></tr>
+      <tr><td colspan="4" class="b c">Equipment used during the QA &amp; RPS Test</td></tr></table>
+    <table class="fp inst"><tr><th class="w9">S.NO</th><th>EQUIPMENT</th><th class="w18">EQU.S.NO</th><th class="w14">MAKE</th><th class="w22">Calibration Status</th></tr>${instruments}</table>
+    ${issued && rep.reportType === 'Amendment' ? `<table class="fp"><tr><td><b>Amendment:</b> supersedes the earlier issue of this ULR. Reason: ${esc(rep.amendReason || '')}</td></tr></table>` : ''}
+    <table class="fp sg"><tr><td colspan="2">Tested ,Reported, Reviewed &amp; Authorized By</td><td class="w22">(Signature)</td><td class="w22">Seal of the Institution</td></tr>
+      <tr><td class="w14">Name</td><td class="b">${esc(signatory)}</td><td rowspan="2" class="c">${img(S.signatureImageId, 'sign')}</td><td rowspan="2" class="c">${img(S.sealImageId, 'seal')}</td></tr>
+      <tr><td>Designation</td><td class="b">${esc(S.signatoryDesignation || '')}</td></tr></table>
+    <table class="fp notes"><tr><td class="b">Note</td><td class="w22 c">Scan QR for BECQ</td></tr>
+      <tr><td>${(S.reportNotes || '').split('\n').filter(Boolean).map((t, i) => `<div>${i + 1}. ${esc(t)}</div>`).join('')}</td>
+        <td class="c">${S.qrImageId ? `<img class="qr" src="/api/reports/images/${S.qrImageId}" alt="">` : ''}</td></tr></table>
+    ${pageNo(no, of)}</div>`;
 
   const results = ev.tests.filter((t) => !t.survey).flatMap((t) => t.results);
-  const summary = `<div class="page">${watermark}${letterhead}<h1>SUMMARY OF RADIATION SAFETY PERFORMANCE TEST REPORT</h1>
-    <table><tr><th class="w5">Sr.</th><th class="w24">Parameters tested</th><th class="w18">Specified values</th><th class="w18">Measured values</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
-      ${results.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${esc(x.specified)}</td><td>${esc(x.measured)}</td><td>${esc(x.tolerance)}</td><td>${PRINTED[x.status] || '—'}</td></tr>`).join('')
+  const summary = (no, of) => `<div class="page">${watermark}${ulrBox}<div class="heading">B. SUMMARY OF RADIATION SAFETY PERFORMANCE TEST REPORT:</div>
+    <table class="fp sum"><tr><th class="w7">Sr. No.</th><th class="w24">Parameters tested</th><th class="w14">Specified values</th><th class="w14">Measured values</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
+      ${results.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.name)}</td><td class="c">${lines(x.specified)}</td><td class="c b">${lines(x.measured)}</td><td class="c b">${esc(x.tolerance)}</td><td class="c b">${PRINTED[x.status] || '—'}</td></tr>`).join('')
         || '<tr><td colspan="6">This modality has no performance tests; see the radiation protection survey.</td></tr>'}</table>
-    ${d.remarks ? `<table><tr><th>Remarks</th></tr><tr><td>${esc(d.remarks)}</td></tr></table>` : ''}
-    <p>I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
-    <table><tr><td class="w50">Place: ${esc(d.placeOfSupply || '—')}<br>Date: ${fmtDate(d.testDate)}</td><td>Name of the Engineer: ${esc(d.engineerName || '—')}<br>Designation: ${esc(d.engineerDesignation || '—')}<br>Name of Service Agency: ${esc(S.companyName)}<br>Seal of Service Agency:</td></tr>
-      <tr><td colspan="2">Signature of Institution's Representative:<br><br>Name of Institution: ${esc(d.customerName || '')}<br>Seal of the Institution:</td></tr></table>${foot('Page 2')}</div>`;
+    ${d.remarks ? `<table class="fp"><tr><td><b>Remarks:</b> ${esc(d.remarks)}</td></tr></table>` : ''}
+    <p class="undertake">I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
+    ${authorised(d.placeOfSupply)}${institution}${pageNo(no, of)}</div>`;
 
-  let n = 0;
-  const detailTests = mod.tests.filter((t) => t.key !== 'survey');
-  const details = detailTests.map((t) => {
-    const data = rep.readings[t.key];
-    const section = ev.tests.find((x) => x.key === t.key) || { calcs: {} };
-    n++;
-    return `<div class="detail"><h2>${n}. ${esc(t.title.toUpperCase())}</h2>${data.na ? `<p>${esc(data.na)}</p>` : BODIES[t.key](cells(t.key, data, false, section.calcs), t.options)}
-      <div class="tolerance"><b>Tolerance:</b> ${esc(t.tolerance)}</div></div>`;
-  }).join('');
-  const detailPage = details ? `<div class="page grow">${watermark}${letterhead}<div class="small">Detailed test results · ULR <span class="mono">${esc(ulr)}</span></div>${details}</div>` : '';
+  // Detailed tests, packed into pages in order, numbered as the summary's rows. The filtration joins the operating
+  // potential's table when it follows it, as on the sheets.
+  const tests = mod.tests.filter((t) => t.key !== 'survey');
+  const blocks = [];
+  let row = 0;
+  tests.forEach((t, i) => {
+    if (t.key === 'filtration' && tests[i - 1] && tests[i - 1].key === 'kvptime' && !rep.readings.kvptime.na) return;
+    const part = (x) => ({ t: x, d: rep.readings[x.key], section: ev.tests.find((e) => e.key === x.key) || { calcs: {}, results: [] } });
+    const own = part(t);
+    const next = tests[i + 1];
+    const joined = t.key === 'kvptime' && !own.d.na && next && next.key === 'filtration' ? part(next) : null;
+    const results = [...own.section.results, ...(joined ? joined.section.results : [])];
+    const heads = (results.length ? results.map((r) => r.name) : [t.title]).map((name) => `<h2><span>${++row}</span>${esc(name.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>`).join('');
+    const render = PRINT[t.key];
+    const body = own.d.na ? `<p>${esc(own.d.na)}</p>`
+      : render ? render(own.d, own.section.calcs, own.section.results, t, joined && { d: joined.d, R: joined.section.results, t: joined.t }, t.options || {})
+        : BODIES[t.key](printCells(t.key, own.d, own.section.calcs), t.options) + `<div class="tolerance"><b>Tolerence:</b> ${esc(t.tolerance)}</div>`;
+    const html = `<div class="detail">${heads}${body}</div>`;
+    blocks.push({ html, rows: weight(html) });
+  });
+  const detailGroups = [];
+  blocks.forEach((b) => {
+    const last = detailGroups[detailGroups.length - 1];
+    if (last && last.rows + b.rows <= DETAIL_PAGE_ROWS) { last.html += b.html; last.rows += b.rows; } else detailGroups.push({ ...b });
+  });
+  const detail = (group) => (no, of) => `<div class="page">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
 
   const surveyTest = mod.tests.find((t) => t.key === 'survey');
-  let survey = '';
+  let survey = null;
   if (surveyTest) {
     const s = rep.readings.survey;
     const section = ev.tests.find((x) => x.key === 'survey');
-    const result = section.results[0];
-    survey = `<div class="page">${watermark}${letterhead}<h1>RADIATION PROTECTION SURVEY REPORT</h1>
-      <table><tr><th class="w40">Name of the X-ray unit</th><td>${esc([d.make, d.model].filter(Boolean).join(' ') || '—')}</td></tr><tr><th>Date of radiation protection survey</th><td>${fmtDate(d.testDate)}</td></tr>
-        <tr><th>Survey meter has valid calibration certificate</th><td>${esc(s.valid || '—')}</td></tr><tr><th>Make &amp; survey meter type</th><td>${esc(s.meter || '—')}</td></tr></table>
-      <table><tr><th colspan="2">Equipment settings</th></tr><tr><td class="w40">Applied current (mA)</td><td>${esc(s.ma || '—')}</td></tr><tr><td>Applied voltage (kVp)</td><td>${esc(s.kvp || '—')}</td></tr>
-        <tr><td>Exposure time (s)</td><td>${esc(s.time || '—')}</td></tr><tr><td>Workload (mA·min/week)</td><td>${esc(s.workload || '—')}</td></tr></table>
-      <table><tr><th>Location</th><th>Category</th><th>Max radiation level (mR/h)</th><th>Max level per week (mR/week)</th></tr>
-        ${s.rows.map((x, i) => `<tr><td>${esc(x.n || '—')}</td><td>${x.c === 'worker' ? 'Radiation worker' : 'Member of public'}</td><td>${esc(x.v || '—')}</td><td>${esc(section.calcs['w' + i] || '—')}</td></tr>`).join('')}</table>
-      <table><tr><th>Permissible limit</th><th>Result</th></tr><tr><td>Location of radiation worker: 20 mSv in a year (40 mR/week)<br>Location of member of public: 1 mSv in a year (2 mR/week)</td>
-        <td>${PRINTED[result.status] || '—'}<br>${esc(result.measured)}</td></tr></table>
-      ${signature}<table class="spaced"><tr><td>Signature of Institution's Representative:<br><br>Name of Institution: ${esc(d.customerName || '')}<br>Seal of the Institution:</td></tr></table>
-      <p class="end">*** End of the Report ***</p>${foot('Survey')}</div>`;
+    // The highest level of each kind of location, with its weekly level.
+    const highest = (kind) => s.rows.map((x, i) => ({ ...x, i, level: Number(x.v) })).filter((x) => x.c === kind && String(x.v).trim() !== '' && Number.isFinite(x.level))
+      .sort((a, b) => b.level - a.level)[0];
+    const formula = (x) => (x ? `<table class="frac"><tr><td rowspan="2" class="lbl">Maximum Radiation<br>level/ week (mR/week)</td><td rowspan="2">=</td>
+        <td class="num">${esc(s.workload || '')} mAmin/week X&nbsp;&nbsp; ${esc(x.v)}&nbsp; Max Radiation level (mR/hr)</td></tr>
+        <tr><td class="den">60 X&nbsp;&nbsp; ${esc(s.ma || '')}&nbsp;&nbsp; mA used for measurement</td></tr></table>` : '');
+    const worker = highest('worker');
+    const pub = highest('public');
+    survey = (no, of) => `<div class="page">${watermark}<div class="svhead"><b>RADIATION PROTECTION SURVEY REPORT</b>${ulrBox}</div>
+      <table class="kv sv"><tr><td>Name of the X - Ray Unit</td><td class="b">${esc(d.model || d.make || '')}</td></tr>
+        <tr><td>Date of Radiation Protection Survey</td><td>${dmy(d.testDate)}</td></tr>
+        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<b>No</b>' : '<b>Yes</b>/No'}</span></td></tr>
+        <tr><td>Make &amp; Survey Meter Type</td><td>${esc(s.meter || '')}</td></tr></table>
+      <div class="b">Equipment Settings :-</div>
+      <table class="kv sv set"><tr><td>Applied Current (mA)</td><td>:</td><td>${esc(s.ma || '')}</td><td>mA</td></tr><tr><td>Applied Voltage (kVp)</td><td>:</td><td>${esc(s.kvp || '')}</td><td>kVp</td></tr>
+        <tr><td>Exposure time (s)</td><td>:</td><td>${esc(s.time || '')}</td><td>sec</td></tr><tr><td>Workload</td><td>:</td><td>${esc(s.workload || '')}</td><td>mAmin/week</td></tr></table>
+      <div class="ask">Provide the measured maximum radiation levels (mR/hr) at different locations</div>
+      <table class="fp loc"><tr><th>Location</th><th>Max. Radiation level (mR/hr)</th></tr>
+        ${s.rows.map((x) => `<tr><td class="c">${esc(x.n || '')}</td><td class="c">${esc(x.v || 'NA')}</td></tr>`).join('')}</table>
+      ${formula(worker)}${formula(pub)}
+      <table class="kv res">${worker ? `<tr><td>Maximum radiation level/week (${esc(worker.n)})</td><td>=</td><td class="b">${esc(section.calcs['w' + worker.i] || '')}</td><td>mR/week</td></tr>` : ''}
+        ${pub ? `<tr><td>Maximum radiation level/week (${esc(pub.n)})</td><td>=</td><td class="b">${esc(section.calcs['w' + pub.i] || '')}</td><td>mR/week</td></tr>` : ''}</table>
+      <div class="limit"><b>Permissible Limit</b><br><b>For Location of Radiation Worker: 20 mSv in a year (40 mR/week)</b><br><b>For Location of Member of Public: 1 mSv in a year ( 2 mR/week)</b></div>
+      ${authorised(d.placeOfSupply)}${institution}${pageNo(no, of)}<p class="end">*End of The Report*</p></div>`;
   }
-  return front + summary + detailPage + survey;
+
+  const all = [front, summary, ...detailGroups.map(detail), ...(survey ? [survey] : [])];
+  return all.map((p, i) => p(i + 1, all.length)).join('');
 }
+
+const pageNo = (no, of) => `<div class="pno">Page ${no} of ${of}</div>`;

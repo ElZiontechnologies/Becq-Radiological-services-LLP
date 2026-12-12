@@ -10,6 +10,8 @@ import java.util.Map;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.reports.QaReportService;
 import com.becq.qamanager.reports.ReportDetails;
+import com.becq.qamanager.reports.ReportSettings;
+import com.becq.qamanager.reports.ReportSettingsController;
 import com.becq.qamanager.reports.ReportView;
 import com.becq.qamanager.reports.calculation.Modality;
 import com.becq.qamanager.reports.calculation.ReportEvaluator;
@@ -29,6 +31,9 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 
 	@Autowired
 	ReportEvaluator evaluator;
+
+	@Autowired
+	ReportSettingsController settingsController;
 
 	private long dosimeter;
 
@@ -83,10 +88,11 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2026-11-27");
 	}
 
+	/** A FAIL is issued with a ULR and recorded in the register; the machine's due date stays. */
 	@Test
-	void failedTestIsNotIssued() {
+	void failedTestIsIssuedWithAUlr() {
 		long client = client("KG Hospital");
-		long machine = machine(client, "A1", null);
+		long machine = machine(client, "A1", "2024-11-22");
 		long request = request(client, machine);
 		ObjectNode readings = allNotApplicable();
 		readings.putObject("lowc").put("kvp", "70").put("val", "5");
@@ -94,10 +100,101 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ReportView draft = start(machine);
 		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), readings);
 		reports.submit(engineer, saved.id());
+		ReportView issued = reports.authorise(admin, saved.id());
 
-		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("passed");
+		assertThat(issued.ulr()).isEqualTo("TST0001");
+		assertThat(issued.evaluation().overall().name()).isEqualTo("FAIL");
+		assertThat(items(requests.get(request)).getFirst()).containsEntry("itemStatus", "REPORT_ISSUED")
+			.containsEntry("ulrNo", "TST0001");
+		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2024-11-22");
+		assertThat(issued.nextDueDate()).isNull();
+
+		// The retest, on a new request, names the report that failed.
+		request(client, machine);
+		ReportView retest = start(machine);
+		assertThat(retest.retestOf()).isEqualTo(issued.id());
+		assertThat(retest.retestOfUlr()).isEqualTo("TST0001");
+	}
+
+	/** The next ULR cannot be set back onto numbers already used, on reports or imported into the register. */
+	@Test
+	void nextUlrIsNotSetBackOntoUsedNumbers() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		issue(machine, details(TESTED));
+		long imported = machine(client, "B1", null);
+		requests.markItemReportIssued(request(client, imported), imported, "TST0005", TODAY, admin);
+		ReportSettings current = settingsController.get();
+
+		assertThatThrownBy(() -> settingsController.update(admin, withNextUlr(current, 1)))
+			.hasMessageContaining("TST0005 is already used").hasMessageContaining("6 or higher");
+		assertThatThrownBy(() -> settingsController.update(admin, withNextUlr(current, 3))).hasMessageContaining("TST0005");
+		assertThat(jdbc.sql("SELECT ulr_next FROM report_settings").query(Long.class).single()).isEqualTo(2L);
+
+		assertThat(settingsController.update(admin, withNextUlr(current, 6)).ulrNext()).isEqualTo(6L);
+		assertThat(settingsController.update(admin, withNextUlr(current, 40)).ulrNext()).isEqualTo(40L);
+		// Set too high by mistake, it may come down again while those numbers are unused.
+		assertThat(settingsController.update(admin, withNextUlr(current, 6)).ulrNext()).isEqualTo(6L);
+	}
+
+	@Test
+	void nextUlrWithMoreDigitsThanSetIsRefused() {
+		ReportSettings current = settingsController.get();
+		assertThatThrownBy(() -> settingsController.update(admin, withNextUlr(current, 10005)))
+			.hasMessageContaining("more digits");
+		assertThat(settingsController.update(admin, withNextUlr(current, 9999)).ulrNext()).isEqualTo(9999L);
+	}
+
+	/** A counter past its digits (set before this was checked) stops the issue instead of cutting the number. */
+	@Test
+	void ulrPastItsDigitsIsNotIssuedCut() {
+		jdbc.sql("UPDATE report_settings SET ulr_next = 10005").update();
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), measured());
+		reports.submit(engineer, saved.id());
+
+		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).extracting("problems").asString()
+			.contains("more than 4 digits");
 		assertThat(reports.get(admin, saved.id()).ulr()).isNull();
-		assertThat(items(requests.get(request)).getFirst()).containsEntry("itemStatus", "PENDING");
+	}
+
+	/**
+	 * Submitted before submitters were recorded: no one may authorise it, since who tested it is not known. Returned and
+	 * submitted again, it is authorised by another reviewer.
+	 */
+	@Test
+	void reportWithNoRecordedSubmitterIsSubmittedAgainBeforeTheIssue() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView first = issue(machine, details(TESTED.minusDays(5)));
+		ReportView amendment = reports.amend(admin, first.id(), "Test date typed wrong");
+		ReportView saved = reports.save(admin, amendment.id(), amendment.rowVersion(), details(TESTED), measured());
+		SessionUser manager = manager();
+		reports.submit(manager, saved.id());
+		jdbc.sql("UPDATE qa_report SET submitted_by = NULL WHERE id = :id").param("id", saved.id()).update();
+
+		assertThat(reports.get(manager, saved.id()).actions().authorise()).isFalse();
+		assertThat(reports.get(manager, saved.id()).actions().review()).isTrue();
+		assertThatThrownBy(() -> reports.authorise(manager, saved.id())).hasMessageContaining("submitted again");
+		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("submitted again");
+
+		reports.returnToEngineer(admin, saved.id(), "Submit again");
+		reports.submit(manager, saved.id());
+		assertThatThrownBy(() -> reports.authorise(manager, saved.id())).hasMessageContaining("You tested");
+		assertThat(reports.authorise(admin, saved.id()).ulr()).isEqualTo("TST0001");
+	}
+
+	private static ReportSettings withNextUlr(ReportSettings s, long next) {
+		return new ReportSettings(s.companyName(), s.companyTagline(), s.companyAddress(), s.companyPhone(),
+				s.companyEmail(), s.companyWebsite(), s.ulrPrefix(), next, s.ulrDigits(), s.qaPrefix(),
+				s.qaFrequencyMonths(), s.testStandard(), s.reportNotes(), s.signatoryName(), s.signatoryTitle(),
+				s.signatoryDesignation(), s.qrImageId(), s.signatureImageId(), s.sealImageId(), s.nablImageId(),
+				s.companyGstin(), s.nablCertificate());
 	}
 
 	@Test
@@ -263,10 +360,19 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		return submitAndAuthorise(engineer, start(machine), details);
 	}
 
+	/** Authorised by a reviewer who did not submit it. */
 	private ReportView submitAndAuthorise(SessionUser tester, ReportView draft, ReportDetails details) {
 		ReportView saved = reports.save(tester, draft.id(), draft.rowVersion(), details, measured());
 		reports.submit(tester, saved.id());
-		return reports.authorise(admin, saved.id());
+		return reports.authorise(tester.id() == admin.id() ? manager() : admin, saved.id());
+	}
+
+	private SessionUser manager() {
+		long id = jdbc.sql("""
+				INSERT INTO app_user (username, full_name, role, password_hash)
+				VALUES ('manager', 'manager', 'TECHNICAL_MANAGER', 'x')
+				ON CONFLICT (username) DO UPDATE SET role = EXCLUDED.role RETURNING id""").query(Long.class).single();
+		return new SessionUser(id, "manager", "manager", "TECHNICAL_MANAGER");
 	}
 
 	/** Every C-Arm test marked not feasible: nothing was measured. */

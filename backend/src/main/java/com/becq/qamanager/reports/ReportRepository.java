@@ -25,15 +25,20 @@ class ReportRepository {
 	record Summary(long id, String qaNo, Modality modality, ReportStatus status, String customerName, String serialNo,
 			String testDate, Overall overall, String ulr, Integer version, boolean amendment, LocalDate issuedOn,
 			LocalDate eloraUploadedOn, String createdByName, Instant updatedAt, String make, String model,
-			String engineerName) {
+			String engineerName, boolean retest) {
+	}
+
+	/** A retest of a failed report, for the link between the two. */
+	record Retest(long id, String qaNo, String ulr, ReportStatus status) {
 	}
 
 	private static final String SELECT_REPORT = """
-			SELECT r.*, o.ulr AS amend_of_ulr,
+			SELECT r.*, o.ulr AS amend_of_ulr, f.ulr AS retest_of_ulr,
 			       CASE WHEN v.cancelled_at IS NULL THEN v.engineer_id END AS visit_engineer_id,
 			       v.cancelled_at IS NOT NULL AS visit_cancelled
 			FROM qa_report r
 			LEFT JOIN qa_report o ON o.id = r.amend_of
+			LEFT JOIN qa_report f ON f.id = r.retest_of
 			LEFT JOIN visit v ON v.id = r.visit_id
 			""";
 
@@ -69,7 +74,7 @@ class ReportRepository {
 				SELECT r.id, r.qa_no, r.modality, r.status, r.customer_name, r.serial_no, r.test_date, r.overall,
 				       r.ulr, r.version, r.amend_of IS NOT NULL AS amendment, r.issued_on, r.elora_uploaded_on,
 				       r.created_by_name, r.updated_at, r.details ->> 'make' AS make, r.details ->> 'model' AS model,
-				       r.details ->> 'engineerName' AS engineer_name
+				       r.details ->> 'engineerName' AS engineer_name, r.retest_of IS NOT NULL AS retest
 				FROM qa_report r
 				""" + FILTER + """
 				ORDER BY r.updated_at DESC, r.id DESC
@@ -84,7 +89,7 @@ class ReportRepository {
 					rs.getBoolean("amendment"), rs.getObject("issued_on", LocalDate.class),
 					rs.getObject("elora_uploaded_on", LocalDate.class), rs.getString("created_by_name"),
 					rs.getTimestamp("updated_at").toInstant(), rs.getString("make"), rs.getString("model"),
-					rs.getString("engineer_name")))
+					rs.getString("engineer_name"), rs.getBoolean("retest")))
 			.list();
 	}
 
@@ -136,6 +141,13 @@ class ReportRepository {
 			.single();
 	}
 
+	boolean qaNoUsed(String qaNo) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM qa_report WHERE qa_no = :qaNo)")
+			.param("qaNo", qaNo)
+			.query(Boolean.class)
+			.single();
+	}
+
 	/** Next number of a running sequence, e.g. QA tests of one year. */
 	long nextNumber(String counter) {
 		return jdbc.sql("""
@@ -148,12 +160,12 @@ class ReportRepository {
 	}
 
 	long insert(String qaNo, Modality modality, ReportDetails details, JsonNode readings, Overall overall,
-			Long amendOf, String amendReason, Long equipmentId, Long visitId, long userId, String userName) {
+			Long amendOf, String amendReason, Long equipmentId, Long visitId, Long retestOf, long userId, String userName) {
 		return jdbc.sql("""
 				INSERT INTO qa_report (qa_no, modality, details, readings, overall, amend_of, amend_reason,
-				                       equipment_id, visit_id, created_by, created_by_name)
+				                       equipment_id, visit_id, retest_of, created_by, created_by_name)
 				VALUES (:qaNo, :modality, CAST(:details AS jsonb), CAST(:readings AS jsonb), :overall, :amendOf,
-				        :amendReason, :equipmentId, :visitId, :userId, :userName)
+				        :amendReason, :equipmentId, :visitId, :retestOf, :userId, :userName)
 				RETURNING id""")
 			.param("qaNo", qaNo)
 			.param("modality", modality.name())
@@ -164,6 +176,7 @@ class ReportRepository {
 			.param("amendReason", amendReason, Types.VARCHAR)
 			.param("equipmentId", equipmentId, Types.BIGINT)
 			.param("visitId", visitId, Types.BIGINT)
+			.param("retestOf", retestOf, Types.BIGINT)
 			.param("userId", userId)
 			.param("userName", userName)
 			.query(Long.class)
@@ -192,11 +205,12 @@ class ReportRepository {
 			.update();
 	}
 
-	void submit(long id) {
+	void submit(long id, long userId) {
 		jdbc.sql("""
-				UPDATE qa_report SET status = 'SUBMITTED', review_note = NULL, submitted_at = now(),
+				UPDATE qa_report SET status = 'SUBMITTED', review_note = NULL, submitted_at = now(), submitted_by = :userId,
 				    row_version = row_version + 1, updated_at = now()
 				WHERE id = :id""")
+			.param("userId", userId)
 			.param("id", id)
 			.update();
 	}
@@ -244,8 +258,42 @@ class ReportRepository {
 			.update();
 	}
 
-	void delete(long id) {
-		jdbc.sql("DELETE FROM qa_report WHERE id = :id").param("id", id).update();
+	/** The report stays, with its number; it is only no longer to be issued. */
+	void withdraw(long id, String reason, String userName) {
+		jdbc.sql("""
+				UPDATE qa_report SET status = 'WITHDRAWN', withdrawn_reason = :reason, withdrawn_at = now(),
+				    withdrawn_by_name = :userName, row_version = row_version + 1, updated_at = now()
+				WHERE id = :id""")
+			.param("reason", reason)
+			.param("userName", userName)
+			.param("id", id)
+			.update();
+	}
+
+	/** The machine's current issued report (latest test) when it failed: a new test of the machine is its retest. */
+	Optional<Long> failedIssue(long equipmentId) {
+		return jdbc.sql("""
+				SELECT id FROM (
+				    SELECT id, overall FROM qa_report
+				    WHERE equipment_id = :equipmentId AND status = 'ISSUED'
+				    ORDER BY details ->> 'testDate' DESC NULLS LAST, issued_on DESC, id DESC
+				    LIMIT 1) latest
+				WHERE overall = 'FAIL'""")
+			.param("equipmentId", equipmentId)
+			.query(Long.class)
+			.optional();
+	}
+
+	/** The retests of a failed report, under any version of its ULR, first one first. */
+	List<Retest> retestsOf(String ulr) {
+		return jdbc.sql("""
+				SELECT r.id, r.qa_no, r.ulr, r.status FROM qa_report r
+				WHERE r.retest_of IN (SELECT id FROM qa_report WHERE ulr = :ulr) AND r.amend_of IS NULL
+				ORDER BY r.id""")
+			.param("ulr", ulr)
+			.query((rs, n) -> new Retest(rs.getLong("id"), rs.getString("qa_no"), rs.getString("ulr"),
+					ReportStatus.valueOf(rs.getString("status"))))
+			.list();
 	}
 
 	private static Map<String, Object> filterParams(Collection<ReportStatus> statuses, Modality modality, String search) {
@@ -272,7 +320,9 @@ class ReportRepository {
 				rs.getString("created_by_name"), rs.getTimestamp("created_at").toInstant(),
 				rs.getTimestamp("updated_at").toInstant(), rs.getInt("row_version"),
 				rs.getObject("equipment_id", Long.class), rs.getObject("visit_id", Long.class),
-				rs.getObject("visit_engineer_id", Long.class), rs.getBoolean("visit_cancelled"));
+				rs.getObject("visit_engineer_id", Long.class), rs.getBoolean("visit_cancelled"),
+				rs.getObject("submitted_by", Long.class), rs.getObject("retest_of", Long.class),
+				rs.getString("retest_of_ulr"), rs.getString("withdrawn_reason"), rs.getString("withdrawn_by_name"));
 	}
 
 	private JsonNode json(String value) {

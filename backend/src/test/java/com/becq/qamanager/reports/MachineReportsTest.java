@@ -86,8 +86,18 @@ class MachineReportsTest {
 				RETURNING id""").param("request", request).param("engineer", assigned.id()).query(Long.class).single();
 	}
 
+	private int others;
+
+	/** Another user of the role, besides the ones every test has. */
+	private SessionUser another(String role) {
+		return user(role, "mr-" + role.toLowerCase() + "-" + (++others) + "-" + tag.toLowerCase());
+	}
+
 	private SessionUser user(String role) {
-		String name = "mr-" + role.toLowerCase() + "-" + tag.toLowerCase();
+		return user(role, "mr-" + role.toLowerCase() + "-" + tag.toLowerCase());
+	}
+
+	private SessionUser user(String role, String name) {
 		long id = jdbc.sql("""
 				INSERT INTO app_user (username, full_name, role, password_hash)
 				VALUES (:name, :name, :role, 'x') RETURNING id""").param("name", name).param("role", role)
@@ -192,20 +202,19 @@ class MachineReportsTest {
 		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
 	}
 
-	/** Reviewers return a test rather than change it: an unassigned administrator neither saves nor deletes it. */
+	/** Reviewers return a test rather than change it: an unassigned administrator does not save it. */
 	@Test
-	void aReviewerNotOnTheVisitDoesNotChangeOrDeleteTheTest() {
+	void aReviewerNotOnTheVisitDoesNotChangeTheTest() {
 		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
 		ReportView r = service.create(engineer, null, carm);
 		assertThat(service.get(admin, r.id()).actions().edit()).isFalse();
-		assertThat(service.get(admin, r.id()).actions().delete()).isFalse();
 		assertThatThrownBy(() -> service.save(admin, r.id(), r.rowVersion(), r.details(), r.readings()))
 			.isInstanceOf(ReportExceptions.Forbidden.class);
-		assertThatThrownBy(() -> service.delete(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThatThrownBy(() -> service.withdraw(viewer, r.id(), "Not needed")).isInstanceOf(ReportExceptions.NotFound.class);
 	}
 
 	@Test
-	void aTestOfACancelledVisitIsNotSubmittedAndAReviewerMayDeleteIt() {
+	void aTestOfACancelledVisitIsNotSubmittedAndAReviewerMayWithdrawIt() {
 		ReportView r = ready(service.create(admin, null, carm));
 		jdbc.sql("UPDATE visit SET cancelled_at = now(), cancel_reason = 'Hospital closed' WHERE id = :id")
 			.param("id", visit).update();
@@ -213,18 +222,93 @@ class MachineReportsTest {
 		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
 		assertThatThrownBy(() -> service.save(admin, r.id(), r.rowVersion(), r.details(), r.readings()))
 			.isInstanceOf(ReportExceptions.Forbidden.class);
-		assertThat(service.get(admin, r.id()).actions().delete()).isTrue();
-		service.delete(admin, r.id());
+		assertThat(service.get(admin, r.id()).actions().withdraw()).isTrue();
+		assertThat(service.withdraw(admin, r.id(), "Visit cancelled").status()).isEqualTo(ReportStatus.WITHDRAWN);
+	}
+
+	/** A report has its number from the start and is never deleted: withdrawn, it stays with its number and reason. */
+	@Test
+	void aNumberedReportIsWithdrawnNotDeleted() {
+		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
+		ReportView r = ready(engineer, service.create(engineer, null, carm));
+		service.submit(engineer, r.id());
+		service.returnToEngineer(admin, r.id(), "Wrong instrument");
+
+		ReportView withdrawn = service.withdraw(engineer, r.id(), "Test repeated on a new sheet");
+
+		assertThat(withdrawn.status()).isEqualTo(ReportStatus.WITHDRAWN);
+		assertThat(withdrawn.qaNo()).isEqualTo(r.qaNo());
+		assertThat(withdrawn.withdrawnReason()).isEqualTo("Test repeated on a new sheet");
+		assertThat(withdrawn.actions().withdraw()).isFalse();
+		assertThat(withdrawn.actions().edit()).isFalse();
+		assertThatThrownBy(() -> service.submit(engineer, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
+		assertThatThrownBy(() -> service.withdraw(engineer, r.id(), "Again")).isInstanceOf(ReportExceptions.Conflict.class);
+		assertThat(service.list(admin, QaReportService.Tab.CLOSED, null, r.qaNo(), 0, 25).items())
+			.extracting(ReportRepository.Summary::id).containsExactly(r.id());
+		assertThat(service.list(admin, QaReportService.Tab.DRAFTS, null, r.qaNo(), 0, 25).items()).isEmpty();
+		assertThat(service.list(viewer, QaReportService.Tab.CLOSED, null, r.qaNo(), 0, 25).items()).isEmpty();
+	}
+
+	@Test
+	void anIssuedReportIsNotWithdrawn() {
+		long id = service.create(admin, null, carm).id();
+		issue(id, "UW-" + tag, "2026-02-01", "ISSUED");
+		assertThat(service.get(admin, id).actions().withdraw()).isFalse();
+		assertThatThrownBy(() -> service.withdraw(admin, id, "Issued in error")).isInstanceOf(ReportExceptions.Conflict.class);
 	}
 
 	@Test
 	void aVisitCancelledAfterSubmitStopsTheIssue() {
+		SessionUser reviewer = another("TECHNICAL_MANAGER");
 		ReportView r = ready(service.create(admin, null, carm));
 		service.submit(admin, r.id());
 		jdbc.sql("UPDATE visit SET cancelled_at = now(), cancel_reason = 'Hospital closed' WHERE id = :id")
 			.param("id", visit).update();
-		assertThatThrownBy(() -> service.authorise(admin, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
+		assertThatThrownBy(() -> service.authorise(reviewer, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
 		assertThat(service.get(admin, r.id()).ulr()).isNull();
+	}
+
+	/** Who tested a report may not also authorise it, whatever their role. */
+	@Test
+	void theTesterDoesNotAuthoriseTheirOwnReport() {
+		for (String role : List.of("ADMIN", "TECHNICAL_MANAGER")) {
+			SessionUser tester = another(role);
+			jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", tester.id()).param("id", visit).update();
+			ReportView r = ready(tester, service.create(tester, null, carm));
+			service.submit(tester, r.id());
+
+			ReportView seen = service.get(tester, r.id());
+			assertThat(seen.actions().review()).isTrue();
+			assertThat(seen.actions().authorise()).isFalse();
+			assertThatThrownBy(() -> service.authorise(tester, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+			assertThat(service.get(tester, r.id()).ulr()).isNull();
+			assertThat(service.get(another("ADMIN"), r.id()).actions().authorise()).isTrue();
+			service.returnToEngineer(tester, r.id(), "Recheck");
+			service.withdraw(tester, r.id(), "Done again");
+		}
+	}
+
+	/** After a machine's issued report failed, its next test is the retest and the two name each other. */
+	@Test
+	void aRetestNamesTheFailedReport() {
+		long failed = service.create(admin, null, carm).id();
+		issue(failed, "UF-" + tag, "2026-02-01", "ISSUED");
+		jdbc.sql("UPDATE qa_report SET overall = 'FAIL' WHERE id = :id").param("id", failed).update();
+
+		ReportView retest = service.create(admin, null, carm);
+
+		assertThat(retest.retestOf()).isEqualTo(failed);
+		assertThat(retest.retestOfUlr()).isEqualTo("UF-" + tag);
+		assertThat(service.get(admin, failed).retests()).extracting(ReportRepository.Retest::id).containsExactly(retest.id());
+		assertThat(service.get(viewer, failed).retests()).isEmpty();
+		assertThat(service.create(admin, null, otherCarm).retestOf()).isNull();
+	}
+
+	@Test
+	void aTestAfterAPassIsNotARetest() {
+		long passed = service.create(admin, null, carm).id();
+		issue(passed, "UP-" + tag, "2026-02-01", "ISSUED");
+		assertThat(service.create(admin, null, carm).retestOf()).isNull();
 	}
 
 	@Test
@@ -239,10 +323,16 @@ class MachineReportsTest {
 
 	/** Saved with everything a submit needs: a test date, an instrument in calibration and one passing test. */
 	private ReportView ready(ReportView r) {
-		long meter = jdbc.sql("""
-				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until)
-				VALUES ('Meter ' || :tag, 'Meter', 'RTI', 'M-' || :tag, CURRENT_DATE + 30) RETURNING id""")
-			.param("tag", tag).query(Long.class).single();
+		return ready(admin, r);
+	}
+
+	private ReportView ready(SessionUser tester, ReportView r) {
+		long meter = jdbc.sql("SELECT id FROM instrument WHERE serial_no = 'M-' || :tag").param("tag", tag)
+			.query(Long.class).optional()
+			.orElseGet(() -> jdbc.sql("""
+					INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until)
+					VALUES ('Meter ' || :tag, 'Meter', 'RTI', 'M-' || :tag, CURRENT_DATE + 30) RETURNING id""")
+				.param("tag", tag).query(Long.class).single());
 		ReportDetails d = r.details();
 		ReportDetails filled = new ReportDetails(d.requestNo(), d.requestDate(), d.customerName(), d.customerAddress(),
 				d.customerGstin(), d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(),
@@ -252,7 +342,7 @@ class MachineReportsTest {
 		tools.jackson.databind.node.ObjectNode readings = (tools.jackson.databind.node.ObjectNode) r.readings().deepCopy();
 		List.copyOf(readings.propertyNames()).forEach(key -> readings.putObject(key).put("na", "Not feasible"));
 		readings.putObject("lowc").put("kvp", "70").put("val", "2");
-		return service.save(admin, r.id(), r.rowVersion(), filled, readings);
+		return service.save(tester, r.id(), r.rowVersion(), filled, readings);
 	}
 
 	@Test
@@ -299,6 +389,38 @@ class MachineReportsTest {
 		issue(id, "UA-" + tag, "2026-02-01", "ISSUED");
 		ReportView amendment = service.amend(admin, id, "Typo in the model");
 		assertThat(amendment.equipmentId()).isEqualTo(carm);
+	}
+
+	/** A withdrawn amendment keeps its number; the next amendment of the same issue gets its own. */
+	@Test
+	void anAmendmentAfterAWithdrawnOneGetsANewNumber() {
+		long id = service.create(admin, null, carm).id();
+		issue(id, "UN-" + tag, "2026-02-01", "ISSUED");
+		ReportView first = service.amend(admin, id, "Typo in the model");
+		service.withdraw(admin, first.id(), "Not needed");
+
+		ReportView second = service.amend(admin, id, "Typo in the make");
+
+		assertThat(second.qaNo()).isEqualTo(first.qaNo() + "-2");
+		assertThat(service.get(admin, first.id()).status()).isEqualTo(ReportStatus.WITHDRAWN);
+	}
+
+	/** The front page takes the client's primary contact from the CRM; the letterhead the Company profile's GSTIN and NABL no. */
+	@Test
+	void frontPageTakesThePrimaryContactAndTheCompanyProfile() {
+		jdbc.sql("""
+				INSERT INTO client_contact (client_id, name, designation, phone, email, is_primary)
+				VALUES (:client, 'Mr Ayyappan', 'MD', '9003695883', 'md@hospital.test', TRUE)""").param("client", hospital).update();
+		jdbc.sql("UPDATE accounts_profile SET gstin = '33ABCFB1661P1ZE', nabl_certificate = 'NABLT0926TN19488' WHERE id = 1").update();
+
+		ReportView r = service.create(admin, null, carm);
+
+		assertThat(r.details().contactName()).isEqualTo("Mr Ayyappan");
+		assertThat(r.details().contactDesignation()).isEqualTo("MD");
+		assertThat(r.details().contactPhone()).isEqualTo("9003695883");
+		assertThat(r.details().contactEmail()).isEqualTo("md@hospital.test");
+		assertThat(r.settings().companyGstin()).isEqualTo("33ABCFB1661P1ZE");
+		assertThat(r.settings().nablCertificate()).isEqualTo("NABLT0926TN19488");
 	}
 
 	@Test

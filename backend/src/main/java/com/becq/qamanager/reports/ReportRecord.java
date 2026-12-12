@@ -12,6 +12,8 @@ import tools.jackson.databind.JsonNode;
  * {@code visitId} is the Scheduler visit the test was started from and {@code visitEngineerId} the engineer that visit
  * is assigned to now (both null for an amendment and for tests started before tests needed a visit; the engineer is
  * also null once the visit is cancelled). {@code visitCancelled}: the visit was cancelled in the Scheduler.
+ * {@code submittedBy}: who last submitted it for review. {@code retestOf}: the failed issued report of the same machine
+ * this test repeats. {@code withdrawnReason}: set once it is withdrawn.
  */
 record ReportRecord(
 		long id,
@@ -39,7 +41,12 @@ record ReportRecord(
 		Long equipmentId,
 		Long visitId,
 		Long visitEngineerId,
-		boolean visitCancelled) {
+		boolean visitCancelled,
+		Long submittedBy,
+		Long retestOf,
+		String retestOfUlr,
+		String withdrawnReason,
+		String withdrawnByName) {
 
 	boolean isAmendment() {
 		return amendOf != null;

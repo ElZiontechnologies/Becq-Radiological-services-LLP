@@ -86,7 +86,7 @@ function table(m, items) {
       <td><span class="mono b">${esc(x.qaNo)}</span><div class="xs muted">${fmtDate(x.testDate || x.updatedAt)}</div></td>
       <td><b>${esc(x.customerName || 'Client not selected')}</b><div class="xs muted">${esc(equipment || '—')}</div></td>
       <td>${esc(x.engineerName || '—')}</td><td>${resultBadge(x.overall)}</td>
-      <td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}</td></tr>`;
+      <td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}${x.retest ? ' ' + badge('info', 'Retest') : ''}</td></tr>`;
   }).join('');
   return `<div class="tw"><table class="dt"><thead><tr><th>Test</th><th>Client &amp; equipment</th><th>Engineer</th><th>Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
