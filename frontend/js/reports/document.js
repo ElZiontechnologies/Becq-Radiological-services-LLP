@@ -33,6 +33,7 @@ export async function renderReportDocument(view, me, id) {
       ${rep.actions.elora ? `<button class="btn" data-elora>${rep.eloraUploadedOn ? '✓ eLORA uploaded ' + fmtDate(rep.eloraUploadedOn) : 'Mark uploaded to eLORA'}</button>` : ''}
       <button class="btn pri" data-print>Print / Save as PDF</button></div>
     <div id="qaPrintArea"><div class="paper-wrap">${pages(rep, mod, issued)}</div></div>`;
+  fitDetailPages(view);
 
   $('[data-print]', view).onclick = () => window.print();
   const amend = $('[data-amend]', view);
@@ -51,6 +52,37 @@ export async function renderReportDocument(view, me, id) {
 
 /** The printed pages of an issued report, exactly as #report/{id}/print shows them (used by a machine's QR page). */
 export const issuedReportPages = (rep, mod) => pages(rep, mod, true);
+
+/**
+ * Fills each detail page with the detailed tests, in order, before starting the next one, by measuring them as laid out on
+ * screen (A4 width), then numbers all the pages again. A test is never split; one taller than a page keeps a page to itself.
+ */
+export function fitDetailPages(root) {
+  const pages = [...root.querySelectorAll('.page.dp')];
+  if (!pages.length) return;
+  const blocks = pages.flatMap((p) => [...p.querySelectorAll(':scope > .detail')]);
+  const first = pages[0];
+  const shell = first.cloneNode(true);
+  shell.querySelectorAll(':scope > .detail').forEach((b) => b.remove());
+  const mm = first.offsetWidth / 210;
+  if (!mm) return;
+  pages.slice(1).forEach((p) => p.remove());
+  const foot = Math.max(first.querySelector('.pseal').offsetHeight, first.querySelector('.pno').offsetHeight);
+  const limit = 297 * mm - 12 * mm - foot - 3 * mm;
+  let page = first;
+  const place = (b) => page.insertBefore(b, page.querySelector('.pseal'));
+  blocks.forEach((b) => {
+    place(b);
+    if (page.querySelectorAll(':scope > .detail').length > 1 && b.getBoundingClientRect().bottom - page.getBoundingClientRect().top > limit) {
+      const next = shell.cloneNode(true);
+      page.after(next);
+      page = next;
+      place(b);
+    }
+  });
+  const all = [...root.querySelectorAll('.page')];
+  all.forEach((p, i) => { const no = p.querySelector('.pno'); if (no) no.textContent = `Page ${i + 1} of ${all.length}`; });
+}
 
 /** A date as the reports print it: 18-11-2026. */
 const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('-') : '');
@@ -212,11 +244,11 @@ function pages(rep, mod, issued) {
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
   const watermark = '<div class="logo-wm"><img src="/images/logo.png" alt=""></div>' + (issued ? '' : '<div class="watermark">DRAFT</div>');
-  const img = (imgId, cls) => (issued && imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  const img = (imgId, cls) => (imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
   const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
   const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
   const ulrBox = `<table class="ulrbox"><tr><th>ULR NO:</th><td>${esc(ulr)}</td></tr></table>`;
-  const sealFoot = issued && S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
+  const sealFoot = S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
   const institution = `<div class="instn">Signature of Institution's Representative:<br>Name of Institution:<br>Seal of the Institution:</div>`;
   const authorised = (place) => `<div class="auth"><div class="pd">Place : ${esc(place || '')}<br>Date : ${dmy(d.testDate)}</div>
     <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign')}</div>
@@ -295,7 +327,7 @@ function pages(rep, mod, issued) {
     const last = detailGroups[detailGroups.length - 1];
     if (last && last.rows + b.rows <= DETAIL_PAGE_ROWS) { last.html += b.html; last.rows += b.rows; } else detailGroups.push({ ...b });
   });
-  const detail = (group) => (no, of) => `<div class="page">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
+  const detail = (group) => (no, of) => `<div class="page dp">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
 
   const surveyTest = mod.tests.find((t) => t.key === 'survey');
   let survey = null;
@@ -313,7 +345,7 @@ function pages(rep, mod, issued) {
     survey = (no, of) => `<div class="page">${watermark}<div class="svhead"><b>RADIATION PROTECTION SURVEY REPORT</b>${ulrBox}</div>
       <table class="kv sv"><tr><td>Name of the X - Ray Unit</td><td class="b">${esc(d.model || d.make || '')}</td></tr>
         <tr><td>Date of Radiation Protection Survey</td><td>${dmy(d.testDate)}</td></tr>
-        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<b>No</b>' : '<b>Yes</b>/No'}</span></td></tr>
+        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<u>No</u>' : '<u>Yes</u>/No'}</span></td></tr>
         <tr><td>Make &amp; Survey Meter Type</td><td>${esc(s.meter || '')}</td></tr></table>
       <div class="b">Equipment Settings :-</div>
       <table class="kv sv set"><tr><td>Applied Current (mA)</td><td>:</td><td>${esc(s.ma || '')}</td><td>mA</td></tr><tr><td>Applied Voltage (kVp)</td><td>:</td><td>${esc(s.kvp || '')}</td><td>kVp</td></tr>

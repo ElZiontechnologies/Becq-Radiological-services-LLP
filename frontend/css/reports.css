@@ -177,7 +177,7 @@
 
 /* ---------- Reports: printed report (A4) ---------- */
 .qa-mod .paper-wrap { background: #f4f4f5; padding: 24px; border-radius: 12px; border: 1px solid var(--line); overflow-x: auto; }
-.qa-mod .page { width: 210mm; min-height: 297mm; margin: 0 auto 18px; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, .08); padding: 10mm 12mm 14mm; position: relative; font: 11.5px/1.3 Cambria, 'Times New Roman', serif; color: #111; }
+.qa-mod .page { width: 210mm; min-height: 297mm; margin: 0 auto 18px; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, .08); padding: 10mm 12mm 14mm; position: relative; font: 700 11.5px/1.3 Cambria, 'Times New Roman', serif; color: #111; }
 .qa-mod .page h2 { font-size: 12px; margin: 14px 0 8px; display: flex; gap: 18px; }
 .qa-mod .page p { font-size: 11.5px; margin: 6px 0; }
 .qa-mod .page table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
@@ -206,7 +206,7 @@
 .qa-mod .page .fp .cust b, .qa-mod .page .fp .cust > span { display: block; margin-bottom: 4px; }
 .qa-mod .page .fp .cust > span.v { font-size: 11px; }
 .qa-mod .page .fp.eq td.v { font-size: 11.5px; }
-.qa-mod .page .fp s { color: #111; font-weight: 400; }
+.qa-mod .page .fp s { color: #111; }
 .qa-mod .page .fp.notes td { font-size: 11px; vertical-align: top; }
 .qa-mod .page .fp.notes div { margin: 1px 0 3px; }
 .qa-mod .page .fp.notes .qr { width: 160px; margin-top: 10px; }
@@ -230,9 +230,9 @@
 .qa-mod .page .pseal .seal { height: 110px; }
 .qa-mod .page .end { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font-weight: 700; font-style: italic; }
 /* Detailed tests: the parameters as one boxed row, "FFD (cm) = 100" */
-.qa-mod .page .detail { break-inside: avoid; margin: 0 4mm 16px; }
+.qa-mod .page .detail { break-inside: avoid; margin: 0 4mm 12px; }
 .qa-mod .page .detail h2 span { min-width: 10px; }
-.qa-mod .page .params { display: flex; border: 1px solid #111; margin: 6px 0 10px; }
+.qa-mod .page .params { display: flex; border: 1px solid #111; margin: 4px 0 8px; }
 .qa-mod .page .params label { flex: 1; display: flex; flex-direction: row; align-items: center; justify-content: center; font-weight: 700; font-size: 11.5px; color: #111; padding: 2px; border-right: 1px solid #111; gap: 4px; }
 .qa-mod .page .params label:last-child { border-right: 0; }
 .qa-mod .page .params label .v::before { content: '= '; }
@@ -243,11 +243,11 @@
 .qa-mod .page .help { font-size: 11px; color: #111; margin: 6px 0; }
 .qa-mod .page .help + .tolerance { border-top: 1px solid #111; }
 .qa-mod .page .scroll { overflow: visible; }
-.qa-mod .page .ops { margin: 6px 0 12px; }
+.qa-mod .page .ops { margin: 4px 0 8px; }
 .qa-mod .page .ops th { font-weight: 700; }
 .qa-mod .page .ops.right { width: 40%; margin-left: auto; }
 .qa-mod .page .detail h2 { margin: 0 0 2px; }
-.qa-mod .page .detail h2 + :not(h2) { margin-top: 10px; }
+.qa-mod .page .detail h2 + :not(h2) { margin-top: 6px; }
 .qa-mod .page .detail .fp { margin-bottom: 6px; }
 /* Survey page */
 .qa-mod .page .svhead { display: flex; justify-content: space-between; align-items: flex-start; }
