@@ -265,6 +265,8 @@
 .qa-mod .page .frac .den { padding-left: 30px; }
 .qa-mod .page .res { margin: 12px 0; }
 .qa-mod .page .limit { margin: 10px 0; }
+.qa-mod .page .fp.hvl { width: 50%; margin: 8px 0 12px; }
+.qa-mod .page .meter { text-align: center; margin-top: 10px; }
 .qa-mod .page { isolation: isolate; }
 .qa-mod .page .logo-wm { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: -1; }
 .qa-mod .page .logo-wm img { width: 125mm; opacity: .07; }
