@@ -211,7 +211,10 @@
 .qa-mod .page .fp.notes div { margin: 1px 0 3px; }
 .qa-mod .page .fp.notes .qr { width: 160px; margin-top: 10px; }
 .qa-mod .page .sign { height: 52px; max-width: 160px; } .qa-mod .page .seal { height: 80px; }
-.qa-mod .page .blank { display: inline-block; }
+.qa-mod .page .stamp { position: relative; display: inline-block; width: 0; height: 0; vertical-align: middle; }
+.qa-mod .page .stamp img { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); max-width: none; }
+.qa-mod .page img.sign, .qa-mod .page img.seal { mix-blend-mode: multiply; }
+.qa-mod .page .stamp.after img { transform: translate(6px, -50%); }
 /* Inner pages */
 .qa-mod .page .ulrbox { width: auto; margin: 0 0 8px auto; }
 .qa-mod .page .ulrbox th { text-align: right; border-right: 0; padding-right: 4px; }

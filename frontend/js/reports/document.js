@@ -67,7 +67,8 @@ export function fitDetailPages(root) {
   const mm = first.offsetWidth / 210;
   if (!mm) return;
   pages.slice(1).forEach((p) => p.remove());
-  const foot = Math.max(first.querySelector('.pseal').offsetHeight, first.querySelector('.pno').offsetHeight);
+  // The seal at the foot is stamped over the content; only the page number keeps its room.
+  const foot = first.querySelector('.pno').offsetHeight;
   const limit = 297 * mm - 12 * mm - foot - 3 * mm;
   let page = first;
   const place = (b) => page.insertBefore(b, page.querySelector('.pseal'));
@@ -287,16 +288,17 @@ function pages(rep, mod, issued) {
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
   const watermark = '<div class="logo-wm"><img src="/images/logo.png" alt=""></div>' + (issued ? '' : '<div class="watermark">DRAFT</div>');
-  const img = (imgId, cls) => (imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  // A sign or seal is stamped over the text, as on paper: it takes no room of its own. "after" puts it just right of the label.
+  const img = (imgId, cls, at = '') => (imgId ? `<span class="stamp ${at}"><img class="${cls}" src="/api/reports/images/${imgId}" alt=""></span>` : '');
   const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
   const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
   const ulrBox = `<table class="ulrbox"><tr><th>ULR NO:</th><td>${esc(ulr)}</td></tr></table>`;
   const sealFoot = S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
   const institution = `<div class="instn">Signature of Institution's Representative:<br>Name of Institution:<br>Seal of the Institution:</div>`;
   const authorised = (place) => `<div class="auth"><div class="pd">Place : ${esc(place || '')}<br>Date : ${dmy(d.testDate)}</div>
-    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign')}</div>
+    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign', 'after')}</div>
       <table class="kv"><tr><td>Name of the Engineer</td><td>: ${esc(signatory)}</td></tr><tr><td>Designation</td><td>: ${esc(S.signatoryDesignation || '')}</td></tr>
-      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal')}</td></tr></table></div></div>`;
+      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal', 'after')}</td></tr></table></div></div>`;
 
   const letterhead = `<div class="lh"><img class="logo" src="/images/logo.png" alt="">
       <div class="c"><b>${esc(S.companyName)}</b>${S.companyTagline ? `<i>(${esc(S.companyTagline)})</i>` : ''}<span>${esc(S.companyAddress)}</span>
