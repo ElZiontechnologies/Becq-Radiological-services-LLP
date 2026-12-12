@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.reports.QaReportService;
 import com.becq.qamanager.reports.ReportDetails;
 import com.becq.qamanager.reports.ReportView;
@@ -29,6 +30,8 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	@Autowired
 	ReportEvaluator evaluator;
 
+	private long dosimeter;
+
 	@BeforeEach
 	void numbering() {
 		// Emptying app_user cascades through report_image to the settings row, so it is put back.
@@ -36,6 +39,10 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 				INSERT INTO report_settings (company_name, test_standard, report_notes, ulr_prefix, ulr_next, ulr_digits)
 				VALUES ('BECQ', 'AERB', 'Notes', 'TST', 1, 4)
 				ON CONFLICT (id) DO UPDATE SET ulr_prefix = 'TST', ulr_next = 1, ulr_digits = 4""").update();
+		// Emptying app_user also empties the instrument register.
+		dosimeter = jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until)
+				VALUES ('Dosimeter', 'Dosimeter', 'RTI', 'D1', DATE '2027-06-30') RETURNING id""").query(Long.class).single();
 	}
 
 	@Test
@@ -44,7 +51,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		long machine = machine(client, "A-1", "2024-11-22");
 		long request = request(client, machine);
 
-		ReportView issued = issue(details("A1", requestNo(request), TESTED));
+		ReportView issued = issue(machine, details(TESTED));
 
 		assertThat(issued.ulr()).isEqualTo("TST0001");
 		Map<String, Object> item = items(requests.get(request)).getFirst();
@@ -55,13 +62,14 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void retestWithoutARequestGetsANewUlrAndKeepsTheOldOne() {
+	void retestOnANewRequestGetsANewUlrAndKeepsTheOldOne() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
 		long first = request(client, machine);
-		issue(details("A1", requestNo(first), LocalDate.of(2024, 11, 20)));
+		issue(machine, details(LocalDate.of(2024, 11, 20)));
 
-		ReportView retest = issue(details("A1", null, TESTED));
+		request(client, machine);
+		ReportView retest = issue(machine, details(TESTED));
 
 		assertThat(retest.ulr()).isEqualTo("TST0002");
 		Long made = (Long) link(retest.id()).get("request_id");
@@ -83,9 +91,9 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ObjectNode readings = allNotApplicable();
 		readings.putObject("lowc").put("kvp", "70").put("val", "5");
 
-		ReportView draft = reports.create(engineer, Modality.CARM, (Long) null);
-		ReportView saved = reports.save(admin, draft.id(), draft.rowVersion(), details("A1", requestNo(request), TESTED), readings);
-		reports.submit(admin, saved.id());
+		ReportView draft = start(machine);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), readings);
+		reports.submit(engineer, saved.id());
 
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("passed");
 		assertThat(reports.get(admin, saved.id()).ulr()).isNull();
@@ -96,11 +104,11 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	void amendmentKeepsTheUlrAndUpdatesTheRegisterRow() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
-		long request = request(client, machine);
-		ReportView first = issue(details("A1", requestNo(request), TESTED.minusDays(5)));
+		request(client, machine);
+		ReportView first = issue(machine, details(TESTED.minusDays(5)));
 
 		ReportView amendment = reports.amend(admin, first.id(), "Test date typed wrong");
-		ReportView amended = submitAndAuthorise(amendment, details("A1", requestNo(request), TESTED));
+		ReportView amended = submitAndAuthorise(admin, amendment, details(TESTED));
 
 		assertThat(amended.ulr()).isEqualTo("TST0001");
 		assertThat(amended.version()).isEqualTo(2);
@@ -117,9 +125,8 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		long machine = machine(client, "A1", null);
 		long request = request(client, machine);
 
-		ReportView report = reports.create(engineer, Modality.CARM, (Long) null);
-		ReportView saved = reports.save(engineer, report.id(), report.rowVersion(), details("A1", requestNo(request), TESTED),
-				allNotApplicable());
+		ReportView report = start(machine);
+		ReportView saved = reports.save(engineer, report.id(), report.rowVersion(), details(TESTED), measured());
 		reports.submit(engineer, saved.id());
 
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("already used");
@@ -133,11 +140,11 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	void amendmentToAnEarlierTestDateMovesTheDueDateBack() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
-		long request = request(client, machine);
-		ReportView first = issue(details("A1", requestNo(request), TESTED));
+		request(client, machine);
+		ReportView first = issue(machine, details(TESTED));
 
 		ReportView amendment = reports.amend(admin, first.id(), "Date typed wrong");
-		submitAndAuthorise(amendment, details("A1", requestNo(request), LocalDate.of(2026, 11, 20)));
+		submitAndAuthorise(admin, amendment, details(LocalDate.of(2026, 11, 20)));
 
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2026-11-20")
 			.containsEntry("nextDueDate", "2028-11-19");
@@ -149,34 +156,87 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	void amendingAnOlderReportLeavesANewerTestsDueDate() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
-		ReportView old = issue(details("A1", requestNo(request(client, machine)), LocalDate.of(2024, 11, 20)));
-		issue(details("A1", null, TESTED));
+		request(client, machine);
+		ReportView old = issue(machine, details(LocalDate.of(2024, 11, 20)));
+		request(client, machine);
+		issue(machine, details(TESTED));
 
-		submitAndAuthorise(reports.amend(admin, old.id(), "Date typed wrong"), details("A1", null, LocalDate.of(2024, 11, 18)));
+		submitAndAuthorise(admin, reports.amend(admin, old.id(), "Date typed wrong"), details(LocalDate.of(2024, 11, 18)));
 
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2026-11-27");
 	}
 
 	@Test
-	void reportForAMachineNotInTheRegisterIsNotSubmitted() {
-		client("KG Hospital");
-		ReportView draft = reports.create(engineer, Modality.CARM, (Long) null);
-		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details("ZZ9", null, TESTED),
-				allNotApplicable());
+	void reportWithEveryTestNotFeasibleIsNotSubmittedOrIssued() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), allNotApplicable());
 
+		assertThat(saved.evaluation().overall().name()).isEqualTo("INCOMPLETE");
 		assertThatThrownBy(() -> reports.submit(engineer, saved.id())).isInstanceOfSatisfying(RuntimeException.class,
-				ex -> assertThat(ex.getClass().getSimpleName()).isEqualTo("NotReady"));
+				ex -> assertThat(ex.getClass().getSimpleName()).isEqualTo("NotReady"))
+			.extracting("problems").asString().contains("No test was measured");
 		assertThat(reports.get(engineer, saved.id()).status().name()).isEqualTo("DRAFT");
 	}
 
 	@Test
-	void reportStartedFromTheMachineIsRecordedOnIt() {
+	void testDateInTheFutureIsNotSubmitted() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		LocalDate tomorrow = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(tomorrow), measured());
+
+		assertThatThrownBy(() -> reports.submit(engineer, saved.id())).extracting("problems").asString().contains("future");
+	}
+
+	@Test
+	void instrumentsAreTheRegistersAndATypedOneIsNotSubmitted() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		ReportDetails typed = withInstruments(details(TESTED),
+				new ReportDetails.Instrument("Dosimeter", "FAKE", "Acme", null, LocalDate.of(2099, 1, 1), dosimeter),
+				new ReportDetails.Instrument("Home-made meter", "X1", "Acme", null, LocalDate.of(2099, 1, 1), null));
+
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), typed, measured());
+
+		assertThat(saved.details().instruments().getFirst())
+			.isEqualTo(new ReportDetails.Instrument("Dosimeter", "D1", "RTI", null, LocalDate.of(2027, 6, 30), dosimeter));
+		assertThat(saved.details().instruments().get(1).serialNo()).isNull();
+		assertThatThrownBy(() -> reports.submit(engineer, saved.id())).extracting("problems").asString().contains("not in the instrument register");
+	}
+
+	@Test
+	void reportIsIssuedWithTheInstrumentsAsTheRegisterHasThemAtTheIssue() {
+		long client = client("KG Hospital");
+		long machine = machine(client, "A1", null);
+		request(client, machine);
+		ReportView draft = start(machine);
+		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), measured());
+		reports.submit(engineer, saved.id());
+		jdbc.sql("UPDATE instrument SET serial_no = 'D2', make = 'Fluke', valid_until = DATE '2028-01-31' WHERE id = :id")
+			.param("id", dosimeter).update();
+
+		ReportView issued = reports.authorise(admin, saved.id());
+
+		assertThat(issued.details().instruments().getFirst())
+			.isEqualTo(new ReportDetails.Instrument("Dosimeter", "D2", "Fluke", null, LocalDate.of(2028, 1, 31), dosimeter));
+	}
+
+	@Test
+	void reportStartedFromTheMachineIsRecordedOnItsVisitsRequest() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
 		long request = request(client, machine);
 
-		ReportView draft = reports.create(engineer, null, machine);
-		ReportView issued = submitAndAuthorise(draft, details("A1", null, TESTED));
+		ReportView draft = start(machine);
+		assertThat(draft.details().requestNo()).isEqualTo(requestNo(request));
+		ReportView issued = submitAndAuthorise(engineer, draft, details(TESTED));
 
 		assertThat(items(requests.get(request)).getFirst()).containsEntry("ulrNo", issued.ulr());
 		assertThat(link(issued.id())).containsEntry("equipment_id", machine).containsEntry("request_id", request);
@@ -184,27 +244,57 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 
 	/* ---------- Helpers ---------- */
 
-	private ReportView issue(ReportDetails details) {
-		return submitAndAuthorise(reports.create(engineer, Modality.CARM, (Long) null), details);
+	/** Tests the machine on the visit booked for its open request, as the engineer the visit is assigned to. */
+	private ReportView start(long machine) {
+		long request = jdbc.sql("""
+				SELECT r.id FROM service_request_item i JOIN service_request r ON r.id = i.request_id
+				WHERE i.equipment_id = :machine AND i.item_status IN ('PENDING', 'IN_PROGRESS')
+				  AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
+				ORDER BY r.request_date, r.id LIMIT 1""").param("machine", machine).query(Long.class).single();
+		jdbc.sql("""
+				INSERT INTO visit (request_id, visit_date, engineer_id)
+				SELECT :request, :date, :engineer WHERE NOT EXISTS
+				  (SELECT 1 FROM visit WHERE request_id = :request AND cancelled_at IS NULL)""")
+			.param("request", request).param("date", TODAY).param("engineer", engineer.id()).update();
+		return reports.create(engineer, null, machine);
 	}
 
-	private ReportView submitAndAuthorise(ReportView draft, ReportDetails details) {
-		ReportView saved = reports.save(admin, draft.id(), draft.rowVersion(), details, allNotApplicable());
-		reports.submit(admin, saved.id());
+	private ReportView issue(long machine, ReportDetails details) {
+		return submitAndAuthorise(engineer, start(machine), details);
+	}
+
+	private ReportView submitAndAuthorise(SessionUser tester, ReportView draft, ReportDetails details) {
+		ReportView saved = reports.save(tester, draft.id(), draft.rowVersion(), details, measured());
+		reports.submit(tester, saved.id());
 		return reports.authorise(admin, saved.id());
 	}
 
-	/** Every C-Arm test marked not feasible, which makes a complete report that passes. */
+	/** Every C-Arm test marked not feasible: nothing was measured. */
 	private ObjectNode allNotApplicable() {
 		ObjectNode readings = (ObjectNode) evaluator.defaults(Modality.CARM).deepCopy();
 		List.copyOf(readings.propertyNames()).forEach(key -> readings.putObject(key).put("na", "Not feasible"));
 		return readings;
 	}
 
-	private static ReportDetails details(String serial, String requestNo, LocalDate tested) {
-		return new ReportDetails(requestNo, null, "KG Hospital", null, null, null, null, null, null, "Siemens", "Cios",
-				null, serial, null, null, tested, "engineer", null, null, null, null, "Good", null,
-				List.of(new ReportDetails.Instrument("Dosimeter", "D1", null, null, LocalDate.of(2027, 6, 30))));
+	/** One C-Arm test measured and passed, the rest not feasible: a complete report that passes. */
+	private ObjectNode measured() {
+		ObjectNode readings = allNotApplicable();
+		readings.putObject("lowc").put("kvp", "70").put("val", "2");
+		return readings;
+	}
+
+	private ReportDetails details(LocalDate tested) {
+		return withInstruments(new ReportDetails(null, null, "KG Hospital", null, null, null, null, null, null, "Siemens",
+				"Cios", null, "A1", null, null, tested, "engineer", null, null, null, null, "Good", null, List.of()),
+				new ReportDetails.Instrument(null, null, null, null, null, dosimeter));
+	}
+
+	private static ReportDetails withInstruments(ReportDetails d, ReportDetails.Instrument... instruments) {
+		return new ReportDetails(d.requestNo(), d.requestDate(), d.customerName(), d.customerAddress(), d.customerGstin(),
+				d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(), d.model(),
+				d.equipmentId(), d.serialNo(), d.maxKvp(), d.maxMas(), d.testDate(), d.engineerName(),
+				d.engineerDesignation(), d.temperature(), d.humidity(), d.placeOfSupply(), d.workingCondition(), d.remarks(),
+				List.of(instruments));
 	}
 
 	private String requestNo(long id) {

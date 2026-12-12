@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
  * @param nextDueDate test date + the QA frequency − 1 day
  * @param actions     what the signed-in user may do with it
  * @param equipmentId the Equipment Register machine it is for, when it was started from one
+ * @param visitId     the Scheduler visit it was started from
  */
 public record ReportView(
 		long id,
@@ -43,9 +44,10 @@ public record ReportView(
 		int rowVersion,
 		ReportSettings settings,
 		Actions actions,
-		Long equipmentId) {
+		Long equipmentId,
+		Long visitId) {
 
-	/** {@code edit} covers saving, deleting and submitting; {@code review} covers returning and authorising. */
-	public record Actions(boolean edit, boolean review, boolean amend, boolean elora) {
+	/** {@code edit} covers saving and deleting; {@code review} covers returning and authorising. */
+	public record Actions(boolean edit, boolean delete, boolean submit, boolean review, boolean amend, boolean elora) {
 	}
 }

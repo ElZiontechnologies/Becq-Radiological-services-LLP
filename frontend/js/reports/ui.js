@@ -69,6 +69,18 @@ export function confirmDialog(title, text, okLabel, danger = false) {
   });
 }
 
+/** A list to pick one item from; resolves with the chosen item, or null when cancelled. */
+export function pickDialog(title, items, label, empty) {
+  return new Promise((resolve) => {
+    const list = items.length
+      ? `<div class="pick-list">${items.map((x, i) => `<button type="button" class="btn pick-item" data-pick="${i}">${label(x)}</button>`).join('')}</div>`
+      : `<p>${esc(empty)}</p>`;
+    const d = openDialog(`<h3>${esc(title)}</h3>${list}<div class="f"><button class="btn" data-no>Cancel</button></div>`);
+    d.querySelector('[data-no]').onclick = () => { closeDialog(); resolve(null); };
+    d.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { closeDialog(); resolve(items[+b.dataset.pick]); }; });
+  });
+}
+
 /** Resolves with the entered text, or null when cancelled. */
 export function promptDialog(title, label) {
   return new Promise((resolve) => {

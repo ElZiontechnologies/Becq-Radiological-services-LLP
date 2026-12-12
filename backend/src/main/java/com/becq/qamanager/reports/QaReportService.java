@@ -13,6 +13,7 @@ import com.becq.qamanager.reports.calculation.Evaluation;
 import com.becq.qamanager.reports.calculation.Modality;
 import com.becq.qamanager.reports.calculation.Overall;
 import com.becq.qamanager.reports.calculation.ReportEvaluator;
+import com.becq.qamanager.reports.calculation.TestStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -57,15 +58,19 @@ public class QaReportService {
 	private final JsonMapper mapper;
 	private final ReportMachine machines;
 	private final RegisterLink register;
+	private final VisitLink visits;
+	private final InstrumentLink instruments;
 
-	public QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
-			JsonMapper mapper, ReportMachine machines, RegisterLink register) {
+	QaReportService(ReportRepository reports, ReportSettingsRepository settings, ReportEvaluator evaluator,
+			JsonMapper mapper, ReportMachine machines, RegisterLink register, VisitLink visits, InstrumentLink instruments) {
 		this.reports = reports;
 		this.settings = settings;
 		this.evaluator = evaluator;
 		this.mapper = mapper;
 		this.machines = machines;
 		this.register = register;
+		this.visits = visits;
+		this.instruments = instruments;
 	}
 
 	@Transactional(readOnly = true)
@@ -111,36 +116,47 @@ public class QaReportService {
 	}
 
 	/**
-	 * Starts a draft. Started from a machine ({@code equipmentId}), the report is tied to that machine for good: its
-	 * type comes from the machine, its front page is filled from the register, and its client and serial no. cannot
-	 * be changed to another machine's.
+	 * Starts a draft for a machine ({@code equipmentId}) on the visit booked for it, by the engineer that visit is
+	 * assigned to. The report is tied to that machine and visit for good: its type comes from the machine, its front
+	 * page is filled from the register and the visit, and its client, serial no., request and engineer cannot be
+	 * changed.
 	 */
 	@Transactional
 	public ReportView create(SessionUser user, Modality modality, Long equipmentId) {
 		requireTester(user);
-		ReportDetails details = ReportDetails.empty();
-		if (equipmentId != null) {
-			ReportMachine.Machine machine = machines.find(equipmentId)
-				.orElseThrow(() -> new ReportExceptions.BadRequest("That machine is not in the Equipment Register"));
-			if (machine.decommissioned()) {
-				throw new ReportExceptions.BadRequest("That machine is decommissioned");
-			}
-			if (machine.modality() == null) {
-				throw new ReportExceptions.BadRequest("QA tests do not cover this type of machine");
-			}
-			if (modality != null && modality != machine.modality()) {
-				throw new ReportExceptions.BadRequest("The test type does not match the machine");
-			}
-			modality = machine.modality();
-			details = machine.details();
+		if (equipmentId == null) {
+			throw new ReportExceptions.BadRequest("Choose the machine to test from your visits");
 		}
-		if (modality == null) {
-			throw new ReportExceptions.BadRequest("Choose the type of test");
+		ReportMachine.Machine machine = machines.find(equipmentId)
+			.orElseThrow(() -> new ReportExceptions.BadRequest("That machine is not in the Equipment Register"));
+		if (machine.decommissioned()) {
+			throw new ReportExceptions.BadRequest("That machine is decommissioned");
 		}
+		if (machine.modality() == null) {
+			throw new ReportExceptions.BadRequest("QA tests do not cover this type of machine");
+		}
+		if (modality != null && modality != machine.modality()) {
+			throw new ReportExceptions.BadRequest("The test type does not match the machine");
+		}
+		VisitLink.Visit visit = visits.forMachine(equipmentId)
+			.orElseThrow(() -> new ReportExceptions.BadRequest("No visit is booked for this machine's QA test"));
+		if (visit.engineerId() == null || visit.engineerId() != user.id()) {
+			throw new ReportExceptions.Forbidden("Only the engineer assigned to this visit can test this machine");
+		}
+		modality = machine.modality();
+		ReportDetails details = withVisit(machine.details(), visit);
 		JsonNode readings = evaluator.defaults(modality);
 		long id = reports.insert(nextQaNo(), modality, details, readings,
-				evaluator.evaluate(modality, readings).overall(), null, null, equipmentId, user.id(), user.name());
+				evaluator.evaluate(modality, readings).overall(), null, null, equipmentId, visit.id(), user.id(),
+				user.name());
 		return get(user, id);
+	}
+
+	/** The machines of a type the signed-in engineer is to test on their visits, to start a test from. */
+	@Transactional(readOnly = true)
+	public List<VisitLink.Assigned> assignedVisits(SessionUser user, Modality modality) {
+		requireTester(user);
+		return visits.assignedTo(user.id(), modality);
 	}
 
 	/** Header of a machine and its latest issued reports (at most {@code limit}), for its QR code. */
@@ -157,7 +173,7 @@ public class QaReportService {
 	@Transactional
 	public ReportView save(SessionUser user, long id, int rowVersion, ReportDetails details, JsonNode readings) {
 		ReportRecord report = editable(user, id);
-		details = keepMachine(report, details);
+		details = instruments.fromRegister(keepVisit(report, keepMachine(report, details)));
 		JsonNode normalised = evaluator.normalise(report.modality(), readings);
 		if (mapper.writeValueAsString(normalised).length() > MAX_READINGS_CHARS) {
 			throw new ReportExceptions.BadRequest("The readings are too large to save");
@@ -171,15 +187,35 @@ public class QaReportService {
 
 	@Transactional
 	public void delete(SessionUser user, long id) {
-		editable(user, id);
+		ReportRecord report = visible(user, id);
+		if (!ReportAccess.canDelete(user, report)) {
+			throw ReportStatus.EDITABLE.contains(report.status())
+					? new ReportExceptions.Forbidden("Only the engineer assigned to this test's visit can delete it")
+					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
+		}
 		reports.delete(id);
 	}
 
 	@Transactional
 	public ReportView submit(SessionUser user, long id) {
-		ReportRecord report = editable(user, id);
-		requireReady(report);
+		ReportRecord report = visible(user, id);
+		if (!ReportStatus.EDITABLE.contains(report.status())) {
+			throw new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
+		}
+		if (report.visitCancelled()) {
+			throw new ReportExceptions.Conflict("The visit of this test was cancelled in the Scheduler");
+		}
+		if (!ReportAccess.canSubmit(user, report)) {
+			throw new ReportExceptions.Forbidden(report.visitId() != null
+					? "Only the engineer assigned to this visit can submit this test"
+					: report.isAmendment() ? "Only an administrator or technical manager can submit an amendment"
+							: "This test was not started from a visit. Start the test again from the machine's visit");
+		}
+		// The report names the engineer the visit is assigned to now and the instruments as the register has them now.
+		ReportDetails details = instruments.fromRegister(keepVisit(report, report.details()));
+		requireReady(report, details);
 		register.requireMachine(report);
+		reports.saveDetails(id, details);
 		reports.submit(id);
 		return get(user, id);
 	}
@@ -198,7 +234,13 @@ public class QaReportService {
 	@Transactional
 	public ReportView authorise(SessionUser user, long id) {
 		ReportRecord report = reviewable(user, id);
-		Evaluation evaluation = requireReady(report);
+		if (report.visitCancelled()) {
+			throw new ReportExceptions.Conflict("The visit of this test was cancelled in the Scheduler. Return it to the engineer.");
+		}
+		// Issued with the instruments as checked now, so the printed validity is the one the issue relied on.
+		ReportDetails details = instruments.fromRegister(report.details());
+		Evaluation evaluation = requireReady(report, details);
+		reports.saveDetails(id, details);
 		if (evaluation.overall() != Overall.PASS) {
 			throw new ReportExceptions.Conflict("Only a QA test that passed is issued with a ULR. Return it to the engineer.");
 		}
@@ -247,7 +289,7 @@ public class QaReportService {
 		String qaNo = report.qaNo().replaceFirst("-A\\d+$", "") + "-A" + report.version();
 		long amendmentId = reports.insert(qaNo, report.modality(), report.details(), report.readings(),
 				evaluator.evaluate(report.modality(), report.readings()).overall(), report.id(), reason.trim(),
-				report.equipmentId(), user.id(), user.name());
+				report.equipmentId(), null, user.id(), user.name());
 		return get(user, amendmentId);
 	}
 
@@ -261,8 +303,11 @@ public class QaReportService {
 		return get(user, id);
 	}
 
-	/** Problems that stop a report from being submitted or issued; empty when it is ready. */
-	static List<String> problems(ReportDetails d, Overall overall) {
+	/**
+	 * Problems that stop a report from being submitted or issued; empty when it is ready. {@code d} has its instruments
+	 * as the register has them now ({@link InstrumentLink#fromRegister}).
+	 */
+	static List<String> problems(ReportDetails d, Evaluation evaluation, LocalDate today) {
 		List<String> problems = new ArrayList<>();
 		if (blank(d.customerName())) {
 			problems.add("Enter the client name");
@@ -273,6 +318,9 @@ public class QaReportService {
 		if (d.testDate() == null) {
 			problems.add("Enter the QA test date");
 		}
+		else if (d.testDate().isAfter(today)) {
+			problems.add("The QA test date cannot be in the future");
+		}
 		if (blank(d.engineerName())) {
 			problems.add("Enter who tested the equipment");
 		}
@@ -281,8 +329,10 @@ public class QaReportService {
 		}
 		for (ReportDetails.Instrument instrument : d.instruments()) {
 			String name = blank(instrument.name()) ? "An instrument" : instrument.name().trim();
-			if (blank(instrument.name())) {
-				problems.add("Enter the name of every instrument");
+			if (instrument.instrumentId() == null) {
+				problems.add(blank(instrument.name()) ? "Choose every instrument from the instrument register"
+						: name + " is not in the instrument register");
+				continue;
 			}
 			if (instrument.validUntil() == null) {
 				problems.add("Enter the calibration validity of " + name);
@@ -291,15 +341,18 @@ public class QaReportService {
 				problems.add(name + " was out of calibration on the test date");
 			}
 		}
-		if (overall == Overall.INCOMPLETE) {
-			problems.add("Some tests have no readings. Enter them, or mark the test Not applicable or Not feasible");
+		if (evaluation.overall() == Overall.INCOMPLETE) {
+			boolean pending = evaluation.tests().stream().flatMap(t -> t.results().stream())
+				.anyMatch(r -> r.status() == TestStatus.PENDING);
+			problems.add(pending ? "Some tests have no readings. Enter them, or mark the test Not applicable or Not feasible"
+					: "No test was measured. Enter the readings of the tests done on this machine");
 		}
 		return problems;
 	}
 
-	private Evaluation requireReady(ReportRecord report) {
+	private Evaluation requireReady(ReportRecord report, ReportDetails details) {
 		Evaluation evaluation = evaluator.evaluate(report.modality(), report.readings());
-		List<String> problems = problems(report.details(), evaluation.overall());
+		List<String> problems = problems(details, evaluation, LocalDate.now(INDIA));
 		if (!problems.isEmpty()) {
 			throw new ReportExceptions.NotReady(problems);
 		}
@@ -325,7 +378,9 @@ public class QaReportService {
 		ReportRecord report = visible(user, id);
 		if (!ReportAccess.canEdit(user, report)) {
 			throw ReportStatus.EDITABLE.contains(report.status())
-					? new ReportExceptions.Forbidden("Only the engineer who created this report or a reviewer can change it")
+					? new ReportExceptions.Forbidden(report.visitCancelled() ? "The visit of this test was cancelled in the Scheduler"
+							: report.visitId() != null ? "Only the engineer assigned to this test's visit can change it"
+									: "Only the engineer who created this report or a reviewer can change it")
 					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
 		}
 		return report;
@@ -355,13 +410,15 @@ public class QaReportService {
 		ReportSettings shownSettings = issued ? mapper.treeToValue(r.issuedSettings(), ReportSettings.class) : settings.get();
 		LocalDate nextDue = r.details().testDate() == null ? null
 				: r.details().testDate().plusMonths(shownSettings.qaFrequencyMonths()).minusDays(1);
-		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canReview(user, r),
+		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canDelete(user, r),
+				ReportAccess.canSubmit(user, r),
+				ReportAccess.canReview(user, r),
 				ReportAccess.canAmend(user, r), ReportAccess.canRecordElora(user, r));
 		return new ReportView(r.id(), r.qaNo(), r.modality(), r.modality().displayName(), r.modality().equipmentType(),
 				r.status(), r.isAmendment() ? "Amendment" : "Original", r.details(), r.readings(), evaluation,
 				r.ulr(), r.version(), r.amendOf(), r.amendOfUlr(), r.amendReason(), r.reviewNote(), r.issuedOn(),
 				nextDue, r.authorisedByName(), r.eloraUploadedOn(), r.createdByName(), r.createdAt(), r.updatedAt(),
-				r.rowVersion(), shownSettings, actions, r.equipmentId());
+				r.rowVersion(), shownSettings, actions, r.equipmentId(), r.visitId());
 	}
 
 	/**
@@ -376,6 +433,25 @@ public class QaReportService {
 		return new ReportDetails(d.requestNo(), d.requestDate(), kept.customerName(), d.customerAddress(),
 				d.customerGstin(), d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(),
 				d.model(), d.equipmentId(), kept.serialNo(), d.maxKvp(), d.maxMas(), d.testDate(), d.engineerName(),
+				d.engineerDesignation(), d.temperature(), d.humidity(), d.placeOfSupply(), d.workingCondition(),
+				d.remarks(), d.instruments());
+	}
+
+	/**
+	 * A report started from a visit keeps the visit's request and names the engineer the visit is assigned to now,
+	 * whatever the form sends.
+	 */
+	private ReportDetails keepVisit(ReportRecord report, ReportDetails d) {
+		if (report.visitId() == null) {
+			return d;
+		}
+		return visits.find(report.visitId()).map(visit -> withVisit(d, visit)).orElse(d);
+	}
+
+	private static ReportDetails withVisit(ReportDetails d, VisitLink.Visit visit) {
+		return new ReportDetails(visit.requestNo(), visit.requestDate(), d.customerName(), d.customerAddress(),
+				d.customerGstin(), d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(),
+				d.model(), d.equipmentId(), d.serialNo(), d.maxKvp(), d.maxMas(), d.testDate(), visit.engineerName(),
 				d.engineerDesignation(), d.temperature(), d.humidity(), d.placeOfSupply(), d.workingCondition(),
 				d.remarks(), d.instruments());
 	}

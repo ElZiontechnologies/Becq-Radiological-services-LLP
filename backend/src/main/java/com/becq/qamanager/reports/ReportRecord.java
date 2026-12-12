@@ -9,6 +9,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * A stored report row. {@code evaluation} and {@code issuedSettings} are set once it is issued. {@code equipmentId} is
  * the Equipment Register machine the report is for, when the test was started from it (null otherwise).
+ * {@code visitId} is the Scheduler visit the test was started from and {@code visitEngineerId} the engineer that visit
+ * is assigned to now (both null for an amendment and for tests started before tests needed a visit; the engineer is
+ * also null once the visit is cancelled). {@code visitCancelled}: the visit was cancelled in the Scheduler.
  */
 record ReportRecord(
 		long id,
@@ -33,7 +36,10 @@ record ReportRecord(
 		Instant createdAt,
 		Instant updatedAt,
 		int rowVersion,
-		Long equipmentId) {
+		Long equipmentId,
+		Long visitId,
+		Long visitEngineerId,
+		boolean visitCancelled) {
 
 	boolean isAmendment() {
 		return amendOf != null;

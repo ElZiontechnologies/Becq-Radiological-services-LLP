@@ -41,8 +41,11 @@ class MachineReportsTest {
 	private SessionUser admin;
 	private SessionUser viewer;
 	private String tag;
+	private SessionUser engineer;
 	private long carm;
 	private long otherCarm;
+	private long hospital;
+	private long visit;
 
 	@BeforeEach
 	void data() {
@@ -55,7 +58,8 @@ class MachineReportsTest {
 				ON CONFLICT (id) DO NOTHING""").update();
 		admin = user("ADMIN");
 		viewer = user("VIEWER");
-		long hospital = jdbc.sql("""
+		engineer = user("ENGINEER");
+		hospital = jdbc.sql("""
 				INSERT INTO client (client_code, name, name_norm, type, address, city, state, state_code, pin, gstin)
 				VALUES (:code, :name, :norm, 'HOSPITAL', '1 Main Road', 'Chennai', 'Tamil Nadu', '33', '600001', NULL)
 				RETURNING id""")
@@ -63,6 +67,23 @@ class MachineReportsTest {
 			.query(Long.class).single();
 		carm = machine(hospital, "C_ARM", "1", "IN_SERVICE");
 		otherCarm = machine(hospital, "C_ARM", "2", "IN_SERVICE");
+		visit = visit(admin, carm, otherCarm);
+	}
+
+	/** A request for the machines' QA tests with a visit booked on it for the engineer. */
+	private long visit(SessionUser assigned, long... machines) {
+		long request = jdbc.sql("""
+				INSERT INTO service_request (request_no, request_date, client_id, status, visit_date)
+				VALUES (:no, CURRENT_DATE, :client, 'SCHEDULED', CURRENT_DATE) RETURNING id""")
+			.param("no", "SRF-" + tag).param("client", hospital).query(Long.class).single();
+		for (long machine : machines) {
+			jdbc.sql("""
+					INSERT INTO service_request_item (request_id, equipment_id, service_type)
+					VALUES (:request, :machine, 'QA_TEST')""").param("request", request).param("machine", machine).update();
+		}
+		return jdbc.sql("""
+				INSERT INTO visit (request_id, visit_date, engineer_id) VALUES (:request, CURRENT_DATE, :engineer)
+				RETURNING id""").param("request", request).param("engineer", assigned.id()).query(Long.class).single();
 	}
 
 	private SessionUser user(String role) {
@@ -135,14 +156,115 @@ class MachineReportsTest {
 		assertThat(saved.details().customerName()).isEqualTo("Report Hospital " + tag);
 		assertThat(saved.details().serialNo()).isEqualTo("SN" + tag + "1");
 		assertThat(saved.details().make()).isEqualTo("GE");
-		assertThat(saved.details().engineerName()).isEqualTo("Ravi");
+		// The engineer and the request are the visit's.
+		assertThat(saved.details().engineerName()).isEqualTo("mr-admin-" + tag.toLowerCase());
+		assertThat(saved.details().requestNo()).isEqualTo("SRF-" + tag);
+		assertThat(saved.visitId()).isEqualTo(visit);
 	}
 
 	@Test
-	void aTestNotFromAMachineIsUnchanged() {
-		ReportView r = service.create(admin, Modality.CARM, null);
-		assertThat(r.equipmentId()).isNull();
-		assertThat(r.details().customerName()).isNull();
+	void aTestIsNotStartedWithoutAMachineOrAVisit() {
+		assertThatThrownBy(() -> service.create(admin, Modality.CARM, null)).isInstanceOf(ReportExceptions.BadRequest.class);
+		long unbooked = machine(hospital, "C_ARM", "7", "IN_SERVICE");
+		assertThatThrownBy(() -> service.create(admin, null, unbooked)).isInstanceOf(ReportExceptions.BadRequest.class)
+			.hasMessageContaining("No visit");
+		jdbc.sql("UPDATE visit SET cancelled_at = now(), cancel_reason = 'Hospital closed' WHERE id = :id")
+			.param("id", visit).update();
+		assertThatThrownBy(() -> service.create(admin, null, carm)).isInstanceOf(ReportExceptions.BadRequest.class);
+	}
+
+	@Test
+	void onlyTheVisitsEngineerStartsAndSubmitsTheTest() {
+		assertThatThrownBy(() -> service.create(engineer, null, carm)).isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThat(service.assignedVisits(engineer, Modality.CARM)).isEmpty();
+		assertThat(service.assignedVisits(admin, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
+			.containsExactlyInAnyOrder(carm, otherCarm);
+
+		ReportView r = service.create(admin, null, carm);
+		assertThat(service.get(engineer, r.id()).actions().edit()).isFalse();
+		assertThat(service.get(engineer, r.id()).actions().submit()).isFalse();
+		assertThatThrownBy(() -> service.submit(engineer, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+
+		// Reassigned in the Scheduler: the test moves with the visit.
+		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
+		assertThat(service.get(engineer, r.id()).actions().submit()).isTrue();
+		assertThat(service.get(admin, r.id()).actions().submit()).isFalse();
+		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+	}
+
+	/** Reviewers return a test rather than change it: an unassigned administrator neither saves nor deletes it. */
+	@Test
+	void aReviewerNotOnTheVisitDoesNotChangeOrDeleteTheTest() {
+		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
+		ReportView r = service.create(engineer, null, carm);
+		assertThat(service.get(admin, r.id()).actions().edit()).isFalse();
+		assertThat(service.get(admin, r.id()).actions().delete()).isFalse();
+		assertThatThrownBy(() -> service.save(admin, r.id(), r.rowVersion(), r.details(), r.readings()))
+			.isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThatThrownBy(() -> service.delete(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+	}
+
+	@Test
+	void aTestOfACancelledVisitIsNotSubmittedAndAReviewerMayDeleteIt() {
+		ReportView r = ready(service.create(admin, null, carm));
+		jdbc.sql("UPDATE visit SET cancelled_at = now(), cancel_reason = 'Hospital closed' WHERE id = :id")
+			.param("id", visit).update();
+
+		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
+		assertThatThrownBy(() -> service.save(admin, r.id(), r.rowVersion(), r.details(), r.readings()))
+			.isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThat(service.get(admin, r.id()).actions().delete()).isTrue();
+		service.delete(admin, r.id());
+	}
+
+	@Test
+	void aVisitCancelledAfterSubmitStopsTheIssue() {
+		ReportView r = ready(service.create(admin, null, carm));
+		service.submit(admin, r.id());
+		jdbc.sql("UPDATE visit SET cancelled_at = now(), cancel_reason = 'Hospital closed' WHERE id = :id")
+			.param("id", visit).update();
+		assertThatThrownBy(() -> service.authorise(admin, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
+		assertThat(service.get(admin, r.id()).ulr()).isNull();
+	}
+
+	@Test
+	void aReassignedTestIsSubmittedUnderTheNewEngineersName() {
+		ReportView r = ready(service.create(admin, null, carm));
+		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
+
+		ReportView submitted = service.submit(engineer, r.id());
+
+		assertThat(submitted.details().engineerName()).isEqualTo("mr-engineer-" + tag.toLowerCase());
+	}
+
+	/** Saved with everything a submit needs: a test date, an instrument in calibration and one passing test. */
+	private ReportView ready(ReportView r) {
+		long meter = jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until)
+				VALUES ('Meter ' || :tag, 'Meter', 'RTI', 'M-' || :tag, CURRENT_DATE + 30) RETURNING id""")
+			.param("tag", tag).query(Long.class).single();
+		ReportDetails d = r.details();
+		ReportDetails filled = new ReportDetails(d.requestNo(), d.requestDate(), d.customerName(), d.customerAddress(),
+				d.customerGstin(), d.contactName(), d.contactPhone(), d.contactDesignation(), d.contactEmail(), d.make(),
+				d.model(), d.equipmentId(), d.serialNo(), d.maxKvp(), d.maxMas(), LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")),
+				d.engineerName(), d.engineerDesignation(), d.temperature(), d.humidity(), d.placeOfSupply(),
+				d.workingCondition(), d.remarks(), List.of(new ReportDetails.Instrument(null, null, null, null, null, meter)));
+		tools.jackson.databind.node.ObjectNode readings = (tools.jackson.databind.node.ObjectNode) r.readings().deepCopy();
+		List.copyOf(readings.propertyNames()).forEach(key -> readings.putObject(key).put("na", "Not feasible"));
+		readings.putObject("lowc").put("kvp", "70").put("val", "2");
+		return service.save(admin, r.id(), r.rowVersion(), filled, readings);
+	}
+
+	@Test
+	void choicesOfferOnlyInstrumentsInCalibration() {
+		jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until) VALUES
+				  ('Old meter ' || :tag, 'Meter', 'RTI', 'OLD-' || :tag, CURRENT_DATE - 1),
+				  ('Undated meter ' || :tag, 'Meter', 'RTI', 'ND-' || :tag, NULL),
+				  ('Good meter ' || :tag, 'Meter', 'RTI', 'OK-' || :tag, CURRENT_DATE + 30)""")
+			.param("tag", tag).update();
+		assertThat(controller.choices(admin, Modality.CARM).instruments()).extracting(ReportChoices.Instrument::serialNo)
+			.contains("OK-" + tag).doesNotContain("OLD-" + tag, "ND-" + tag);
 	}
 
 	@Test

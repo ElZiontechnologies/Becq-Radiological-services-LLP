@@ -105,6 +105,12 @@ class ReportEvaluatorTest {
 	}
 
 	@Test
+	void aReportWithNothingMeasuredDoesNotPass() {
+		assertThat(Overall.of(List.of(TestStatus.NA, TestStatus.NA))).isEqualTo(Overall.INCOMPLETE);
+		assertThat(Overall.of(List.of())).isEqualTo(Overall.INCOMPLETE);
+	}
+
+	@Test
 	void newReportsStartIncompleteForEveryModality() {
 		for (Modality modality : Modality.values()) {
 			Evaluation evaluation = evaluator.evaluate(modality, evaluator.defaults(modality));

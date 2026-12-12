@@ -29,9 +29,12 @@ class ReportRepository {
 	}
 
 	private static final String SELECT_REPORT = """
-			SELECT r.*, o.ulr AS amend_of_ulr
+			SELECT r.*, o.ulr AS amend_of_ulr,
+			       CASE WHEN v.cancelled_at IS NULL THEN v.engineer_id END AS visit_engineer_id,
+			       v.cancelled_at IS NOT NULL AS visit_cancelled
 			FROM qa_report r
 			LEFT JOIN qa_report o ON o.id = r.amend_of
+			LEFT JOIN visit v ON v.id = r.visit_id
 			""";
 
 	private static final String FILTER = """
@@ -145,12 +148,12 @@ class ReportRepository {
 	}
 
 	long insert(String qaNo, Modality modality, ReportDetails details, JsonNode readings, Overall overall,
-			Long amendOf, String amendReason, Long equipmentId, long userId, String userName) {
+			Long amendOf, String amendReason, Long equipmentId, Long visitId, long userId, String userName) {
 		return jdbc.sql("""
 				INSERT INTO qa_report (qa_no, modality, details, readings, overall, amend_of, amend_reason,
-				                       equipment_id, created_by, created_by_name)
+				                       equipment_id, visit_id, created_by, created_by_name)
 				VALUES (:qaNo, :modality, CAST(:details AS jsonb), CAST(:readings AS jsonb), :overall, :amendOf,
-				        :amendReason, :equipmentId, :userId, :userName)
+				        :amendReason, :equipmentId, :visitId, :userId, :userName)
 				RETURNING id""")
 			.param("qaNo", qaNo)
 			.param("modality", modality.name())
@@ -160,6 +163,7 @@ class ReportRepository {
 			.param("amendOf", amendOf, Types.BIGINT)
 			.param("amendReason", amendReason, Types.VARCHAR)
 			.param("equipmentId", equipmentId, Types.BIGINT)
+			.param("visitId", visitId, Types.BIGINT)
 			.param("userId", userId)
 			.param("userName", userName)
 			.query(Long.class)
@@ -178,6 +182,14 @@ class ReportRepository {
 			.param("id", id)
 			.param("rowVersion", rowVersion)
 			.update() == 1;
+	}
+
+	/** The front page as it is printed: written when the report is submitted and when it is issued. */
+	void saveDetails(long id, ReportDetails details) {
+		jdbc.sql("UPDATE qa_report SET details = CAST(:details AS jsonb) WHERE id = :id")
+			.param("details", mapper.writeValueAsString(details))
+			.param("id", id)
+			.update();
 	}
 
 	void submit(long id) {
@@ -259,7 +271,8 @@ class ReportRepository {
 				rs.getObject("elora_uploaded_on", LocalDate.class), rs.getObject("created_by", Long.class),
 				rs.getString("created_by_name"), rs.getTimestamp("created_at").toInstant(),
 				rs.getTimestamp("updated_at").toInstant(), rs.getInt("row_version"),
-				rs.getObject("equipment_id", Long.class));
+				rs.getObject("equipment_id", Long.class), rs.getObject("visit_id", Long.class),
+				rs.getObject("visit_engineer_id", Long.class), rs.getBoolean("visit_cancelled"));
 	}
 
 	private JsonNode json(String value) {
