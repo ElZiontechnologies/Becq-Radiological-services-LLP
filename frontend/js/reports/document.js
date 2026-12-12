@@ -33,6 +33,7 @@ export async function renderReportDocument(view, me, id) {
       ${rep.actions.elora ? `<button class="btn" data-elora>${rep.eloraUploadedOn ? '✓ eLORA uploaded ' + fmtDate(rep.eloraUploadedOn) : 'Mark uploaded to eLORA'}</button>` : ''}
       <button class="btn pri" data-print>Print / Save as PDF</button></div>
     <div id="qaPrintArea"><div class="paper-wrap">${pages(rep, mod, issued)}</div></div>`;
+  fitDetailPages(view);
 
   $('[data-print]', view).onclick = () => window.print();
   const amend = $('[data-amend]', view);
@@ -51,6 +52,38 @@ export async function renderReportDocument(view, me, id) {
 
 /** The printed pages of an issued report, exactly as #report/{id}/print shows them (used by a machine's QR page). */
 export const issuedReportPages = (rep, mod) => pages(rep, mod, true);
+
+/**
+ * Fills each detail page with the detailed tests, in order, before starting the next one, by measuring them as laid out on
+ * screen (A4 width), then numbers all the pages again. A test is never split; one taller than a page keeps a page to itself.
+ */
+export function fitDetailPages(root) {
+  const pages = [...root.querySelectorAll('.page.dp')];
+  if (!pages.length) return;
+  const blocks = pages.flatMap((p) => [...p.querySelectorAll(':scope > .detail')]);
+  const first = pages[0];
+  const shell = first.cloneNode(true);
+  shell.querySelectorAll(':scope > .detail').forEach((b) => b.remove());
+  const mm = first.offsetWidth / 210;
+  if (!mm) return;
+  pages.slice(1).forEach((p) => p.remove());
+  // The seal at the foot is stamped over the content; only the page number keeps its room.
+  const foot = first.querySelector('.pno').offsetHeight;
+  const limit = 297 * mm - 12 * mm - foot - 3 * mm;
+  let page = first;
+  const place = (b) => page.insertBefore(b, page.querySelector('.pseal'));
+  blocks.forEach((b) => {
+    place(b);
+    if (page.querySelectorAll(':scope > .detail').length > 1 && b.getBoundingClientRect().bottom - page.getBoundingClientRect().top > limit) {
+      const next = shell.cloneNode(true);
+      page.after(next);
+      page = next;
+      place(b);
+    }
+  });
+  const all = [...root.querySelectorAll('.page')];
+  all.forEach((p, i) => { const no = p.querySelector('.pno'); if (no) no.textContent = `Page ${i + 1} of ${all.length}`; });
+}
 
 /** A date as the reports print it: 18-11-2026. */
 const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('-') : '');
@@ -91,6 +124,41 @@ const station = (row, s) => (row.m && row.m[s]) || {};
 /** "Maximum leakage = workload X level / 60 X current", as the sheets write the working. */
 const working = (label, top, bottom) => `<table class="frac"><tr><td rowspan="2" class="lbl">${label}</td><td rowspan="2">=</td><td class="num">${top}</td></tr>
   <tr><td class="den">${bottom}</td></tr></table>`;
+
+/** Dental modalities: the sheets print both dental leakage limits. */
+const DENTAL = ['IOPA', 'OPG', 'CBCT'];
+/** Modalities whose sheets head the consistency's second column mA, not mAs. */
+const PER_MA = ['CARM', 'IOPA', 'OPG', 'CBCT'];
+const HVL_LINES = ['First HVL at 30 kVp ≥ 0.3 mm of Al', 'First HVL at 40 kVp ≥ 0.4 mm of Al', 'First HVL at 50 kVp ≥ 0.5 mm of Al'];
+/** Headings the sheets word differently from the result's name. */
+const TITLES = { hvlm: 'Total Filteration and Aluminium Equivalence of the Compression Device' };
+/** The limits in the leakage tolerance, "Leakage < 1 mGy (114.0 mR) …" → ['1', '114']. */
+const leakLimit = (tol) => { const m = /<\s*([\d.]+) mGy \(([\d.]+) mR\)/.exec(tol || ''); return m ? [m[1], m[2].replace(/\.0$/, '')] : null; };
+/** The leakage tolerance as the detailed sheets word it. */
+const leakTolerance = (t, o, mod) => {
+  const lim = leakLimit(t.tolerance);
+  if (DENTAL.includes(mod)) return 'Maximum leakage radiation level at 1 meter from the focus shall be less than 1 mGy (114 mR) in one hour for Dental (OPG)/ Dental CBCT equipment.<br>'
+    + 'Maximum leakage radiation level at 1 meter from the focus shall be less than 0.25mGy (25 mR) in one hour for dental (intra-oral) equipment.';
+  if (!lim) return esc(t.tolerance);
+  return o.at5cm ? `The leakage radiation averaged over an area of 10 cm2, with no linear dimension greater than 20 cm and located at 5 cm from any point on the external surface of X-ray tube housing does not exceed ${lim[0]} mGy in one hour`
+    : `Maximum leakage radiation level at 1 meter from the focus shall be less than ${lim[0]} mGy (${lim[1]} mR) in one hour`;
+};
+/** A result's tolerance as the summary sheets word it. */
+const summaryTolerance = (key, tol, mod) => {
+  if (key === 'leakage') {
+    if (DENTAL.includes(mod)) return '[For Dental (Intra-oral)] Leakage &lt; 0.25 mGy in one hour<br>[For Dental (Extra-oral)] Leakage &lt; 1 mGy in one hour';
+    const lim = leakLimit(tol);
+    if (lim) return mod === 'MAMMO' ? `&lt; ${lim[0]} mGy (${lim[1]} mR) in one hour` : `Leakage &lt; ${lim[0]} mGy (${lim[1]} mR ) in one hour`;
+  }
+  if (key === 'hvlm') return 'Tolerence :<br>' + HVL_LINES.map((x) => '•&nbsp; ' + esc(x)).join('<br>');
+  return esc(tol);
+};
+/** Output per mAs (or mA) of a consistency row, to 3 places as the sheets show it. */
+const perUnit = (avg, per) => {
+  const a = Number(avg);
+  const m = Number(per);
+  return String(avg ?? '').trim() !== '' && Number.isFinite(a) && m > 0 ? (a / m).toFixed(3) : '—';
+};
 
 const PRINT = {
   congruence: (d, c, R) => ops([['FFD (cm)', d.ffd], ['kVp', d.kvp], ['mAs', d.mas]]) +
@@ -146,19 +214,20 @@ const PRINT = {
         <tr><td colspan="8" class="c b">CoL = (Xmax - Xmin) ÷ (Xmax + Xmin)<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
   },
 
-  consistency: (d, c, R, t, f, o) => {
+  consistency: (d, c, R, t, f, o, ctx) => {
     const n = o.readings || 3;
     const unit = esc(o.readingUnit || 'mGy');
+    const per = PER_MA.includes(ctx.mod) ? 'mA' : 'mAs';
     const rows = d.rows.map((x, r) => ({ x, r })).filter(({ x }) => x.r.some(Boolean));
     return ops([['FFD (cm)', d.ffd]], true) +
-      `<table class="fp"><tr><th rowspan="2">Applied kVp</th><th rowspan="2">mAs</th><th colspan="${n}">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
-        <th rowspan="2">Coefficient of Variation (CoV)</th><th rowspan="2">Remarks</th></tr><tr>${range(n).map((k) => `<th>${k + 1}</th>`).join('')}</tr>
-        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${val(x.mas)}</td>${range(n).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}
-          <td class="c">${val(c['m' + r])}</td><td class="c">${val(c['v' + r])}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
-        <tr><td colspan="${n + 5}" class="c b">CoV = X⁻ˡ [Ʃ (Xi -X )² /n-1]½<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
+      `<table class="fp"><tr><th rowspan="2">Applied kVp</th><th rowspan="2">${per}</th><th colspan="${n}">Radiation Output (${unit})</th><th rowspan="2">Average Output (${unit})</th>
+        <th rowspan="2">${unit}/${per}</th><th rowspan="2">Coefficient of Variation (CoV)</th><th rowspan="2">Remarks</th></tr><tr>${range(n).map((k) => `<th>${k + 1}</th>`).join('')}</tr>
+        ${rows.map(({ x, r }, i) => `<tr><td class="c">${val(x.kvp)}</td><td class="c">${val(x.mas || o.mas)}</td>${range(n).map((k) => `<td class="c">${val(x.r[k])}</td>`).join('')}
+          <td class="c">${val(c['m' + r])}</td><td class="c">${perUnit(c['m' + r], x.mas || o.mas)}</td><td class="c">${val(c['v' + r])}</td>${i === 0 ? `<td rowspan="${rows.length}" class="c b">${verdict(R)}</td>` : ''}</tr>`).join('')}
+        <tr><td colspan="${n + 6}" class="c b">CoV = X⁻ˡ [Ʃ (Xi -X )² /n-1]½<br><br>Tolerence : ${esc(t.tolerance)}</td></tr></table>`;
   },
 
-  leakage: (d, c, R, t, f, o) => {
+  leakage: (d, c, R, t, f, o, ctx) => {
     const current = o.currentUnit === 'mAs' ? 'mAs' : 'mA';
     const side = (k) => `<td class="c">${val(d.tube[k])}</td>`;
     const line = (name, max, leak) => working('Maximum leakage', `${esc(d.workload || '')} mA-min in 1 hr X&nbsp;&nbsp; ${val(max)}&nbsp;&nbsp; Max Radiation level (mR/hr)`,
@@ -168,7 +237,7 @@ const PRINT = {
         <tr><th>Left</th><th>Right</th><th>Front</th><th>Back</th><th>Top</th></tr>
         <tr><td class="c b">Tube Housing</td>${range(5).map(side).join('')}<td class="c b"${o.collimator ? ' rowspan="2"' : ''}>${verdict(R)}</td></tr>
         ${o.collimator ? `<tr><td class="c b">Collimator</td>${range(5).map((k) => `<td class="c">${val(d.coll[k])}</td>`).join('')}</tr>` : ''}
-        <tr><td colspan="7" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>
+        <tr><td colspan="7" class="b">Tolerence: ${leakTolerance(t, o, ctx.mod)}</td></tr></table>
       <p>Work Load = ${esc(d.workload || '')} mA-min in one hr</p>
       ${line('Tube Housing', c.mt)}${o.collimator ? line('Collimator', c.mc) : ''}
       <table class="kv res"><tr><td>Maximum radiation leakage from Tube Housing</td><td>=</td><td class="b">${val(c.lt)}</td><td>mR in one hour</td></tr>
@@ -189,11 +258,18 @@ const PRINT = {
         <td class="c">${esc((d.aec || 'Without AEC') + ' Mode')}<br><b>${verdict(R)}</b></td></tr>
       <tr><td colspan="5" class="b">Tolerence:<br>${t.tolerance.split(' · ').map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</td></tr></table>`,
 
-  hvlm: (d, c, R, t) => ops([['kVp', d.kvp], ['mAs', d.mas], ['Target / Filter', d.target]]) +
-    `<table class="fp"><tr><th>Parameter</th><th>Measured</th><th>Required minimum</th><th>Remarks</th></tr>
-      <tr><td>First HVL (mm Al)</td><td class="c">${val(d.hvl)}</td><td class="c">${val(c.req)}</td><td class="c b" rowspan="${d.comp ? 2 : 1}">${verdict(R)}</td></tr>
-      ${d.comp ? `<tr><td>Compression device Al equivalence (mm)</td><td class="c">${esc(d.comp)}</td><td class="c">—</td></tr>` : ''}
-      <tr><td colspan="4" class="b">Tolerence: ${esc(t.tolerance)}</td></tr></table>`,
+  /** Total filtration of a mammography unit, as its sheet: the target line, the HVL table, the result and the recommended values. */
+  hvlm: (d, c, R, t, f, o, ctx) => {
+    const hvl = d.hvl ? esc(d.hvl) + ' mm of Al' : '—';
+    const meter = ctx.d.instruments && ctx.d.instruments[0] && ctx.d.instruments[0].name;
+    return `<p>Molybdenum Target, Beryllium window or Rh/Rh Rh (or) W/Al Rh${d.target ? ` &nbsp;&nbsp; (Target / Filter: ${esc(d.target)})` : ''}</p>
+      <table class="fp hvl"><tr><th>Operating Potential</th><th>mAs</th><th>Result</th></tr>
+        <tr><td class="c">${val(d.kvp)}</td><td class="c">${val(d.mas)}</td><td class="c">${hvl}</td></tr></table>
+      <table class="kv res"><tr><td>Result: The HVL of the unit is</td><td>=</td><td>${hvl}</td><td>${verdict(R)}</td></tr>
+        ${d.comp ? `<tr><td>Aluminium equivalence of the compression device</td><td>=</td><td>${esc(d.comp)} mm of Al</td><td></td></tr>` : ''}
+        <tr><td>Recommended Value:</td><td></td><td colspan="2">${HVL_LINES.map(esc).join('<br>')}</td></tr></table>
+      ${meter ? `<p class="meter">We have measured directly from ${esc(meter)}</p>` : ''}`;
+  },
 
   phantom: (d, c, R, t) => `<p class="b">IMAGING PERFORMANCE EVALUATION:</p>
     <p>Equipment Used: Mammographic Imaging Phantom${d.kvp ? ` &nbsp;&nbsp; kVp: ${esc(d.kvp)}` : ''}${d.mas ? ` &nbsp;&nbsp; mAs: ${esc(d.mas)}` : ''}</p>
@@ -212,16 +288,17 @@ function pages(rep, mod, issued) {
   const ev = rep.evaluation;
   const ulr = issued ? rep.ulr : '(assigned on authorisation)';
   const watermark = '<div class="logo-wm"><img src="/images/logo.png" alt=""></div>' + (issued ? '' : '<div class="watermark">DRAFT</div>');
-  const img = (imgId, cls) => (issued && imgId ? `<img class="${cls}" src="/api/reports/images/${imgId}" alt="">` : `<div class="${cls} blank"></div>`);
+  // A sign or seal is stamped over the text, as on paper: it takes no room of its own. "after" puts it just right of the label.
+  const img = (imgId, cls, at = '') => (imgId ? `<span class="stamp ${at}"><img class="${cls}" src="/api/reports/images/${imgId}" alt=""></span>` : '');
   const signatory = [S.signatoryName, S.signatoryTitle].filter(Boolean).join(', ');
   const overall = ev.overall === 'INCOMPLETE' ? 'INCOMPLETE' : ev.overall;
   const ulrBox = `<table class="ulrbox"><tr><th>ULR NO:</th><td>${esc(ulr)}</td></tr></table>`;
-  const sealFoot = issued && S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
+  const sealFoot = S.sealImageId ? `<img class="seal" src="/api/reports/images/${S.sealImageId}" alt="">` : '';
   const institution = `<div class="instn">Signature of Institution's Representative:<br>Name of Institution:<br>Seal of the Institution:</div>`;
   const authorised = (place) => `<div class="auth"><div class="pd">Place : ${esc(place || '')}<br>Date : ${dmy(d.testDate)}</div>
-    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign')}</div>
+    <div class="who"><div class="sigline">Reviewed &amp; Authorized Signature : ${img(S.signatureImageId, 'sign', 'after')}</div>
       <table class="kv"><tr><td>Name of the Engineer</td><td>: ${esc(signatory)}</td></tr><tr><td>Designation</td><td>: ${esc(S.signatoryDesignation || '')}</td></tr>
-      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal')}</td></tr></table></div></div>`;
+      <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal', 'after')}</td></tr></table></div></div>`;
 
   const letterhead = `<div class="lh"><img class="logo" src="/images/logo.png" alt="">
       <div class="c"><b>${esc(S.companyName)}</b>${S.companyTagline ? `<i>(${esc(S.companyTagline)})</i>` : ''}<span>${esc(S.companyAddress)}</span>
@@ -261,10 +338,10 @@ function pages(rep, mod, issued) {
         <td class="c">${S.qrImageId ? `<img class="qr" src="/api/reports/images/${S.qrImageId}" alt="">` : ''}</td></tr></table>
     ${pageNo(no, of)}</div>`;
 
-  const results = ev.tests.filter((t) => !t.survey).flatMap((t) => t.results);
+  const results = ev.tests.filter((t) => !t.survey).flatMap((t) => t.results.map((x) => ({ ...x, key: t.key })));
   const summary = (no, of) => `<div class="page">${watermark}${ulrBox}<div class="heading">B. SUMMARY OF RADIATION SAFETY PERFORMANCE TEST REPORT:</div>
     <table class="fp sum"><tr><th class="w7">Sr. No.</th><th class="w24">Parameters tested</th><th class="w14">Specified values</th><th class="w14">Measured values</th><th>Tolerance</th><th class="w9">Remarks</th></tr>
-      ${results.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.name)}</td><td class="c">${lines(x.specified)}</td><td class="c b">${lines(x.measured)}</td><td class="c b">${esc(x.tolerance)}</td><td class="c b">${PRINTED[x.status] || '—'}</td></tr>`).join('')
+      ${results.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.name)}</td><td class="c">${lines(x.specified)}</td><td class="c b">${lines(x.measured)}</td><td class="c b">${summaryTolerance(x.key, x.tolerance, rep.modality)}</td><td class="c b">${PRINTED[x.status] || '—'}</td></tr>`).join('')
         || '<tr><td colspan="6">This modality has no performance tests; see the radiation protection survey.</td></tr>'}</table>
     ${d.remarks ? `<table class="fp"><tr><td><b>Remarks:</b> ${esc(d.remarks)}</td></tr></table>` : ''}
     <p class="undertake">I hereby undertake that all the information provided above is correct and in accordance with the detailed Quality Assurance Report enclosed herewith.</p>
@@ -272,7 +349,11 @@ function pages(rep, mod, issued) {
 
   // Detailed tests, packed into pages in order, numbered as the summary's rows. The filtration joins the operating
   // potential's table when it follows it, as on the sheets.
+  // The mammography sheets print the total filtration straight after the linearity, though their summary lists it later.
   const tests = mod.tests.filter((t) => t.key !== 'survey');
+  const hvlm = tests.findIndex((t) => t.key === 'hvlm');
+  const lin = tests.findIndex((t) => t.key === 'linearity');
+  if (hvlm > lin && lin >= 0) tests.splice(lin + 1, 0, ...tests.splice(hvlm, 1));
   const blocks = [];
   let row = 0;
   tests.forEach((t, i) => {
@@ -282,10 +363,10 @@ function pages(rep, mod, issued) {
     const next = tests[i + 1];
     const joined = t.key === 'kvptime' && !own.d.na && next && next.key === 'filtration' ? part(next) : null;
     const results = [...own.section.results, ...(joined ? joined.section.results : [])];
-    const heads = (results.length ? results.map((r) => r.name) : [t.title]).map((name) => `<h2><span>${++row}</span>${esc(name.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>`).join('');
+    const heads = (TITLES[t.key] ? [TITLES[t.key]] : results.length ? results.map((r) => r.name) : [t.title]).map((name) => `<h2><span>${++row}</span>${esc(name.toUpperCase().replace(/\bMA(S?)\b/g, 'mA$1'))}</h2>`).join('');
     const render = PRINT[t.key];
     const body = own.d.na ? `<p>${esc(own.d.na)}</p>`
-      : render ? render(own.d, own.section.calcs, own.section.results, t, joined && { d: joined.d, R: joined.section.results, t: joined.t }, t.options || {})
+      : render ? render(own.d, own.section.calcs, own.section.results, t, joined && { d: joined.d, R: joined.section.results, t: joined.t }, t.options || {}, { mod: rep.modality, d })
         : BODIES[t.key](printCells(t.key, own.d, own.section.calcs), t.options) + `<div class="tolerance"><b>Tolerence:</b> ${esc(t.tolerance)}</div>`;
     const html = `<div class="detail">${heads}${body}</div>`;
     blocks.push({ html, rows: weight(html) });
@@ -295,7 +376,7 @@ function pages(rep, mod, issued) {
     const last = detailGroups[detailGroups.length - 1];
     if (last && last.rows + b.rows <= DETAIL_PAGE_ROWS) { last.html += b.html; last.rows += b.rows; } else detailGroups.push({ ...b });
   });
-  const detail = (group) => (no, of) => `<div class="page">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
+  const detail = (group) => (no, of) => `<div class="page dp">${watermark}${ulrBox}${group.html}<div class="pseal">${sealFoot}</div>${pageNo(no, of)}</div>`;
 
   const surveyTest = mod.tests.find((t) => t.key === 'survey');
   let survey = null;
@@ -313,7 +394,7 @@ function pages(rep, mod, issued) {
     survey = (no, of) => `<div class="page">${watermark}<div class="svhead"><b>RADIATION PROTECTION SURVEY REPORT</b>${ulrBox}</div>
       <table class="kv sv"><tr><td>Name of the X - Ray Unit</td><td class="b">${esc(d.model || d.make || '')}</td></tr>
         <tr><td>Date of Radiation Protection Survey</td><td>${dmy(d.testDate)}</td></tr>
-        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<b>No</b>' : '<b>Yes</b>/No'}</span></td></tr>
+        <tr><td>Whether Radiation Survey Meter used for<br>the survey has valid caliberation certificate :</td><td><span class="yn">${s.valid === 'No' ? 'Yes/<u>No</u>' : '<u>Yes</u>/No'}</span></td></tr>
         <tr><td>Make &amp; Survey Meter Type</td><td>${esc(s.meter || '')}</td></tr></table>
       <div class="b">Equipment Settings :-</div>
       <table class="kv sv set"><tr><td>Applied Current (mA)</td><td>:</td><td>${esc(s.ma || '')}</td><td>mA</td></tr><tr><td>Applied Voltage (kVp)</td><td>:</td><td>${esc(s.kvp || '')}</td><td>kVp</td></tr>

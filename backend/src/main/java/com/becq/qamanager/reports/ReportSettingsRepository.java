@@ -24,9 +24,11 @@ public class ReportSettingsRepository {
 		return jdbc.sql(SELECT).query(ReportSettingsRepository::map).single();
 	}
 
-	/** The report settings with the GSTIN and NABL certificate no. of the Company profile. */
+	/** The report settings with the GSTIN and NABL certificate no. of the Company profile, whose address, phone and email
+	 *  stand in for the report's own when those are blank. */
 	private static final String SELECT = """
-			SELECT s.*, p.gstin AS company_gstin, p.nabl_certificate
+			SELECT s.*, p.gstin AS company_gstin, p.nabl_certificate,
+			       p.address AS profile_address, p.phone AS profile_phone, p.email AS profile_email
 			FROM report_settings s
 			LEFT JOIN accounts_profile p ON p.id = 1
 			WHERE s.id = 1""";
@@ -144,8 +146,8 @@ public class ReportSettingsRepository {
 
 	private static ReportSettings map(ResultSet rs, int rowNum) throws SQLException {
 		return new ReportSettings(
-				rs.getString("company_name"), rs.getString("company_tagline"), rs.getString("company_address"),
-				rs.getString("company_phone"), rs.getString("company_email"), rs.getString("company_website"),
+				rs.getString("company_name"), rs.getString("company_tagline"), or(rs, "company_address", "profile_address"),
+				or(rs, "company_phone", "profile_phone"), or(rs, "company_email", "profile_email"), rs.getString("company_website"),
 				rs.getString("ulr_prefix"), rs.getLong("ulr_next"), rs.getInt("ulr_digits"),
 				rs.getString("qa_prefix"), rs.getInt("qa_frequency_months"),
 				rs.getString("test_standard"), rs.getString("report_notes"),
@@ -153,6 +155,16 @@ public class ReportSettingsRepository {
 				rs.getObject("qr_image_id", Long.class), rs.getObject("signature_image_id", Long.class),
 				rs.getObject("seal_image_id", Long.class), rs.getObject("nabl_image_id", Long.class),
 				blankToNull(rs.getString("company_gstin")), blankToNull(rs.getString("nabl_certificate")));
+	}
+
+	/** The column, or the fallback column when the first is blank. */
+	private static String or(ResultSet rs, String column, String fallback) throws SQLException {
+		String value = rs.getString(column);
+		if (value != null && !value.isBlank()) {
+			return value;
+		}
+		String other = rs.getString(fallback);
+		return other == null ? "" : other;
 	}
 
 	private static String blankToNull(String value) {

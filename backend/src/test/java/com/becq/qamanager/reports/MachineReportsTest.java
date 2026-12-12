@@ -423,6 +423,19 @@ class MachineReportsTest {
 		assertThat(r.settings().nablCertificate()).isEqualTo("NABLT0926TN19488");
 	}
 
+	/** A letterhead address, phone or email left blank in Report settings is taken from the Company profile. */
+	@Test
+	void blankLetterheadContactComesFromTheCompanyProfile() {
+		jdbc.sql("UPDATE accounts_profile SET address = 'Door No 44-B, Coimbatore', phone = '90481 11490', email = 'office@becq.test' WHERE id = 1").update();
+		jdbc.sql("UPDATE report_settings SET company_address = '', company_phone = '', company_email = 'reports@becq.test' WHERE id = 1").update();
+
+		ReportView r = service.create(admin, null, carm);
+
+		assertThat(r.settings().companyAddress()).isEqualTo("Door No 44-B, Coimbatore");
+		assertThat(r.settings().companyPhone()).isEqualTo("90481 11490");
+		assertThat(r.settings().companyEmail()).isEqualTo("reports@becq.test");
+	}
+
 	@Test
 	void anUnknownMachineHasNoReportsPage() {
 		assertThatThrownBy(() -> service.machineReports(viewer, 999_999_999L, 2)).isInstanceOf(ReportExceptions.NotFound.class);
