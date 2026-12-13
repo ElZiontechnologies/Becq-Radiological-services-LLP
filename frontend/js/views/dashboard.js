@@ -7,7 +7,7 @@ import { enhance, interactive } from './dashboard-fx.js';
 import { requestQueue } from './dashboard-queue.js';
 import { niceSelect } from './dash-select.js';
 import {
-  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, attention, complianceTracker, equipment, financeChart,
+  DUE, EMPTY, OUTSTANDING, QA_BUCKETS, SCHEDULE, attention, complianceTracker, equipment, financeChart, returnedReports,
   financeTotals, financeWidgets, linkTo, panel, qaFollowup, rowList, schedule, summaryCard,
   upcoming, workload, workQueue
 } from './dashboard-widgets.js';
@@ -271,7 +271,7 @@ function kpis(data, period, role) {
     card('Returned QA reports', data.reviews.returned, 'Sent back to the tester', 'amber', 'clock', '#reports/returned')];
   if (role === 'engineer') return [
     visit(), card('My pending QA tests', data.assignedQa.count, 'Pending and in-progress QA items', 'amber', 'spark', '#dashboard/my-qa'),
-    card('My returned reports', data.returnedReports, 'Sent back by the reviewer', 'amber', 'clock', '#reports/returned'),
+    card('My returned reports', data.returnedReports.count, 'Sent back by the reviewer', 'amber', 'clock', '#dashboard/my-returned'),
     card('My overdue visits', visits.overdue, 'Scheduled work awaiting a start', 'red', 'alert', '#dashboard/urgent'),
     card('My completed QA items', period?.completedQa, 'Reports issued in the selected period', 'green', 'check', SCHEDULE + '/history'),
     card('My upcoming visits', visits.upcoming, 'Future scheduled work', 'blue', 'clock', SCHEDULE)
@@ -318,7 +318,7 @@ function drawDashboard(data, period, range, role, periodError) {
     admin: () => [attention(data, role), schedule(data, false, 'large'), upcoming(data, false, 'week'), equipment(data, 'large'), workQueue(data)],
     technical: () => [attention(data, role), qaFollowup(data), schedule(data), equipment(data),
       team(), upcoming(data), workQueue(data)],
-    engineer: () => [attention(data, role), schedule(data, true), workQueue(data, true), team(true),
+    engineer: () => [attention(data, role), schedule(data, true), workQueue(data, true), returnedReports(data), team(true),
       upcoming(data, true)],
     quality: () => [attention(data, role), complianceTracker(data)],
     accounts: () => [attention(data, role), finances(), financeWidgets(data)],

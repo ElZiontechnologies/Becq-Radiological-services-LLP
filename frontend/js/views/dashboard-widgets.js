@@ -326,6 +326,17 @@ export function workQueue(data, personal) {
   }) : '');
 }
 
+/** The engineer's own reports sent back by the reviewer, each opening the report with the reviewer's note. */
+export function returnedReports(data) {
+  const rows = data.returnedReports.items.map((r) => ({
+    title: r.clientName || r.qaNo, detail: joined([r.qaNo, r.serialNo, r.note]), date: r.day,
+    tag: 'Returned', tone: 'amber', href: linkTo('#report', r.id)
+  }));
+  return panel('My returned reports', rowList(rows, { empty: 'No reports returned to you.' }), {
+    span: 'small', sub: plural(data.returnedReports.count, 'returned report'), focusKey: 'my-returned'
+  });
+}
+
 export function qaFollowup(data) {
   return panel('Failed QA follow-up', rowList(data.failedQa.items.map(failedRow), { empty: 'No active machines with a latest recorded failure.' }), {
     span: 'small', sub: 'Latest recorded QA outcome per active machine', focusKey: 'failed-qa'
