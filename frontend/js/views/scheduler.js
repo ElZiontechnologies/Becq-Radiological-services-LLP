@@ -4,7 +4,7 @@
  * then assign the engineer from Staff Management.
  */
 import {
-  $, $$, PAGE_SIZE, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
+  $, $$, PAGE_SIZE, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, itemBadge, modality,
   modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason, searchBox, select, statusBadge, table, textarea,
   toast, today, debounce, warning
 } from '../core.js';
@@ -200,7 +200,7 @@ const PERSON_ICON = '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5
 /** A Schedule card's corner: the engineer's name, or for Admin and the Technical Manager an Assign button. */
 const engineerSlot = (v, canAssign) => v.engineer
   ? `<span class="sch-bk-eng" title="Engineer">${SVG(PERSON_ICON)}${esc(v.engineer)}</span>`
-  : canAssign && v.status === 'NEW'
+  : canAssign && ['BOOKED', 'MISSED'].includes(v.state)
     ? `<button type="button" class="btn sm sch-bk-assign" data-assign-visit="${v.id}" aria-label="Assign an engineer to ${esc(v.requestNo)}">${SVG(PERSON_ICON)}Assign engineer</button>`
     : badge('Engineer to assign', 'amber');
 
@@ -317,7 +317,7 @@ const STATE = {
   CANCELLED: ['Visit cancelled', 'grey'], REQUEST_CANCELLED: ['Request cancelled', 'grey']
 };
 const visitBadge = (v) => STATE[v.state] ? badge(...STATE[v.state])
-  : v.status === 'NEW' ? badge('Engineer to assign', 'amber') : statusBadge(v.status);
+  : v.engineer ? statusBadge('SCHEDULED') : badge('Engineer to assign', 'amber');
 const chipTone = (v) => v.state === 'MISSED' ? 'missed' : v.state === 'DONE' ? 'done'
   : ['STARTED', 'PARTLY_DONE'].includes(v.state) ? 'started' : v.engineer ? '' : 'pending';
 
@@ -391,7 +391,8 @@ async function bookPage(box, q, close) {
         ${field('notes', 'Notes for the visit', textarea('notes', '', 'rows="2" maxlength="2000" placeholder="Contact person, timing the hospital asked for…"'), { wide: true })}
       </div>
       <div class="wide" data-part="request">
-        ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true })
+        ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true }) +
+            '<div class="f wide" data-field="machines" hidden><label>Machines on this visit <i>*</i></label><div data-req-machines></div><div class="err" role="alert"></div></div>'
           : empty(o.canRequest ? 'No request is waiting for a visit. Book a new visit instead' : 'No request is waiting for a visit')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
@@ -435,6 +436,24 @@ async function bookPage(box, q, close) {
       draw();
     }, 3);
   };
+  // A waiting request: its machines, to pick which ones this visit covers (SC-10). Those on another visit or done can't be picked.
+  const reqBox = $('[data-req-machines]', form);
+  let reqAsked = 0;
+  const pickRequest = async () => {
+    const chosen = numberOf((form.elements.requestId?.value || '').trim());
+    const mine = ++reqAsked;
+    if (!reqBox) return;
+    reqBox.closest('[data-field]').hidden = !chosen;
+    if (!chosen) { reqBox.innerHTML = ''; return; }
+    await load(reqBox, async () => {
+      const list = await get(`/api/scheduler/requests/${chosen}/machines`);
+      if (mine !== reqAsked) return;
+      reqBox.innerHTML = list.map((m) => `<label class="machine${m.free ? '' : ' off'}"><input type="checkbox" data-req-machine="${m.id}" ${m.free ? 'checked' : 'disabled'}>
+        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${m.free ? '' : `<small>${m.finished ? 'Done' : m.visitDate ? `On the visit of ${fmtDate(m.visitDate)}` : 'Work started'}</small>`}</label>`).join('');
+    }, 2);
+  };
+  form.elements.requestId?.addEventListener('change', pickRequest);
+  pickRequest();
   clientPicker($('[data-client]', form), { preset: client, onPick: pick });
   // A new system has no clients yet; say where they come from instead of an empty search.
   if (!(await get('/api/clients' + query({ active: true, page: 1 }))).total) {
@@ -448,9 +467,10 @@ async function bookPage(box, q, close) {
     e.preventDefault();
     const v = formValues(form);
     const body = mode === 'request'
-      ? { requestId: numberOf(v.requestId), visitDate: v.visitDate }
+      ? { requestId: numberOf(v.requestId), equipmentIds: $$('[data-req-machine]:checked', form).map((b) => Number(b.dataset.reqMachine)), visitDate: v.visitDate }
       : { clientId: client ? client.id : null, equipmentIds: $$('[data-machine]:checked', list).map((b) => Number(b.dataset.machine)), serviceType: v.serviceType, priority: v.priority, notes: v.notes, visitDate: v.visitDate };
     busy($('.btn.pri', form), async () => {
+      if (mode === 'request' && body.requestId && reqBox && !body.equipmentIds.length) refuse('machines', 'Pick at least one machine');
       const r = await post('/api/scheduler/visits', body);
       toast(`${r.requestNo} booked for ${fmtDate(v.visitDate)}. Assign the engineer in Staff Management`);
       const next = 'scheduler' + query({ view: 'day', date: v.visitDate });
@@ -471,7 +491,9 @@ async function visitPage(box, id) {
   const v = await get(`/api/scheduler/visits/${encodeURIComponent(id)}`);
   box.innerHTML = pageHead(`${esc(v.clientName)} ${visitBadge(v)}`, v.canCancel ? '<button class="btn" data-cancel>Cancel visit</button>' : '', `${esc(v.requestNo)} · visit on ${fmtDate(v.visitDate)}`) +
     (v.cancelledAt ? `<div class="note">Visit cancelled: ${esc(v.cancelReason)}</div>` : '') +
-    `<div class="split even"><div><h3>Visit</h3>${facts([['Client Name', v.clientName], ['Request ID', v.requestNo], ['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Machines', v.machines], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}</div>
+    `<div class="split even"><div><h3>Visit</h3>${facts([['Client Name', v.clientName], ['Request ID', v.requestNo], ['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}
+      <h3>Machines on this visit</h3>${table(['Modality', 'Serial no.', 'Make / model', 'Status'], (v.machineList || []).map((m) => `<tr><td>${modality(m.modality)}</td>
+        <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(makeModel(m) || '–')}</td><td>${itemBadge(m.itemStatus)}</td></tr>`))}</div>
     <div><h3>Reschedule</h3>${v.canChange ? `<form class="form" novalidate>
       ${field('visitDate', 'Visit date', input('visitDate', v.visitDate, `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital asked for' })}
       ${field('reason', 'Reason', textarea('reason', '', 'rows="2" maxlength="500"'), { wide: true })}
@@ -496,7 +518,7 @@ async function visitPage(box, id) {
 
 /** Assigning lives in Staff Management, never here; this only says where. */
 function engineerNote(v) {
-  if (!['NEW', 'SCHEDULED'].includes(v.status)) return '';
+  if (!v.canChange && !v.canAssign && !['BOOKED', 'MISSED'].includes(v.state)) return '';
   if (!v.engineer) {
     return `<div class="note amber">No engineer yet. ${v.canAssign ? `<a href="#staff-management?visit=${v.id}">Assign one in Staff Management</a>` : 'Admin or the Technical Manager assign one in Staff Management.'}</div>`;
   }

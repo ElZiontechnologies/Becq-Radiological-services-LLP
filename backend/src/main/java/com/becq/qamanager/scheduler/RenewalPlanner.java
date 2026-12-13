@@ -61,7 +61,15 @@ public class RenewalPlanner {
 				      AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
 				    ORDER BY r.id
 				    LIMIT 1) o ON TRUE
-				LEFT JOIN visit ov ON ov.request_id = o.id AND ov.cancelled_at IS NULL
+				-- The open visit this machine is on (a request can be split over several visits).
+				LEFT JOIN LATERAL (
+				    SELECT v.id, v.visit_date
+				    FROM visit_machine vm
+				    JOIN service_request_item vi ON vi.id = vm.request_item_id
+				    JOIN visit v ON v.id = vm.visit_id
+				    WHERE vm.open AND vi.request_id = o.id AND vi.equipment_id = e.id
+				    ORDER BY v.visit_date, v.id
+				    LIMIT 1) ov ON TRUE
 				-- The ULR number of the machine's last QA report.
 				LEFT JOIN LATERAL (
 				    SELECT i.ulr_no
