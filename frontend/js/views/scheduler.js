@@ -359,7 +359,8 @@ async function bookPage(box, q, close) {
   const wanted = id('request');
   const o = await get('/api/scheduler/options' + query({ requestId: wanted }));
   const waiting = Object.fromEntries(o.requests.map((r) => [' ' + r.id, `${r.requestNo} · ${r.clientName}, ${r.clientCity} · ${plural(r.machines, 'machine')}${r.priority === 'URGENT' ? ' · URGENT' : ''}`]));
-  let mode = wanted ? 'request' : 'new';
+  // A Technical Manager can't raise a request (Service's rule), so books waiting requests only.
+  let mode = wanted || !o.canRequest ? 'request' : 'new';
   let client = null;
   if (mode === 'new' && id('client')) {
     client = await get(`/api/clients/${id('client')}`);
@@ -368,11 +369,11 @@ async function bookPage(box, q, close) {
   const machineWanted = Number(id('equipment')) || null;
 
   box.innerHTML = '<h3 class="sch-dialog-title">Schedule visit</h3>' +
-    (wanted && !waiting[' ' + wanted] ? '<div class="note amber">This request is not waiting for a visit. Choose another or book a new visit.</div>' : '') +
-    `<div class="toggle sch-mode">
+    (wanted && !waiting[' ' + wanted] ? `<div class="note amber">This request is not waiting for a visit. ${o.canRequest ? 'Choose another or book a new visit.' : 'Choose another.'}</div>` : '') +
+    (o.canRequest ? `<div class="toggle sch-mode">
       <a href="#" data-mode="new">New visit</a>
-      <a href="#" data-mode="request">Waiting requests (${o.requests.length})</a></div>
-    <form class="form crm-form" novalidate>
+      <a href="#" data-mode="request">Waiting requests (${o.requests.length})</a></div>` : '') +
+    `<form class="form crm-form" novalidate>
       <div class="wide" data-part="new">
         ${field('clientId', 'Client Name', '<div data-client></div>', { wide: true, required: true })}
         <div class="f wide" data-field="items"><label>Machines <i>*</i></label><div data-machines></div><div class="err" role="alert"></div></div>
@@ -382,7 +383,7 @@ async function bookPage(box, q, close) {
       </div>
       <div class="wide" data-part="request">
         ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true })
-          : empty('No request is waiting for a visit. Book a new visit instead')}
+          : empty(o.canRequest ? 'No request is waiting for a visit. Book a new visit instead' : 'No request is waiting for a visit')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
       <div class="form-actions"><button type="button" class="btn" data-close>Close</button><button class="btn pri">Book visit</button></div></form>`;

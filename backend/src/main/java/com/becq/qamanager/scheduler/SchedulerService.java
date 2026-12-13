@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
@@ -19,6 +20,7 @@ import com.becq.qamanager.crm.service.ServiceRequestForm;
 import com.becq.qamanager.crm.service.ServiceRequestService;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -187,10 +189,14 @@ public class SchedulerService {
 			.optional();
 	}
 
-	/** Requests that are still waiting for a visit, for the booking form. */
+	/**
+	 * Requests that are still waiting for a visit, for the booking form, and whether the user may raise a new request
+	 * (the Service module's rule): a Technical Manager books waiting requests only.
+	 */
 	public Map<String, Object> options(Long requestId, SessionUser user) {
 		SchedulerAccess.requireBook(user);
 		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("canRequest", Access.has(user, Access.REQUEST_EDIT));
 		// A linked request is listed even when there are more waiting requests than the limit.
 		result.put("requests", jdbc.sql("""
 				SELECT r.id, r.request_no AS "requestNo", r.priority, c.id AS "clientId", c.name AS "clientName",
@@ -245,6 +251,11 @@ public class SchedulerService {
 				.orElseThrow(() -> ApiException.conflict("requestId", "This request is not waiting for a visit"));
 		}
 		else {
+			// SC-21: a new visit raises a request, which the Service module allows only to its own roles.
+			if (!Access.has(user, Access.REQUEST_EDIT)) {
+				throw new ApiException(HttpStatus.FORBIDDEN,
+						"Your role can't raise a request. Book a waiting request instead", "requestId");
+			}
 			Map<String, Object> created = createRequest(form, user);
 			requestId = ((Number) created.get("id")).longValue();
 			requestNo = (String) created.get("requestNo");

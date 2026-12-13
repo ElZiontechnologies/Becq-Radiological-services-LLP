@@ -32,8 +32,8 @@ All under `/api/scheduler`, all need a session. Errors are `{"error", "field"?}`
 | `GET /visits/{id}` | same | One visit with its history, `canChange`, `canAssign` |
 | `GET /history?q` | same | Every visit, newest first |
 | `GET /requests/{requestId}/visit` | anyone signed in | `{"visit": {...}}` or `{"visit": null}`. For Service, Client Dashboard, QA & Reports |
-| `GET /options?requestId` | ADMIN, TM, ACCOUNTS | Requests waiting for a visit |
-| `POST /visits` | ADMIN, TM, ACCOUNTS | Book: `{requestId, visitDate}` or `{clientId, equipmentIds, serviceType, priority, notes, visitDate}` |
+| `GET /options?requestId` | ADMIN, TM, ACCOUNTS | Requests waiting for a visit, and `canRequest`: whether the user may raise a new request |
+| `POST /visits` | ADMIN, TM, ACCOUNTS | Book: `{requestId, visitDate}` or `{clientId, equipmentIds, serviceType, priority, notes, visitDate}`. The second raises a request, so only the roles Service allows to do that (`Access.REQUEST_EDIT`: ADMIN, ACCOUNTS); a TM books waiting requests |
 | `PUT /visits/{id}` | ADMIN, TM, ACCOUNTS | Move: `{visitDate, version, reason, acknowledge}` |
 | `POST /visits/{id}/cancel` | ADMIN, TM, ACCOUNTS | Cancel: `{version, reason}`. History rows carry `canCancel`, `cancelledAt`, `cancelReason` |
 | `GET /engineers` | ADMIN, TM | Active engineers, for Staff Management's assign form |

@@ -581,6 +581,23 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void aTechnicalManagerBooksWaitingRequestsOnly() {
+		// SC-21: raising a request is the Service module's rule (Admin, Accounts), so a new visit is refused up front.
+		jdbc.sql("UPDATE app_user SET role = 'TECHNICAL_MANAGER' WHERE id = :id").param("id", viewer.id()).update();
+		SessionUser manager = new SessionUser(viewer.id(), "viewer", "viewer", "TECHNICAL_MANAGER");
+		assertThat(scheduler.options(null, manager)).containsEntry("canRequest", false);
+		assertThat(scheduler.options(null, accounts)).containsEntry("canRequest", true);
+
+		ApiException refusal = refused(() -> scheduler.book(
+				new BookingForm(null, client, List.of(machine(client, "CF-9", null)), "QA_TEST", null, null, DAY), manager));
+		assertThat(refusal.status().value()).isEqualTo(403);
+		assertThat(refusal.getMessage()).contains("waiting request");
+		assertThat(items(scheduler.all(null, admin))).isEmpty();
+
+		assertThat(scheduler.book(booking(DAY), manager)).containsEntry("requestId", request);
+	}
+
+	@Test
 	void onlyRequestsWithoutAVisitAreOffered() {
 		assertThat((List<?>) scheduler.options(request, accounts).get("requests")).hasSize(1);
 		book();
