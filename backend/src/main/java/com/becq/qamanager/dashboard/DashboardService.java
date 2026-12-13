@@ -154,8 +154,9 @@ public class DashboardService {
 				.query(JsonRow.MAPPER).list());
 			if (own) {
 				result.put("completedQa", jdbc.sql("""
-						SELECT count(*) FROM service_request_item i JOIN visit v ON v.request_id = i.request_id
-						WHERE v.cancelled_at IS NULL AND v.engineer_id = :own AND i.service_type = 'QA_TEST'
+						SELECT count(*) FROM service_request_item i
+						JOIN visit_machine vm ON vm.request_item_id = i.id AND vm.open JOIN visit v ON v.id = vm.visit_id
+						WHERE v.engineer_id = :own AND i.service_type = 'QA_TEST'
 						  AND i.item_status = 'REPORT_ISSUED' AND i.report_date BETWEEN :from AND :to
 						""").param("own", user.id()).param("from", from).param("to", to).query(Long.class).single());
 			}
@@ -242,7 +243,11 @@ public class DashboardService {
 				""" + SharedSql.STUCK + """
 				       AS stuck
 				FROM service_request r JOIN client c ON c.id = r.client_id
-				LEFT JOIN visit v ON v.request_id = r.id AND v.cancelled_at IS NULL
+				-- The request's first open visit (the engineer's own first, for an engineer).
+				LEFT JOIN LATERAL (
+				    SELECT ov.visit_date, ov.engineer_id FROM visit ov
+				    WHERE ov.request_id = r.id AND ov.cancelled_at IS NULL AND (:own = 0 OR ov.engineer_id = :own)
+				    ORDER BY ov.visit_date, ov.id LIMIT 1) v ON TRUE
 				WHERE (:own = 0 OR v.engineer_id = :own) AND r.status IN
 				""" + SharedSql.OPEN_STATUSES + """
 				ORDER BY stuck DESC, (r.priority = 'URGENT') DESC, r.request_date, r.id LIMIT 10
@@ -252,16 +257,18 @@ public class DashboardService {
 	private Map<String, Object> assignedQa(long own) {
 		return Map.of(
 			"count", jdbc.sql("""
-					SELECT count(*) FROM service_request_item i JOIN visit v ON v.request_id = i.request_id
-					WHERE v.cancelled_at IS NULL AND v.engineer_id = :own AND i.service_type = 'QA_TEST'
+					SELECT count(*) FROM service_request_item i
+					JOIN visit_machine vm ON vm.request_item_id = i.id AND vm.open JOIN visit v ON v.id = vm.visit_id
+					WHERE v.engineer_id = :own AND i.service_type = 'QA_TEST'
 					  AND i.item_status IN ('PENDING', 'IN_PROGRESS')
 					""").param("own", own).query(Long.class).single(),
 			"items", jdbc.sql("""
 					SELECT r.id, r.request_no AS "requestNo", c.name AS "clientName", e.serial_no AS "serialNo",
 					       e.modality, i.item_status AS status, v.visit_date AS date
 					FROM visit v JOIN service_request r ON r.id = v.request_id JOIN client c ON c.id = r.client_id
-					JOIN service_request_item i ON i.request_id = r.id JOIN equipment e ON e.id = i.equipment_id
-					WHERE v.cancelled_at IS NULL AND v.engineer_id = :own AND i.service_type = 'QA_TEST'
+					JOIN visit_machine vm ON vm.visit_id = v.id AND vm.open
+					JOIN service_request_item i ON i.id = vm.request_item_id JOIN equipment e ON e.id = i.equipment_id
+					WHERE v.engineer_id = :own AND i.service_type = 'QA_TEST'
 					  AND i.item_status IN ('PENDING', 'IN_PROGRESS')
 					ORDER BY v.visit_date, r.id, i.id LIMIT 8
 					""").param("own", own).query(JsonRow.MAPPER).list());

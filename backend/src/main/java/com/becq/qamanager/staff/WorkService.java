@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -31,6 +32,13 @@ public class WorkService {
 			"CLIENT_FOLLOW_UP", "OTHER");
 	static final Set<String> PRIORITIES = Set.of("NORMAL", "HIGH", "URGENT");
 	private static final String PHOTO_OWNER = "work_task";
+	/**
+	 * A visit task (made by the Scheduler) whose visit or service request was called off before the work was done. It
+	 * is left out of every list and count, and can't be started or completed. Needs the task as "t".
+	 */
+	private static final String CALLED_OFF = " (t.visit_id IS NOT NULL AND t.status <> 'DONE' AND EXISTS ("
+			+ "SELECT 1 FROM visit cv JOIN service_request cr ON cr.id = cv.request_id"
+			+ " WHERE cv.id = t.visit_id AND (cv.cancelled_at IS NOT NULL OR cr.status = 'CANCELLED'))) ";
 
 	public record TaskForm(String title, String type, String priority, Long clientId, Long requestId, Long assigneeId,
 			LocalDate dueDate, String notes) {
@@ -65,8 +73,8 @@ public class WorkService {
 	/** All work, for managers. */
 	public List<Map<String, Object>> list(SessionUser me, String status, Long assigneeId) {
 		StaffService.requireManager(me);
-		return jdbc.sql(SELECT + """
-				WHERE (CAST(:status AS text) IS NULL OR t.status = :status)
+		return jdbc.sql(SELECT + "WHERE NOT" + CALLED_OFF + """
+				  AND (CAST(:status AS text) IS NULL OR t.status = :status)
 				  AND (CAST(:assignee AS bigint) IS NULL OR t.assignee_id = :assignee)
 				ORDER BY (t.status = 'DONE'), t.due_date NULLS LAST, t.id DESC LIMIT 500""")
 			.param("status", status)
@@ -81,8 +89,8 @@ public class WorkService {
 		if (staffId == null) {
 			return Map.of("linked", false, "items", List.of(), "visits", visits(me));
 		}
-		List<Map<String, Object>> items = jdbc.sql(SELECT + """
-				WHERE t.assignee_id = :staff AND (t.status <> 'DONE' OR t.completed_at > now() - INTERVAL '30 days')
+		List<Map<String, Object>> items = jdbc.sql(SELECT + "WHERE NOT" + CALLED_OFF + """
+				  AND t.assignee_id = :staff AND (t.status <> 'DONE' OR t.completed_at > now() - INTERVAL '30 days')
 				ORDER BY (t.status = 'DONE'), t.due_date NULLS LAST, t.id DESC""")
 			.param("staff", staffId)
 			.query(JsonRow.MAPPER)
@@ -96,7 +104,8 @@ public class WorkService {
 				SELECT v.id, v.visit_date AS "visitDate", r.id AS "requestId", r.request_no AS "requestNo", r.status,
 				       c.name AS "clientName", c.city
 				FROM visit v JOIN service_request r ON r.id = v.request_id JOIN client c ON c.id = r.client_id
-				WHERE v.engineer_id = :me AND v.cancelled_at IS NULL AND v.visit_date >= CURRENT_DATE - 1
+				WHERE v.engineer_id = :me AND v.cancelled_at IS NULL AND r.status <> 'CANCELLED'
+				  AND v.visit_date >= CURRENT_DATE - 1
 				ORDER BY v.visit_date, r.request_no LIMIT 50""")
 			.param("me", me.id())
 			.query(JsonRow.MAPPER)
@@ -105,7 +114,8 @@ public class WorkService {
 
 	/** Work assigned to the signed-in user and not started yet: the number shown beside Staff Management. */
 	public long newWorkCount(SessionUser me) {
-		return jdbc.sql("SELECT count(*) FROM work_task t JOIN staff s ON s.id = t.assignee_id WHERE s.user_id = :me AND t.status = 'OPEN'")
+		return jdbc.sql("SELECT count(*) FROM work_task t JOIN staff s ON s.id = t.assignee_id WHERE s.user_id = :me AND t.status = 'OPEN'"
+				+ " AND NOT" + CALLED_OFF)
 			.param("me", me.id())
 			.query(Long.class)
 			.single();
@@ -128,7 +138,12 @@ public class WorkService {
 	@Transactional
 	public void update(long id, TaskForm f, SessionUser me) {
 		StaffService.requireManager(me);
-		task(id);
+		Map<String, Object> t = task(id);
+		if (t.get("visitId") != null && (!Objects.equals(f.assigneeId(), longOf(t.get("assigneeId")))
+				|| !Objects.equals(f.dueDate() == null ? null : f.dueDate().toString(), t.get("dueDate")))) {
+			throw ApiException.conflict(null,
+					"This work comes from a Scheduler visit. Change its engineer or date in the Scheduler");
+		}
 		int changed = bind(jdbc.sql("""
 				UPDATE work_task SET title = :title, type = :type, priority = :priority, client_id = :clientId,
 				       request_id = :requestId, assignee_id = :assigneeId, due_date = :dueDate, notes = :notes,
@@ -147,13 +162,17 @@ public class WorkService {
 		if ("DONE".equals(t.get("status"))) {
 			throw ApiException.conflict(null, "Completed work is kept as a record and can't be deleted");
 		}
+		// The Scheduler keeps a link to its visit's task; the task goes when the visit is cancelled there.
+		if (t.get("visitId") != null) {
+			throw ApiException.conflict(null, "This work comes from a Scheduler visit. Cancel the visit in the Scheduler");
+		}
 		jdbc.sql("DELETE FROM work_task WHERE id = :id").param("id", id).update();
 		activity.record(me, "Deleted work \"" + t.get("title") + "\"");
 	}
 
 	@Transactional
 	public void start(long id, SessionUser me) {
-		requireAssignee(id, me);
+		requireLive(requireAssignee(id, me));
 		int changed = jdbc.sql("UPDATE work_task SET status = 'IN_PROGRESS', started_at = now(), updated_at = now() WHERE id = :id AND status = 'OPEN'")
 			.param("id", id)
 			.update();
@@ -170,6 +189,7 @@ public class WorkService {
 		if ("DONE".equals(t.get("status"))) {
 			throw ApiException.conflict(null, "This work is already completed");
 		}
+		requireLive(t);
 		if (photo == null || photo.isEmpty()) {
 			throw ApiException.invalid("photo", "Take or choose a photo of the completed work");
 		}
@@ -285,7 +305,8 @@ public class WorkService {
 				       count(*) FILTER (WHERE t.status = 'DONE' AND t.due_date IS NOT NULL) AS "doneWithDue",
 				       count(*) FILTER (WHERE t.status = 'DONE' AND t.due_date IS NOT NULL
 				                        AND (t.completed_at AT TIME ZONE 'Asia/Kolkata')::date <= t.due_date) AS "onTime"
-				FROM staff s LEFT JOIN work_task t ON t.assignee_id = s.id
+				FROM staff s LEFT JOIN work_task t ON t.assignee_id = s.id AND NOT""" + CALLED_OFF + """
+
 				WHERE s.active
 				GROUP BY s.id ORDER BY s.name""")
 			.query(JsonRow.MAPPER)
@@ -305,8 +326,19 @@ public class WorkService {
 		return t;
 	}
 
+	private static void requireLive(Map<String, Object> task) {
+		if (Boolean.TRUE.equals(task.get("calledOff"))) {
+			throw ApiException.conflict(null, "This visit was cancelled, so there is no work to do");
+		}
+	}
+
+	private static Long longOf(Object value) {
+		return value == null ? null : ((Number) value).longValue();
+	}
+
 	private Map<String, Object> task(long id) {
-		return jdbc.sql("SELECT id, title, status, assignee_id AS \"assigneeId\" FROM work_task WHERE id = :id")
+		return jdbc.sql("SELECT t.id, t.title, t.status, t.assignee_id AS \"assigneeId\", t.visit_id AS \"visitId\","
+				+ " t.due_date AS \"dueDate\"," + CALLED_OFF + "AS \"calledOff\" FROM work_task t WHERE t.id = :id")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.optional()

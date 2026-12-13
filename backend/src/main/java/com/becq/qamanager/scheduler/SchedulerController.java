@@ -74,12 +74,24 @@ public class SchedulerController {
 		return scheduler.cancel(id, form, user);
 	}
 
-	/** For other modules: {"visit": {...}} or {"visit": null} when no visit is booked for the request. */
+	/**
+	 * For other modules: {"visit": {...}, "visits": [...]}. "visit" is the first open visit, null when none is booked;
+	 * "visits" every open visit, earliest first (a request split over several days).
+	 */
 	@GetMapping("/requests/{requestId}/visit")
 	public Map<String, Object> visitOfRequest(@PathVariable long requestId, @AuthenticationPrincipal SessionUser user) {
+		List<Map<String, Object>> visits = scheduler.visitsOf(requestId, user);
 		Map<String, Object> result = new HashMap<>();
-		result.put("visit", scheduler.forRequest(requestId, user).orElse(null));
+		result.put("visit", visits.isEmpty() ? null : visits.getFirst());
+		result.put("visits", visits);
 		return result;
+	}
+
+	/** The request's machines, for picking which ones a visit covers. */
+	@GetMapping("/requests/{requestId}/machines")
+	public List<Map<String, Object>> machinesOfRequest(@PathVariable long requestId,
+			@AuthenticationPrincipal SessionUser user) {
+		return scheduler.requestMachines(requestId, user);
 	}
 
 	/** For Staff Management's assign form. */

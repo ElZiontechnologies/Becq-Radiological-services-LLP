@@ -81,9 +81,15 @@ class MachineReportsTest {
 					INSERT INTO service_request_item (request_id, equipment_id, service_type)
 					VALUES (:request, :machine, 'QA_TEST')""").param("request", request).param("machine", machine).update();
 		}
-		return jdbc.sql("""
+		long id = jdbc.sql("""
 				INSERT INTO visit (request_id, visit_date, engineer_id) VALUES (:request, CURRENT_DATE, :engineer)
 				RETURNING id""").param("request", request).param("engineer", assigned.id()).query(Long.class).single();
+		// The visit covers every machine of the request, as the Scheduler books it when none are picked.
+		jdbc.sql("""
+				INSERT INTO visit_machine (visit_id, request_item_id)
+				SELECT :visit, i.id FROM service_request_item i WHERE i.request_id = :request""")
+			.param("visit", id).param("request", request).update();
+		return id;
 	}
 
 	private int others;
@@ -200,6 +206,27 @@ class MachineReportsTest {
 		assertThat(service.get(engineer, r.id()).actions().submit()).isTrue();
 		assertThat(service.get(admin, r.id()).actions().submit()).isFalse();
 		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+	}
+
+	/** A request split over two days in the Scheduler: each machine belongs to its own day's visit and engineer. */
+	@Test
+	void onASplitRequestEachEngineerTestsOnlyTheirOwnDaysMachines() {
+		long request = jdbc.sql("SELECT request_id FROM visit WHERE id = :id").param("id", visit).query(Long.class).single();
+		long secondDay = jdbc.sql("""
+				INSERT INTO visit (request_id, visit_date, engineer_id) VALUES (:request, CURRENT_DATE + 1, :engineer)
+				RETURNING id""").param("request", request).param("engineer", engineer.id()).query(Long.class).single();
+		jdbc.sql("""
+				UPDATE visit_machine SET visit_id = :second
+				WHERE visit_id = :first AND request_item_id IN (
+				    SELECT id FROM service_request_item WHERE request_id = :request AND equipment_id = :machine)""")
+			.param("second", secondDay).param("first", visit).param("request", request).param("machine", otherCarm).update();
+
+		assertThat(service.assignedVisits(admin, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
+			.containsExactly(carm);
+		assertThat(service.assignedVisits(engineer, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
+			.containsExactly(otherCarm);
+		assertThatThrownBy(() -> service.create(admin, null, otherCarm)).isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThat(service.create(engineer, null, otherCarm).visitId()).isEqualTo(secondDay);
 	}
 
 	/** Reviewers return a test rather than change it: an unassigned administrator does not save it. */
