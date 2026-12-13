@@ -306,7 +306,7 @@ function group(items) {
 }
 
 /** A visit on the calendar; it opens the visit inside the Scheduler. */
-const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
+const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
 
 /**
  * The visit's state, worked out by the server from the request and its machines. A visit still ahead shows its
@@ -318,8 +318,7 @@ const STATE = {
 };
 const visitBadge = (v) => STATE[v.state] ? badge(...STATE[v.state])
   : v.engineer ? statusBadge('SCHEDULED') : badge('Engineer to assign', 'amber');
-const chipTone = (v) => v.state === 'MISSED' ? 'missed' : v.state === 'DONE' ? 'done'
-  : ['STARTED', 'PARTLY_DONE'].includes(v.state) ? 'started' : v.engineer ? '' : 'pending';
+const chipTone = (v) => ({ MISSED: 'missed', DONE: 'done', STARTED: 'started', PARTLY_DONE: 'partly' })[v.state] || (v.engineer ? '' : 'pending');
 
 /** Asks why, cancels the visit, then runs done. The request itself stays open for a new visit. */
 const cancelVisit = (v, done) => modal({
@@ -626,7 +625,7 @@ async function renewalsPage(box, q) {
  */
 const WORK = { NOT_STARTED: ['Not started', 'grey'], IN_PROGRESS: ['In progress', 'amber'], ON_HOLD: ['On hold', 'red'], COMPLETED: ['Completed', 'green'] };
 const workStatus = (v) => {
-  if (v.cancelledAt || !v.engineer) return '<span class="sub">–</span>';
+  if (v.cancelledAt || v.state === 'REQUEST_CANCELLED' || !v.engineer) return '<span class="sub">–</span>';
   const [label, tone] = WORK[v.workStatus || 'NOT_STARTED'] || [v.workStatus, 'grey'];
   return badge(label, tone);
 };
