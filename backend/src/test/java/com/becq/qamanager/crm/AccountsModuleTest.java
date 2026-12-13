@@ -13,6 +13,7 @@ import com.becq.qamanager.accounts.ProfileForm;
 import com.becq.qamanager.accounts.ReceiptForm;
 import com.becq.qamanager.accounts.ReportService;
 import com.becq.qamanager.accounts.SetupService;
+import com.becq.qamanager.accounts.SplitReceiptForm;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.OutstandingProvider;
 import com.becq.qamanager.crm.common.ApiException;
@@ -363,6 +364,50 @@ class AccountsModuleTest extends CrmIntegrationTest {
 			.containsExactly("RCT/26-27/0003");
 		assertThat(invoices.receipts(accounts)).extracting("receiptNo")
 			.containsExactly("RCT/26-27/0003", "RCT/26-27/0002", "RCT/26-27/0001");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void oneReceiptIsSpreadOverSeveralInvoicesOfAClientAndReversedWhole() {
+		long first = (long) issue(client, "10000").get("id"); // 11800
+		long second = (long) issue(client, "5000").get("id"); // 5900
+		long other = (long) issue(invoiceClient("Other Hospital"), "1000").get("id");
+		assertThat((List<Map<String, Object>>) invoice(first).get("openInvoices")).extracting("id").containsExactly(second);
+
+		var both = List.of(new SplitReceiptForm.Part(first, new BigDecimal("11800"), BigDecimal.ZERO),
+				new SplitReceiptForm.Part(second, new BigDecimal("4900"), new BigDecimal("100")));
+		// Over one invoice's balance, or across clients: nothing is saved.
+		assertThat(refused(() -> invoices.receiveSplit(split("UTR-SPLIT", List.of(both.get(0),
+				new SplitReceiptForm.Part(second, new BigDecimal("6000"), BigDecimal.ZERO))), accounts)).field())
+			.isEqualTo("amount-" + second);
+		assertThat(refused(() -> invoices.receiveSplit(split("UTR-SPLIT", List.of(both.get(0),
+				new SplitReceiptForm.Part(other, new BigDecimal("100"), BigDecimal.ZERO))), accounts)).field()).isEqualTo("parts");
+		assertThat(refused(() -> invoices.receiveSplit(split("UTR-SPLIT", both), engineer)).status().value()).isEqualTo(403);
+		assertThat(invoices.receipts(accounts)).isEmpty();
+
+		Map<String, Object> saved = invoices.receiveSplit(split("UTR-SPLIT", both), accounts);
+		assertThat(saved).containsEntry("receiptNo", "RCT/26-27/0001");
+		assertThat(invoice(first)).containsEntry("paymentStatus", "PAID");
+		assertThat((BigDecimal) invoice(second).get("balance")).isEqualByComparingTo("900");
+		assertThat((List<Map<String, Object>>) invoice(second).get("receipts")).singleElement()
+			.satisfies(r -> assertThat(r).containsEntry("receiptNo", "RCT/26-27/0001").containsEntry("alsoOn", invoice(first).get("invoiceNo")));
+		assertThat(invoices.receipts(accounts)).extracting("invoiceId").containsExactlyInAnyOrder(first, second);
+		// The same UTR is one payment: it can't be recorded again.
+		assertThat(refused(() -> invoices.receive(second, paid("900", "0", "UPI", "UTR-SPLIT"), accounts)).field()).isEqualTo("reference");
+
+		// Reversing it from either invoice takes back the whole payment.
+		long secondRow = ((Number) ((List<Map<String, Object>>) invoice(second).get("receipts")).getFirst().get("id")).longValue();
+		invoices.reverseReceipt(secondRow, "Cheque returned by the bank", accounts);
+		assertThat((BigDecimal) invoice(first).get("balance")).isEqualByComparingTo("11800");
+		assertThat((BigDecimal) invoice(second).get("balance")).isEqualByComparingTo("5900");
+		assertThat(refused(() -> invoices.reverseReceipt((long) saved.get("id"), "Cheque returned by the bank", accounts))
+			.status().value()).isEqualTo(409);
+		// The next receipt takes the next number.
+		assertThat(invoices.receive(second, paid("900", "0", "CASH", null), accounts)).containsEntry("receiptNo", "RCT/26-27/0002");
+	}
+
+	private static SplitReceiptForm split(String reference, List<SplitReceiptForm.Part> parts) {
+		return new SplitReceiptForm(TODAY, "UPI", reference, null, parts);
 	}
 
 	@Test

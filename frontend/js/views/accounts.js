@@ -743,7 +743,7 @@ const reversedMark = (r) => r.reversedAt ? ` ${badge('Reversed', 'grey')}<small>
 
 /** Money received and credit or debit notes against the invoice. */
 function drawerPayments(inv) {
-  return (inv.receipts.length ? table(['Receipt No', 'Date', 'Amount', 'TDS', 'Mode', 'Reference', 'By', ''], inv.receipts.map((r) => `<tr${r.reversedAt ? ' class="acc-reversed"' : ''}><td><b>${esc(r.receiptNo)}</b>${reversedMark(r)}</td><td>${fmtDate(r.receiptDate)}</td>
+  return (inv.receipts.length ? table(['Receipt No', 'Date', 'Amount', 'TDS', 'Mode', 'Reference', 'By', ''], inv.receipts.map((r) => `<tr${r.reversedAt ? ' class="acc-reversed"' : ''}><td><b>${esc(r.receiptNo)}</b>${r.alsoOn ? `<small>Also ${esc(r.alsoOn)}</small>` : ''}${reversedMark(r)}</td><td>${fmtDate(r.receiptDate)}</td>
       <td class="num">${rupees(r.amount)}</td><td class="num">${rupees(r.tds)}</td><td>${esc(MODES[r.mode] || r.mode)}</td><td>${esc(r.reference || '–')}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td><td>${esc(r.by || '–')}</td>
       <td>${inv.canReverse && !r.reversedAt ? `<button type="button" class="btn sm quiet" data-reverse="${r.id}">Reverse</button>` : ''}</td></tr>`))
     : empty('No money received yet')) +
@@ -860,17 +860,30 @@ function viewDocument(inv) {
 }
 
 function recordPayment(inv, done) {
+  // With other invoices of the client still owing, one payment can be spread over them: each gets its own amount and TDS.
+  const others = inv.openInvoices || [];
+  const name = (base, id) => others.length ? `${base}-${id}` : base;
+  const money = (base, value) => input(base, value, 'type="number" min="0" step="0.01"');
+  const part = (i) => `<div class="acc-split">${field(name('amount', i.id), `${i.invoiceNo} · ${rupees(i.balance)}`, money(name('amount', i.id), '0'))}
+      ${field(name('tds', i.id), 'TDS (₹)', money(name('tds', i.id), '0'))}</div>`;
   modal({
     title: `Record payment for ${inv.invoiceNo}`, submit: 'Save payment',
     body: `<p class="sub">Balance ${rupees(inv.balance)}. Amount + TDS can't be more than that.</p>
       ${field('receiptDate', 'Date received', input('receiptDate', today(), `type="date" max="${today()}" min="${inv.invoiceDate}"`), { required: true })}
-      ${field('amount', 'Amount received (₹)', input('amount', Number(inv.balance).toFixed(2), 'type="number" min="0" step="0.01"'), { required: true })}
-      ${field('tds', 'TDS deducted (₹)', input('tds', '0', 'type="number" min="0" step="0.01"'))}
+      ${field(name('amount', inv.id), 'Amount received (₹)', money(name('amount', inv.id), Number(inv.balance).toFixed(2)), { required: true })}
+      ${field(name('tds', inv.id), 'TDS deducted (₹)', money(name('tds', inv.id), '0'))}
+      ${others.length ? `<h4 class="acc-dr-h">Other unpaid invoices</h4>${others.map(part).join('')}` : ''}
       ${field('mode', 'Mode', select('mode', options(MODES, 'UPI')))}
       ${field('reference', 'UTR / cheque no.', input('reference', '', 'maxlength="120"'))}
       ${field('notes', 'Notes', input('notes', '', 'maxlength="500"'))}`,
     onSubmit: async (v) => {
-      const saved = await post(`/api/accounts/invoices/${inv.id}/receipts`, { ...v, amount: num(v.amount), tds: num(v.tds) || 0 });
+      const saved = others.length
+        ? await post('/api/accounts/receipts', {
+          receiptDate: v.receiptDate, mode: v.mode, reference: v.reference, notes: v.notes,
+          parts: [inv, ...others].map((i) => ({ invoiceId: i.id, amount: num(v[`amount-${i.id}`]) || 0, tds: num(v[`tds-${i.id}`]) || 0 }))
+            .filter((p) => p.amount + p.tds > 0)
+        })
+        : await post(`/api/accounts/invoices/${inv.id}/receipts`, { ...v, amount: num(v.amount), tds: num(v.tds) || 0 });
       toast(`Payment recorded: ${saved.receiptNo}`);
       done();
     }
@@ -907,7 +920,7 @@ function reverseAdvance(adjustment, done) {
 function reverseReceipt(receipt, done) {
   modal({
     title: `Reverse ${receipt.receiptNo}`, submit: 'Reverse receipt', danger: true,
-    body: `<p class="sub">${rupees(receipt.amount)}${Number(receipt.tds) ? ` + TDS ${rupees(receipt.tds)}` : ''} will no longer count as received. This can't be undone.</p>` + reasonField(500, 'Reason (at least 10 characters)'),
+    body: `<p class="sub">${rupees(receipt.amount)}${Number(receipt.tds) ? ` + TDS ${rupees(receipt.tds)}` : ''} will no longer count as received${receipt.alsoOn ? `, nor its parts on ${esc(receipt.alsoOn)}` : ''}. This can't be undone.</p>` + reasonField(500, 'Reason (at least 10 characters)'),
     onSubmit: async ({ reason }) => {
       requireReason(reason, 10);
       await post(`/api/accounts/receipts/${receipt.id}/reverse`, { reason });

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +54,11 @@ public class InvoiceService {
 	static final String MONEY_SQL = "  " + Books.SETTLED + " AS \"settled\", " + Books.CREDITS + " AS \"credits\", "
 			+ Books.DEBITS + " AS \"debits\", " + Books.ADVANCE_IN + " AS \"advanceIn\", " + Books.BALANCE + " AS \"balance\"\n";
 
+
+	/** A client's other issued invoices still owing, oldest first: what one payment can be spread over. */
+	private static final String OPEN_INVOICES = "SELECT i.id, i.invoice_no AS \"invoiceNo\", i.invoice_date AS \"invoiceDate\", "
+			+ Books.BALANCE + " AS balance FROM invoice i WHERE i.client_id = :client AND i.id <> :id AND i.status = 'ISSUED' AND "
+			+ Books.BALANCE + " > 0 ORDER BY i.invoice_date, i.id LIMIT 50";
 
 	private final JdbcClient jdbc;
 	private final SetupService setup;
@@ -132,7 +138,9 @@ public class InvoiceService {
 		invoice.put("receipts", jdbc.sql("""
 				SELECT rc.id, rc.receipt_no AS "receiptNo", rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
 				       rc.reversed_at AS "reversedAt", rc.reverse_reason AS "reverseReason", ru.full_name AS "reversedBy",
-				       u.full_name AS "by"
+				       u.full_name AS "by", (SELECT string_agg(o.invoice_no, ', ' ORDER BY o.invoice_no)
+				                            FROM receipt s JOIN invoice o ON o.id = s.invoice_id
+				                            WHERE s.receipt_no = rc.receipt_no AND s.id <> rc.id) AS "alsoOn"
 				FROM receipt rc LEFT JOIN app_user u ON u.id = rc.created_by
 				LEFT JOIN app_user ru ON ru.id = rc.reversed_by
 				WHERE rc.invoice_id = :id ORDER BY rc.receipt_date, rc.id""")
@@ -173,8 +181,14 @@ public class InvoiceService {
 		invoice.put("canReverse", manage);
 		invoice.put("canAdjustAdvance", manage && available.signum() > 0);
 		invoice.put("canEdit", manage && "DRAFT".equals(invoice.get("status")));
-		invoice.put("canReceive", manage && "ISSUED".equals(invoice.get("status"))
-				&& ((BigDecimal) invoice.get("balance")).signum() > 0);
+		boolean receive = manage && issued && balance.signum() > 0;
+		invoice.put("canReceive", receive);
+		// The client's other invoices still owing, which one payment can also be spread over.
+		invoice.put("openInvoices", receive ? jdbc.sql(OPEN_INVOICES)
+			.param("client", invoice.get("clientId"))
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list() : List.of());
 		invoice.put("canCancel", manage && "ISSUED".equals(invoice.get("status")));
 		return invoice;
 	}
@@ -577,60 +591,118 @@ public class InvoiceService {
 	}
 
 	private Map<String, Object> addReceipt(long invoiceId, LocalDate invoiceDate, ReceiptForm form, SessionUser user) {
+		var part = new SplitReceiptForm.Part(invoiceId, form.amount(), form.tds());
+		return record(new SplitReceiptForm(form.receiptDate(), form.mode(), form.reference(), form.notes(), List.of(part)),
+				false, user);
+	}
+
+	/**
+	 * FR-AC-04: one payment spread over several issued invoices of one client. It takes one receipt number; each invoice
+	 * gets its own row under it, and its part (amount + TDS) can't be more than that invoice's balance.
+	 */
+	@Transactional
+	public Map<String, Object> receiveSplit(SplitReceiptForm form, SessionUser user) {
+		AccountsAccess.requireManage(user);
+		return record(form, true, user);
+	}
+
+	/**
+	 * Records a receipt over one or more invoices. The invoices are locked in id order, so two receipts over the same
+	 * invoices wait for each other instead of deadlocking. With split, a part's errors name its invoice's fields
+	 * (amount-12, tds-12).
+	 */
+	private Map<String, Object> record(SplitReceiptForm form, boolean split, SessionUser user) {
+		List<SplitReceiptForm.Part> parts = form.parts() == null ? List.of() : form.parts();
+		if (parts.isEmpty() || parts.size() > 50) {
+			throw ApiException.invalid("parts", "Choose the invoices this payment is for");
+		}
+		if (parts.stream().anyMatch(part -> part == null || part.invoiceId() == null)
+				|| parts.stream().map(SplitReceiptForm.Part::invoiceId).distinct().count() < parts.size()) {
+			throw ApiException.invalid("parts", "Each invoice can appear once in a payment");
+		}
 		LocalDate date = form.receiptDate() == null ? today.date()
 				: Checks.date(form.receiptDate(), "receiptDate", "Receipt date");
 		if (date.isAfter(today.date())) {
 			throw ApiException.invalid("receiptDate", "Receipt date can't be in the future");
-		}
-		if (date.isBefore(invoiceDate)) {
-			throw ApiException.invalid("receiptDate", "Receipt date can't be before the invoice date");
-		}
-		BigDecimal amount = form.amount() == null ? BigDecimal.ZERO : form.amount();
-		BigDecimal tds = form.tds() == null ? BigDecimal.ZERO : form.tds();
-		if (amount.signum() < 0 || amount.scale() > 2) {
-			throw ApiException.invalid("amount", "Enter the amount received in rupees");
-		}
-		if (tds.signum() < 0 || tds.scale() > 2) {
-			throw ApiException.invalid("tds", "Enter the TDS in rupees");
-		}
-		if (amount.add(tds).signum() <= 0) {
-			throw ApiException.invalid("amount", "Enter the amount received");
 		}
 		String mode = Checks.oneOf(MODES, form.mode(), "mode", "Payment mode");
 		String reference = Checks.text(form.reference(), 120, "reference", "Reference");
 		if (reference == null && !"CASH".equals(mode)) {
 			throw ApiException.invalid("reference", "Enter the UTR, transaction or cheque number");
 		}
-		if (reference != null && !"CASH".equals(mode)) {
-			refuseRepeatedReference(invoiceId, mode, reference);
+		String notes = Checks.text(form.notes(), 500, "notes", "Notes");
+		Long clientId = null;
+		for (var part : parts.stream().sorted(Comparator.comparing(SplitReceiptForm.Part::invoiceId)).toList()) {
+			Map<String, Object> row = lock(part.invoiceId());
+			if (split && !"ISSUED".equals(row.get("status"))) {
+				throw ApiException.conflict(null, "Money can be received only against an issued invoice");
+			}
+			if (date.isBefore((LocalDate) row.get("invoice_date"))) {
+				throw ApiException.invalid("receiptDate", split ? "Receipt date can't be before the date of " + row.get("invoice_no")
+						: "Receipt date can't be before the invoice date");
+			}
+			long client = jdbc.sql("SELECT client_id FROM invoice WHERE id = :id").param("id", part.invoiceId())
+				.query(Long.class).single();
+			if (clientId != null && clientId != client) {
+				throw ApiException.invalid("parts", "One payment can only be for invoices of the same client");
+			}
+			clientId = client;
 		}
-		BigDecimal balance = jdbc.sql("SELECT " + Books.BALANCE + " FROM invoice i WHERE i.id = :id")
-			.param("id", invoiceId)
-			.query(BigDecimal.class)
-			.single();
-		if (amount.add(tds).compareTo(balance) > 0) {
-			throw ApiException.invalid("amount", "Amount + TDS (₹" + amount.add(tds).toPlainString()
-					+ ") is more than the balance ₹" + balance.toPlainString());
+		if (reference != null && !"CASH".equals(mode)) {
+			refuseRepeatedReference(parts.getFirst().invoiceId(), mode, reference);
+		}
+		List<BigDecimal[]> amounts = new ArrayList<>();
+		for (var part : parts) {
+			String suffix = split ? "-" + part.invoiceId() : "";
+			BigDecimal amount = part.amount() == null ? BigDecimal.ZERO : part.amount();
+			BigDecimal tds = part.tds() == null ? BigDecimal.ZERO : part.tds();
+			if (amount.signum() < 0 || amount.scale() > 2) {
+				throw ApiException.invalid("amount" + suffix, "Enter the amount received in rupees");
+			}
+			if (tds.signum() < 0 || tds.scale() > 2) {
+				throw ApiException.invalid("tds" + suffix, "Enter the TDS in rupees");
+			}
+			if (amount.add(tds).signum() <= 0) {
+				throw ApiException.invalid("amount" + suffix, "Enter the amount received");
+			}
+			BigDecimal balance = jdbc.sql("SELECT " + Books.BALANCE + " FROM invoice i WHERE i.id = :id")
+				.param("id", part.invoiceId())
+				.query(BigDecimal.class)
+				.single();
+			if (amount.add(tds).compareTo(balance) > 0) {
+				throw ApiException.invalid("amount" + suffix, "Amount + TDS (₹" + amount.add(tds).toPlainString()
+						+ ") is more than the balance ₹" + balance.toPlainString());
+			}
+			amounts.add(new BigDecimal[] { amount, tds });
 		}
 		String number = books.nextNumber(RECEIPT, RECEIPT_PREFIX, date);
-		long id = jdbc.sql("""
-				INSERT INTO receipt (receipt_no, invoice_id, receipt_date, amount, tds, mode, reference, notes, created_by)
-				VALUES (:no, :invoiceId, :date, :amount, :tds, :mode, :reference, :notes, :userId)
-				RETURNING id""")
-			.param("no", number)
-			.param("invoiceId", invoiceId)
-			.param("date", date)
-			.param("amount", amount)
-			.param("tds", tds)
-			.param("mode", mode)
-			.param("reference", reference, Types.VARCHAR)
-			.param("notes", Checks.text(form.notes(), 500, "notes", "Notes"), Types.VARCHAR)
-			.param("userId", user.id())
-			.query(Long.class)
-			.single();
-		audit.record(user, "CREATE", RECEIPT, id,
-				Map.of("receiptNo", number, "invoiceId", invoiceId, "amount", amount.toPlainString(), "tds", tds.toPlainString()));
-		return Map.of("id", id, "receiptNo", number);
+		long firstId = 0;
+		for (int i = 0; i < parts.size(); i++) {
+			long invoiceId = parts.get(i).invoiceId();
+			BigDecimal amount = amounts.get(i)[0];
+			BigDecimal tds = amounts.get(i)[1];
+			long id = jdbc.sql("""
+					INSERT INTO receipt (receipt_no, invoice_id, receipt_date, amount, tds, mode, reference, notes, created_by)
+					VALUES (:no, :invoiceId, :date, :amount, :tds, :mode, :reference, :notes, :userId)
+					RETURNING id""")
+				.param("no", number)
+				.param("invoiceId", invoiceId)
+				.param("date", date)
+				.param("amount", amount)
+				.param("tds", tds)
+				.param("mode", mode)
+				.param("reference", reference, Types.VARCHAR)
+				.param("notes", notes, Types.VARCHAR)
+				.param("userId", user.id())
+				.query(Long.class)
+				.single();
+			if (i == 0) {
+				firstId = id;
+			}
+			audit.record(user, "CREATE", RECEIPT, id,
+					Map.of("receiptNo", number, "invoiceId", invoiceId, "amount", amount.toPlainString(), "tds", tds.toPlainString()));
+		}
+		return Map.of("id", firstId, "receiptNo", number);
 	}
 
 	/**
@@ -648,26 +720,37 @@ public class InvoiceService {
 			.query(JsonRow.MAPPER)
 			.optional()
 			.orElseThrow(() -> ApiException.notFound("Receipt not found"));
+		String number = (String) receipt.get("receiptNo");
 		long invoiceId = ((Number) receipt.get("invoiceId")).longValue();
-		// The invoice first, as receiving does, then the receipt: the balance can't change underneath.
-		lock(invoiceId);
-		boolean reversed = jdbc.sql("SELECT reversed_at IS NOT NULL FROM receipt WHERE id = :id FOR UPDATE")
-			.param("id", id)
-			.query(Boolean.class)
-			.single();
-		if (reversed) {
+		// A receipt spread over several invoices is one payment: all its parts are reversed together. The invoices
+		// first, in id order as receiving does, then the receipt rows: no balance can change underneath.
+		List<Long> invoiceIds = jdbc.sql("SELECT invoice_id FROM receipt WHERE receipt_no = :no ORDER BY invoice_id")
+			.param("no", number)
+			.query(Long.class)
+			.list();
+		invoiceIds.forEach(this::lock);
+		List<Map<String, Object>> rows = jdbc.sql("""
+				SELECT id, invoice_id AS "invoiceId", reversed_at IS NOT NULL AS reversed
+				FROM receipt WHERE receipt_no = :no ORDER BY id FOR UPDATE""")
+			.param("no", number)
+			.query(JsonRow.MAPPER)
+			.list();
+		if (rows.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("reversed")))) {
 			throw ApiException.conflict(null, "This receipt is already reversed");
 		}
 		String reason = Checks.reason(rawReason, 10, 500);
-		jdbc.sql("UPDATE receipt SET reversed_at = now(), reversed_by = :userId, reverse_reason = :reason WHERE id = :id")
+		jdbc.sql("UPDATE receipt SET reversed_at = now(), reversed_by = :userId, reverse_reason = :reason WHERE receipt_no = :no")
 			.param("userId", user.id())
 			.param("reason", reason)
-			.param("id", id)
+			.param("no", number)
 			.update();
-		books.requireMovedAdvanceStillHeld(invoiceId, "reversing this receipt");
-		audit.record(user, "REVERSE", RECEIPT, id,
-				Map.of("receiptNo", receipt.get("receiptNo"), "invoiceId", invoiceId, "reason", reason));
-		return Map.of("id", id, "receiptNo", receipt.get("receiptNo"), "invoiceId", invoiceId);
+		for (var row : rows) {
+			long rowInvoice = ((Number) row.get("invoiceId")).longValue();
+			books.requireMovedAdvanceStillHeld(rowInvoice, "reversing this receipt");
+			audit.record(user, "REVERSE", RECEIPT, ((Number) row.get("id")).longValue(),
+					Map.of("receiptNo", number, "invoiceId", rowInvoice, "reason", reason));
+		}
+		return Map.of("id", id, "receiptNo", number, "invoiceId", invoiceId);
 	}
 
 	/**
