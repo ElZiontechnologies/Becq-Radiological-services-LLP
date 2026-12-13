@@ -331,3 +331,6 @@
 
 .acc-sw-bankbox a, .note a, .acc-dr-rows a { color: var(--brand-blue); }
 .acc-reversed td.num { text-decoration: line-through; color: var(--text-2); }
+
+/* One payment spread over several invoices: each invoice's amount and TDS side by side. */
+.acc-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }

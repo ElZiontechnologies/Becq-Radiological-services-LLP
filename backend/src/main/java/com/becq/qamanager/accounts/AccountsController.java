@@ -143,6 +143,11 @@ public class AccountsController {
 		return invoices.receive(id, form, user);
 	}
 
+	@PostMapping("/receipts")
+	public Map<String, Object> receiveSplit(@RequestBody SplitReceiptForm form, @AuthenticationPrincipal SessionUser user) {
+		return invoices.receiveSplit(form, user);
+	}
+
 	@PostMapping("/receipts/{id}/reverse")
 	public Map<String, Object> reverseReceipt(@PathVariable long id, @RequestBody CancelBody body,
 			@AuthenticationPrincipal SessionUser user) {

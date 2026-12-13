@@ -8,6 +8,9 @@ import java.util.Map;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.compliance.aerb.AuthorisationService;
+import com.becq.qamanager.compliance.common.ComplianceAccess;
+import com.becq.qamanager.compliance.instruments.Calibrations;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.CrmLookupService;
 import com.becq.qamanager.crm.common.JsonRow;
@@ -30,6 +33,8 @@ public class DashboardService {
 	private static final Set<String> OPERATIONS = Set.of("ADMIN", "TECHNICAL_MANAGER", "VIEWER");
 	private static final Set<String> TEAM = Set.of("ADMIN", "TECHNICAL_MANAGER");
 	private static final Set<String> COMPLIANCE = Set.of("ADMIN", "QUALITY_MANAGER");
+	/** FR-DB-01's default window, for staff certificates; instruments and licences keep their module's own. */
+	private static final int STAFF_ALERT_DAYS = 30;
 	private static final Set<String> QA_BUCKETS = Set.of("VALID", "DUE_SOON", "OVERDUE", "NO_QA");
 	private static final int DETAIL_SIZE = 12;
 	private static final String EQUIPMENT = """
@@ -101,8 +106,10 @@ public class DashboardService {
 			result.put("visitCounts", visitCounts(engineerId, today));
 			if (own) {
 				result.put("assignedQa", assignedQa(engineerId));
+				result.put("returnedReports", returnedReports(engineerId));
 			}
 			else {
+				result.put("reviews", reviews());
 				result.put("failedQa", failedQa());
 				result.put("activeQa", count("""
 						SELECT count(*) FROM service_request_item i JOIN service_request r ON r.id = i.request_id
@@ -112,6 +119,13 @@ public class DashboardService {
 		}
 		if (Access.has(user, COMPLIANCE)) {
 			result.put("compliance", compliance());
+		}
+		// Each kind goes to those who may open its page: instruments and licences follow Compliance, staff
+		// certificates follow Staff Management (managers).
+		boolean compliancePages = Access.has(user, ComplianceAccess.READ);
+		boolean staffPages = Access.has(user, TEAM);
+		if (compliancePages || staffPages) {
+			result.put("expiries", expiries(today, compliancePages, staffPages));
 		}
 		if (Access.has(user, Access.MONEY_READ)) {
 			result.put("finance", finance.current(user));
@@ -274,6 +288,34 @@ public class DashboardService {
 					""").param("own", own).query(JsonRow.MAPPER).list());
 	}
 
+	/** The engineer's own QA reports sent back by the reviewer, newest first, with the reviewer's note. */
+	private Map<String, Object> returnedReports(long own) {
+		String mine = """
+				FROM qa_report q LEFT JOIN visit v ON v.id = q.visit_id
+				WHERE q.status = 'RETURNED' AND (q.submitted_by = :own OR v.engineer_id = :own)
+				""";
+		return Map.of(
+			"count", jdbc.sql("SELECT count(*) " + mine).param("own", own).query(Long.class).single(),
+			"items", jdbc.sql("""
+					SELECT q.id, q.qa_no AS "qaNo", q.customer_name AS "clientName", q.serial_no AS "serialNo",
+					       q.review_note AS note, CAST(q.updated_at AS date) AS day
+					""" + mine + " ORDER BY q.updated_at DESC, q.id DESC LIMIT 8").param("own", own)
+				.query(JsonRow.MAPPER).list());
+	}
+
+	/** QA reports submitted and waiting for a reviewer, oldest first, and those returned to their tester. */
+	private Map<String, Object> reviews() {
+		return Map.of(
+			"pending", count("SELECT count(*) FROM qa_report WHERE status = 'SUBMITTED'"),
+			"returned", count("SELECT count(*) FROM qa_report WHERE status = 'RETURNED'"),
+			"items", jdbc.sql("""
+					SELECT id, qa_no AS "qaNo", modality, customer_name AS "clientName", serial_no AS "serialNo",
+					       CAST(submitted_at AS date) AS day
+					FROM qa_report WHERE status = 'SUBMITTED'
+					ORDER BY submitted_at NULLS FIRST, id LIMIT 8
+					""").query(JsonRow.MAPPER).list());
+	}
+
 	private Map<String, Object> failedQa() {
 		List<Map<String, Object>> rows = jdbc.sql("""
 				WITH latest AS (
@@ -305,6 +347,45 @@ public class DashboardService {
 				WHERE c.active AND c.nabh_status <> 'NOT_ACCREDITED' AND event.day <= :today + 30
 				ORDER BY event.day, c.id, event.kind
 				""").param("today", dates.today()).query(JsonRow.MAPPER).list());
+	}
+
+	/**
+	 * DB-11: test instruments, staff RSO certificates and TLD badges, and licences that have ended or end soon. An
+	 * instrument with no validity date counts as expired, as in Compliance. A licence stops alerting once a later one
+	 * for the same machine (or, for BECQ's own, the same type) is in force or takes over the day after it ends, so a
+	 * renewal that starts later still leaves the gap alerted. Each kind keeps its own first few, with its full count.
+	 */
+	private List<Map<String, Object>> expiries(LocalDate today, boolean compliancePages, boolean staffPages) {
+		return jdbc.sql("""
+				WITH alert AS (
+				    SELECT 'Instrument calibration' AS kind, i.id, i.name AS who, i.serial_no AS what, i.valid_until AS day
+				    FROM instrument i WHERE :compliance AND (i.valid_until IS NULL OR i.valid_until <= :today + :instrumentDays)
+				    UNION ALL
+				    SELECT 'RSO certificate', s.id, s.name, s.rso_certificate, s.rso_valid_until FROM staff s
+				    WHERE :staff AND s.active AND s.rso_valid_until <= :today + :staffDays
+				    UNION ALL
+				    SELECT 'TLD exchange', s.id, s.name, s.tld_badge, s.tld_next_exchange FROM staff s
+				    WHERE :staff AND s.active AND s.tld_next_exchange <= :today + :staffDays
+				    UNION ALL
+				    SELECT 'Licence', a.id, coalesce(c.name, a.authorisation_type), a.authorisation_type || ' ' || a.certificate_no,
+				           a.valid_until
+				    FROM becq_authorisation a LEFT JOIN client c ON c.id = a.client_id
+				    WHERE :compliance AND a.valid_until <= :today + :licenceDays AND NOT EXISTS (
+				        SELECT 1 FROM becq_authorisation n
+				        WHERE n.valid_until > a.valid_until AND n.valid_from <= greatest(a.valid_until + 1, :today)
+				          AND (n.equipment_id = a.equipment_id
+				               OR (a.equipment_id IS NULL AND n.equipment_id IS NULL AND n.authorisation_type = a.authorisation_type)))
+				), ranked AS (
+				    SELECT *, count(*) OVER (PARTITION BY kind) AS count,
+				           row_number() OVER (PARTITION BY kind ORDER BY day NULLS FIRST, id) AS place
+				    FROM alert
+				)
+				SELECT kind, id, who, what, day, count FROM ranked WHERE place <= :each
+				ORDER BY day NULLS FIRST, kind, id
+				""").param("today", today).param("compliance", compliancePages).param("staff", staffPages)
+			.param("instrumentDays", Calibrations.ALERT_DAYS).param("staffDays", STAFF_ALERT_DAYS)
+			.param("licenceDays", AuthorisationService.ALERT_DAYS).param("each", 8)
+			.query(JsonRow.MAPPER).list();
 	}
 
 	private List<Map<String, Object>> activity(SessionUser user) {

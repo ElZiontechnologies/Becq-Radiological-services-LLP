@@ -57,7 +57,10 @@ No rate card (AC-01): decided on 3 Dec 2026; prices are entered on each invoice.
   takes none. Receipts saved before V47 were numbered in date order.
 - A UTR or transaction number is recorded on one receipt only, across all invoices and modes; a cheque number once per
   client. Case and spaces are ignored; cash receipts are not checked.
-- Amount + TDS of a receipt can't be more than the balance. Totals are rounded to the nearest rupee; taxes are kept to the paisa.
+- One receipt can be spread over several issued invoices of the same client (FR-AC-04): it takes one number and each
+  invoice gets its own row under it, with its part of the amount and TDS. Reversing it from any of those invoices reverses
+  every part.
+- Amount + TDS of a receipt (or of each part) can't be more than the balance. Totals are rounded to the nearest rupee; taxes are kept to the paisa.
 - The server works out every figure; the form's live totals (`frontend/js/money.js`) are only a preview of the same sums.
 
 ## Tables (migration `V10__accounts.sql`)
@@ -87,7 +90,8 @@ once that role exists). Change: ADMIN, ACCOUNTS. Engineers and viewers get 403.
 | `POST /invoices/{id}/receipts` | `{receiptDate, amount, tds, mode, reference, notes}` → `{id, receiptNo, invoiceId}` |
 | `POST /invoices/{id}/advance` | `{amount}`: adjust the client's advance onto this invoice. Invoices carry `advance`, `advanceAvailable`, `advanceIn`, `advances`, `canAdjustAdvance` |
 | `POST /advances/{id}/reverse` | `{reason}` |
-| `POST /receipts/{id}/reverse` | `{reason}`; receipts carry `reversedAt`, `reverseReason`, `reversedBy` |
+| `POST /receipts` | One receipt over several invoices: `{receiptDate, mode, reference, notes, parts: [{invoiceId, amount, tds}]}` → `{id, receiptNo}`; a part's errors name `amount-{invoiceId}` / `tds-{invoiceId}` |
+| `POST /receipts/{id}/reverse` | `{reason}`, for every part of the receipt; receipts carry `reversedAt`, `reverseReason`, `reversedBy` |
 | `GET /quotations?status&q`, `GET /quotations/{id}` | Quotations (`expired`, `next` statuses, `canConvert`) |
 | `POST /quotations`, `PUT /quotations/{id}` | `{clientId, quoteDate, validUntil, reference, notes, terms, lines, version}` |
 | `POST /quotations/{id}/status` | `{status: SENT/ACCEPTED/REJECTED, version}` |
