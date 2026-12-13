@@ -117,6 +117,29 @@ class DashboardModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void reportsWaitingForReviewAreCountedForReviewersAndReturnedOnesForTheirTester() {
+		report("QA-1", "SUBMITTED", engineer.id());
+		report("QA-2", "SUBMITTED", null);
+		report("QA-3", "RETURNED", engineer.id());
+		report("QA-4", "DRAFT", null);
+
+		var reviews = map(dashboard.current(admin).get("reviews"));
+		assertThat(reviews).containsEntry("pending", 2L).containsEntry("returned", 1L);
+		assertThat(rows(reviews.get("items"))).extracting(row -> row.get("qaNo")).containsExactly("QA-1", "QA-2");
+		assertThat(dashboard.current(engineer)).containsEntry("returnedReports", 1L).doesNotContainKey("reviews");
+		assertThat(dashboard.current(accounts)).doesNotContainKeys("reviews", "returnedReports");
+	}
+
+	private void report(String qaNo, String status, Long submittedBy) {
+		jdbc.sql("""
+				INSERT INTO qa_report (qa_no, modality, status, details, readings, overall, created_by_name, submitted_at, submitted_by)
+				VALUES (:no, 'FIXED', :status, '{"customerName":"Review Hospital"}', '{}', 'PASS', 'Engineer',
+				        CASE WHEN :status = 'SUBMITTED' THEN now() END, :by)
+				""").param("no", qaNo).param("status", status)
+			.param("by", submittedBy).update();
+	}
+
+	@Test
 	void financeUsesExistingInvoiceBalanceAndCashCollections() {
 		long client = invoiceClient("Accounts Hospital");
 		var line = new InvoiceForm.Line("QA service", "998346", null, BigDecimal.ONE, new BigDecimal("1000"), BigDecimal.ZERO);

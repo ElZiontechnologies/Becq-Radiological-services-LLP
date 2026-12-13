@@ -250,7 +250,6 @@ function header(user, profile, workFilters, hasPeriod, preset, range) {
 
 const card = (label, value, note, tone, glyph, href) => summaryCard(label, value, note, { tone, glyph, href });
 const balance = (label, value, note, href) => summaryCard(label, value, note, { tone: 'amber', glyph: 'shield', href, money: true });
-const reviewUnavailable = () => card('Awaiting review', null, 'Review queue unavailable', 'amber', 'clock');
 const daySchedule = (now) => SCHEDULE + query({ view: 'day', date: now });
 
 function kpis(data, period, role) {
@@ -262,15 +261,17 @@ function kpis(data, period, role) {
     'blue', 'shield', '#client-dashboard');
   const failed = () => card('Failed QA tests', failedQa.count, 'Machines with a latest failed outcome', 'red', 'alert', '#dashboard/failed-qa');
   const owed = () => balance('Outstanding amount', finance.outstanding, plural(finance.unpaidCount, 'unpaid invoice'), OUTSTANDING);
-  // Four that need acting on, one for each letter of BECQ (see .dash-becq); total clients rarely changes and review is not built yet.
+  // Four that need acting on, one for each letter of BECQ (see .dash-becq); total clients rarely changes. Reports
+  // waiting for review reach the admin through Needs attention.
   if (role === 'admin') return [overdue(), visit(),
     card('Open requests', summary.openRequests, plural(summary.stuckRequests, 'stuck request'), 'blue', 'clock', '#service?view=board'), owed()];
-  if (role === 'technical') return [overdue(), failed(), reviewUnavailable(), visit(),
+  if (role === 'technical') return [overdue(), failed(),
+    card('Awaiting review', data.reviews.pending, 'Submitted QA reports', 'amber', 'clock', '#reports/review'), visit(),
     card('Active QA tests', data.activeQa, 'QA service items in progress', 'blue', 'spark', '#service?status=IN_PROGRESS'),
-    card('Returned QA reports', null, 'Report workflow unavailable', 'amber', 'clock')];
+    card('Returned QA reports', data.reviews.returned, 'Sent back to the tester', 'amber', 'clock', '#reports/returned')];
   if (role === 'engineer') return [
     visit(), card('My pending QA tests', data.assignedQa.count, 'Pending and in-progress QA items', 'amber', 'spark', '#dashboard/my-qa'),
-    card('My returned reports', null, 'Report workflow unavailable', 'amber', 'clock'),
+    card('My returned reports', data.returnedReports, 'Sent back by the reviewer', 'amber', 'clock', '#reports/returned'),
     card('My overdue visits', visits.overdue, 'Scheduled work awaiting a start', 'red', 'alert', '#dashboard/urgent'),
     card('My completed QA items', period?.completedQa, 'Reports issued in the selected period', 'green', 'check', SCHEDULE + '/history'),
     card('My upcoming visits', visits.upcoming, 'Future scheduled work', 'blue', 'clock', SCHEDULE)

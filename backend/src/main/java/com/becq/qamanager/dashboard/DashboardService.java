@@ -101,8 +101,13 @@ public class DashboardService {
 			result.put("visitCounts", visitCounts(engineerId, today));
 			if (own) {
 				result.put("assignedQa", assignedQa(engineerId));
+				result.put("returnedReports", jdbc.sql("""
+						SELECT count(*) FROM qa_report q LEFT JOIN visit v ON v.id = q.visit_id
+						WHERE q.status = 'RETURNED' AND (q.submitted_by = :own OR v.engineer_id = :own)
+						""").param("own", engineerId).query(Long.class).single());
 			}
 			else {
+				result.put("reviews", reviews());
 				result.put("failedQa", failedQa());
 				result.put("activeQa", count("""
 						SELECT count(*) FROM service_request_item i JOIN service_request r ON r.id = i.request_id
@@ -272,6 +277,19 @@ public class DashboardService {
 					  AND i.item_status IN ('PENDING', 'IN_PROGRESS')
 					ORDER BY v.visit_date, r.id, i.id LIMIT 8
 					""").param("own", own).query(JsonRow.MAPPER).list());
+	}
+
+	/** QA reports submitted and waiting for a reviewer, oldest first, and those returned to their tester. */
+	private Map<String, Object> reviews() {
+		return Map.of(
+			"pending", count("SELECT count(*) FROM qa_report WHERE status = 'SUBMITTED'"),
+			"returned", count("SELECT count(*) FROM qa_report WHERE status = 'RETURNED'"),
+			"items", jdbc.sql("""
+					SELECT id, qa_no AS "qaNo", modality, customer_name AS "clientName", serial_no AS "serialNo",
+					       CAST(submitted_at AS date) AS day
+					FROM qa_report WHERE status = 'SUBMITTED'
+					ORDER BY submitted_at NULLS FIRST, id LIMIT 8
+					""").query(JsonRow.MAPPER).list());
 	}
 
 	private Map<String, Object> failedQa() {
