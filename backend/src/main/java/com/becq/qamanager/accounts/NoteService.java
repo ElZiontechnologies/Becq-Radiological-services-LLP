@@ -92,8 +92,8 @@ public class NoteService {
 		String kind = Checks.oneOf(KINDS, form.kind(), "kind", "Note type");
 		Map<String, Object> invoice = jdbc.sql("""
 				SELECT i.status, i.invoice_no AS "invoiceNo", i.invoice_date AS "invoiceDate", i.intra_state AS "intraState",
-				       i.gst_rate AS "gstRate", """ + Books.BALANCE + """
-				 AS "balance"
+				       i.gst_rate AS "gstRate", """ + Books.NET_VALUE + """
+				 AS "netValue"
 				FROM invoice i WHERE i.id = :id FOR UPDATE""")
 			.param("id", invoiceId)
 			.query(JsonRow.MAPPER)
@@ -116,10 +116,12 @@ public class NoteService {
 		}
 		InvoiceMath.Totals totals = InvoiceMath.totals(List.of(new InvoiceMath.Line(BigDecimal.ONE, taxable, BigDecimal.ZERO)),
 				(BigDecimal) invoice.get("gstRate"), (Boolean) invoice.get("intraState"));
-		BigDecimal balance = (BigDecimal) invoice.get("balance");
-		if ("CREDIT".equals(kind) && totals.total().compareTo(balance) > 0) {
+		// AC-21: up to what the invoice is worth after earlier notes, paid or not. Past the balance, the client's
+		// overpayment becomes their advance, adjusted later against another of their invoices.
+		BigDecimal netValue = (BigDecimal) invoice.get("netValue");
+		if ("CREDIT".equals(kind) && totals.total().compareTo(netValue) > 0) {
 			throw ApiException.invalid("taxable", "With GST this credit note is ₹" + totals.total().toPlainString()
-					+ ", more than the balance ₹" + balance.toPlainString());
+					+ ", more than the invoice's ₹" + netValue.toPlainString());
 		}
 		String number = books.nextNumber("CREDIT".equals(kind) ? "CREDIT_NOTE" : "DEBIT_NOTE",
 				"CREDIT".equals(kind) ? "CN" : "DN", date);
@@ -166,6 +168,8 @@ public class NoteService {
 			throw ApiException.conflict(null, "This note is already cancelled");
 		}
 		String reason = Checks.reason(rawReason, 10, 500);
+		// The invoice first, as receipts and advance adjustments lock it, so its balance can't change underneath.
+		jdbc.sql("SELECT id FROM invoice WHERE id = :id FOR UPDATE").param("id", note.get("invoiceId")).query(Long.class).single();
 		if ("DEBIT".equals(note.get("kind"))) {
 			BigDecimal balance = jdbc.sql("SELECT " + Books.BALANCE + " FROM invoice i WHERE i.id = :id FOR UPDATE")
 				.param("id", note.get("invoiceId"))
@@ -179,6 +183,9 @@ public class NoteService {
 			.param("reason", reason)
 			.param("id", id)
 			.update();
+		if ("CREDIT".equals(note.get("kind"))) {
+			books.requireMovedAdvanceStillHeld(((Number) note.get("invoiceId")).longValue(), "cancelling this credit note");
+		}
 		audit.record(user, "CANCEL", NOTE, id, Map.of("noteNo", note.get("noteNo"), "reason", reason));
 		return Map.of("id", id, "noteNo", note.get("noteNo"));
 	}
