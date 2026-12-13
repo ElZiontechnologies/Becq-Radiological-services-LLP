@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.compliance.aerb.AuthorisationService;
+import com.becq.qamanager.compliance.instruments.Calibrations;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.CrmLookupService;
 import com.becq.qamanager.crm.common.JsonRow;
@@ -30,6 +32,9 @@ public class DashboardService {
 	private static final Set<String> OPERATIONS = Set.of("ADMIN", "TECHNICAL_MANAGER", "VIEWER");
 	private static final Set<String> TEAM = Set.of("ADMIN", "TECHNICAL_MANAGER");
 	private static final Set<String> COMPLIANCE = Set.of("ADMIN", "QUALITY_MANAGER");
+	private static final Set<String> EXPIRY = Set.of("ADMIN", "TECHNICAL_MANAGER", "QUALITY_MANAGER");
+	/** FR-DB-01's default window, for staff certificates; instruments and licences keep their module's own. */
+	private static final int STAFF_ALERT_DAYS = 30;
 	private static final Set<String> QA_BUCKETS = Set.of("VALID", "DUE_SOON", "OVERDUE", "NO_QA");
 	private static final int DETAIL_SIZE = 12;
 	private static final String EQUIPMENT = """
@@ -117,6 +122,9 @@ public class DashboardService {
 		}
 		if (Access.has(user, COMPLIANCE)) {
 			result.put("compliance", compliance());
+		}
+		if (Access.has(user, EXPIRY)) {
+			result.put("expiries", expiries(today));
 		}
 		if (Access.has(user, Access.MONEY_READ)) {
 			result.put("finance", finance.current(user));
@@ -323,6 +331,38 @@ public class DashboardService {
 				WHERE c.active AND c.nabh_status <> 'NOT_ACCREDITED' AND event.day <= :today + 30
 				ORDER BY event.day, c.id, event.kind
 				""").param("today", dates.today()).query(JsonRow.MAPPER).list());
+	}
+
+	/**
+	 * DB-11: test instruments, staff RSO certificates and TLD badges, and licences that have ended or end soon. An
+	 * instrument with no validity date counts as expired, as in Compliance. A licence stops alerting once a later one
+	 * covers the same machine (or, for BECQ's own, the same type).
+	 */
+	private List<Map<String, Object>> expiries(LocalDate today) {
+		return jdbc.sql("""
+				WITH alert AS (
+				    SELECT 'Instrument calibration' AS kind, i.id, i.name AS who, i.serial_no AS what, i.valid_until AS day
+				    FROM instrument i WHERE i.valid_until IS NULL OR i.valid_until <= :today + :instrumentDays
+				    UNION ALL
+				    SELECT 'RSO certificate', s.id, s.name, s.rso_certificate, s.rso_valid_until FROM staff s
+				    WHERE s.active AND s.rso_valid_until <= :today + :staffDays
+				    UNION ALL
+				    SELECT 'TLD exchange', s.id, s.name, s.tld_badge, s.tld_next_exchange FROM staff s
+				    WHERE s.active AND s.tld_next_exchange <= :today + :staffDays
+				    UNION ALL
+				    SELECT 'Licence', a.id, coalesce(c.name, a.authorisation_type), a.authorisation_type || ' ' || a.certificate_no,
+				           a.valid_until
+				    FROM becq_authorisation a LEFT JOIN client c ON c.id = a.client_id
+				    WHERE a.valid_until <= :today + :licenceDays AND NOT EXISTS (
+				        SELECT 1 FROM becq_authorisation n WHERE n.valid_until > a.valid_until
+				          AND (n.equipment_id = a.equipment_id
+				               OR (a.equipment_id IS NULL AND n.equipment_id IS NULL AND n.authorisation_type = a.authorisation_type)))
+				)
+				SELECT kind, id, who, what, day, count(*) OVER (PARTITION BY kind) AS count
+				FROM alert ORDER BY day NULLS FIRST, kind, id LIMIT 24
+				""").param("today", today).param("instrumentDays", Calibrations.ALERT_DAYS)
+			.param("staffDays", STAFF_ALERT_DAYS).param("licenceDays", AuthorisationService.ALERT_DAYS)
+			.query(JsonRow.MAPPER).list();
 	}
 
 	private List<Map<String, Object>> activity(SessionUser user) {

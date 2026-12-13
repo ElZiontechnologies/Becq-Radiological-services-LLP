@@ -130,6 +130,31 @@ class DashboardModuleTest extends CrmIntegrationTest {
 		assertThat(dashboard.current(accounts)).doesNotContainKeys("reviews", "returnedReports");
 	}
 
+	@Test
+	void instrumentStaffAndLicenceExpiriesAreAlertedWithinEachWindow() {
+		jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until) VALUES
+				    ('Dosimeter', 'Dosimeter', 'RTI', 'D-1', :today + 10), ('kVp meter', 'kVp', 'RTI', 'K-1', :today + 100),
+				    ('Survey meter', 'Survey', 'RTI', 'S-1', NULL);
+				INSERT INTO staff (name, active, rso_valid_until, tld_next_exchange) VALUES
+				    ('Anu', TRUE, :today - 2, :today + 20), ('Bala', FALSE, :today - 2, NULL), ('Chitra', TRUE, :today + 90, NULL);
+				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until) VALUES
+				    ('Registration', 'R-1', :today - 400, :today - 30), ('Registration', 'R-2', :today - 30, :today + 300),
+				    ('Licence', 'L-1', :today - 300, :today + 50)
+				""").param("today", TODAY).update();
+
+		var alerts = rows(dashboard.current(admin).get("expiries"));
+		assertThat(alerts).extracting(row -> row.get("kind") + ":" + row.get("what")).containsExactly(
+			"Instrument calibration:S-1", "RSO certificate:", "Instrument calibration:D-1", "TLD exchange:", "Licence:Licence L-1");
+		assertThat(alerts.getFirst()).containsEntry("count", 2L);
+		var technical = new SessionUser(viewer.id(), "technical", "Technical Manager", "TECHNICAL_MANAGER");
+		var quality = new SessionUser(viewer.id(), "quality", "Quality Manager", "QUALITY_MANAGER");
+		assertThat(dashboard.current(technical)).containsKey("expiries");
+		assertThat(dashboard.current(quality)).containsKey("expiries");
+		assertThat(dashboard.current(engineer)).doesNotContainKey("expiries");
+		assertThat(dashboard.current(accounts)).doesNotContainKey("expiries");
+	}
+
 	private void report(String qaNo, String status, Long submittedBy) {
 		jdbc.sql("""
 				INSERT INTO qa_report (qa_no, modality, status, details, readings, overall, created_by_name, submitted_at, submitted_by)

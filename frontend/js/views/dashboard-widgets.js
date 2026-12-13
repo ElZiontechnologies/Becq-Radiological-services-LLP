@@ -117,8 +117,13 @@ function alertCards(items, now, empty, totals = {}) {
   return chips + shown + more;
 }
 
+const EXPIRY_PAGES = {
+  'Instrument calibration': '#compliance/instruments', 'RSO certificate': '#staff-management/people',
+  'TLD exchange': '#staff-management/people', Licence: '#compliance/aerb'
+};
+
 export function attention(data, role) {
-  const { today: now, finance, failedQa, compliance, workQueue, equipmentAlerts, summary, reviews } = data;
+  const { today: now, finance, failedQa, compliance, workQueue, equipmentAlerts, summary, reviews, expiries } = data;
   // Only overdue machines need attention. Machines merely due soon (next 60 days) are counted on the QA overdue card
   // and in Equipment QA validity; the server's short list would otherwise show just the first one or two of them.
   const items = [
@@ -132,6 +137,10 @@ export function attention(data, role) {
     ...(reviews?.items || []).map((r) => ({
       kind: 'Awaiting review', who: r.clientName || r.qaNo, what: joined([r.qaNo, r.serialNo]), date: '', tone: 'amber',
       href: linkTo('#report', r.id)
+    })),
+    ...(expiries || []).map((e) => ({
+      kind: e.kind, who: e.who, what: e.what, date: e.day || '', tone: !e.day || e.day < now ? 'red' : 'amber',
+      href: EXPIRY_PAGES[e.kind]
     })),
     ...(compliance?.nabh || []).slice(0, 7).map((item) => ({
       kind: item.kind, who: item.clientName, what: '', date: item.day, tone: item.day < now ? 'red' : 'amber', href: linkTo('#client-dashboard', item.id)
@@ -151,9 +160,12 @@ export function attention(data, role) {
     engineer: 'My urgent work', quality: 'Critical compliance alerts', accounts: 'Payment and outstanding alerts'
   }[role] || 'Needs attention';
   const href = { engineer: SCHEDULE + '/history', quality: '#client-dashboard', accounts: OUTSTANDING }[role] || DUE;
-  const empty = role === 'quality' ? 'No overdue or upcoming NABH deadlines recorded.' : finance && !finance.complete
+  const empty = role === 'quality' ? 'No overdue or upcoming deadlines recorded.' : finance && !finance.complete
     ? 'No critical alerts in the invoices available here.' : 'No critical alerts. Everything is up to date.';
-  return panel(title, alertCards(items, now, empty, { 'QA overdue': summary?.overdue, 'Awaiting review': reviews?.pending }), { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
+  return panel(title, alertCards(items, now, empty, {
+    'QA overdue': summary?.overdue, 'Awaiting review': reviews?.pending,
+    ...Object.fromEntries((expiries || []).map((e) => [e.kind, e.count]))
+  }), { span: 'full', href, glyph: 'alert', className: 'dash-attention', focusKey: 'urgent', action: {
     engineer: 'View visit history', quality: 'View clients', accounts: 'View outstanding'
   }[role] || 'View due tracking' });
 }
