@@ -97,6 +97,50 @@ class VisitTaskGatewayTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void cancellingTheServiceRequestTakesTheTaskOutOfMyWork() {
+		staffFor(engineer.id(), null);
+		scheduler.assignEngineer(visit, new EngineerForm(engineer.id(), 1, null, null), admin);
+		long task = (long) tasks().getFirst().get("id");
+		assertThat((List<?>) work.mine(engineer).get("items")).hasSize(1);
+		assertThat(work.newWorkCount(engineer)).isEqualTo(1);
+
+		requests.cancel(request, "Client closed the clinic", admin);
+		assertThat((List<?>) work.mine(engineer).get("items")).isEmpty();
+		assertThat((List<?>) work.mine(engineer).get("visits")).isEmpty();
+		assertThat(work.newWorkCount(engineer)).isZero();
+		assertThat(work.list(admin, null, null)).isEmpty();
+		assertThat(refused(() -> work.start(task, engineer)).getMessage()).contains("cancelled");
+		assertThat(workStatus()).isEqualTo("NOT_STARTED");
+	}
+
+	@Test
+	void aSchedulerTaskIsChangedOnlyFromTheScheduler() {
+		long staff = staffFor(engineer.id(), null);
+		scheduler.assignEngineer(visit, new EngineerForm(engineer.id(), 1, null, null), admin);
+		long task = (long) tasks().getFirst().get("id");
+
+		// Deleting it from Staff would leave the visit pointing at a task that no longer exists.
+		assertThat(refused(() -> work.delete(task, admin)).getMessage()).contains("Scheduler");
+		assertThat(tasks()).hasSize(1);
+
+		// Its engineer and date follow the visit; the rest can be edited.
+		long other = staffFor(secondUser(), null);
+		long client = (long) jdbc.sql("SELECT client_id FROM work_task WHERE id = :id").param("id", task).query(Long.class).single();
+		assertThat(refused(() -> work.update(task, new WorkService.TaskForm("QA visit", "QA_VISIT", "NORMAL", client, request,
+				other, DAY, ""), admin)).getMessage()).contains("Scheduler");
+		assertThat(refused(() -> work.update(task, new WorkService.TaskForm("QA visit", "QA_VISIT", "NORMAL", client, request,
+				staff, DAY.plusDays(1), ""), admin)).getMessage()).contains("Scheduler");
+		work.update(task, new WorkService.TaskForm("QA visit, bring the phantom", "QA_VISIT", "HIGH", client, request, staff,
+				DAY, "Call first"), admin);
+		assertThat((String) tasks().getFirst().get("title")).isEqualTo("QA visit, bring the phantom");
+	}
+
+	private long secondUser() {
+		jdbc.sql("UPDATE app_user SET role = 'ENGINEER' WHERE id = :id").param("id", viewer.id()).update();
+		return viewer.id();
+	}
+
+	@Test
 	void anEngineerWithoutAStaffRecordGetsNoTask() {
 		scheduler.assignEngineer(visit, new EngineerForm(engineer.id(), 1, null, null), admin);
 		assertThat(tasks()).isEmpty();
