@@ -407,6 +407,8 @@ html[data-theme="dark"] :is(.sch-eng, .sch-assign) { background: var(--t-card); 
 html[data-theme="dark"] .sch-eng-visit { background: var(--t-hover); }
 html[data-theme="dark"] .sch-chip { background: var(--blue-bg); }
 html[data-theme="dark"] .sch-chip:is(.started, .pending) { background: var(--amber-bg); }
+html[data-theme="dark"] .sch-chip.missed { background: var(--red-bg); }
+html[data-theme="dark"] .sch-chip.done { background: var(--green-bg); }
 html[data-theme="dark"] .sch-assign-n { background: var(--amber-bg); color: var(--amber); }
 html[data-theme="dark"] .sch-assign-n.none { background: var(--green-bg); color: var(--green); }
 

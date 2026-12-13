@@ -173,7 +173,7 @@ function monthBoard(p, byDay, now, link, canAssign) {
       <a class="sch-bk-link" href="#scheduler/visit/${v.id}">
         <span class="sch-bk-top"><span>${esc(longDate(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span></span>
         <b>${esc(v.clientName)}</b>
-        <span class="sch-bk-who">${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}${v.status === 'IN_PROGRESS' ? ' · In progress' : ''}</span>
+        <span class="sch-bk-who">${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</span>
         <span class="sch-bk-where">${SVG(PIN_ICON)}${esc(joinedPlace(v))}</span>
       </a>
       <span class="sch-bk-side">${engineerSlot(v, canAssign)}</span>
@@ -306,11 +306,20 @@ function group(items) {
 }
 
 /** A visit on the calendar; it opens the visit inside the Scheduler. */
-const chip = (v, more) => `<div class="sch-chip ${v.status === 'IN_PROGRESS' ? 'started' : v.engineer ? '' : 'pending'}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
+const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
 
-/** A booked visit's request is still NEW in Service until an engineer is assigned. */
-const visitBadge = (v) => v.cancelledAt ? badge('Visit cancelled', 'grey')
+/**
+ * The visit's state, worked out by the server from the request and its machines. A visit still ahead shows its
+ * request's status, which stays NEW in Service until an engineer is assigned.
+ */
+const STATE = {
+  MISSED: ['Missed', 'red'], STARTED: ['Started', 'amber'], PARTLY_DONE: ['Partly done', 'amber'], DONE: ['Done', 'green'],
+  CANCELLED: ['Visit cancelled', 'grey'], REQUEST_CANCELLED: ['Request cancelled', 'grey']
+};
+const visitBadge = (v) => STATE[v.state] ? badge(...STATE[v.state])
   : v.status === 'NEW' ? badge('Engineer to assign', 'amber') : statusBadge(v.status);
+const chipTone = (v) => v.state === 'MISSED' ? 'missed' : v.state === 'DONE' ? 'done'
+  : ['STARTED', 'PARTLY_DONE'].includes(v.state) ? 'started' : v.engineer ? '' : 'pending';
 
 /** Asks why, cancels the visit, then runs done. The request itself stays open for a new visit. */
 const cancelVisit = (v, done) => modal({

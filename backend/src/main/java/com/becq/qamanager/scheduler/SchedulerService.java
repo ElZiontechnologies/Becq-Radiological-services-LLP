@@ -45,17 +45,39 @@ public class SchedulerService {
 	/** Request states in which a visit can still be moved or given an engineer. */
 	private static final List<String> OPEN = List.of("NEW", "SCHEDULED");
 
+	/**
+	 * A visit with its state, worked out from what the Service module records for the request and its machines (never
+	 * written here): MISSED (the date passed and no work started), STARTED (work started, nothing finished),
+	 * PARTLY_DONE (some machines reported or marked not tested, not all reported), DONE (every machine reported),
+	 * BOOKED (still ahead), CANCELLED (this visit was called off) or REQUEST_CANCELLED. Needs :today.
+	 */
 	private static final String ROW_SQL = """
 			SELECT v.id, v.visit_date AS "visitDate", v.engineer_id AS "engineerId", u.full_name AS "engineer",
 			       v.version, v.staff_task_ref AS "staffTaskRef",
 			       v.cancelled_at AS "cancelledAt", v.cancel_reason AS "cancelReason",
 			       r.id AS "requestId", r.request_no AS "requestNo", r.status, r.priority,
 			       c.id AS "clientId", c.name AS "clientName", c.city AS "clientCity",
-			       (SELECT count(DISTINCT i.equipment_id) FROM service_request_item i WHERE i.request_id = r.id) AS "machines"
+			       w.machines AS "machines", w.reported AS "machinesReported",
+			       CASE
+			           WHEN v.cancelled_at IS NOT NULL THEN 'CANCELLED'
+			           WHEN r.status = 'CANCELLED' THEN 'REQUEST_CANCELLED'
+			           WHEN w.items > 0 AND w.reported = w.items THEN 'DONE'
+			           WHEN w.reported + w.not_tested > 0 THEN 'PARTLY_DONE'
+			           WHEN w.started > 0 OR r.status = 'IN_PROGRESS' THEN 'STARTED'
+			           WHEN v.visit_date < CAST(:today AS date) THEN 'MISSED'
+			           ELSE 'BOOKED'
+			       END AS "state"
 			FROM visit v
 			JOIN service_request r ON r.id = v.request_id
 			JOIN client c ON c.id = r.client_id
 			LEFT JOIN app_user u ON u.id = v.engineer_id
+			CROSS JOIN LATERAL (
+			    SELECT count(DISTINCT i.equipment_id) AS machines, count(*) AS items,
+			           count(*) FILTER (WHERE i.item_status = 'REPORT_ISSUED') AS reported,
+			           count(*) FILTER (WHERE i.item_status = 'NOT_TESTED') AS not_tested,
+			           count(*) FILTER (WHERE i.item_status = 'IN_PROGRESS') AS started
+			    FROM service_request_item i
+			    WHERE i.request_id = r.id) w
 			""";
 
 	private final JdbcClient jdbc;
@@ -97,6 +119,7 @@ public class SchedulerService {
 			.param("from", from)
 			.param("to", to)
 			.param("engineer", filter, Types.BIGINT)
+			.param("today", today.date())
 			.query(JsonRow.MAPPER)
 			.list());
 		result.put("canBook", SchedulerAccess.canBook(user));
@@ -132,6 +155,7 @@ public class SchedulerService {
 			.param("own", SchedulerAccess.ownOnly(user), Types.BIGINT)
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.param("limit", MAX_ROWS)
+			.param("today", today.date())
 			.query(JsonRow.MAPPER)
 			.list());
 		boolean canBook = SchedulerAccess.canBook(user);
@@ -155,6 +179,7 @@ public class SchedulerService {
 				WHERE v.id = :id AND (CAST(:own AS bigint) IS NULL OR v.engineer_id = :own)""")
 			.param("id", id)
 			.param("own", SchedulerAccess.ownOnly(user), Types.BIGINT)
+			.param("today", today.date())
 			.query(JsonRow.MAPPER)
 			.optional()
 			.orElseThrow(() -> ApiException.notFound("Visit not found"));
@@ -185,6 +210,7 @@ public class SchedulerService {
 				  AND (CAST(:own AS bigint) IS NULL OR v.engineer_id = :own)""")
 			.param("requestId", requestId)
 			.param("own", SchedulerAccess.ownOnly(user), Types.BIGINT)
+			.param("today", today.date())
 			.query(JsonRow.MAPPER)
 			.optional();
 	}

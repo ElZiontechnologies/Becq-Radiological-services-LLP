@@ -40,6 +40,11 @@ All under `/api/scheduler`, all need a session. Errors are `{"error", "field"?}`
 | `PUT /visits/{id}/engineer` | ADMIN, TM | Assign or change: `{engineerId, version, reason, acknowledge}` |
 | `GET /renewals?days=30\|60\|90` | ADMIN, TM, ACCOUNTS | Machines due, by city, with any open request and its visit. A machine never tested has no due date and is listed in every window |
 
+Every visit row carries `state`, worked out from the request and its machines in Service (never written by the
+Scheduler): `BOOKED` (ahead), `MISSED` (the date passed and no work started), `STARTED` (work started, nothing finished),
+`PARTLY_DONE` (some machines reported or marked not tested, not all reported), `DONE` (every machine reported),
+`CANCELLED` (this visit was called off) or `REQUEST_CANCELLED`; and `machinesReported`.
+
 `version` comes from the visit; a page opened before someone else's change gets 409. `acknowledge: true` accepts a
 certificate warning (409 with `field: "acknowledge"` until then).
 

@@ -426,6 +426,60 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 			.contains("closed");
 	}
 
+	/* ---------- Visit states ---------- */
+
+	private Object state(long visitId) {
+		return scheduler.get(visitId, admin).get("state");
+	}
+
+	@Test
+	void theVisitStateFollowsTheWorkOnItsMachines() {
+		long first = machine(client, "CF-3", "2024-11-01");
+		long second = machine(client, "CF-2", "2024-11-01");
+		request = request(client, first, second);
+		long id = book();
+		assertThat(state(id)).isEqualTo("BOOKED");
+		assertThat(calendar()).singleElement().satisfies(v -> assertThat(v).containsEntry("state", "BOOKED"));
+
+		// The date passed and nobody started.
+		jdbc.sql("UPDATE visit SET visit_date = :day WHERE id = :id").param("day", TODAY.minusDays(1)).param("id", id).update();
+		assertThat(state(id)).isEqualTo("MISSED");
+		jdbc.sql("UPDATE visit SET visit_date = :day WHERE id = :id").param("day", DAY).param("id", id).update();
+
+		assign(id, engineer.id(), 1);
+		requests.markItemInProgress(request, second, engineer);
+		assertThat(state(id)).isEqualTo("STARTED");
+
+		requests.markItemReportIssued(request, second, "ULR-2", TODAY, admin);
+		assertThat(state(id)).isEqualTo("PARTLY_DONE");
+		assertThat(historyRow(id)).containsEntry("state", "PARTLY_DONE").containsEntry("machinesReported", 1L);
+
+		requests.markItemReportIssued(request, first, "ULR-3", TODAY, admin);
+		assertThat(requestStatus(request)).isEqualTo("COMPLETED");
+		assertThat(state(id)).isEqualTo("DONE");
+	}
+
+	@Test
+	void aMachineNotTestedLeavesTheVisitPartlyDone() {
+		long first = machine(client, "CF-3", "2024-11-01");
+		long second = machine(client, "CF-2", "2024-11-01");
+		request = request(client, first, second);
+		long id = book();
+		assign(id, engineer.id(), 1);
+		requests.markItemReportIssued(request, second, "ULR-2", TODAY, admin);
+		long item = jdbc.sql("SELECT id FROM service_request_item WHERE request_id = :r AND equipment_id = :e")
+			.param("r", request).param("e", first).query(Long.class).single();
+		requests.markNotTested(request, item, "Machine switched off by the hospital", admin);
+		assertThat(requestStatus(request)).isEqualTo("COMPLETED");
+		assertThat(state(id)).isEqualTo("PARTLY_DONE");
+
+		long cancelled = client("Erode Scans");
+		request = request(cancelled, machine(cancelled, "ER-1", null));
+		long off = book();
+		scheduler.cancel(off, cancelling(1), accounts);
+		assertThat(state(off)).isEqualTo("CANCELLED");
+	}
+
 	/* ---------- Cancelling ---------- */
 
 	private static CancelForm cancelling(int version) {
