@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
 /**
  * SC-01, SC-02, SC-03, SC-05 and SC-07 against a real database, in BECQ's order of work: the office books the date,
@@ -80,7 +81,9 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	@TestConfiguration
 	static class Staff {
 
+		/** Stands in for Staff Management's own gateway in these tests. */
 		@Bean
+		@Primary
 		FakeStaff fakeStaff() {
 			return new FakeStaff();
 		}

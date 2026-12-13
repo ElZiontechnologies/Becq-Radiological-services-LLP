@@ -66,8 +66,11 @@ certificate warning (409 with `field: "acknowledge"` until then).
 - Your assign screen calls `PUT /api/scheduler/visits/{id}/engineer` (or `SchedulerService.assignEngineer`). Visits waiting for
   an engineer: `GET /api/scheduler/visits?from&to&engineerId=0`. The Scheduler links to `#staff-management?visit={id}`.
 - Implement `scheduler.StaffGateway` as a bean: `upsertVisitTask` (create or move the visit task; never a second task for one
-  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task), `certificateWarnings` (plain sentences, empty when all is valid) and, optionally, `workStatuses` (the engineer's status per visit: NOT_STARTED, IN_PROGRESS, ON_HOLD or COMPLETED; shown in the Work status column of Scheduling History). Until it exists, no task
-  is made, no certificate is checked and Work status shows "Not started" for every visit with an engineer.
+  visit, never touch its status), `cancelVisitTask` (the visit was cancelled; do nothing if it has no task), `certificateWarnings` (plain sentences, empty when all is valid) and, optionally, `workStatuses` (the engineer's status per visit: NOT_STARTED, IN_PROGRESS, ON_HOLD or COMPLETED; shown in the Work status column of Scheduling History). `staff.VisitTaskGateway` does this
+  (V52 adds `work_task.visit_id`, one task per visit): the engineer's staff record gets a QA visit task due on the visit
+  date, the task moves with the visit and goes when the visit is cancelled (a completed task stays), an expired RSO
+  certificate or an overdue TLD exchange asks for acknowledgement, and the task's status (Not started, In progress,
+  Completed) shows as Work status. An engineer without an active staff record gets no task.
 
 ## For QA & Reports
 
