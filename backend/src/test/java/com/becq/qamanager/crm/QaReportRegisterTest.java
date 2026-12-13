@@ -353,6 +353,13 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 				SELECT :request, :date, :engineer WHERE NOT EXISTS
 				  (SELECT 1 FROM visit WHERE request_id = :request AND cancelled_at IS NULL)""")
 			.param("request", request).param("date", TODAY).param("engineer", engineer.id()).update();
+		// The visit covers every machine of the request, as the Scheduler books it when none are picked.
+		jdbc.sql("""
+				INSERT INTO visit_machine (visit_id, request_item_id)
+				SELECT v.id, i.id FROM visit v JOIN service_request_item i ON i.request_id = v.request_id
+				WHERE v.request_id = :request AND v.cancelled_at IS NULL
+				ON CONFLICT DO NOTHING""")
+			.param("request", request).update();
 		return reports.create(engineer, null, machine);
 	}
 

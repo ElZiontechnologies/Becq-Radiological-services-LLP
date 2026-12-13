@@ -31,7 +31,9 @@ class VisitLink {
 	private static final String OPEN_QA_VISITS = """
 			FROM service_request_item i
 			JOIN service_request r ON r.id = i.request_id
-			JOIN visit v ON v.request_id = r.id AND v.cancelled_at IS NULL
+			-- The open visit this machine is on: a request can be split over several visits, one a day.
+			JOIN visit_machine vm ON vm.request_item_id = i.id AND vm.open
+			JOIN visit v ON v.id = vm.visit_id AND v.cancelled_at IS NULL
 			JOIN equipment e ON e.id = i.equipment_id
 			JOIN client c ON c.id = e.client_id
 			LEFT JOIN app_user u ON u.id = v.engineer_id

@@ -72,7 +72,7 @@ certificate warning (409 with `field: "acknowledge"` until then).
 ## For QA & Reports
 
 Find the visit a machine is booked on through `visit_machine`, not through `visit.request_id`: a request can have
-several open visits, one for each day.
+several open visits, one for each day. `reports.VisitLink` does this.
 
 ```sql
 JOIN visit_machine vm ON vm.request_item_id = i.id AND vm.open
