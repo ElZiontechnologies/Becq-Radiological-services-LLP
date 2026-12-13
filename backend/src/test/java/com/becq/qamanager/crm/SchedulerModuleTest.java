@@ -601,10 +601,14 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		long erode = (long) clients.create(clientForm("Erode Scans", "Erode", "Tamil Nadu", null), admin).get("id");
 		machine(erode, "E1", "2024-12-01");
 
+		// A machine never tested has no due date: it is due now, first in its city, in every window (SC-25).
 		assertThat(cities(30)).extracting(city -> city.get("city")).containsExactly("Coimbatore", "Erode");
-		assertThat(machines(cities(30).getFirst())).extracting(row -> row.get("serialNo")).containsExactly("CF-1", "D30");
-		assertThat(renewals.plan(60, admin)).containsEntry("total", 4L);
-		assertThat(renewals.plan(90, admin)).containsEntry("total", 5L);
+		assertThat(machines(cities(30).getFirst())).extracting(row -> row.get("serialNo"))
+			.containsExactly("NOQA", "CF-1", "D30");
+		assertThat(machines(cities(30).getFirst()).getFirst()).containsEntry("nextDueDate", null)
+			.containsEntry("daysLeft", null);
+		assertThat(renewals.plan(60, admin)).containsEntry("total", 5L);
+		assertThat(renewals.plan(90, admin)).containsEntry("total", 6L);
 		assertThat(refused(() -> renewals.plan(45, admin)).field()).isEqualTo("days");
 	}
 

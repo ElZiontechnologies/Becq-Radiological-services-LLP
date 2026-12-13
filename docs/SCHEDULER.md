@@ -38,7 +38,7 @@ All under `/api/scheduler`, all need a session. Errors are `{"error", "field"?}`
 | `POST /visits/{id}/cancel` | ADMIN, TM, ACCOUNTS | Cancel: `{version, reason}`. History rows carry `canCancel`, `cancelledAt`, `cancelReason` |
 | `GET /engineers` | ADMIN, TM | Active engineers, for Staff Management's assign form |
 | `PUT /visits/{id}/engineer` | ADMIN, TM | Assign or change: `{engineerId, version, reason, acknowledge}` |
-| `GET /renewals?days=30\|60\|90` | ADMIN, TM, ACCOUNTS | Machines due, by city, with any open request and its visit |
+| `GET /renewals?days=30\|60\|90` | ADMIN, TM, ACCOUNTS | Machines due, by city, with any open request and its visit. A machine never tested has no due date and is listed in every window |
 
 `version` comes from the visit; a page opened before someone else's change gets 409. `acknowledge: true` accepts a
 certificate warning (409 with `field: "acknowledge"` until then).

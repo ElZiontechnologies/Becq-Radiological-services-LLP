@@ -561,15 +561,17 @@ async function engineersPage(box, q) {
 
 /* ---------- Renewal reminder ---------- */
 
-const dueText = (days) => days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
+const dueText = (days) => days == null ? badge('Never tested', 'red')
+  : days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
 
 async function renewalsPage(box, q) {
   const days = [30, 60, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
   const r = await get('/api/scheduler/renewals' + query({ days }));
   const shown = r.cities.reduce((n, c) => n + c.machines.length, 0);
-  // The reminder as the ULR page writes it: the due date, overdue or not, and the last report's ULR.
+  // The reminder as the ULR page writes it: the due date, overdue or not, and the last report's ULR. A machine never
+  // tested is due today.
   const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${remindLinks({
-    ...m, recalibrationDate: m.nextDueDate, reminder: m.daysLeft < 0 ? 'OVERDUE' : 'DUE_SOON'
+    ...m, recalibrationDate: m.nextDueDate || today(), reminder: m.daysLeft < 0 ? 'OVERDUE' : 'DUE_SOON'
   })}</span>`;
   box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
