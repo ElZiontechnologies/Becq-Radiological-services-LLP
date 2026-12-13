@@ -15,6 +15,7 @@ import com.becq.qamanager.accounts.ReportService;
 import com.becq.qamanager.accounts.SetupService;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.OutstandingProvider;
+import com.becq.qamanager.crm.common.ApiException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -235,13 +236,43 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		assertThat((String) invoices.create(with, accounts).get("invoiceNo")).startsWith("INV/");
 
 		InvoiceForm without = new InvoiceForm(client, null, TODAY, null, null, null, null, List.of(noSac("QA test", "100")),
-				true, null, null, null, false, null);
+				true, null, null, null, false, null, "Client is not GST registered");
 		Map<String, Object> made = invoices.create(without, accounts);
 		assertThat((String) made.get("invoiceNo")).startsWith("INVA/").endsWith("/0001");
 		Map<String, Object> bill = invoices.get((long) made.get("id"), accounts);
 		assertThat((BigDecimal) bill.get("total")).isEqualByComparingTo("100");
 		assertThat((BigDecimal) bill.get("cgst")).isZero();
 		assertThat(bill).containsEntry("withGst", false);
+	}
+
+	@Test
+	void anInvoiceWithoutGstSaysWhy() {
+		ApiException none = refused(() -> invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(noSac("QA test", "100")), true, null, null, null, false, null, null), accounts));
+		assertThat(none.field()).isEqualTo("noGstReason");
+		assertThat(refused(() -> invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(noSac("QA test", "100")), true, null, null, null, false, null, "   exempt  "), accounts)).field())
+			.isEqualTo("noGstReason");
+		// Refused invoices take no number.
+		assertThat((List<?>) invoices.list(null, null, null, accounts).get("items")).isEmpty();
+
+		// A draft may wait for the reason; issuing it then needs one.
+		Map<String, Object> draft = invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(noSac("QA test", "100")), false, null, null, null, false, null, null), accounts);
+		long id = (long) draft.get("id");
+		int version = (int) invoice(id).get("version");
+		assertThat(refused(() -> invoices.update(id, new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(noSac("QA test", "100")), true, version, null, null, false, null, null), accounts)).field())
+			.isEqualTo("noGstReason");
+		Map<String, Object> issued = invoices.update(id, new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(noSac("QA test", "100")), true, version, null, null, false, null, " Service is exempt from GST "), accounts);
+		assertThat((String) issued.get("invoiceNo")).isEqualTo("INVA/26-27/0001");
+		assertThat(invoice(id)).containsEntry("noGstReason", "Service is exempt from GST");
+
+		// With GST no reason is kept.
+		long gst = (long) invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null,
+				List.of(line("QA test", "100")), true, null, null, null, true, null, "not needed here"), accounts).get("id");
+		assertThat(invoice(gst).get("noGstReason")).isNull();
 	}
 
 	@Test
@@ -283,6 +314,105 @@ class AccountsModuleTest extends CrmIntegrationTest {
 		Map<String, Object> done = invoice(id);
 		assertThat(done).containsEntry("paymentStatus", "PAID").containsEntry("canReceive", false);
 		assertThat((List<?>) done.get("receipts")).hasSize(2);
+	}
+
+	@Test
+	void oneUtrOrChequeIsRecordedOnlyOnce() {
+		long first = (long) issue(client, "10000").get("id");
+		long second = (long) issue(client, "10000").get("id");
+		invoices.receive(first, paid("1000", "0", "UPI", "UTR555"), accounts);
+
+		ApiException again = refused(() -> invoices.receive(first, paid("1000", "0", "UPI", "UTR555"), accounts));
+		assertThat(again.field()).isEqualTo("reference");
+		assertThat(again.getMessage()).contains("already recorded on RCT/26-27/0001 (INV/26-27/0001)");
+		// Another invoice, another mode, other case or spaces: still the same payment.
+		assertThat(refused(() -> invoices.receive(second, paid("1000", "0", "BANK_TRANSFER", " utr 555 "), accounts)).field())
+			.isEqualTo("reference");
+		// The same number while issuing a new invoice is refused too, and nothing is saved.
+		ApiException whileIssuing = refused(() -> invoices.create(form(client, null, TODAY, true, null,
+				paid("1000", "0", "UPI", "UTR555"), line("QA test", "10000")), accounts));
+		assertThat(whileIssuing.field()).isEqualTo("payment");
+		assertThat(whileIssuing.getMessage()).contains("already recorded");
+		assertThat((List<?>) invoices.list(null, null, null, accounts).get("items")).hasSize(2);
+
+		// A cheque number repeats only within one client; another client's bank can print the same number.
+		invoices.receive(first, paid("1000", "0", "CHEQUE", "123456"), accounts);
+		assertThat(refused(() -> invoices.receive(second, paid("1000", "0", "CHEQUE", "123456"), accounts)).getMessage())
+			.contains("cheque number");
+		long other = (long) issue(invoiceClient("PSG Hospital"), "10000").get("id");
+		invoices.receive(other, paid("1000", "0", "CHEQUE", "123456"), accounts);
+		// A cash receipt's note is not a payment number.
+		invoices.receive(second, paid("100", "0", "CASH", "UTR555"), accounts);
+		assertThat((List<?>) invoice(second).get("receipts")).hasSize(1);
+	}
+
+	@Test
+	void everyReceiptHasItsOwnNumberPerFinancialYear() {
+		long first = (long) issue(client, "10000").get("id");
+		assertThat(invoices.receive(first, paid("1000", "0", "UPI", "UTR1"), accounts)).containsEntry("receiptNo", "RCT/26-27/0001");
+		// A refused receipt takes no number.
+		refused(() -> invoices.receive(first, paid("99999", "0", "UPI", "UTR2"), accounts));
+		invoices.receive(first, paid("1000", "0", "CASH", null), accounts);
+		// A payment recorded while issuing is numbered in the same series.
+		Map<String, Object> saved = invoices.create(form(client, null, TODAY, true, null, paid("500", "0", "CASH", null),
+				line("QA test", "10000")), accounts);
+
+		assertThat((List<?>) invoice(first).get("receipts")).extracting("receiptNo")
+			.containsExactly("RCT/26-27/0001", "RCT/26-27/0002");
+		assertThat((List<?>) invoice((long) saved.get("id")).get("receipts")).extracting("receiptNo")
+			.containsExactly("RCT/26-27/0003");
+		assertThat(invoices.receipts(accounts)).extracting("receiptNo")
+			.containsExactly("RCT/26-27/0003", "RCT/26-27/0002", "RCT/26-27/0001");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void aReceiptRecordedByMistakeIsReversedNotDeleted() {
+		long id = (long) issue(client, "10000").get("id"); // 11800
+		long wrong = ((Number) invoices.receive(id, paid("11800", "0", "UPI", "UTR900"), accounts).get("id")).longValue();
+		assertThat(invoice(id)).containsEntry("paymentStatus", "PAID");
+
+		assertThat(refused(() -> invoices.reverseReceipt(wrong, "short", accounts)).field()).isEqualTo("reason");
+		assertThat(refused(() -> invoices.reverseReceipt(wrong, "Recorded on the wrong invoice", engineer)).status().value())
+			.isEqualTo(403);
+		invoices.reverseReceipt(wrong, "Recorded on the wrong invoice", accounts);
+		assertThat(refused(() -> invoices.reverseReceipt(wrong, "Recorded on the wrong invoice", accounts)).status().value())
+			.isEqualTo(409);
+
+		// The balance comes back; the receipt stays listed with its number, marked reversed.
+		Map<String, Object> after = invoice(id);
+		assertThat(after).containsEntry("paymentStatus", "UNPAID").containsEntry("canReceive", true);
+		assertThat((BigDecimal) after.get("balance")).isEqualByComparingTo("11800");
+		assertThat((List<Map<String, Object>>) after.get("receipts")).singleElement().satisfies(r -> {
+			assertThat(r).containsEntry("receiptNo", "RCT/26-27/0001").containsEntry("reverseReason", "Recorded on the wrong invoice");
+			assertThat(r.get("reversedAt")).isNotNull();
+		});
+		assertThat(reports.outstanding(client)).hasValueSatisfying(v -> assertThat(v).isEqualByComparingTo("11800"));
+
+		// The same UTR can now be recorded again; the new receipt takes the next number.
+		assertThat(invoices.receive(id, paid("11800", "0", "UPI", "UTR900"), accounts)).containsEntry("receiptNo", "RCT/26-27/0002");
+		assertThat(invoice(id)).containsEntry("paymentStatus", "PAID");
+	}
+
+	@Test
+	void anInvoiceWithMoneyReceivedIsCancelledOnlyAfterItsReceiptsAreReversed() {
+		long id = (long) issue(client, "10000").get("id");
+		long part = ((Number) invoices.receive(id, paid("5000", "0", "UPI", "UTR1"), accounts).get("id")).longValue();
+		long rest = ((Number) invoices.receive(id, paid("6600", "200", "CHEQUE", "000111"), accounts).get("id")).longValue();
+		int version = (int) invoice(id).get("version");
+
+		ApiException paidOff = refused(() -> invoices.cancel(id, version, "Raised by mistake", accounts));
+		assertThat(paidOff.status().value()).isEqualTo(409);
+		assertThat(paidOff.getMessage()).contains("RCT/26-27/0001, RCT/26-27/0002").contains("Reverse those receipts first");
+		assertThat(invoice(id)).containsEntry("status", "ISSUED");
+
+		invoices.reverseReceipt(part, "Cheque and UPI both for another bill", accounts);
+		assertThat(refused(() -> invoices.cancel(id, version, "Raised by mistake", accounts)).getMessage())
+			.contains("(RCT/26-27/0002). Reverse that receipt first");
+
+		invoices.reverseReceipt(rest, "Cheque and UPI both for another bill", accounts);
+		invoices.cancel(id, version, "Raised by mistake", accounts);
+		assertThat(invoice(id)).containsEntry("status", "CANCELLED");
 	}
 
 	@Test

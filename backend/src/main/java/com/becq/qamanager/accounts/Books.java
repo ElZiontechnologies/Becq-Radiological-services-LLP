@@ -19,15 +19,28 @@ import org.springframework.stereotype.Component;
 public class Books {
 
 	/** Receipts and TDS against invoice alias i. */
-	static final String SETTLED = "coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id), 0)";
+	static final String SETTLED = "coalesce((SELECT sum(rc.amount + rc.tds) FROM receipt rc WHERE rc.invoice_id = i.id AND rc.reversed_at IS NULL), 0)";
 	/** Issued credit notes against invoice alias i. */
 	static final String CREDITS = "coalesce((SELECT sum(n.total) FROM invoice_note n WHERE n.invoice_id = i.id"
 			+ " AND n.kind = 'CREDIT' AND n.status = 'ISSUED'), 0)";
 	/** Issued debit notes against invoice alias i. */
 	static final String DEBITS = "coalesce((SELECT sum(n.total) FROM invoice_note n WHERE n.invoice_id = i.id"
 			+ " AND n.kind = 'DEBIT' AND n.status = 'ISSUED'), 0)";
-	/** What the client still owes on invoice alias i: total, plus debit notes, less credit notes, receipts and TDS. */
-	static final String BALANCE = "(i.total + " + DEBITS + " - " + CREDITS + " - " + SETTLED + ")";
+	/** The client's advance adjusted onto invoice alias i from another of their invoices. */
+	static final String ADVANCE_IN = "coalesce((SELECT sum(a.amount) FROM advance_adjustment a WHERE a.to_invoice_id = i.id"
+			+ " AND a.reversed_at IS NULL), 0)";
+	/** The advance on invoice alias i moved to the client's other invoices. */
+	static final String ADVANCE_OUT = "coalesce((SELECT sum(a.amount) FROM advance_adjustment a WHERE a.from_invoice_id = i.id"
+			+ " AND a.reversed_at IS NULL), 0)";
+	/**
+	 * What the client still owes on invoice alias i: total, plus debit notes, less credit notes, receipts and TDS, and the
+	 * advance adjusted onto it. Below zero (a credit note after payment) the client has that much advance with BECQ, until
+	 * it is adjusted onto another invoice.
+	 */
+	static final String BALANCE = "(i.total + " + DEBITS + " - " + CREDITS + " - " + SETTLED + " - " + ADVANCE_IN + " + "
+			+ ADVANCE_OUT + ")";
+	/** The invoice's value after notes: what a credit note can't go past. */
+	static final String NET_VALUE = "(i.total + " + DEBITS + " - " + CREDITS + ")";
 
 	private static final int MAX_LINES = 50;
 	private static final BigDecimal MAX_QUANTITY = BigDecimal.valueOf(9999);
@@ -52,6 +65,28 @@ public class Books {
 			.query(Integer.class)
 			.single();
 		return InvoiceMath.invoiceNumber(prefix, date, number);
+	}
+
+	/**
+	 * Called after a receipt is reversed or a credit note cancelled, inside that change's transaction. If the invoice's
+	 * advance was already adjusted onto other invoices and the change takes that advance away (the invoice now owes money
+	 * again), the change is refused and rolled back: the adjustment has to be reversed first, so the other invoice owes
+	 * its full amount again instead of keeping an advance that no longer exists.
+	 */
+	void requireMovedAdvanceStillHeld(long invoiceId, String change) {
+		List<String> movedTo = jdbc.sql("""
+				SELECT DISTINCT t.invoice_no FROM advance_adjustment a JOIN invoice t ON t.id = a.to_invoice_id
+				WHERE a.from_invoice_id = :id AND a.reversed_at IS NULL
+				  AND (SELECT """ + BALANCE + """
+				 FROM invoice i WHERE i.id = :id) > 0
+				ORDER BY t.invoice_no""")
+			.param("id", invoiceId)
+			.query(String.class)
+			.list();
+		if (!movedTo.isEmpty()) {
+			throw ApiException.conflict(null, "The advance from this invoice is adjusted on " + String.join(", ", movedTo)
+					+ ". Reverse that adjustment before " + change);
+		}
 	}
 
 	/** Checked and cleaned items of an invoice or quotation; an empty SAC code takes the company's. */

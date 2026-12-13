@@ -1,5 +1,6 @@
 package com.becq.qamanager.accounts;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -140,6 +141,27 @@ public class AccountsController {
 	public Map<String, Object> receive(@PathVariable long id, @RequestBody ReceiptForm form,
 			@AuthenticationPrincipal SessionUser user) {
 		return invoices.receive(id, form, user);
+	}
+
+	@PostMapping("/receipts/{id}/reverse")
+	public Map<String, Object> reverseReceipt(@PathVariable long id, @RequestBody CancelBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return invoices.reverseReceipt(id, body.reason(), user);
+	}
+
+	public record AdvanceBody(BigDecimal amount) {
+	}
+
+	@PostMapping("/invoices/{id}/advance")
+	public Map<String, Object> adjustAdvance(@PathVariable long id, @RequestBody AdvanceBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return invoices.adjustAdvance(id, body.amount(), user);
+	}
+
+	@PostMapping("/advances/{id}/reverse")
+	public Map<String, Object> reverseAdvance(@PathVariable long id, @RequestBody CancelBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return invoices.reverseAdvance(id, body.reason(), user);
 	}
 
 	/* ---------- Quotations ---------- */

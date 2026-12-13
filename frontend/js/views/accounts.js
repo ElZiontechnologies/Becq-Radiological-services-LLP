@@ -231,7 +231,7 @@ async function listPage(box, openId = null, print = false) {
     const live = shown.filter((i) => i.status === 'ISSUED');
     const sum = (k) => live.reduce((s, i) => s + Number(i[k] || 0), 0);
     $('[data-sums]', box).innerHTML = rows.length ? `<span class="acc-pill">Total <b>${rupees(sum('total'))}</b></span>
-      <span class="acc-pill green">Paid <b>${rupees(sum('settled'))}</b></span><span class="acc-pill amber">Pending <b>${rupees(sum('balance'))}</b></span>` : '';
+      <span class="acc-pill green">Paid <b>${rupees(sum('settled'))}</b></span><span class="acc-pill amber">Pending <b>${rupees(live.reduce((s, i) => s + Math.max(Number(i.balance || 0), 0), 0))}</b></span>` : '';
     showBulk();
   };
 
@@ -358,9 +358,9 @@ async function receiptsPage(box) {
   box.innerHTML = head;
   listView(box, {
     rows, placeholder: 'Search receipts…', className: 'acc-receipts',
-    columns: ['Date', 'Invoice No', 'Client Name', 'Amount', 'TDS', 'Mode', 'Reference'],
-    text: (r) => [r.invoiceNo, r.clientName, r.reference, MODES[r.mode]].join(' '),
-    row: (r) => `<tr><td>${fmtDate(r.receiptDate)}</td><td><a href="#accounts/invoice/${r.invoiceId}"><b>${esc(r.invoiceNo)}</b></a></td>
+    columns: ['Receipt No', 'Date', 'Invoice No', 'Client Name', 'Amount', 'TDS', 'Mode', 'Reference'],
+    text: (r) => [r.receiptNo, r.invoiceNo, r.clientName, r.reference, MODES[r.mode]].join(' '),
+    row: (r) => `<tr${r.reversedAt ? ' class="acc-reversed"' : ''}><td><b>${esc(r.receiptNo)}</b>${reversedMark(r)}</td><td>${fmtDate(r.receiptDate)}</td><td><a href="#accounts/invoice/${r.invoiceId}"><b>${esc(r.invoiceNo)}</b></a></td>
       <td>${esc(r.clientName)}</td><td class="num">${rupees(r.amount)}</td><td class="num">${rupees(r.tds)}</td><td>${esc(MODES[r.mode] || r.mode)}</td>
       <td>${esc(r.reference || '–')}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td></tr>`,
     emptyTitle: 'No receipts yet'
@@ -444,6 +444,7 @@ async function docForm(box, kind, id, q) {
         <div class="acc-sw-cardhead"><b>Select Customer <i>*</i></b>${existing && !quote ? '' : '<a href="#clients/new">+ Create Customer</a>'}</div>
         ${field('clientId', 'Customer', '<div data-client></div>')}
         <div class="acc-sw-who" data-who></div>
+        ${quote || withGst ? '' : `<div class="acc-sw-gstin">${field('noGstReason', 'Reason for no GST', input('noGstReason', existing ? existing.noGstReason || '' : '', 'maxlength="500"'), { required: true })}</div>`}
         ${quote || !withGst ? '' : `<div class="acc-sw-gstin">${field('clientGstin', 'Client GSTIN', input('clientGstin', existing ? existing.billGstin || '' : client ? client.gstin || '' : '', 'maxlength="15" autocapitalize="characters" placeholder="33AABCB1234F1Z5"'), { required: true })}</div>`}
         ${quote ? '' : `<input type="hidden" name="requestId" value="${wantRequest ? esc(wantRequest) : ''}">`}
       </section>
@@ -598,7 +599,7 @@ async function docForm(box, kind, id, q) {
     const common = { ...v, clientId: client ? client.id : null, lines: lines(), version: existing ? existing.version : null, gstRate: withGst ? num(form.elements.gstRate.value) : null };
     const paid = !quote && how !== 'draft' && ((Number(form.elements.amount.value) || 0) + (Number(form.elements.tds.value) || 0)) > 0;
     const payment = paid ? { receiptDate: form.elements.receiptDate.value || null, amount: num(form.elements.amount.value) || 0, tds: num(form.elements.tds.value) || 0, mode: form.elements.mode.value, reference: form.elements.payReference.value.trim() || null } : null;
-    const body = quote ? common : { ...common, requestId: num(requestSelect.value.trim()), issue: how !== 'draft', payment, withGst, clientGstin: withGst ? form.elements.clientGstin.value.trim().toUpperCase() || null : null };
+    const body = quote ? common : { ...common, requestId: num(requestSelect.value.trim()), issue: how !== 'draft', payment, withGst, clientGstin: withGst ? form.elements.clientGstin.value.trim().toUpperCase() || null : null, noGstReason: withGst ? null : form.elements.noGstReason.value.trim() || null };
     busy($(`.acc-sw-bar [data-save="${how}"]`, form), async () => {
       const r = existing ? await put(`${base}/${existing.id}`, body) : await post(base, body);
       toast(quote ? `Quotation ${r.quoteNo} saved` : r.invoiceNo ? `Invoice ${r.invoiceNo} saved` : 'Draft saved');
@@ -731,15 +732,25 @@ function drawerItems(inv) {
       <div class="acc-dr-total"><dt>Total Amount</dt><dd>${rupees(inv.total)}</dd></div>
       ${Number(inv.credits) || Number(inv.debits) ? `<div><dt>Credit / debit notes</dt><dd>${rupees(Number(inv.debits) - Number(inv.credits))}</dd></div>` : ''}
       ${Number(inv.settled) ? `<div><dt>Received (with TDS)</dt><dd>${rupees(inv.settled)}</dd></div>` : ''}
-      ${inv.status === 'ISSUED' ? `<div class="acc-dr-pending"><dt>Amount Pending</dt><dd>${rupees(inv.balance)}</dd></div>` : ''}
+      ${Number(inv.advanceIn) ? `<div><dt>Advance adjusted</dt><dd>${rupees(inv.advanceIn)}</dd></div>` : ''}
+      ${inv.status !== 'ISSUED' ? '' : Number(inv.advance) ? `<div class="acc-dr-pending"><dt>Advance with client</dt><dd>${rupees(inv.advance)}</dd></div>`
+        : `<div class="acc-dr-pending"><dt>Amount Pending</dt><dd>${rupees(Math.max(Number(inv.balance), 0))}</dd></div>`}
     </dl></div>`;
 }
 
+/** A reversed receipt keeps its row: the badge, and the reason under it. */
+const reversedMark = (r) => r.reversedAt ? ` ${badge('Reversed', 'grey')}<small>${esc(r.reverseReason)}${r.reversedBy ? ` · ${esc(r.reversedBy)}` : ''}</small>` : '';
+
 /** Money received and credit or debit notes against the invoice. */
 function drawerPayments(inv) {
-  return (inv.receipts.length ? table(['Date', 'Amount', 'TDS', 'Mode', 'Reference', 'By'], inv.receipts.map((r) => `<tr><td>${fmtDate(r.receiptDate)}</td>
-      <td class="num">${rupees(r.amount)}</td><td class="num">${rupees(r.tds)}</td><td>${esc(MODES[r.mode] || r.mode)}</td><td>${esc(r.reference || '–')}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td><td>${esc(r.by || '–')}</td></tr>`))
+  return (inv.receipts.length ? table(['Receipt No', 'Date', 'Amount', 'TDS', 'Mode', 'Reference', 'By', ''], inv.receipts.map((r) => `<tr${r.reversedAt ? ' class="acc-reversed"' : ''}><td><b>${esc(r.receiptNo)}</b>${reversedMark(r)}</td><td>${fmtDate(r.receiptDate)}</td>
+      <td class="num">${rupees(r.amount)}</td><td class="num">${rupees(r.tds)}</td><td>${esc(MODES[r.mode] || r.mode)}</td><td>${esc(r.reference || '–')}${r.notes ? `<small>${esc(r.notes)}</small>` : ''}</td><td>${esc(r.by || '–')}</td>
+      <td>${inv.canReverse && !r.reversedAt ? `<button type="button" class="btn sm quiet" data-reverse="${r.id}">Reverse</button>` : ''}</td></tr>`))
     : empty('No money received yet')) +
+    (inv.advances.length ? `<h4 class="acc-dr-h">Advance</h4>${table(['Date', 'Amount', 'Invoice', 'By', ''], inv.advances.map((a) => `<tr${a.reversedAt ? ' class="acc-reversed"' : ''}>
+      <td>${fmtDate(a.adjustDate)}${reversedMark(a)}</td><td class="num">${rupees(a.amount)}</td>
+      <td>${a.direction === 'IN' ? 'From' : 'Adjusted on'} <a href="#accounts/invoice/${a.otherInvoiceId}"><b>${esc(a.otherInvoiceNo)}</b></a></td><td>${esc(a.by || '–')}</td>
+      <td>${inv.canReverse && !a.reversedAt ? `<button type="button" class="btn sm quiet" data-unadjust="${a.id}">Reverse</button>` : ''}</td></tr>`))}` : '') +
     (inv.adjustments.length ? `<h4 class="acc-dr-h">Credit / debit notes</h4>${table(['Note No', 'Type', 'Date', 'Reason', 'Total', 'Status'], inv.adjustments.map((n) => `<tr>
       <td><a href="#accounts/note/${n.id}"><b>${esc(n.noteNo)}</b></a></td><td>${esc(KIND[n.kind])}</td><td>${fmtDate(n.noteDate)}</td><td>${esc(n.reason)}</td>
       <td class="num">${n.kind === 'CREDIT' ? '−' : ''}${rupees(n.total)}</td><td>${badge(...NOTE_STATUS[n.status])}</td></tr>`))}` : '');
@@ -762,14 +773,16 @@ async function openInvoice(id, { reopen, print = false }) {
     <header class="acc-dr-head"><button type="button" class="acc-dr-x" data-close aria-label="Close">✕</button>
       <h2>Invoice # ${esc(inv.invoiceNo || 'Draft')}</h2>${paymentBadge(inv.paymentStatus)}<span class="grow"></span>
       ${inv.canReceive ? '<button type="button" class="btn sm acc-dr-record" data-receive>Record ₹</button>' : ''}
+      ${inv.canAdjustAdvance ? '<button type="button" class="btn sm" data-advance>Adjust advance</button>' : ''}
       ${inv.canEdit ? `<a class="btn sm" href="#accounts/invoice/${inv.id}/edit">Edit</a>` : ''}
       <button type="button" class="btn sm acc-dr-print" data-print>Print</button>
       <button type="button" class="btn sm quiet" data-more aria-label="More actions">•••</button></header>
     <div class="acc-dr-tabs" role="tablist"><button type="button" class="on" data-pane="details">Details</button>
-      <button type="button" data-pane="payments">Payments${inv.receipts.length + inv.adjustments.length ? ` <span class="acc-count">${inv.receipts.length + inv.adjustments.length}</span>` : ''}</button></div>
+      <button type="button" data-pane="payments">Payments${inv.receipts.length + inv.adjustments.length + inv.advances.length ? ` <span class="acc-count">${inv.receipts.length + inv.adjustments.length + inv.advances.length}</span>` : ''}</button></div>
     <div class="acc-dr-body">
       ${missing ? '<div class="note amber">BECQ\'s name or GSTIN is not set yet, so the printed invoice is incomplete. Add them in <a href="#settings">Settings</a>.</div>' : ''}
       ${inv.cancelReason ? `<div class="note">Cancelled: ${esc(inv.cancelReason)}</div>` : ''}
+      ${inv.withGst === false && inv.noGstReason ? `<div class="note">Without GST: ${esc(inv.noGstReason)}</div>` : ''}
       <div data-pane-box="details">
         <section class="acc-dr-card acc-dr-who"><span class="acc-avatar">${esc(initials(inv.billName))}</span>
           <div class="acc-dr-whotext"><b>${esc(inv.billName)}</b>
@@ -802,6 +815,9 @@ async function openInvoice(id, { reopen, print = false }) {
     $$('[data-pane-box]', el).forEach((x) => { x.hidden = x.dataset.paneBox !== b.dataset.pane; });
   });
   onClick(el, '[data-receive]', () => recordPayment(inv, again));
+  onClick(el, '[data-advance]', () => adjustAdvance(inv, again));
+  onClick(el, '[data-unadjust]', (b) => reverseAdvance(inv.advances.find((a) => String(a.id) === b.dataset.unadjust), again));
+  onClick(el, '[data-reverse]', (b) => reverseReceipt(inv.receipts.find((r) => String(r.id) === b.dataset.reverse), again));
   onClick(el, '[data-more]', (b) => {
     const items = [['view', 'View'], ['print', 'Print'], ...(inv.canEdit ? [['edit', 'Edit'], ['delete', 'Delete draft']] : []),
       ...(inv.canCancel ? [['CREDIT', 'Credit note'], ['DEBIT', 'Debit note'], ['cancel', 'Cancel invoice']] : [])];
@@ -854,8 +870,48 @@ function recordPayment(inv, done) {
       ${field('reference', 'UTR / cheque no.', input('reference', '', 'maxlength="120"'))}
       ${field('notes', 'Notes', input('notes', '', 'maxlength="500"'))}`,
     onSubmit: async (v) => {
-      await post(`/api/accounts/invoices/${inv.id}/receipts`, { ...v, amount: num(v.amount), tds: num(v.tds) || 0 });
-      toast('Payment recorded');
+      const saved = await post(`/api/accounts/invoices/${inv.id}/receipts`, { ...v, amount: num(v.amount), tds: num(v.tds) || 0 });
+      toast(`Payment recorded: ${saved.receiptNo}`);
+      done();
+    }
+  });
+}
+
+function adjustAdvance(inv, done) {
+  const most = Math.min(Number(inv.balance), Number(inv.advanceAvailable));
+  modal({
+    title: `Adjust advance on ${inv.invoiceNo}`, submit: 'Adjust',
+    body: `<p class="sub">Advance ${rupees(inv.advanceAvailable)} · Balance ${rupees(inv.balance)}</p>
+      ${field('amount', 'Amount to adjust (₹)', input('amount', most.toFixed(2), `type="number" min="0.01" max="${most.toFixed(2)}" step="0.01"`), { required: true })}`,
+    onSubmit: async (v) => {
+      await post(`/api/accounts/invoices/${inv.id}/advance`, { amount: num(v.amount) });
+      toast('Advance adjusted');
+      done();
+    }
+  });
+}
+
+function reverseAdvance(adjustment, done) {
+  modal({
+    title: `Reverse the advance of ${rupees(adjustment.amount)}`, submit: 'Reverse adjustment', danger: true,
+    body: reasonField(500, 'Reason (at least 10 characters)'),
+    onSubmit: async ({ reason }) => {
+      requireReason(reason, 10);
+      await post(`/api/accounts/advances/${adjustment.id}/reverse`, { reason });
+      toast('Adjustment reversed');
+      done();
+    }
+  });
+}
+
+function reverseReceipt(receipt, done) {
+  modal({
+    title: `Reverse ${receipt.receiptNo}`, submit: 'Reverse receipt', danger: true,
+    body: `<p class="sub">${rupees(receipt.amount)}${Number(receipt.tds) ? ` + TDS ${rupees(receipt.tds)}` : ''} will no longer count as received. This can't be undone.</p>` + reasonField(500, 'Reason (at least 10 characters)'),
+    onSubmit: async ({ reason }) => {
+      requireReason(reason, 10);
+      await post(`/api/accounts/receipts/${receipt.id}/reverse`, { reason });
+      toast(`${receipt.receiptNo} reversed`);
       done();
     }
   });

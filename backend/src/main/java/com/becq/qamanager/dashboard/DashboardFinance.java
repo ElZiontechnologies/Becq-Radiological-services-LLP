@@ -70,6 +70,7 @@ class DashboardFinance {
 					SELECT rc.receipt_date AS day, rc.amount, i.bill_name AS "clientName",
 					       i.id AS "invoiceId", i.invoice_no AS "invoiceNo"
 					FROM receipt rc JOIN invoice i ON i.id = rc.invoice_id
+					WHERE rc.reversed_at IS NULL
 					ORDER BY rc.receipt_date DESC, rc.id DESC LIMIT 6
 					""").query(JsonRow.MAPPER).list()));
 	}
@@ -81,7 +82,8 @@ class DashboardFinance {
 				    SELECT invoice_date AS day, 'invoiced' AS kind, total AS amount
 				    FROM invoice WHERE status = 'ISSUED' AND invoice_date BETWEEN :from AND :to
 				    UNION ALL
-				    SELECT receipt_date, 'collections', amount FROM receipt WHERE receipt_date BETWEEN :from AND :to
+				    SELECT receipt_date, 'collections', amount FROM receipt
+				    WHERE receipt_date BETWEEN :from AND :to AND reversed_at IS NULL
 				    UNION ALL
 				    SELECT expense_date, 'expenses', amount FROM expense WHERE expense_date BETWEEN :from AND :to
 				) entries GROUP BY day, kind ORDER BY day, kind
@@ -100,7 +102,7 @@ class DashboardFinance {
 		if (amount(row, "balance").signum() <= 0) {
 			return "PAID";
 		}
-		return amount(row, "settled").signum() > 0 ? "PART_PAID" : "UNPAID";
+		return amount(row, "settled").signum() > 0 || amount(row, "advanceIn").signum() > 0 ? "PART_PAID" : "UNPAID";
 	}
 
 	private static Map<String, Object> invoiceSummary(Map<String, Object> row) {

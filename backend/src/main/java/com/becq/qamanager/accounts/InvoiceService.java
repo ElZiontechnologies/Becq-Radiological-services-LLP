@@ -38,6 +38,9 @@ public class InvoiceService {
 	private static final String GST_PREFIX = "INV";
 	private static final String NO_GST_PREFIX = "INVA";
 	static final String RECEIPT = "RECEIPT";
+	static final String ADVANCE = "ADVANCE_ADJUSTMENT";
+	/** Receipt numbers: RCT/26-27/0001, per financial year of the receipt date (AC-19). */
+	private static final String RECEIPT_PREFIX = "RCT";
 	private static final Set<String> MODES = Set.of("UPI", "BANK_TRANSFER", "CHEQUE", "CASH");
 	private static final int MAX_ROWS = 500;
 	private static final Map<String, String> SERVICE_LABELS = Map.of("QA_TEST", "QA test", "RADIATION_SURVEY",
@@ -48,7 +51,7 @@ public class InvoiceService {
 
 	/** Paid so far, the balance and how the invoice stands, for lists and the invoice page. */
 	static final String MONEY_SQL = "  " + Books.SETTLED + " AS \"settled\", " + Books.CREDITS + " AS \"credits\", "
-			+ Books.DEBITS + " AS \"debits\", " + Books.BALANCE + " AS \"balance\"\n";
+			+ Books.DEBITS + " AS \"debits\", " + Books.ADVANCE_IN + " AS \"advanceIn\", " + Books.BALANCE + " AS \"balance\"\n";
 
 
 	private final JdbcClient jdbc;
@@ -74,7 +77,7 @@ public class InvoiceService {
 				       i.client_id AS "clientId", i.bill_name AS "clientName", c.city AS "clientCity",
 				       r.request_no AS "requestNo", i.total, coalesce(i.bill_phone, c.phone) AS "clientPhone",
 				       i.created_at AS "createdAt",
-				       (SELECT rc.mode FROM receipt rc WHERE rc.invoice_id = i.id ORDER BY rc.receipt_date DESC, rc.id DESC
+				       (SELECT rc.mode FROM receipt rc WHERE rc.invoice_id = i.id AND rc.reversed_at IS NULL ORDER BY rc.receipt_date DESC, rc.id DESC
 				        LIMIT 1) AS "mode",
 				""" + MONEY_SQL + """
 				FROM invoice i
@@ -107,7 +110,7 @@ public class InvoiceService {
 				       i.bill_name AS "billName", i.bill_address AS "billAddress", i.bill_gstin AS "billGstin",
 				       i.bill_phone AS "billPhone", i.bill_email AS "billEmail",
 				       i.bill_state AS "billState", i.bill_state_code AS "billStateCode", i.intra_state AS "intraState",
-				       i.gst_rate AS "gstRate", i.with_gst AS "withGst", i.taxable, i.cgst, i.sgst, i.igst, i.round_off AS "roundOff", i.total,
+				       i.gst_rate AS "gstRate", i.with_gst AS "withGst", i.no_gst_reason AS "noGstReason", i.taxable, i.cgst, i.sgst, i.igst, i.round_off AS "roundOff", i.total,
 				       i.notes, i.terms, i.cancel_reason AS "cancelReason", i.issued_at AS "issuedAt",
 				       i.cancelled_at AS "cancelledAt", i.version,
 				""" + MONEY_SQL + """
@@ -127,9 +130,11 @@ public class InvoiceService {
 			.query(JsonRow.MAPPER)
 			.list());
 		invoice.put("receipts", jdbc.sql("""
-				SELECT rc.id, rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
+				SELECT rc.id, rc.receipt_no AS "receiptNo", rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
+				       rc.reversed_at AS "reversedAt", rc.reverse_reason AS "reverseReason", ru.full_name AS "reversedBy",
 				       u.full_name AS "by"
 				FROM receipt rc LEFT JOIN app_user u ON u.id = rc.created_by
+				LEFT JOIN app_user ru ON ru.id = rc.reversed_by
 				WHERE rc.invoice_id = :id ORDER BY rc.receipt_date, rc.id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
@@ -141,8 +146,32 @@ public class InvoiceService {
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
+		invoice.put("advances", jdbc.sql("""
+				SELECT a.id, a.adjust_date AS "adjustDate", a.amount,
+				       CASE WHEN a.to_invoice_id = :id THEN 'IN' ELSE 'OUT' END AS "direction",
+				       o.id AS "otherInvoiceId", o.invoice_no AS "otherInvoiceNo",
+				       a.reversed_at AS "reversedAt", a.reverse_reason AS "reverseReason", ru.full_name AS "reversedBy",
+				       u.full_name AS "by"
+				FROM advance_adjustment a
+				JOIN invoice o ON o.id = CASE WHEN a.to_invoice_id = :id THEN a.from_invoice_id ELSE a.to_invoice_id END
+				LEFT JOIN app_user u ON u.id = a.created_by
+				LEFT JOIN app_user ru ON ru.id = a.reversed_by
+				WHERE a.to_invoice_id = :id OR a.from_invoice_id = :id
+				ORDER BY a.adjust_date, a.id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		BigDecimal balance = (BigDecimal) invoice.get("balance");
+		boolean issued = "ISSUED".equals(invoice.get("status"));
+		// In credit: the advance this invoice holds. Owing: what the client's other invoices hold, ready to adjust.
+		invoice.put("advance", issued && balance.signum() < 0 ? balance.negate() : BigDecimal.ZERO);
+		BigDecimal available = issued && balance.signum() > 0
+				? advanceAvailable(((Number) invoice.get("clientId")).longValue()) : BigDecimal.ZERO;
+		invoice.put("advanceAvailable", available);
 		invoice.put("company", setup.profile());
 		boolean manage = AccountsAccess.canManage(user);
+		invoice.put("canReverse", manage);
+		invoice.put("canAdjustAdvance", manage && available.signum() > 0);
 		invoice.put("canEdit", manage && "DRAFT".equals(invoice.get("status")));
 		invoice.put("canReceive", manage && "ISSUED".equals(invoice.get("status"))
 				&& ((BigDecimal) invoice.get("balance")).signum() > 0);
@@ -154,11 +183,13 @@ public class InvoiceService {
 	public List<Map<String, Object>> receipts(SessionUser user) {
 		AccountsAccess.requireView(user);
 		return jdbc.sql("""
-				SELECT rc.id, rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
+				SELECT rc.id, rc.receipt_no AS "receiptNo", rc.receipt_date AS "receiptDate", rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
+				       rc.reversed_at AS "reversedAt", rc.reverse_reason AS "reverseReason", ru.full_name AS "reversedBy",
 				       i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.bill_name AS "clientName", u.full_name AS "by"
 				FROM receipt rc
 				JOIN invoice i ON i.id = rc.invoice_id
 				LEFT JOIN app_user u ON u.id = rc.created_by
+				LEFT JOIN app_user ru ON ru.id = rc.reversed_by
 				ORDER BY rc.receipt_date DESC, rc.id DESC
 				LIMIT 500""")
 			.query(JsonRow.MAPPER)
@@ -235,9 +266,9 @@ public class InvoiceService {
 		long id = jdbc.sql("""
 				INSERT INTO invoice (status, client_id, request_id, invoice_date, due_date, reference, bill_name,
 				                     bill_address, bill_gstin, bill_state, bill_state_code, intra_state, gst_rate, notes,
-				                     terms, with_gst, created_by)
+				                     terms, with_gst, no_gst_reason, created_by)
 				VALUES ('DRAFT', :clientId, :requestId, :date, :due, :reference, '', NULL, NULL, '', '00', TRUE, 0, :notes,
-				        :terms, :withGst, :userId)
+				        :terms, :withGst, :noGstReason, :userId)
 				RETURNING id""")
 			.param("clientId", checked.clientId())
 			.param("requestId", checked.requestId(), Types.BIGINT)
@@ -247,6 +278,7 @@ public class InvoiceService {
 			.param("notes", checked.notes(), Types.VARCHAR)
 			.param("terms", checked.terms(), Types.VARCHAR)
 			.param("withGst", checked.withGst())
+			.param("noGstReason", checked.noGstReason(), Types.VARCHAR)
 			.param("userId", user.id())
 			.query(Long.class)
 			.single();
@@ -261,7 +293,7 @@ public class InvoiceService {
 		Checked checked = check(form, id);
 		jdbc.sql("""
 				UPDATE invoice SET client_id = :clientId, request_id = :requestId, invoice_date = :date, due_date = :due,
-				    reference = :reference, notes = :notes, terms = :terms, with_gst = :withGst, version = version + 1, updated_at = now()
+				    reference = :reference, notes = :notes, terms = :terms, with_gst = :withGst, no_gst_reason = :noGstReason, version = version + 1, updated_at = now()
 				WHERE id = :id""")
 			.param("clientId", checked.clientId())
 			.param("requestId", checked.requestId(), Types.BIGINT)
@@ -271,6 +303,7 @@ public class InvoiceService {
 			.param("notes", checked.notes(), Types.VARCHAR)
 			.param("terms", checked.terms(), Types.VARCHAR)
 			.param("withGst", checked.withGst())
+			.param("noGstReason", checked.noGstReason(), Types.VARCHAR)
 			.param("id", id)
 			.update();
 		jdbc.sql("DELETE FROM invoice_line WHERE invoice_id = :id").param("id", id).update();
@@ -303,6 +336,28 @@ public class InvoiceService {
 		if (notes) {
 			throw ApiException.conflict(null, "This invoice has credit or debit notes. Cancel them first");
 		}
+		// AC-23: money received stays in the books. A paid or part-paid invoice is cancelled only once its receipts are reversed.
+		List<String> received = jdbc.sql("""
+				SELECT receipt_no FROM receipt WHERE invoice_id = :id AND reversed_at IS NULL ORDER BY receipt_date, id""")
+			.param("id", id)
+			.query(String.class)
+			.list();
+		if (!received.isEmpty()) {
+			throw ApiException.conflict(null, "Money is received on this invoice (" + String.join(", ", received)
+					+ "). Reverse " + (received.size() == 1 ? "that receipt" : "those receipts") + " first");
+		}
+		List<String> adjusted = jdbc.sql("""
+				SELECT DISTINCT o.invoice_no FROM advance_adjustment a
+				JOIN invoice o ON o.id = CASE WHEN a.to_invoice_id = :id THEN a.from_invoice_id ELSE a.to_invoice_id END
+				WHERE (a.to_invoice_id = :id OR a.from_invoice_id = :id) AND a.reversed_at IS NULL
+				ORDER BY o.invoice_no""")
+			.param("id", id)
+			.query(String.class)
+			.list();
+		if (!adjusted.isEmpty()) {
+			throw ApiException.conflict(null, "An advance is adjusted between this invoice and " + String.join(", ", adjusted)
+					+ ". Reverse that adjustment first");
+		}
 		String reason = Checks.reason(rawReason, 10, 500);
 		jdbc.sql("""
 				UPDATE invoice SET status = 'CANCELLED', cancel_reason = :reason, cancelled_at = now(),
@@ -323,14 +378,14 @@ public class InvoiceService {
 		if (!"ISSUED".equals(row.get("status"))) {
 			throw ApiException.conflict(null, "Money can be received only against an issued invoice");
 		}
-		long receiptId = addReceipt(invoiceId, (LocalDate) row.get("invoice_date"), form, user);
-		return Map.of("id", receiptId, "invoiceId", invoiceId);
+		Map<String, Object> receipt = addReceipt(invoiceId, (LocalDate) row.get("invoice_date"), form, user);
+		return Map.of("id", receipt.get("id"), "receiptNo", receipt.get("receiptNo"), "invoiceId", invoiceId);
 	}
 
 	/* ---------- Rules ---------- */
 
 	private record Checked(long clientId, Long requestId, LocalDate date, LocalDate due, String reference, String notes,
-			String terms, List<InvoiceForm.Line> lines, boolean issue, boolean withGst, String clientGstin) {
+			String terms, List<InvoiceForm.Line> lines, boolean issue, boolean withGst, String clientGstin, String noGstReason) {
 	}
 
 	private Checked check(InvoiceForm form, Long invoiceId) {
@@ -400,11 +455,20 @@ public class InvoiceService {
 				throw ApiException.invalid("clientGstin", "The GSTIN's first two digits must be a state code, like 33 for Tamil Nadu");
 			}
 		}
+		// AC-25: an invoice without GST says why. A draft may wait for it; issuing needs it.
+		String noGstReason = null;
+		if (!withGst) {
+			noGstReason = Checks.text(form.noGstReason(), 500, "noGstReason", "Reason for no GST");
+			if (Boolean.TRUE.equals(form.issue()) && (noGstReason == null || noGstReason.length() < 10)) {
+				throw ApiException.invalid("noGstReason", "Write why this invoice has no GST, at least 10 characters");
+			}
+		}
 		// The SAC code is typed on the invoice itself; with GST every item needs one.
 		List<InvoiceForm.Line> clean = books.cleanLines(form.lines(), form.clientId(), null, "invoice", withGst);
 		return new Checked(form.clientId(), form.requestId(), date, due,
 				Checks.text(form.reference(), 120, "reference", "Reference"), Checks.text(form.notes(), 2000, "notes", "Notes"),
-				Checks.text(form.terms(), 2000, "terms", "Terms"), clean, Boolean.TRUE.equals(form.issue()), withGst, gstin);
+				Checks.text(form.terms(), 2000, "terms", "Terms"), clean, Boolean.TRUE.equals(form.issue()), withGst, gstin,
+				noGstReason);
 	}
 
 	/** Lines, the buyer as of today, GST and totals; then the number and the payment when issuing. */
@@ -512,7 +576,7 @@ public class InvoiceService {
 		return result;
 	}
 
-	private long addReceipt(long invoiceId, LocalDate invoiceDate, ReceiptForm form, SessionUser user) {
+	private Map<String, Object> addReceipt(long invoiceId, LocalDate invoiceDate, ReceiptForm form, SessionUser user) {
 		LocalDate date = form.receiptDate() == null ? today.date()
 				: Checks.date(form.receiptDate(), "receiptDate", "Receipt date");
 		if (date.isAfter(today.date())) {
@@ -537,6 +601,9 @@ public class InvoiceService {
 		if (reference == null && !"CASH".equals(mode)) {
 			throw ApiException.invalid("reference", "Enter the UTR, transaction or cheque number");
 		}
+		if (reference != null && !"CASH".equals(mode)) {
+			refuseRepeatedReference(invoiceId, mode, reference);
+		}
 		BigDecimal balance = jdbc.sql("SELECT " + Books.BALANCE + " FROM invoice i WHERE i.id = :id")
 			.param("id", invoiceId)
 			.query(BigDecimal.class)
@@ -545,10 +612,12 @@ public class InvoiceService {
 			throw ApiException.invalid("amount", "Amount + TDS (₹" + amount.add(tds).toPlainString()
 					+ ") is more than the balance ₹" + balance.toPlainString());
 		}
+		String number = books.nextNumber(RECEIPT, RECEIPT_PREFIX, date);
 		long id = jdbc.sql("""
-				INSERT INTO receipt (invoice_id, receipt_date, amount, tds, mode, reference, notes, created_by)
-				VALUES (:invoiceId, :date, :amount, :tds, :mode, :reference, :notes, :userId)
+				INSERT INTO receipt (receipt_no, invoice_id, receipt_date, amount, tds, mode, reference, notes, created_by)
+				VALUES (:no, :invoiceId, :date, :amount, :tds, :mode, :reference, :notes, :userId)
 				RETURNING id""")
+			.param("no", number)
 			.param("invoiceId", invoiceId)
 			.param("date", date)
 			.param("amount", amount)
@@ -560,8 +629,186 @@ public class InvoiceService {
 			.query(Long.class)
 			.single();
 		audit.record(user, "CREATE", RECEIPT, id,
-				Map.of("invoiceId", invoiceId, "amount", amount.toPlainString(), "tds", tds.toPlainString()));
-		return id;
+				Map.of("receiptNo", number, "invoiceId", invoiceId, "amount", amount.toPlainString(), "tds", tds.toPlainString()));
+		return Map.of("id", id, "receiptNo", number);
+	}
+
+	/**
+	 * A receipt recorded by mistake (wrong invoice, wrong amount, a cheque that bounced) is reversed with a reason. It keeps
+	 * its number and stays listed as reversed, but no longer counts as money received, so the invoice's balance comes back.
+	 * Its UTR can then be recorded again, on the right invoice.
+	 */
+	@Transactional
+	public Map<String, Object> reverseReceipt(long id, String rawReason, SessionUser user) {
+		AccountsAccess.requireManage(user);
+		Map<String, Object> receipt = jdbc.sql("""
+				SELECT rc.receipt_no AS "receiptNo", rc.invoice_id AS "invoiceId"
+				FROM receipt rc WHERE rc.id = :id""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.orElseThrow(() -> ApiException.notFound("Receipt not found"));
+		long invoiceId = ((Number) receipt.get("invoiceId")).longValue();
+		// The invoice first, as receiving does, then the receipt: the balance can't change underneath.
+		lock(invoiceId);
+		boolean reversed = jdbc.sql("SELECT reversed_at IS NOT NULL FROM receipt WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(Boolean.class)
+			.single();
+		if (reversed) {
+			throw ApiException.conflict(null, "This receipt is already reversed");
+		}
+		String reason = Checks.reason(rawReason, 10, 500);
+		jdbc.sql("UPDATE receipt SET reversed_at = now(), reversed_by = :userId, reverse_reason = :reason WHERE id = :id")
+			.param("userId", user.id())
+			.param("reason", reason)
+			.param("id", id)
+			.update();
+		books.requireMovedAdvanceStillHeld(invoiceId, "reversing this receipt");
+		audit.record(user, "REVERSE", RECEIPT, id,
+				Map.of("receiptNo", receipt.get("receiptNo"), "invoiceId", invoiceId, "reason", reason));
+		return Map.of("id", id, "receiptNo", receipt.get("receiptNo"), "invoiceId", invoiceId);
+	}
+
+	/**
+	 * AC-21: the client's advance (what their invoices in credit hold) is adjusted onto this invoice, up to its balance.
+	 * It is taken from the oldest invoice in credit first, one adjustment per invoice it comes from.
+	 */
+	@Transactional
+	public Map<String, Object> adjustAdvance(long invoiceId, BigDecimal rawAmount, SessionUser user) {
+		AccountsAccess.requireManage(user);
+		Long clientId = jdbc.sql("SELECT client_id FROM invoice WHERE id = :id")
+			.param("id", invoiceId)
+			.query(Long.class)
+			.optional()
+			.orElseThrow(() -> ApiException.notFound("Invoice not found"));
+		// Every issued invoice of the client, in one order, so two adjustments at once wait for each other.
+		jdbc.sql("SELECT id FROM invoice WHERE client_id = :clientId ORDER BY id FOR UPDATE")
+			.param("clientId", clientId)
+			.query(Long.class)
+			.list();
+		Map<String, Object> target = jdbc.sql("SELECT i.status, i.invoice_no AS \"invoiceNo\", " + Books.BALANCE
+				+ " AS \"balance\" FROM invoice i WHERE i.id = :id")
+			.param("id", invoiceId)
+			.query(JsonRow.MAPPER)
+			.single();
+		if (!"ISSUED".equals(target.get("status"))) {
+			throw ApiException.conflict(null, "An advance can be adjusted only on an issued invoice");
+		}
+		BigDecimal balance = (BigDecimal) target.get("balance");
+		if (rawAmount == null || rawAmount.signum() <= 0 || rawAmount.scale() > 2) {
+			throw ApiException.invalid("amount", "Enter the amount to adjust in rupees");
+		}
+		if (rawAmount.compareTo(balance) > 0) {
+			throw ApiException.invalid("amount", "₹" + rawAmount.toPlainString() + " is more than the balance ₹"
+					+ balance.max(BigDecimal.ZERO).toPlainString());
+		}
+		BigDecimal available = advanceAvailable(clientId);
+		if (rawAmount.compareTo(available) > 0) {
+			throw ApiException.invalid("amount", "₹" + rawAmount.toPlainString() + " is more than the client's advance ₹"
+					+ available.toPlainString());
+		}
+		List<Map<String, Object>> sources = jdbc.sql("SELECT i.id, -(" + Books.BALANCE + ") AS \"credit\" FROM invoice i"
+				+ " WHERE i.client_id = :clientId AND i.status = 'ISSUED' AND " + Books.BALANCE + " < 0"
+				+ " ORDER BY i.invoice_date, i.id")
+			.param("clientId", clientId)
+			.query(JsonRow.MAPPER)
+			.list();
+		BigDecimal left = rawAmount;
+		List<Long> ids = new ArrayList<>();
+		for (Map<String, Object> source : sources) {
+			if (left.signum() == 0) {
+				break;
+			}
+			BigDecimal take = left.min((BigDecimal) source.get("credit"));
+			long fromId = ((Number) source.get("id")).longValue();
+			long id = jdbc.sql("""
+					INSERT INTO advance_adjustment (client_id, from_invoice_id, to_invoice_id, adjust_date, amount, created_by)
+					VALUES (:clientId, :fromId, :toId, :date, :amount, :userId) RETURNING id""")
+				.param("clientId", clientId)
+				.param("fromId", fromId)
+				.param("toId", invoiceId)
+				.param("date", today.date())
+				.param("amount", take)
+				.param("userId", user.id())
+				.query(Long.class)
+				.single();
+			audit.record(user, "CREATE", ADVANCE, id,
+					Map.of("fromInvoiceId", fromId, "toInvoiceId", invoiceId, "amount", take.toPlainString()));
+			ids.add(id);
+			left = left.subtract(take);
+		}
+		return Map.of("ids", ids, "invoiceId", invoiceId, "amount", rawAmount);
+	}
+
+	/** An adjustment made by mistake is reversed with a reason: the advance goes back to the invoice it came from. */
+	@Transactional
+	public Map<String, Object> reverseAdvance(long id, String rawReason, SessionUser user) {
+		AccountsAccess.requireManage(user);
+		Long clientId = jdbc.sql("SELECT client_id FROM advance_adjustment WHERE id = :id")
+			.param("id", id)
+			.query(Long.class)
+			.optional()
+			.orElseThrow(() -> ApiException.notFound("Adjustment not found"));
+		jdbc.sql("SELECT id FROM invoice WHERE client_id = :clientId ORDER BY id FOR UPDATE")
+			.param("clientId", clientId)
+			.query(Long.class)
+			.list();
+		boolean reversed = jdbc.sql("SELECT reversed_at IS NOT NULL FROM advance_adjustment WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(Boolean.class)
+			.single();
+		if (reversed) {
+			throw ApiException.conflict(null, "This adjustment is already reversed");
+		}
+		String reason = Checks.reason(rawReason, 10, 500);
+		jdbc.sql("UPDATE advance_adjustment SET reversed_at = now(), reversed_by = :userId, reverse_reason = :reason WHERE id = :id")
+			.param("userId", user.id())
+			.param("reason", reason)
+			.param("id", id)
+			.update();
+		audit.record(user, "REVERSE", ADVANCE, id, Map.of("reason", reason));
+		return Map.of("id", id);
+	}
+
+	/** The client's advance: what their issued invoices in credit hold. */
+	private BigDecimal advanceAvailable(long clientId) {
+		return jdbc.sql("SELECT coalesce(sum(-(" + Books.BALANCE + ")), 0) FROM invoice i"
+				+ " WHERE i.client_id = :clientId AND i.status = 'ISSUED' AND " + Books.BALANCE + " < 0")
+			.param("clientId", clientId)
+			.query(BigDecimal.class)
+			.single();
+	}
+
+	/**
+	 * AC-17: one payment is recorded once. A UTR or transaction number is unique across all receipts; a cheque number only
+	 * for the same client, as two banks can print the same number. Case and spaces are ignored. The lock on the number
+	 * makes a second receipt with it wait for the first one's transaction, so two saves at once can't both pass.
+	 */
+	private void refuseRepeatedReference(long invoiceId, String mode, String reference) {
+		String key = reference.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+		jdbc.sql("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('receipt-reference:' || :key))) AS locked")
+			.param("key", key)
+			.query(Integer.class)
+			.single();
+		boolean cheque = "CHEQUE".equals(mode);
+		jdbc.sql("""
+				SELECT rc.receipt_no AS "receiptNo", i.invoice_no AS "invoiceNo"
+				FROM receipt rc JOIN invoice i ON i.id = rc.invoice_id
+				WHERE rc.mode <> 'CASH' AND rc.reversed_at IS NULL
+				  AND upper(regexp_replace(rc.reference, '\\s', '', 'g')) = :key
+				  AND (rc.mode = 'CHEQUE') = :cheque
+				  AND (NOT :cheque OR i.client_id = (SELECT client_id FROM invoice WHERE id = :invoiceId))
+				ORDER BY rc.id LIMIT 1""")
+			.param("key", key)
+			.param("cheque", cheque)
+			.param("invoiceId", invoiceId)
+			.query(JsonRow.MAPPER)
+			.optional()
+			.ifPresent(found -> {
+				throw ApiException.invalid("reference", (cheque ? "This cheque number" : "This UTR")
+						+ " is already recorded on " + found.get("receiptNo") + " (" + found.get("invoiceNo") + ")");
+			});
 	}
 
 	/** Paid, part paid, overdue or unpaid; drafts and cancelled invoices keep their own status. */
@@ -580,7 +827,8 @@ public class InvoiceService {
 			payment = "OVERDUE";
 		}
 		else {
-			payment = settled.signum() > 0 ? "PART_PAID" : "UNPAID";
+			BigDecimal advanceIn = (BigDecimal) row.get("advanceIn");
+			payment = settled.signum() > 0 || (advanceIn != null && advanceIn.signum() > 0) ? "PART_PAID" : "UNPAID";
 		}
 		row.put("paymentStatus", payment);
 	}
