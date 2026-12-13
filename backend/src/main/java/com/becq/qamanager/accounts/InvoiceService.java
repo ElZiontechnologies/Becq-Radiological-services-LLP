@@ -44,6 +44,8 @@ public class InvoiceService {
 	private static final String RECEIPT_PREFIX = "RCT";
 	private static final Set<String> MODES = Set.of("UPI", "BANK_TRANSFER", "CHEQUE", "CASH");
 	private static final int MAX_ROWS = 500;
+	/** The most invoices one receipt can be spread over. */
+	private static final int MAX_PARTS = 50;
 	private static final Map<String, String> SERVICE_LABELS = Map.of("QA_TEST", "QA test", "RADIATION_SURVEY",
 			"Radiation survey", "OTHER", "Service");
 	private static final Map<String, String> MODALITY_LABELS = Map.of("FIXED_RADIOGRAPHY", "Fixed radiography",
@@ -55,10 +57,13 @@ public class InvoiceService {
 			+ Books.DEBITS + " AS \"debits\", " + Books.ADVANCE_IN + " AS \"advanceIn\", " + Books.BALANCE + " AS \"balance\"\n";
 
 
-	/** A client's other issued invoices still owing, oldest first: what one payment can be spread over. */
+	/**
+	 * A client's other issued invoices still owing, oldest first: what one payment can be spread over. 49, so with the
+	 * invoice itself a payment has at most the 50 parts receiving accepts.
+	 */
 	private static final String OPEN_INVOICES = "SELECT i.id, i.invoice_no AS \"invoiceNo\", i.invoice_date AS \"invoiceDate\", "
 			+ Books.BALANCE + " AS balance FROM invoice i WHERE i.client_id = :client AND i.id <> :id AND i.status = 'ISSUED' AND "
-			+ Books.BALANCE + " > 0 ORDER BY i.invoice_date, i.id LIMIT 50";
+			+ Books.BALANCE + " > 0 ORDER BY i.invoice_date, i.id LIMIT " + (MAX_PARTS - 1);
 
 	private final JdbcClient jdbc;
 	private final SetupService setup;
@@ -613,7 +618,7 @@ public class InvoiceService {
 	 */
 	private Map<String, Object> record(SplitReceiptForm form, boolean split, SessionUser user) {
 		List<SplitReceiptForm.Part> parts = form.parts() == null ? List.of() : form.parts();
-		if (parts.isEmpty() || parts.size() > 50) {
+		if (parts.isEmpty() || parts.size() > MAX_PARTS) {
 			throw ApiException.invalid("parts", "Choose the invoices this payment is for");
 		}
 		if (parts.stream().anyMatch(part -> part == null || part.invoiceId() == null)
