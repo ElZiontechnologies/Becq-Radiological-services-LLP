@@ -7,13 +7,13 @@ import com.becq.qamanager.auth.SessionUser;
 import org.springframework.http.HttpStatus;
 
 /**
- * Who may use Compliance. The PRD gives it to the Quality Manager and Technical Manager, with Admin seeing all.
- * Those two roles don't exist in app_user yet; add them here when they do.
+ * Who may use Compliance. The PRD gives it to the Quality Manager and Technical Manager, with Admin seeing all: the
+ * Quality Manager keeps calibrations and certificates up to date, the Technical Manager reads them.
  */
 public final class ComplianceAccess {
 
-	public static final Set<String> READ = Set.of("ADMIN", "VIEWER");
-	public static final Set<String> EDIT = Set.of("ADMIN");
+	public static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "QUALITY_MANAGER", "VIEWER");
+	public static final Set<String> EDIT = Set.of("ADMIN", "QUALITY_MANAGER");
 
 	private ComplianceAccess() {
 	}

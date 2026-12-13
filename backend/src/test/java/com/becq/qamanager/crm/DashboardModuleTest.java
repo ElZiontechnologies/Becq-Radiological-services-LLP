@@ -20,6 +20,7 @@ import com.becq.qamanager.dashboard.DashboardService;
 import com.becq.qamanager.scheduler.BookingForm;
 import com.becq.qamanager.scheduler.EngineerForm;
 import com.becq.qamanager.scheduler.SchedulerService;
+import com.becq.qamanager.settings.UserAdminService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ class DashboardModuleTest extends CrmIntegrationTest {
 	@Autowired DashboardService dashboard;
 	@Autowired SchedulerService scheduler;
 	@Autowired InvoiceService invoices;
+	@Autowired UserAdminService users;
 	@Value("${local.server.port}") int port;
 
 	@Test
@@ -154,10 +156,13 @@ class DashboardModuleTest extends CrmIntegrationTest {
 			"TLD exchange:", "Licence:Licence L-1");
 		assertThat(alerts.getFirst()).containsEntry("count", 2L);
 
-		// Each kind follows its page: instruments and licences Compliance (Admin, Viewer), staff Staff Management (Admin, TM).
+		// Each kind follows its page: instruments and licences Compliance, staff Staff Management (Admin, TM).
 		var technical = new SessionUser(viewer.id(), "technical", "Technical Manager", "TECHNICAL_MANAGER");
+		var quality = new SessionUser(viewer.id(), "quality", "Quality Manager", "QUALITY_MANAGER");
 		assertThat(rows(dashboard.current(technical).get("expiries"))).extracting(row -> row.get("kind"))
-			.containsExactly("RSO certificate", "TLD exchange");
+			.contains("RSO certificate", "TLD exchange", "Instrument calibration", "Licence");
+		assertThat(rows(dashboard.current(quality).get("expiries"))).extracting(row -> row.get("kind"))
+			.doesNotContain("RSO certificate", "TLD exchange").contains("Instrument calibration", "Licence");
 		assertThat(rows(dashboard.current(viewer).get("expiries"))).extracting(row -> row.get("kind"))
 			.doesNotContain("RSO certificate", "TLD exchange").contains("Instrument calibration", "Licence");
 		assertThat(dashboard.current(engineer)).doesNotContainKey("expiries");
@@ -172,6 +177,14 @@ class DashboardModuleTest extends CrmIntegrationTest {
 		assertThat(crowded).filteredOn(row -> row.get("kind").equals("Instrument calibration")).hasSize(8)
 			.allSatisfy(row -> assertThat(row).containsEntry("count", 32L));
 		assertThat(crowded).extracting(row -> row.get("kind")).contains("RSO certificate", "TLD exchange", "Licence");
+	}
+
+	@Test
+	void aQualityManagerCanBeGivenASignIn() {
+		var saved = users.create(new UserAdminService.UserForm("Quality Lead", "quality.lead", "QUALITY_MANAGER", true,
+				List.of("compliance"), PASSWORD + "-qm"), admin);
+		assertThat(jdbc.sql("SELECT role FROM app_user WHERE id = :id").param("id", saved.get("id")).query(String.class).single())
+			.isEqualTo("QUALITY_MANAGER");
 	}
 
 	private void report(String qaNo, String status, Long submittedBy) {

@@ -15,7 +15,7 @@ const TYPE_LABELS = {
   CATH_LAB: 'Cath Lab', MAMMOGRAPHY: 'Mammography', IOPA: 'IOPA (Intra-oral)', OPG: 'OPG', CBCT: 'CBCT', BMD: 'BMD'
 };
 
-const EDIT_ROLES = ['ADMIN'];
+const EDIT_ROLES = ['ADMIN', 'QUALITY_MANAGER'];
 const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
 
 let ctx = null;       // { api, esc, me }
