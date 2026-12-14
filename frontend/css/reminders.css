@@ -1,0 +1,25 @@
+/* Reminders: send dialog, progress panel, the WhatsApp link in Settings and module templates. */
+.ulr-remind button.ulr-rm { border: 0; background: none; padding: 2px; cursor: pointer; color: inherit; }
+.ulr-remind button.ulr-rm:hover { opacity: .75; }
+#modal .rm-channels { display: flex; gap: 18px; }
+#modal .tick { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; cursor: pointer; }
+.rm-preview { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-height: 260px; overflow: auto; font-size: 13px; background: #fafafa; }
+.rm-msg + .rm-msg { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rm-preview pre, .rm-template pre { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
+.rm-warn { color: #b45309; }
+#rm-progress { position: fixed; right: 18px; bottom: 18px; z-index: 55; width: 360px; max-height: 60vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .25); padding: 12px 14px; font-size: 13px; }
+#rm-progress header { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+#rm-progress header .sub { flex: 1; }
+#rm-progress ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+#rm-progress li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+#rm-progress li small { flex-basis: 100%; color: #b91c1c; }
+.rm-card { border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 14px 18px; margin-bottom: 14px; max-width: 920px; }
+.rm-card h3 { margin: 0 0 8px; font-size: 15px; }
+.rm-qr { display: flex; gap: 16px; align-items: center; margin: 10px 0; }
+.rm-qr svg { width: 220px; height: 220px; flex: none; background: #fff; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.rm-test { display: flex; gap: 8px; margin-top: 10px; max-width: 420px; }
+.rm-test input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.rm-templates { display: grid; gap: 10px; margin: 10px 0; }
+.rm-template { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.rm-template .btn { margin-top: 8px; }
+.rm-card code, #modal .sub code { font-size: 12px; }

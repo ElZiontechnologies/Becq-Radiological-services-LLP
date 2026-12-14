@@ -60,6 +60,15 @@ jobs:
           target: "/var/www/becq/frontend"
           strip_components: 1
 
+      - name: Copy WhatsApp service to Lightsail
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.LIGHTSAIL_HOST }}
+          username: ${{ secrets.LIGHTSAIL_USERNAME || 'ubuntu' }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          source: "whatsapp-service/index.js,whatsapp-service/lib.js,whatsapp-service/package.json,whatsapp-service/package-lock.json,deploy/whatsapp/becq-whatsapp.service"
+          target: "/var/www/becq"
+
       - name: Restart Backend and Nginx on Lightsail
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -67,6 +76,19 @@ jobs:
           username: ${{ secrets.LIGHTSAIL_USERNAME || 'ubuntu' }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           script: |
+            set -e
+            # The WhatsApp service runs only once it has been set up on the server (deploy/whatsapp/README.md).
+            if systemctl list-unit-files becq-whatsapp.service --no-legend | grep -q becq-whatsapp; then
+              (cd /var/www/becq/whatsapp-service && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund)
+              sudo systemctl restart becq-whatsapp
+            fi
             sudo systemctl restart becq
             sudo systemctl reload nginx
-            echo "✅ Deployment successfully completed!"
+            # Fail the deploy when the backend does not come back, instead of leaving sign-in on 502.
+            for i in $(seq 1 30); do
+              if curl -sf -o /dev/null http://127.0.0.1:8080/api/auth/csrf; then echo "✅ Backend is up"; exit 0; fi
+              sleep 5
+            done
+            echo "❌ Backend did not start. Last log lines:"
+            sudo journalctl -u becq -n 40 --no-pager | grep -iE "migration|flyway|caused by|error" | tail -15
+            exit 1

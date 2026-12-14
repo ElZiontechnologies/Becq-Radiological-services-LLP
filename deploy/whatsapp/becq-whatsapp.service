@@ -1,0 +1,20 @@
+[Unit]
+Description=BECQ WhatsApp service (open-wa), sends QA reminders for the backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/var/www/becq/whatsapp-service
+# WHATSAPP_SERVICE_TOKEN, and optionally CHROME_PATH, come from this file (not in git).
+EnvironmentFile=/etc/becq/whatsapp.env
+Environment=WHATSAPP_SESSION_DIR=/var/lib/becq-whatsapp
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node index.js
+Restart=always
+RestartSec=10
+# Headless Chrome is memory hungry; stop it from taking the backend down with it.
+MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target

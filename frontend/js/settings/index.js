@@ -7,9 +7,10 @@ import { renderSettings as renderReportSettings } from '../reports/settings.js';
 import '../reports/index.js';
 import '../../css/settings.css';
 import { drawAccess, drawAuthenticator } from '../vault/settings.js';
+import { messagingSettings } from '../reminders/index.js';
 
 const TABS = [['company', 'Company profile'], ['users', 'Users & access'],
-  ['report', 'Report settings & ULR'], ['audit', 'Audit log'], ['security', 'Security']];
+  ['report', 'Report settings & ULR'], ['messaging', 'Messaging'], ['audit', 'Audit log'], ['security', 'Security']];
 
 export function settingsPage(box, me, to) {
   if (me.role !== 'ADMIN') {
@@ -18,10 +19,10 @@ export function settingsPage(box, me, to) {
   }
   box.classList.add('set-page');
   const tab = TABS.some(([k]) => k === to.params[0]) ? to.params[0] : 'company';
-  box.innerHTML = pageHead('Settings', '', 'Company profile, users, report settings, audit log and security.') +
+  box.innerHTML = pageHead('Settings', '', 'Company profile, users, report settings, messaging, audit log and security.') +
     `<div class="tabs">${TABS.map(([k, l]) => `<a href="#settings/${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</a>`).join('')}</div><div data-tab>${skeleton()}</div>`;
   const host = $('[data-tab]', box);
-  ({ company, users, report, audit, security })[tab](host, me);
+  ({ company, users, report, messaging: messagingSettings, audit, security })[tab](host, me);
 }
 
 const val = (o, k) => o[k] ?? '';

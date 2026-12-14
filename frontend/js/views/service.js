@@ -10,6 +10,7 @@ import { onSave, studio, studioForm } from './studio.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importOverlay, importWizard } from './importer.js';
 import { ULR_IMPORT_FIELDS } from '../import-fields.js';
+import { openReminder, openTemplates, sendButtons, showLastReminded, wireSendButtons } from '../reminders/index.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
@@ -36,14 +37,44 @@ function listPage(box, q) {
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
       ${listTools(can.exportClients(), { importHref: canImportUlr() ? '#service/import' : '' })}`}</div><div data-list></div>`;
   const picks = board ? null : exportPicks($('.filters', box));
+  let showBulk = () => {};
   filterList(box, {
     state,
     path: 'service',
     url: board ? '/api/requests' : '/api/requests/items',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks?.clear(),
-    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); }
+    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); showBulk(); }
   });
+  if (!board) {
+    // "Send reminders (n)" while rows are ticked: one send for all the ticked machines.
+    const bulk = document.createElement('button');
+    bulk.type = 'button';
+    bulk.className = 'btn';
+    bulk.hidden = true;
+    $('.filters', box).append(bulk);
+    showBulk = () => setTimeout(() => {
+      const n = new Set(picks.rows.map((x) => x.equipmentId)).size;
+      bulk.hidden = !n;
+      bulk.textContent = `Send reminders (${n})`;
+    });
+    bulk.addEventListener('click', () => openReminder({
+      module: 'ULR',
+      equipmentIds: picks.rows.map((x) => x.equipmentId),
+      itemIds: Object.fromEntries(picks.rows.map((x) => [x.equipmentId, x.id])),
+      channels: ['WHATSAPP', 'MAIL']
+    }));
+    const list = $('[data-list]', box);
+    list.addEventListener('change', (e) => { if (e.target.matches('[data-pick], [data-all]')) showBulk(); });
+    wireSendButtons(list, 'ULR');
+    // The ULR register's own message templates.
+    const templates = document.createElement('button');
+    templates.type = 'button';
+    templates.className = 'btn';
+    templates.textContent = 'Message templates';
+    templates.addEventListener('click', () => openTemplates('ULR', 'ULR reminders'));
+    $('.filters', box).append(templates);
+  }
   if (!board) {
     wireListTools($('.filters', box), {
       exportAs: async () => download('becq-ulr-register', ULR_CSV,
@@ -91,41 +122,10 @@ const REMINDER = {
   RETESTED: ['Re-tested since', 'grey'], DECOMMISSIONED: ['Decommissioned', 'grey'], NO_DATE: ['No due date', 'grey']
 };
 
-/* ---------- Reminder by WhatsApp or mail: opens WhatsApp / the mail app with the message written; nothing is sent from here ---------- */
-const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
-const MAIL_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
+/* ---------- Reminder by WhatsApp or mail: sent by BECQ through js/reminders (WhatsApp via the linked account, mail via Gmail) ---------- */
+export const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+export const MAIL_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
 
-/** An Indian mobile as WhatsApp wants it: country code and digits only (98430 12345 → 919843012345). */
-export const waNumber = (phone) => {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
-  if (d.length === 10) d = '91' + d;
-  return d.length >= 11 ? d : '';
-};
-
-/** The reminder for one ULR row, in plain words. */
-export function reminderText(x) {
-  const machine = `${MODALITIES[x.modality] || 'machine'} (S/N ${x.serialNo})`;
-  const date = x.recalibrationDate ? fmtDate(x.recalibrationDate) : '';
-  const line = !date ? `This is a reminder about the QA test of your ${machine}, request ${x.requestNo}.`
-    : x.reminder === 'OVERDUE' ? `The QA test of your ${machine} was due on ${date}. Please let us know a convenient date to carry it out.`
-      : `The QA test of your ${machine} is due on ${date}. Please let us know a convenient date to carry it out.`;
-  return [`Dear ${x.contactName || x.clientName},`, '', line, ...(x.ulrNo ? [`Last report: ${x.ulrNo}`] : []), '',
-    'Regards,', 'BECQ Radiological Services LLP'].join('\n');
-}
-
-/** WhatsApp and mail buttons that open the reminder written out; greyed when the client has no number or mail. Renewal Reminder uses them too. */
-export const remindLinks = (x) => {
-  const wa = waNumber(x.contactPhone);
-  const text = reminderText(x);
-  const subject = `QA test reminder – ${MODALITIES[x.modality] || 'machine'} S/N ${x.serialNo}`;
-  const off = (cls, ic, why) => `<span class="ulr-rm ${cls} off" title="${why}" aria-label="${why}">${ic}</span>`;
-  return `<span class="ulr-remind">${wa
-    ? `<a class="ulr-rm wa" href="https://wa.me/${wa}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" title="WhatsApp reminder to ${esc(x.contactPhone)}" aria-label="WhatsApp reminder for ${esc(x.serialNo)}">${WA_ICON}</a>`
-    : off('wa', WA_ICON, 'No mobile number on record')}${x.contactEmail
-    ? `<a class="ulr-rm mail" href="mailto:${esc(x.contactEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}" title="Mail reminder to ${esc(x.contactEmail)}" aria-label="Mail reminder for ${esc(x.serialNo)}">${MAIL_ICON}</a>`
-    : off('mail', MAIL_ICON, 'No email on record')}</span>`;
-};
 const qaReportText = (x) => x.itemStatus === 'REPORT_ISSUED' ? 'Done' : ITEM_STATUS[x.itemStatus];
 
 /** The register's columns in a CSV, as the table shows them. */
@@ -150,7 +150,8 @@ function drawList(list, r) {
     <td class="nw">${fmtDate(x.testDate)}${x.qaResult === 'FAIL' ? '<small>Failed</small>' : ''}</td>
     <td class="nw">${fmtDate(x.recalibrationDate)}</td>
     <td class="num">${x.daysLeft ?? '–'}</td>
-    <td class="nw">${remindLinks(x)}</td></tr>`)) + '</div>' + pager(r, 'machine');
+    <td class="nw">${sendButtons(x, { wa: WA_ICON, mail: MAIL_ICON })}<small data-last-reminded="${x.equipmentId}"></small></td></tr>`)) + '</div>' + pager(r, 'machine');
+  showLastReminded(list);
   resizableColumns(list, 'ulr-register');
 }
 
