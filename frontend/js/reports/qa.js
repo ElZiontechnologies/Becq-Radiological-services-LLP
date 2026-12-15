@@ -1,7 +1,7 @@
 // QA Testing: an overview card per modality, and the list of tests for each modality.
 import { api, errorText } from './api.js';
 import { PAGE_SIZE, pager } from '../core.js';
-import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, toast, debounce } from './ui.js';
+import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, toast, debounce, pickDialog } from './ui.js';
 import { modalities } from './modalities.js';
 
 const searches = {};
@@ -86,15 +86,20 @@ function table(m, items) {
       <td><span class="mono b">${esc(x.qaNo)}</span><div class="xs muted">${fmtDate(x.testDate || x.updatedAt)}</div></td>
       <td><b>${esc(x.customerName || 'Client not selected')}</b><div class="xs muted">${esc(equipment || '—')}</div></td>
       <td>${esc(x.engineerName || '—')}</td><td>${resultBadge(x.overall)}</td>
-      <td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}</td></tr>`;
+      <td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}${x.retest ? ' ' + badge('info', 'Retest') : ''}</td></tr>`;
   }).join('');
   return `<div class="tw"><table class="dt"><thead><tr><th>Test</th><th>Client &amp; equipment</th><th>Engineer</th><th>Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+/** A test is started only for a machine on one of the engineer's own visits. */
 async function newTest(button, key) {
   button.disabled = true;
-  const r = await api('/api/reports', { method: 'POST', body: { modality: key } });
+  const r = await api('/api/reports/my-visits?modality=' + encodeURIComponent(key));
   button.disabled = false;
-  if (r.ok) location.hash = '#report/' + r.data.id;
-  else toast(errorText(r), false);
+  if (!r.ok) { toast(errorText(r), false); return; }
+  const label = (v) => `<b>${esc(v.clientName)}</b>${v.clientCity ? ' · ' + esc(v.clientCity) : ''}
+    <div class="xs muted">${esc([[v.make, v.model].filter(Boolean).join(' '), v.serialNo, v.room].filter(Boolean).join(' · '))}</div>
+    <div class="xs muted">${esc(v.requestNo || '')} · ${fmtDate(v.visitDate)}</div>`;
+  const visit = await pickDialog('Choose the machine to test', r.data, label, 'No visit is assigned to you for this test type.');
+  if (visit) location.hash = '#qa-reports/new?equipment=' + visit.equipmentId;
 }

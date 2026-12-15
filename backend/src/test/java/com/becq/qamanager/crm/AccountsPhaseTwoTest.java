@@ -183,6 +183,68 @@ class AccountsPhaseTwoTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	void aCreditNoteOnAPaidInvoiceBecomesAnAdvanceForTheNextInvoice() {
+		long paid = issue("10000"); // 11800
+		long receipt = ((Number) invoices.receive(paid, new ReceiptForm(null, new BigDecimal("11800"), BigDecimal.ZERO, "UPI",
+				"UTR42", null), accounts).get("id")).longValue();
+		// A credit note can't be more than the invoice is worth, paid or not.
+		assertThat(refused(() -> notes.create(paid, note("CREDIT", "10001"), accounts)).getMessage()).contains("invoice's ₹11800");
+		long credit = (long) notes.create(paid, note("CREDIT", "1000"), accounts).get("id"); // 1180, after payment
+		Map<String, Object> inCredit = invoices.get(paid, accounts);
+		assertThat(inCredit).containsEntry("paymentStatus", "PAID").containsEntry("canReceive", false);
+		assertThat((BigDecimal) inCredit.get("advance")).isEqualByComparingTo("1180");
+		assertThat(outstanding.outstanding(client)).get().satisfies(v -> assertThat(v).isEqualByComparingTo("0"));
+
+		long next = issue("5000"); // 5900
+		Map<String, Object> owing = invoices.get(next, accounts);
+		assertThat(owing).containsEntry("canAdjustAdvance", true);
+		assertThat((BigDecimal) owing.get("advanceAvailable")).isEqualByComparingTo("1180");
+		assertThat(refused(() -> invoices.adjustAdvance(next, new BigDecimal("1181"), accounts)).getMessage())
+			.contains("advance ₹1180");
+		assertThat(refused(() -> invoices.adjustAdvance(next, new BigDecimal("100"), engineer)).status().value()).isEqualTo(403);
+		invoices.adjustAdvance(next, new BigDecimal("1180"), accounts);
+
+		Map<String, Object> adjusted = invoices.get(next, accounts);
+		assertThat(adjusted).containsEntry("paymentStatus", "PART_PAID").containsEntry("canAdjustAdvance", false);
+		assertThat((BigDecimal) adjusted.get("balance")).isEqualByComparingTo("4720");
+		assertThat((BigDecimal) invoices.get(paid, accounts).get("advance")).isEqualByComparingTo("0");
+		assertThat(outstanding.outstanding(client)).get().satisfies(v -> assertThat(v).isEqualByComparingTo("4720"));
+		List<Map<String, Object>> moves = (List<Map<String, Object>>) adjusted.get("advances");
+		assertThat(moves).singleElement().satisfies(a -> assertThat(a).containsEntry("direction", "IN")
+			.containsEntry("otherInvoiceId", paid));
+		long move = ((Number) moves.get(0).get("id")).longValue();
+
+		// Taking the advance away (the payment reversed, or the credit note withdrawn) while it is adjusted on the next
+		// invoice is refused, and nothing changes: the adjustment is reversed first.
+		assertThat(refused(() -> invoices.reverseReceipt(receipt, "Cheque bounced at the bank", accounts)).getMessage())
+			.contains("adjusted on INV/26-27/0002").contains("before reversing this receipt");
+		assertThat(refused(() -> notes.cancel(credit, "Discount was not approved", accounts)).getMessage())
+			.contains("before cancelling this credit note");
+		assertThat(balance(next)).isEqualByComparingTo("4720");
+		assertThat(balance(paid)).isEqualByComparingTo("0");
+		assertThat((List<Map<String, Object>>) invoices.get(paid, accounts).get("receipts")).singleElement()
+			.satisfies(r -> assertThat(r.get("reversedAt")).isNull());
+
+		// Both invoices are held by the adjustment until it is reversed.
+		int version = (Integer) adjusted.get("version");
+		assertThat(refused(() -> invoices.cancel(next, version, "Raised by mistake", accounts)).getMessage())
+			.contains("Reverse that adjustment first");
+		assertThat(refused(() -> invoices.reverseAdvance(move, "short", accounts)).field()).isEqualTo("reason");
+		invoices.reverseAdvance(move, "Adjusted on the wrong invoice", accounts);
+		assertThat(refused(() -> invoices.reverseAdvance(move, "Adjusted on the wrong invoice", accounts)).status().value())
+			.isEqualTo(409);
+		assertThat(balance(next)).isEqualByComparingTo("5900");
+		assertThat((BigDecimal) invoices.get(paid, accounts).get("advance")).isEqualByComparingTo("1180");
+		invoices.cancel(next, version, "Raised by mistake", accounts);
+		assertThat(invoices.get(next, accounts)).containsEntry("status", "CANCELLED");
+
+		// With the adjustment reversed, the payment can be reversed: the first invoice owes its value after the note.
+		invoices.reverseReceipt(receipt, "Cheque bounced at the bank", accounts);
+		assertThat(balance(paid)).isEqualByComparingTo("10620");
+	}
+
+	@Test
 	void notesNeedAnIssuedInvoiceADateAndAReason() {
 		long draft = (long) invoices.create(new InvoiceForm(client, null, TODAY, null, null, null, null, items("100"), false,
 				null, null), accounts).get("id");

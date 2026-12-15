@@ -43,12 +43,16 @@ public record ReportDetails(
 				null, null, null, null, null, null, null, "Good", null, List.of());
 	}
 
-	/** An instrument used during the test, with its calibration certificate period. */
+	/**
+	 * An instrument used during the test, with its calibration certificate period. {@code instrumentId} is its row in
+	 * the instrument register: the name, serial no., make and valid-until date are always the register's.
+	 */
 	public record Instrument(
 			@Size(max = 160) String name,
 			@Size(max = 80) String serialNo,
 			@Size(max = 120) String make,
 			LocalDate calibratedOn,
-			LocalDate validUntil) {
+			LocalDate validUntil,
+			Long instrumentId) {
 	}
 }

@@ -14,10 +14,8 @@ import jakarta.validation.constraints.Size;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.reports.calculation.Evaluation;
 import com.becq.qamanager.reports.calculation.Modality;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 @Validated
 public class ReportController {
 
-	/** A new test: of a type, or for a machine of the Equipment Register (its type is then the machine's). */
+	/** A new test, for a machine of the Equipment Register on the visit booked for it (its type is the machine's). */
 	public record CreateRequest(Modality modality, @Positive Long equipmentId) {
 	}
 
@@ -43,7 +41,7 @@ public class ReportController {
 	public record CalculateRequest(@NotNull Modality modality, @NotNull JsonNode readings) {
 	}
 
-	/** {@code text}: the review note or the reason for an amendment, printed for the reader. */
+	/** {@code text}: the review note, the reason for an amendment (printed for the reader) or for a withdrawal. */
 	public record NoteRequest(@NotBlank @Size(max = 1000) String text) {
 	}
 
@@ -72,6 +70,13 @@ public class ReportController {
 			throw new ReportExceptions.Forbidden("Only testers fill in QA tests");
 		}
 		return choices.forModality(modality);
+	}
+
+	/** The machines of a type the signed-in engineer is to test on their visits: a test is started from one of them. */
+	@GetMapping("/my-visits")
+	public List<VisitLink.Assigned> myVisits(@AuthenticationPrincipal SessionUser user,
+			@RequestParam(required = false) Modality modality) {
+		return service.assignedVisits(user, modality);
 	}
 
 	@GetMapping("/modalities")
@@ -121,10 +126,11 @@ public class ReportController {
 		return service.save(user, id, body.rowVersion(), body.details(), body.readings());
 	}
 
-	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@AuthenticationPrincipal SessionUser user, @PathVariable long id) {
-		service.delete(user, id);
-		return ResponseEntity.noContent().build();
+	/** A report is never deleted: one that will not be issued is withdrawn, with the reason. */
+	@PostMapping("/{id}/withdraw")
+	public ReportView withdraw(@AuthenticationPrincipal SessionUser user, @PathVariable long id,
+			@Valid @RequestBody NoteRequest body) {
+		return service.withdraw(user, id, body.text());
 	}
 
 	/** Results for readings as they are typed. Nothing is saved. */

@@ -16,8 +16,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * SC-05. Reads the due dates the Equipment Register keeps; never works them out or changes them. Booking a machine
- * from here opens the Scheduler's own booking form; the Service module refuses a second open QA request for it.
+ * SC-05, SC-25. Reads the due dates the Equipment Register keeps; never works them out or changes them. A machine that
+ * has never had a QA test has no due date and is due now, so it is listed in every window. Booking a machine from here
+ * opens the Scheduler's own booking form; the Service module refuses a second open QA request for it.
  */
 @Service
 public class RenewalPlanner {
@@ -33,7 +34,7 @@ public class RenewalPlanner {
 		this.today = today;
 	}
 
-	/** Machines due within the window, overdue ones first, grouped by the client's city. */
+	/** Machines due within the window, never tested and overdue ones first, grouped by the client's city. */
 	public Map<String, Object> plan(int days, SessionUser user) {
 		SchedulerAccess.requireBook(user);
 		if (!WINDOWS.contains(days)) {
@@ -60,7 +61,15 @@ public class RenewalPlanner {
 				      AND r.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
 				    ORDER BY r.id
 				    LIMIT 1) o ON TRUE
-				LEFT JOIN visit ov ON ov.request_id = o.id AND ov.cancelled_at IS NULL
+				-- The open visit this machine is on (a request can be split over several visits).
+				LEFT JOIN LATERAL (
+				    SELECT v.id, v.visit_date
+				    FROM visit_machine vm
+				    JOIN service_request_item vi ON vi.id = vm.request_item_id
+				    JOIN visit v ON v.id = vm.visit_id
+				    WHERE vm.open AND vi.request_id = o.id AND vi.equipment_id = e.id
+				    ORDER BY v.visit_date, v.id
+				    LIMIT 1) ov ON TRUE
 				-- The ULR number of the machine's last QA report.
 				LEFT JOIN LATERAL (
 				    SELECT i.ulr_no
@@ -69,8 +78,8 @@ public class RenewalPlanner {
 				    ORDER BY i.report_date DESC NULLS LAST, i.id DESC
 				    LIMIT 1) lu ON TRUE
 				LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
-				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND e.next_due_date <= :until
-				ORDER BY lower(btrim(c.city)), e.next_due_date, e.id
+				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND (e.next_due_date IS NULL OR e.next_due_date <= :until)
+				ORDER BY lower(btrim(c.city)), e.next_due_date NULLS FIRST, e.id
 				LIMIT :limit""")
 			.param("today", today.date())
 			.param("until", today.date().plusDays(days))

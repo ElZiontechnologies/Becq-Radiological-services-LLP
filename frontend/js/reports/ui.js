@@ -19,7 +19,7 @@ const RESULT_TONES = { PASS: 'ok', FAIL: 'bad', INCOMPLETE: 'warn', PENDING: 'wa
 const RESULT_TEXT = { PASS: 'Pass', FAIL: 'Fail', INCOMPLETE: 'Incomplete', PENDING: 'Pending', NA: 'N/A' };
 export const resultBadge = (r) => badge(RESULT_TONES[r] || 'mut', RESULT_TEXT[r] || r || '—');
 
-const STATUS = { DRAFT: ['mut', 'Draft'], SUBMITTED: ['info', 'Awaiting review'], RETURNED: ['warn', 'Returned'], ISSUED: ['ok', 'Issued'], SUPERSEDED: ['mut', 'Superseded'] };
+const STATUS = { DRAFT: ['mut', 'Draft'], SUBMITTED: ['info', 'Awaiting review'], RETURNED: ['warn', 'Returned'], ISSUED: ['ok', 'Issued'], SUPERSEDED: ['mut', 'Superseded'], WITHDRAWN: ['mut', 'Withdrawn'] };
 export const statusBadge = (s) => badge(...(STATUS[s] || ['mut', s]));
 
 /** The module's own overlay, dialog and toast, added to the page the first time they are needed. */
@@ -66,6 +66,18 @@ export function confirmDialog(title, text, okLabel, danger = false) {
     const d = openDialog(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="f"><button class="btn" data-no>Cancel</button><button class="btn ${danger ? 'danger' : 'pri'}" data-yes>${esc(okLabel)}</button></div>`);
     d.querySelector('[data-no]').onclick = () => { closeDialog(); resolve(false); };
     d.querySelector('[data-yes]').onclick = () => { closeDialog(); resolve(true); };
+  });
+}
+
+/** A list to pick one item from; resolves with the chosen item, or null when cancelled. */
+export function pickDialog(title, items, label, empty) {
+  return new Promise((resolve) => {
+    const list = items.length
+      ? `<div class="pick-list">${items.map((x, i) => `<button type="button" class="btn pick-item" data-pick="${i}">${label(x)}</button>`).join('')}</div>`
+      : `<p>${esc(empty)}</p>`;
+    const d = openDialog(`<h3>${esc(title)}</h3>${list}<div class="f"><button class="btn" data-no>Cancel</button></div>`);
+    d.querySelector('[data-no]').onclick = () => { closeDialog(); resolve(null); };
+    d.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { closeDialog(); resolve(items[+b.dataset.pick]); }; });
   });
 }
 

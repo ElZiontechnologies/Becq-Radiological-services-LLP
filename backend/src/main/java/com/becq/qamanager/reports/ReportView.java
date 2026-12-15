@@ -2,6 +2,7 @@ package com.becq.qamanager.reports;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 import com.becq.qamanager.reports.calculation.Evaluation;
 import com.becq.qamanager.reports.calculation.Modality;
@@ -15,6 +16,9 @@ import tools.jackson.databind.JsonNode;
  * @param nextDueDate test date + the QA frequency − 1 day
  * @param actions     what the signed-in user may do with it
  * @param equipmentId the Equipment Register machine it is for, when it was started from one
+ * @param visitId     the Scheduler visit it was started from
+ * @param retestOf    the failed issued report this test repeats, and {@code retestOfUlr} its ULR
+ * @param retests     the tests that repeat this report, when it was issued and failed
  */
 public record ReportView(
 		long id,
@@ -43,9 +47,16 @@ public record ReportView(
 		int rowVersion,
 		ReportSettings settings,
 		Actions actions,
-		Long equipmentId) {
+		Long equipmentId,
+		Long visitId,
+		Long retestOf,
+		String retestOfUlr,
+		List<ReportRepository.Retest> retests,
+		String withdrawnReason,
+		String withdrawnByName) {
 
-	/** {@code edit} covers saving, deleting and submitting; {@code review} covers returning and authorising. */
-	public record Actions(boolean edit, boolean review, boolean amend, boolean elora) {
+	/** {@code review}: return it; {@code authorise}: issue it (not by whoever tested it). */
+	public record Actions(boolean edit, boolean withdraw, boolean submit, boolean review, boolean authorise,
+			boolean amend, boolean elora) {
 	}
 }

@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
 /**
  * SC-01, SC-02, SC-03, SC-05 and SC-07 against a real database, in BECQ's order of work: the office books the date,
@@ -80,7 +81,9 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	@TestConfiguration
 	static class Staff {
 
+		/** Stands in for Staff Management's own gateway in these tests. */
 		@Bean
+		@Primary
 		FakeStaff fakeStaff() {
 			return new FakeStaff();
 		}
@@ -426,6 +429,164 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 			.contains("closed");
 	}
 
+	/* ---------- One request over several visits (SC-10) ---------- */
+
+	private long bookMachines(LocalDate date, Long... machines) {
+		return (long) scheduler.book(new BookingForm(request, null, List.of(machines), null, null, null, date), accounts)
+			.get("id");
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> machineList(long visitId) {
+		return (List<Map<String, Object>>) scheduler.get(visitId, admin).get("machineList");
+	}
+
+	private Map<String, Object> requestMachine(long equipmentId) {
+		return scheduler.requestMachines(request, accounts).stream()
+			.filter(m -> ((Number) m.get("id")).longValue() == equipmentId)
+			.findFirst()
+			.orElseThrow();
+	}
+
+	@Test
+	void aRequestCanBeSplitOverTwoDays() {
+		long second = machine(client, "CF-2", "2024-11-01");
+		requests.cancel(request, "Replaced by a bigger request", admin);
+		request = request(client, machine, second);
+
+		long firstDay = bookMachines(DAY, machine);
+		assertThat(machineList(firstDay)).extracting(m -> m.get("serialNo")).containsExactly("CF-1");
+		assertThat(requestMachine(machine)).containsEntry("free", false).containsEntry("visitDate", DAY.toString());
+		assertThat(requestMachine(second)).containsEntry("free", true);
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> waiting = (List<Map<String, Object>>) scheduler.options(null, accounts).get("requests");
+		assertThat(waiting).singleElement().satisfies(r -> assertThat(r).containsEntry("machines", 1L));
+
+		// A machine already on a visit can't be picked again.
+		assertThat(refused(() -> bookMachines(DAY.plusDays(1), machine)).field()).isEqualTo("machines");
+
+		long secondDay = bookMachines(DAY.plusDays(1), second);
+		assertThat(machineList(secondDay)).extracting(m -> m.get("serialNo")).containsExactly("CF-2");
+		assertThat((List<?>) scheduler.options(null, accounts).get("requests")).isEmpty();
+		assertThat(refused(this::book).status().value()).isEqualTo(409);
+		assertThat(calendar()).extracting(v -> v.get("machines")).containsExactly(1L, 1L);
+
+		// Service keeps one date and engineer: those of the earliest visit with an engineer.
+		assign(secondDay, engineer.id(), 1);
+		assertThat(requests.get(request)).containsEntry("status", "SCHEDULED")
+			.containsEntry("visitDate", DAY.plusDays(1).toString()).containsEntry("engineer", "engineer");
+		SessionUser other = secondEngineer();
+		assign(firstDay, other.id(), 1);
+		assertThat(requests.get(request)).containsEntry("visitDate", DAY.toString()).containsEntry("engineer", "viewer");
+		assertThat(scheduler.visitsOf(request, admin)).extracting(v -> v.get("id")).containsExactly(firstDay, secondDay);
+		assertThat(scheduler.forRequest(request, admin)).get().satisfies(v -> assertThat(v).containsEntry("id", firstDay));
+
+		// Calling off the first day: Service moves to the second, and CF-1 waits for a visit again.
+		scheduler.cancel(firstDay, cancelling(2), accounts);
+		assertThat(requests.get(request)).containsEntry("status", "SCHEDULED")
+			.containsEntry("visitDate", DAY.plusDays(1).toString()).containsEntry("engineer", "engineer");
+		assertThat(requestMachine(machine)).containsEntry("free", true);
+		assertThat(machineList(firstDay)).extracting(m -> m.get("serialNo")).containsExactly("CF-1");
+		assertThat(bookMachines(DAY.plusDays(2))).isPositive();
+	}
+
+	@Test
+	void workOnOneDayLeavesTheOtherDayOpen() {
+		long second = machine(client, "CF-2", "2024-11-01");
+		long third = machine(client, "CF-4", "2024-11-01");
+		requests.cancel(request, "Replaced by a bigger request", admin);
+		request = request(client, machine, second, third);
+		long firstDay = bookMachines(DAY, machine);
+		assign(firstDay, engineer.id(), 1);
+		long secondDay = bookMachines(DAY.plusDays(1), second);
+		requests.markItemInProgress(request, machine, engineer);
+		assertThat(requestStatus(request)).isEqualTo("IN_PROGRESS");
+
+		assertThat(refused(() -> scheduler.change(firstDay, move(DAY.plusDays(3), 2), accounts)).getMessage())
+			.contains("started");
+		assertThat(state(firstDay)).isEqualTo("STARTED");
+		assertThat(state(secondDay)).isEqualTo("BOOKED");
+
+		// The other day can still be moved and given an engineer; Service, now in progress, is left alone.
+		scheduler.change(secondDay, move(DAY.plusDays(2), 1), accounts);
+		assign(secondDay, secondEngineer().id(), 2);
+		assertThat(requests.get(request)).containsEntry("status", "IN_PROGRESS")
+			.containsEntry("visitDate", DAY.toString()).containsEntry("engineer", "engineer");
+		assertThat(historyRow(secondDay)).containsEntry("canCancel", true);
+		assertThat(historyRow(firstDay)).containsEntry("canCancel", false);
+
+		// The machine still on no visit can be booked while work is in progress.
+		assertThat((List<?>) scheduler.options(null, accounts).get("requests")).hasSize(1);
+		long thirdDay = bookMachines(DAY.plusDays(4));
+		assertThat(machineList(thirdDay)).extracting(m -> m.get("serialNo")).containsExactly("CF-4");
+	}
+
+	@Test
+	void renewalShowsTheVisitEachMachineIsOn() {
+		long second = machine(client, "CF-2", "2024-11-01");
+		requests.cancel(request, "Replaced by a bigger request", admin);
+		request = request(client, machine, second);
+		long firstDay = bookMachines(DAY, machine);
+		Map<String, Object> other = machines(cities(30).getFirst()).stream()
+			.filter(m -> "CF-2".equals(m.get("serialNo"))).findFirst().orElseThrow();
+		assertThat(other).containsEntry("openRequestId", request).containsEntry("visitId", null);
+		assertThat(machines(cities(30).getFirst()).getFirst()).containsEntry("visitId", firstDay);
+	}
+
+	/* ---------- Visit states ---------- */
+
+	private Object state(long visitId) {
+		return scheduler.get(visitId, admin).get("state");
+	}
+
+	@Test
+	void theVisitStateFollowsTheWorkOnItsMachines() {
+		long first = machine(client, "CF-3", "2024-11-01");
+		long second = machine(client, "CF-2", "2024-11-01");
+		request = request(client, first, second);
+		long id = book();
+		assertThat(state(id)).isEqualTo("BOOKED");
+		assertThat(calendar()).singleElement().satisfies(v -> assertThat(v).containsEntry("state", "BOOKED"));
+
+		// The date passed and nobody started.
+		jdbc.sql("UPDATE visit SET visit_date = :day WHERE id = :id").param("day", TODAY.minusDays(1)).param("id", id).update();
+		assertThat(state(id)).isEqualTo("MISSED");
+		jdbc.sql("UPDATE visit SET visit_date = :day WHERE id = :id").param("day", DAY).param("id", id).update();
+
+		assign(id, engineer.id(), 1);
+		requests.markItemInProgress(request, second, engineer);
+		assertThat(state(id)).isEqualTo("STARTED");
+
+		requests.markItemReportIssued(request, second, "ULR-2", TODAY, admin);
+		assertThat(state(id)).isEqualTo("PARTLY_DONE");
+		assertThat(historyRow(id)).containsEntry("state", "PARTLY_DONE").containsEntry("machinesReported", 1L);
+
+		requests.markItemReportIssued(request, first, "ULR-3", TODAY, admin);
+		assertThat(requestStatus(request)).isEqualTo("COMPLETED");
+		assertThat(state(id)).isEqualTo("DONE");
+	}
+
+	@Test
+	void aMachineNotTestedLeavesTheVisitPartlyDone() {
+		long first = machine(client, "CF-3", "2024-11-01");
+		long second = machine(client, "CF-2", "2024-11-01");
+		request = request(client, first, second);
+		long id = book();
+		assign(id, engineer.id(), 1);
+		requests.markItemReportIssued(request, second, "ULR-2", TODAY, admin);
+		long item = jdbc.sql("SELECT id FROM service_request_item WHERE request_id = :r AND equipment_id = :e")
+			.param("r", request).param("e", first).query(Long.class).single();
+		requests.markNotTested(request, item, "Machine switched off by the hospital", admin);
+		assertThat(requestStatus(request)).isEqualTo("COMPLETED");
+		assertThat(state(id)).isEqualTo("PARTLY_DONE");
+
+		long cancelled = client("Erode Scans");
+		request = request(cancelled, machine(cancelled, "ER-1", null));
+		long off = book();
+		scheduler.cancel(off, cancelling(1), accounts);
+		assertThat(state(off)).isEqualTo("CANCELLED");
+	}
+
 	/* ---------- Cancelling ---------- */
 
 	private static CancelForm cancelling(int version) {
@@ -581,6 +742,23 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void aTechnicalManagerBooksWaitingRequestsOnly() {
+		// SC-21: raising a request is the Service module's rule (Admin, Accounts), so a new visit is refused up front.
+		jdbc.sql("UPDATE app_user SET role = 'TECHNICAL_MANAGER' WHERE id = :id").param("id", viewer.id()).update();
+		SessionUser manager = new SessionUser(viewer.id(), "viewer", "viewer", "TECHNICAL_MANAGER");
+		assertThat(scheduler.options(null, manager)).containsEntry("canRequest", false);
+		assertThat(scheduler.options(null, accounts)).containsEntry("canRequest", true);
+
+		ApiException refusal = refused(() -> scheduler.book(
+				new BookingForm(null, client, List.of(machine(client, "CF-9", null)), "QA_TEST", null, null, DAY), manager));
+		assertThat(refusal.status().value()).isEqualTo(403);
+		assertThat(refusal.getMessage()).contains("waiting request");
+		assertThat(items(scheduler.all(null, admin))).isEmpty();
+
+		assertThat(scheduler.book(booking(DAY), manager)).containsEntry("requestId", request);
+	}
+
+	@Test
 	void onlyRequestsWithoutAVisitAreOffered() {
 		assertThat((List<?>) scheduler.options(request, accounts).get("requests")).hasSize(1);
 		book();
@@ -601,10 +779,14 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		long erode = (long) clients.create(clientForm("Erode Scans", "Erode", "Tamil Nadu", null), admin).get("id");
 		machine(erode, "E1", "2024-12-01");
 
+		// A machine never tested has no due date: it is due now, first in its city, in every window (SC-25).
 		assertThat(cities(30)).extracting(city -> city.get("city")).containsExactly("Coimbatore", "Erode");
-		assertThat(machines(cities(30).getFirst())).extracting(row -> row.get("serialNo")).containsExactly("CF-1", "D30");
-		assertThat(renewals.plan(60, admin)).containsEntry("total", 4L);
-		assertThat(renewals.plan(90, admin)).containsEntry("total", 5L);
+		assertThat(machines(cities(30).getFirst())).extracting(row -> row.get("serialNo"))
+			.containsExactly("NOQA", "CF-1", "D30");
+		assertThat(machines(cities(30).getFirst()).getFirst()).containsEntry("nextDueDate", null)
+			.containsEntry("daysLeft", null);
+		assertThat(renewals.plan(60, admin)).containsEntry("total", 5L);
+		assertThat(renewals.plan(90, admin)).containsEntry("total", 6L);
 		assertThat(refused(() -> renewals.plan(45, admin)).field()).isEqualTo("days");
 	}
 

@@ -33,7 +33,8 @@ public class ReportService implements OutstandingProvider {
 	/** For the Client Dashboard; the CRM shows it only to ADMIN and ACCOUNTS. */
 	@Override
 	public Optional<BigDecimal> outstanding(long clientId) {
-		return Optional.of(jdbc.sql("SELECT coalesce(sum(" + Books.BALANCE + "), 0) FROM invoice i"
+		// Money owed only, as the Outstanding tab: an invoice in credit holds an advance, not a negative debt.
+		return Optional.of(jdbc.sql("SELECT coalesce(sum(GREATEST(" + Books.BALANCE + ", 0)), 0) FROM invoice i"
 				+ " WHERE i.client_id = :clientId AND i.status = 'ISSUED'")
 			.param("clientId", clientId)
 			.query(BigDecimal.class)
@@ -129,8 +130,8 @@ public class ReportService implements OutstandingProvider {
 		}
 		// Money of the year's issued invoices, as the Invoices tab shows it: total after notes, paid (with TDS) and pending.
 		Map<String, Object> money = jdbc.sql("SELECT coalesce(sum(i.total + " + Books.DEBITS + " - " + Books.CREDITS
-				+ "), 0) AS \"total\", coalesce(sum(" + Books.SETTLED + "), 0) AS \"paid\", coalesce(sum(" + Books.BALANCE
-				+ "), 0) AS \"pending\" FROM invoice i WHERE i.status = 'ISSUED' AND i.invoice_date BETWEEN :from AND :to")
+				+ "), 0) AS \"total\", coalesce(sum(" + Books.SETTLED + "), 0) AS \"paid\", coalesce(sum(GREATEST(" + Books.BALANCE
+				+ ", 0)), 0) AS \"pending\" FROM invoice i WHERE i.status = 'ISSUED' AND i.invoice_date BETWEEN :from AND :to")
 			.param("from", from)
 			.param("to", to)
 			.query(JsonRow.MAPPER)

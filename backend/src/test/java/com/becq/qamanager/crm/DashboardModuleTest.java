@@ -20,6 +20,7 @@ import com.becq.qamanager.dashboard.DashboardService;
 import com.becq.qamanager.scheduler.BookingForm;
 import com.becq.qamanager.scheduler.EngineerForm;
 import com.becq.qamanager.scheduler.SchedulerService;
+import com.becq.qamanager.settings.UserAdminService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ class DashboardModuleTest extends CrmIntegrationTest {
 	@Autowired DashboardService dashboard;
 	@Autowired SchedulerService scheduler;
 	@Autowired InvoiceService invoices;
+	@Autowired UserAdminService users;
 	@Value("${local.server.port}") int port;
 
 	@Test
@@ -114,6 +116,84 @@ class DashboardModuleTest extends CrmIntegrationTest {
 		var quality = new SessionUser(viewer.id(), "quality", "Quality Manager", "QUALITY_MANAGER");
 		assertThat(dashboard.current(technical)).containsKeys("visits", "failedQa").doesNotContainKeys("finance", "compliance");
 		assertThat(dashboard.current(quality)).containsKey("compliance").doesNotContainKeys("finance", "visits", "equipment");
+	}
+
+	@Test
+	void reportsWaitingForReviewAreCountedForReviewersAndReturnedOnesForTheirTester() {
+		report("QA-1", "SUBMITTED", engineer.id());
+		report("QA-2", "SUBMITTED", null);
+		report("QA-3", "RETURNED", engineer.id());
+		report("QA-4", "DRAFT", null);
+
+		var reviews = map(dashboard.current(admin).get("reviews"));
+		assertThat(reviews).containsEntry("pending", 2L).containsEntry("returned", 1L);
+		assertThat(rows(reviews.get("items"))).extracting(row -> row.get("qaNo")).containsExactly("QA-1", "QA-2");
+		var returned = map(dashboard.current(engineer).get("returnedReports"));
+		assertThat(returned).containsEntry("count", 1L);
+		assertThat(rows(returned.get("items"))).extracting(row -> row.get("qaNo")).containsExactly("QA-3");
+		assertThat(dashboard.current(engineer)).doesNotContainKey("reviews");
+		assertThat(dashboard.current(accounts)).doesNotContainKeys("reviews", "returnedReports");
+	}
+
+	@Test
+	void instrumentStaffAndLicenceExpiriesAreAlertedWithinEachWindow() {
+		jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until) VALUES
+				    ('Dosimeter', 'Dosimeter', 'RTI', 'D-1', :today + 10), ('kVp meter', 'kVp', 'RTI', 'K-1', :today + 100),
+				    ('Survey meter', 'Survey', 'RTI', 'S-1', NULL);
+				INSERT INTO staff (name, active, rso_valid_until, tld_next_exchange) VALUES
+				    ('Anu', TRUE, :today - 2, :today + 20), ('Bala', FALSE, :today - 2, NULL), ('Chitra', TRUE, :today + 90, NULL);
+				INSERT INTO becq_authorisation (authorisation_type, certificate_no, valid_from, valid_until) VALUES
+				    ('Registration', 'R-1', :today - 400, :today - 30), ('Registration', 'R-2', :today - 30, :today + 300),
+				    ('Licence', 'L-1', :today - 300, :today + 50),
+				    ('Fire NOC', 'F-1', :today - 400, :today - 5), ('Fire NOC', 'F-2', :today + 10, :today + 400)
+				""").param("today", TODAY).update();
+
+		var alerts = rows(dashboard.current(admin).get("expiries"));
+		// R-1 is renewed by R-2, already in force; F-1 has ended and F-2 only starts later, so F-1 still alerts.
+		assertThat(alerts).extracting(row -> row.get("kind") + ":" + row.get("what")).containsExactly(
+			"Instrument calibration:S-1", "Licence:Fire NOC F-1", "RSO certificate:", "Instrument calibration:D-1",
+			"TLD exchange:", "Licence:Licence L-1");
+		assertThat(alerts.getFirst()).containsEntry("count", 2L);
+
+		// Each kind follows its page: instruments and licences Compliance, staff Staff Management (Admin, TM).
+		var technical = new SessionUser(viewer.id(), "technical", "Technical Manager", "TECHNICAL_MANAGER");
+		var quality = new SessionUser(viewer.id(), "quality", "Quality Manager", "QUALITY_MANAGER");
+		assertThat(rows(dashboard.current(technical).get("expiries"))).extracting(row -> row.get("kind"))
+			.contains("RSO certificate", "TLD exchange", "Instrument calibration", "Licence");
+		assertThat(rows(dashboard.current(quality).get("expiries"))).extracting(row -> row.get("kind"))
+			.doesNotContain("RSO certificate", "TLD exchange").contains("Instrument calibration", "Licence");
+		assertThat(rows(dashboard.current(viewer).get("expiries"))).extracting(row -> row.get("kind"))
+			.doesNotContain("RSO certificate", "TLD exchange").contains("Instrument calibration", "Licence");
+		assertThat(dashboard.current(engineer)).doesNotContainKey("expiries");
+		assertThat(dashboard.current(accounts)).doesNotContainKey("expiries");
+
+		// Many expired instruments don't crowd out the other kinds: each keeps its first eight and its full count.
+		jdbc.sql("""
+				INSERT INTO instrument (name, instrument_type, make, serial_no, valid_until)
+				SELECT 'Old meter ' || n, 'Meter', 'RTI', 'OLD-' || n, :today - 100 - n FROM generate_series(1, 30) n
+				""").param("today", TODAY).update();
+		var crowded = rows(dashboard.current(admin).get("expiries"));
+		assertThat(crowded).filteredOn(row -> row.get("kind").equals("Instrument calibration")).hasSize(8)
+			.allSatisfy(row -> assertThat(row).containsEntry("count", 32L));
+		assertThat(crowded).extracting(row -> row.get("kind")).contains("RSO certificate", "TLD exchange", "Licence");
+	}
+
+	@Test
+	void aQualityManagerCanBeGivenASignIn() {
+		var saved = users.create(new UserAdminService.UserForm("Quality Lead", "quality.lead", "QUALITY_MANAGER", true,
+				List.of("compliance"), PASSWORD + "-qm"), admin);
+		assertThat(jdbc.sql("SELECT role FROM app_user WHERE id = :id").param("id", saved.get("id")).query(String.class).single())
+			.isEqualTo("QUALITY_MANAGER");
+	}
+
+	private void report(String qaNo, String status, Long submittedBy) {
+		jdbc.sql("""
+				INSERT INTO qa_report (qa_no, modality, status, details, readings, overall, created_by_name, submitted_at, submitted_by)
+				VALUES (:no, 'FIXED', :status, '{"customerName":"Review Hospital"}', '{}', 'PASS', 'Engineer',
+				        CASE WHEN :status = 'SUBMITTED' THEN now() END, :by)
+				""").param("no", qaNo).param("status", status)
+			.param("by", submittedBy).update();
 	}
 
 	@Test

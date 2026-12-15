@@ -26,6 +26,7 @@ public class UserAdminService {
 
 	/** Roles allowed by app_user_role_valid. */
 	static final Map<String, String> ROLES = Map.of("ADMIN", "Administrator", "TECHNICAL_MANAGER", "Technical Manager",
+			"QUALITY_MANAGER", "Quality Manager",
 			"ENGINEER", "QA Engineer", "ACCOUNTS", "Accounts", "VIEWER", "Viewer");
 	private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,64}");
 	private static final int MAX_NAME = 120;

@@ -27,7 +27,7 @@ class ReportChoices {
 	record Request(String requestNo, LocalDate requestDate, long clientId, String clientName) {
 	}
 
-	record Instrument(String name, String make, String model, String serialNo, LocalDate validUntil) {
+	record Instrument(long id, String name, String make, String model, String serialNo, LocalDate validUntil) {
 	}
 
 	record Choices(List<Client> clients, List<Machine> machines, List<Request> requests, List<String> engineers,
@@ -108,10 +108,16 @@ class ReportChoices {
 			.list();
 	}
 
-	/** The calibration instruments on the compliance register, with their certificate's valid-until date. */
+	/**
+	 * The calibration instruments on the compliance register that are in calibration today (India), with their
+	 * certificate's valid-until date. An instrument with no valid-until date or an expired one is not offered.
+	 */
 	private List<Instrument> instruments() {
-		return jdbc.sql("SELECT name, make, model, serial_no, valid_until FROM instrument ORDER BY name, serial_no, id")
-			.query((rs, n) -> new Instrument(rs.getString("name"), rs.getString("make"), rs.getString("model"),
+		return jdbc.sql("""
+				SELECT id, name, make, model, serial_no, valid_until FROM instrument
+				WHERE valid_until >= CAST(timezone('Asia/Kolkata', now()) AS date)
+				ORDER BY name, serial_no, id""")
+			.query((rs, n) -> new Instrument(rs.getLong("id"), rs.getString("name"), rs.getString("make"), rs.getString("model"),
 					rs.getString("serial_no"), rs.getObject("valid_until", LocalDate.class)))
 			.list();
 	}

@@ -47,7 +47,7 @@
 .acc-empty-mark { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; font-size: 20px; margin-bottom: 6px; }
 .acc-empty b { font-size: 16px; }
 .acc-empty p { margin: 0 0 8px; max-width: 520px; color: var(--fg2); line-height: 1.5; }
-.acc-receipts th:nth-child(4), .acc-receipts th:nth-child(5) { text-align: right; }
+.acc-receipts th:nth-child(5), .acc-receipts th:nth-child(6) { text-align: right; }
 
 /* Printed documents laid out like BECQ's Swipe invoices */
 .sw-doc { --sw-blue: #2f6fe8; font-family: inherit; color: #1b1b1b; }
@@ -330,3 +330,7 @@
 }
 
 .acc-sw-bankbox a, .note a, .acc-dr-rows a { color: var(--brand-blue); }
+.acc-reversed td.num { text-decoration: line-through; color: var(--text-2); }
+
+/* One payment spread over several invoices: each invoice's amount and TDS side by side. */
+.acc-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }

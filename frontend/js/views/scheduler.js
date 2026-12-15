@@ -4,7 +4,7 @@
  * then assign the engineer from Staff Management.
  */
 import {
-  $, $$, PAGE_SIZE, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, modality,
+  $, $$, PAGE_SIZE, SERVICE_TYPES, badge, busy, dueBadge, empty, esc, facts, field, fmtDate, fmtTime, formValues, get, input, itemBadge, modality,
   modal, onClick, options, pageHead, pager, plural, post, put, query, reasonField, refuse, requireReason, searchBox, select, statusBadge, table, textarea,
   toast, today, debounce, warning
 } from '../core.js';
@@ -174,7 +174,7 @@ function monthBoard(p, byDay, now, link, canAssign) {
       <a class="sch-bk-link" href="#scheduler/visit/${v.id}">
         <span class="sch-bk-top"><span>${esc(longDate(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span></span>
         <b>${esc(v.clientName)}</b>
-        <span class="sch-bk-who">${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}${v.status === 'IN_PROGRESS' ? ' · In progress' : ''}</span>
+        <span class="sch-bk-who">${esc(v.requestNo)}${v.priority === 'URGENT' ? ' · Urgent' : ''}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</span>
         <span class="sch-bk-where">${SVG(PIN_ICON)}${esc(joinedPlace(v))}</span>
       </a>
       <span class="sch-bk-side">${engineerSlot(v, canAssign)}</span>
@@ -201,7 +201,7 @@ const PERSON_ICON = '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5
 /** A Schedule card's corner: the engineer's name, or for Admin and the Technical Manager an Assign button. */
 const engineerSlot = (v, canAssign) => v.engineer
   ? `<span class="sch-bk-eng" title="Engineer">${SVG(PERSON_ICON)}${esc(v.engineer)}</span>`
-  : canAssign && v.status === 'NEW'
+  : canAssign && ['BOOKED', 'MISSED'].includes(v.state)
     ? `<button type="button" class="btn sm sch-bk-assign" data-assign-visit="${v.id}" aria-label="Assign an engineer to ${esc(v.requestNo)}">${SVG(PERSON_ICON)}Assign engineer</button>`
     : badge('Engineer to assign', 'amber');
 
@@ -307,11 +307,19 @@ function group(items) {
 }
 
 /** A visit on the calendar; it opens the visit inside the Scheduler. */
-const chip = (v, more) => `<div class="sch-chip ${v.status === 'IN_PROGRESS' ? 'started' : v.engineer ? '' : 'pending'}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
+const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
 
-/** A booked visit's request is still NEW in Service until an engineer is assigned. */
-const visitBadge = (v) => v.cancelledAt ? badge('Visit cancelled', 'grey')
-  : v.status === 'NEW' ? badge('Engineer to assign', 'amber') : statusBadge(v.status);
+/**
+ * The visit's state, worked out by the server from the request and its machines. A visit still ahead shows its
+ * request's status, which stays NEW in Service until an engineer is assigned.
+ */
+const STATE = {
+  MISSED: ['Missed', 'red'], STARTED: ['Started', 'amber'], PARTLY_DONE: ['Partly done', 'amber'], DONE: ['Done', 'green'],
+  CANCELLED: ['Visit cancelled', 'grey'], REQUEST_CANCELLED: ['Request cancelled', 'grey']
+};
+const visitBadge = (v) => STATE[v.state] ? badge(...STATE[v.state])
+  : v.engineer ? statusBadge('SCHEDULED') : badge('Engineer to assign', 'amber');
+const chipTone = (v) => ({ MISSED: 'missed', DONE: 'done', STARTED: 'started', PARTLY_DONE: 'partly' })[v.state] || (v.engineer ? '' : 'pending');
 
 /** Asks why, cancels the visit, then runs done. The request itself stays open for a new visit. */
 const cancelVisit = (v, done) => modal({
@@ -360,7 +368,8 @@ async function bookPage(box, q, close) {
   const wanted = id('request');
   const o = await get('/api/scheduler/options' + query({ requestId: wanted }));
   const waiting = Object.fromEntries(o.requests.map((r) => [' ' + r.id, `${r.requestNo} · ${r.clientName}, ${r.clientCity} · ${plural(r.machines, 'machine')}${r.priority === 'URGENT' ? ' · URGENT' : ''}`]));
-  let mode = wanted ? 'request' : 'new';
+  // A Technical Manager can't raise a request (Service's rule), so books waiting requests only.
+  let mode = wanted || !o.canRequest ? 'request' : 'new';
   let client = null;
   if (mode === 'new' && id('client')) {
     client = await get(`/api/clients/${id('client')}`);
@@ -369,11 +378,11 @@ async function bookPage(box, q, close) {
   const machineWanted = Number(id('equipment')) || null;
 
   box.innerHTML = '<h3 class="sch-dialog-title">Schedule visit</h3>' +
-    (wanted && !waiting[' ' + wanted] ? '<div class="note amber">This request is not waiting for a visit. Choose another or book a new visit.</div>' : '') +
-    `<div class="toggle sch-mode">
+    (wanted && !waiting[' ' + wanted] ? `<div class="note amber">This request is not waiting for a visit. ${o.canRequest ? 'Choose another or book a new visit.' : 'Choose another.'}</div>` : '') +
+    (o.canRequest ? `<div class="toggle sch-mode">
       <a href="#" data-mode="new">New visit</a>
-      <a href="#" data-mode="request">Waiting requests (${o.requests.length})</a></div>
-    <form class="form crm-form" novalidate>
+      <a href="#" data-mode="request">Waiting requests (${o.requests.length})</a></div>` : '') +
+    `<form class="form crm-form" novalidate>
       <div class="wide" data-part="new">
         ${field('clientId', 'Client Name', '<div data-client></div>', { wide: true, required: true })}
         <div class="f wide" data-field="items"><label>Machines <i>*</i></label><div data-machines></div><div class="err" role="alert"></div></div>
@@ -382,8 +391,9 @@ async function bookPage(box, q, close) {
         ${field('notes', 'Notes for the visit', textarea('notes', '', 'rows="2" maxlength="2000" placeholder="Contact person, timing the hospital asked for…"'), { wide: true })}
       </div>
       <div class="wide" data-part="request">
-        ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true })
-          : empty('No request is waiting for a visit. Book a new visit instead')}
+        ${o.requests.length ? field('requestId', 'Request ID', select('requestId', options(waiting, wanted && waiting[' ' + wanted] ? ' ' + wanted : '', 'Choose a waiting request')), { required: true, wide: true }) +
+            '<div class="f wide" data-field="machines" hidden><label>Machines on this visit <i>*</i></label><div data-req-machines></div><div class="err" role="alert"></div></div>'
+          : empty(o.canRequest ? 'No request is waiting for a visit. Book a new visit instead' : 'No request is waiting for a visit')}
       </div>
       ${field('visitDate', 'Visit date', input('visitDate', '', `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital confirmed' })}
       <div class="form-actions"><button type="button" class="btn" data-close>Close</button><button class="btn pri">Book visit</button></div></form>`;
@@ -426,6 +436,24 @@ async function bookPage(box, q, close) {
       draw();
     }, 3);
   };
+  // A waiting request: its machines, to pick which ones this visit covers (SC-10). Those on another visit or done can't be picked.
+  const reqBox = $('[data-req-machines]', form);
+  let reqAsked = 0;
+  const pickRequest = async () => {
+    const chosen = numberOf((form.elements.requestId?.value || '').trim());
+    const mine = ++reqAsked;
+    if (!reqBox) return;
+    reqBox.closest('[data-field]').hidden = !chosen;
+    if (!chosen) { reqBox.innerHTML = ''; return; }
+    await load(reqBox, async () => {
+      const list = await get(`/api/scheduler/requests/${chosen}/machines`);
+      if (mine !== reqAsked) return;
+      reqBox.innerHTML = list.map((m) => `<label class="machine${m.free ? '' : ' off'}"><input type="checkbox" data-req-machine="${m.id}" ${m.free ? 'checked' : 'disabled'}>
+        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${m.free ? '' : `<small>${m.finished ? 'Done' : m.visitDate ? `On the visit of ${fmtDate(m.visitDate)}` : 'Work started'}</small>`}</label>`).join('');
+    }, 2);
+  };
+  form.elements.requestId?.addEventListener('change', pickRequest);
+  pickRequest();
   clientPicker($('[data-client]', form), { preset: client, onPick: pick });
   // A new system has no clients yet; say where they come from instead of an empty search.
   if (!(await get('/api/clients' + query({ active: true, page: 1 }))).total) {
@@ -439,9 +467,10 @@ async function bookPage(box, q, close) {
     e.preventDefault();
     const v = formValues(form);
     const body = mode === 'request'
-      ? { requestId: numberOf(v.requestId), visitDate: v.visitDate }
+      ? { requestId: numberOf(v.requestId), equipmentIds: $$('[data-req-machine]:checked', form).map((b) => Number(b.dataset.reqMachine)), visitDate: v.visitDate }
       : { clientId: client ? client.id : null, equipmentIds: $$('[data-machine]:checked', list).map((b) => Number(b.dataset.machine)), serviceType: v.serviceType, priority: v.priority, notes: v.notes, visitDate: v.visitDate };
     busy($('.btn.pri', form), async () => {
+      if (mode === 'request' && body.requestId && reqBox && !body.equipmentIds.length) refuse('machines', 'Pick at least one machine');
       const r = await post('/api/scheduler/visits', body);
       toast(`${r.requestNo} booked for ${fmtDate(v.visitDate)}. Assign the engineer in Staff Management`);
       const next = 'scheduler' + query({ view: 'day', date: v.visitDate });
@@ -462,7 +491,9 @@ async function visitPage(box, id) {
   const v = await get(`/api/scheduler/visits/${encodeURIComponent(id)}`);
   box.innerHTML = pageHead(`${esc(v.clientName)} ${visitBadge(v)}`, v.canCancel ? '<button class="btn" data-cancel>Cancel visit</button>' : '', `${esc(v.requestNo)} · visit on ${fmtDate(v.visitDate)}`) +
     (v.cancelledAt ? `<div class="note">Visit cancelled: ${esc(v.cancelReason)}</div>` : '') +
-    `<div class="split even"><div><h3>Visit</h3>${facts([['Client Name', v.clientName], ['Request ID', v.requestNo], ['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Machines', v.machines], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}</div>
+    `<div class="split even"><div><h3>Visit</h3>${facts([['Client Name', v.clientName], ['Request ID', v.requestNo], ['Date', fmtDate(v.visitDate)], ['Engineer', v.engineer || 'To be assigned'], ['City', v.clientCity], ['Staff task', v.staffTaskRef]])}${engineerNote(v)}
+      <h3>Machines on this visit</h3>${table(['Modality', 'Serial no.', 'Make / model', 'Status'], (v.machineList || []).map((m) => `<tr><td>${modality(m.modality)}</td>
+        <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(makeModel(m) || '–')}</td><td>${itemBadge(m.itemStatus)}</td></tr>`))}</div>
     <div><h3>Reschedule</h3>${v.canChange ? `<form class="form" novalidate>
       ${field('visitDate', 'Visit date', input('visitDate', v.visitDate, `type="date" min="${today()}"`), { required: true, hint: 'The date the hospital asked for' })}
       ${field('reason', 'Reason', textarea('reason', '', 'rows="2" maxlength="500"'), { wide: true })}
@@ -487,7 +518,7 @@ async function visitPage(box, id) {
 
 /** Assigning lives in Staff Management, never here; this only says where. */
 function engineerNote(v) {
-  if (!['NEW', 'SCHEDULED'].includes(v.status)) return '';
+  if (!v.canChange && !v.canAssign && !['BOOKED', 'MISSED'].includes(v.state)) return '';
   if (!v.engineer) {
     return `<div class="note amber">No engineer yet. ${v.canAssign ? `<a href="#staff-management?visit=${v.id}">Assign one in Staff Management</a>` : 'Admin or the Technical Manager assign one in Staff Management.'}</div>`;
   }
@@ -562,13 +593,15 @@ async function engineersPage(box, q) {
 
 /* ---------- Renewal reminder ---------- */
 
-const dueText = (days) => days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
+const dueText = (days) => days == null ? badge('Never tested', 'red')
+  : days < 0 ? badge(`Overdue ${plural(-days, 'day')}`, 'red') : badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
 
 async function renewalsPage(box, q) {
   const days = [30, 60, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
   const r = await get('/api/scheduler/renewals' + query({ days }));
   const shown = r.cities.reduce((n, c) => n + c.machines.length, 0);
-  // Remind shows WhatsApp and mail, which send the renewal template to the client's contact on record.
+  // Remind shows WhatsApp and mail, which send the renewal template to the client's contact on record. A machine never
+  // tested counts as due today (the server fills that in).
   const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${sendButtons({
     ...m, equipmentId: m.id, id: null
   }, { wa: WA_ICON, mail: MAIL_ICON })}</span><small data-last-reminded="${m.id}"></small>`;
@@ -601,7 +634,7 @@ async function renewalsPage(box, q) {
  */
 const WORK = { NOT_STARTED: ['Not started', 'grey'], IN_PROGRESS: ['In progress', 'amber'], ON_HOLD: ['On hold', 'red'], COMPLETED: ['Completed', 'green'] };
 const workStatus = (v) => {
-  if (v.cancelledAt || !v.engineer) return '<span class="sub">–</span>';
+  if (v.cancelledAt || v.state === 'REQUEST_CANCELLED' || !v.engineer) return '<span class="sub">–</span>';
   const [label, tone] = WORK[v.workStatus || 'NOT_STARTED'] || [v.workStatus, 'grey'];
   return badge(label, tone);
 };

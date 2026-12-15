@@ -5,6 +5,11 @@ spring:
     url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/becq_test}
     username: ${TEST_DB_USER:${DB_USER:becq}}
     password: ${TEST_DB_PASSWORD:${DB_PASSWORD:}}
+    # Every cached test context keeps its own pool. At the default of 10 a full run filled PostgreSQL's 100
+    # connections ("sorry, too many clients already"); the tests never need more than a few at once.
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
   flyway:
     clean-disabled: false
 

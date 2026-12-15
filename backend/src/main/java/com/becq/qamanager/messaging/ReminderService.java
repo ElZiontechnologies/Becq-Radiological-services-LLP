@@ -53,7 +53,9 @@ public class ReminderService {
 	private static final String ROWS = """
 			SELECT e.id, c.name AS institute, k.name AS contact_name,
 			       COALESCE(NULLIF(k.phone, ''), c.phone) AS phone, COALESCE(NULLIF(k.email, ''), c.email) AS email,
-			       e.modality, e.serial_no, last.ulr_no, last.request_no, e.next_due_date
+			       e.modality, e.serial_no, last.ulr_no, last.request_no,
+			       -- A machine never tested is due today, as the Scheduler shows it.
+			       COALESCE(e.next_due_date, CURRENT_DATE) AS next_due_date
 			FROM equipment e
 			JOIN client c ON c.id = e.client_id
 			LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
