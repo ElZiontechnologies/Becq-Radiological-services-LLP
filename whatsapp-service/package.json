@@ -1,0 +1,16 @@
+{
+  "name": "becq-whatsapp-service",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sends BECQ's WhatsApp reminders through a linked WhatsApp account (open-wa). Listens on localhost only; the backend is its only caller.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@open-wa/wa-automate": "5.15.1"
+  }
+}

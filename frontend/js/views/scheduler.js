@@ -10,7 +10,8 @@ import {
 } from '../core.js';
 import { makeModel, needsQa } from '../domain.js';
 import { clientPicker, go, load } from './shared.js';
-import { remindLinks } from './service.js';
+import { MAIL_ICON, WA_ICON } from './service.js';
+import { openTemplates, sendButtons, showLastReminded, wireSendButtons } from '../reminders/index.js';
 
 export function schedulerPage(box, { params, query: q }) {
   const [page, id] = params;
@@ -599,11 +600,11 @@ async function renewalsPage(box, q) {
   const days = [30, 60, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
   const r = await get('/api/scheduler/renewals' + query({ days }));
   const shown = r.cities.reduce((n, c) => n + c.machines.length, 0);
-  // The reminder as the ULR page writes it: the due date, overdue or not, and the last report's ULR. A machine never
-  // tested is due today.
-  const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${remindLinks({
-    ...m, recalibrationDate: m.nextDueDate || today(), reminder: m.daysLeft < 0 ? 'OVERDUE' : 'DUE_SOON'
-  })}</span>`;
+  // Remind shows WhatsApp and mail, which send the renewal template to the client's contact on record. A machine never
+  // tested counts as due today (the server fills that in).
+  const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${sendButtons({
+    ...m, equipmentId: m.id, id: null
+  }, { wa: WA_ICON, mail: MAIL_ICON })}</span><small data-last-reminded="${m.id}"></small>`;
   box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
@@ -615,6 +616,14 @@ async function renewalsPage(box, q) {
     b.hidden = true;
     b.nextElementSibling.hidden = false;
   }));
+  wireSendButtons(box, 'RENEWAL');
+  showLastReminded(box);
+  const templates = document.createElement('button');
+  templates.type = 'button';
+  templates.className = 'btn';
+  templates.textContent = 'Message templates';
+  templates.addEventListener('click', () => openTemplates('RENEWAL', 'Renewal reminders'));
+  $('.toggle', box)?.after(templates);
 }
 
 /* ---------- History ---------- */
