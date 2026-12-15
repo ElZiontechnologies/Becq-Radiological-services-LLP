@@ -1,7 +1,7 @@
 // Settings (Administration): company profile, users, roles and their permissions, report settings, audit log and security.
 // Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
 
-import { $, $$, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, input, modal, options, pageHead,
+import { $, $$, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, icon, input, modal, options, pageHead,
   patch, post, put, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
 import { renderSettings as renderReportSettings } from '../reports/settings.js';
 import '../reports/index.js';
@@ -85,35 +85,63 @@ const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? '']));
 const initials = (name) => String(name || '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
 const statusSwitch = (u, me) => `<label class="set-switch" title="${u.active ? 'Active' : 'Disabled'}"><input type="checkbox" data-active="${u.id}"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''} aria-label="${esc(u.active ? 'Active' : 'Disabled')}"><span></span></label>`;
 
+/** "Never", "just now", "5m ago", "3h ago", "12d ago", then the date. */
+function shortAgo(instant) {
+  if (!instant) return 'Never';
+  const min = Math.floor((Date.now() - new Date(instant).getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min}m ago`;
+  if (min < 1440) return `${Math.floor(min / 60)}h ago`;
+  if (min < 43200) return `${Math.floor(min / 1440)}d ago`;
+  return fmtTime(instant);
+}
+
+const USER_SORTS = { name: (u) => u.name.toLowerCase(), username: (u) => u.username, role: (u) => u.roleName.toLowerCase(),
+  lastLoginAt: (u) => u.lastLoginAt || '', active: (u) => (u.active ? 1 : 0) };
+
 async function users(host, me) {
   const [list, opts] = await Promise.all([get('/api/settings/users'), get('/api/settings/options')]);
-  const state = { q: '', role: '', status: '', size: 10, page: 1 };
-  host.innerHTML = `<div class="toolbar">
-      <input type="search" data-search placeholder="Search name or username…" maxlength="100" aria-label="Search users">
-      ${select('roleFilter', '<option value="">All roles</option>' + opts.roles.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''), 'data-role aria-label="Role"')}
-      ${select('statusFilter', options({ '': 'All statuses', active: 'Active', disabled: 'Disabled' }, ''), 'data-status aria-label="Status"')}
-      <span class="sp"></span><button class="btn pri" data-add>Add user</button></div>
+  const state = { q: '', role: '', status: '', size: 10, page: 1, sort: '', dir: 1 };
+  host.innerHTML = `<div class="toolbar set-users-bar">
+      <label class="set-search">${icon('search')}<input type="search" data-search placeholder="Search" maxlength="100" aria-label="Search users"></label>
+      ${select('roleFilter', '<option value="">All Roles</option>' + opts.roles.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''), 'data-role aria-label="Role"')}
+      ${select('statusFilter', options({ '': 'All Status', active: 'Active', disabled: 'Disabled' }, ''), 'data-status aria-label="Status"')}
+      <span class="sp"></span>
+      <label class="set-rows">Rows per page ${select('size', options({ 10: '10', 25: '25', 50: '50', 100: '100' }, String(state.size)), 'data-size')}</label>
+      <button class="btn pri" data-add>Add user</button></div>
     <div data-list></div>`;
-  const shown = () => list.filter((u) => (!state.q || `${u.name} ${u.username}`.toLowerCase().includes(state.q))
-    && (!state.role || String(u.roleId) === state.role)
-    && (!state.status || (state.status === 'active') === u.active));
+  const shown = () => {
+    const rows = list.filter((u) => (!state.q || `${u.name} ${u.username}`.toLowerCase().includes(state.q))
+      && (!state.role || String(u.roleId) === state.role)
+      && (!state.status || (state.status === 'active') === u.active));
+    const key = USER_SORTS[state.sort];
+    return key ? rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * state.dir) : rows;
+  };
+  const head = (key, label) => `<button type="button" class="set-sort${state.sort === key ? (state.dir > 0 ? ' up' : ' down') : ''}" data-sort="${key}">${esc(label)}<span aria-hidden="true"></span></button>`;
   const draw = () => {
     const rows = shown();
     const pages = Math.max(1, Math.ceil(rows.length / state.size));
-    state.page = Math.min(state.page, pages);
+    state.page = Math.min(Math.max(1, state.page), pages);
     const from = (state.page - 1) * state.size;
     const pageRows = rows.slice(from, from + state.size);
-    $('[data-list]', host).innerHTML = (rows.length ? '<div class="wide-list vx-table set-users">' + table(['#', 'User', 'Username', 'Role', 'Last login', 'Status', 'Actions'], pageRows.map((u, i) => `<tr>
-        <td class="sub">${from + i + 1}</td>
-        <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(u.name))}</span><b>${esc(u.name)}</b></span></td>
-        <td class="mono">${esc(u.username)}</td><td>${esc(u.roleName)}</td>
-        <td>${esc(u.lastLoginAt ? fmtTime(u.lastLoginAt) : 'Never')}</td>
-        <td><span class="set-status">${statusSwitch(u, me)}${u.active && u.locked ? badge('Locked', 'amber') : ''}</span></td>
-        <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`)) + '</div>'
+    $('[data-list]', host).innerHTML = `<div class="set-users">` + (rows.length
+      ? table(['#', head('name', 'User'), head('username', 'Username'), head('role', 'Role'), head('lastLoginAt', 'Last Login'), head('active', 'Status'), 'Actions'], pageRows.map((u, i) => `<tr>
+        <td class="set-num">${from + i + 1}</td>
+        <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(u.name) || '?')}</span>${esc(u.name)}</span></td>
+        <td>${esc(u.username)}</td><td>${esc(u.roleName)}</td>
+        <td class="set-when">${esc(shortAgo(u.lastLoginAt))}</td>
+        <td class="set-center"><span class="set-status">${statusSwitch(u, me)}${u.active && u.locked ? badge('Locked', 'amber') : ''}</span></td>
+        <td class="set-center nw"><button type="button" class="set-icon" data-edit="${u.id}" title="Edit" aria-label="Edit ${esc(u.name)}">${icon('edit')}</button><button type="button" class="set-icon" data-pass="${u.id}" title="Reset password" aria-label="Reset the password of ${esc(u.name)}">${icon('shield')}</button></td></tr>`))
       : empty('No users found.')) +
-      `<div class="set-pager"><label>Rows per page ${select('size', options({ 10: '10', 25: '25', 50: '50' }, String(state.size)), 'data-size')}</label>
-        <span class="sub">${rows.length ? `${from + 1}–${from + pageRows.length} of ${rows.length}` : '0 of 0'}</span>
-        <button class="btn sm" data-prev${state.page <= 1 ? ' disabled' : ''}>Previous</button><button class="btn sm" data-next${state.page >= pages ? ' disabled' : ''}>Next</button></div>`;
+      `<div class="set-foot"><span>${rows.length ? `Showing ${from + 1} to ${from + pageRows.length} of ${rows.length} users` : 'Showing 0 users'}</span>
+        <span class="set-pages"><button type="button" class="set-icon" data-prev${state.page <= 1 ? ' disabled' : ''} aria-label="Previous page">‹</button>
+          <input type="number" data-page min="1" max="${pages}" value="${state.page}" aria-label="Page"> <span>of ${pages}</span>
+          <button type="button" class="set-icon" data-next${state.page >= pages ? ' disabled' : ''} aria-label="Next page">›</button></span><span></span></div></div>`;
+    $$('[data-sort]', host).forEach((b) => b.addEventListener('click', () => {
+      state.dir = state.sort === b.dataset.sort ? -state.dir : 1;
+      state.sort = b.dataset.sort;
+      draw();
+    }));
     $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
     $$('[data-pass]', host).forEach((b) => b.addEventListener('click', () => passwordDialog(list.find((u) => String(u.id) === b.dataset.pass))));
     $$('[data-active]', host).forEach((box) => box.addEventListener('change', async () => {
@@ -130,14 +158,15 @@ async function users(host, me) {
         box.disabled = false;
       }
     }));
-    $('[data-size]', host).addEventListener('change', (e) => { state.size = Number(e.target.value); state.page = 1; draw(); });
     $('[data-prev]', host).addEventListener('click', () => { state.page--; draw(); });
     $('[data-next]', host).addEventListener('click', () => { state.page++; draw(); });
+    $('[data-page]', host).addEventListener('change', (e) => { state.page = Number(e.target.value) || 1; draw(); });
   };
   const reload = () => users(host, me);
   $('[data-search]', host).addEventListener('input', debounce((e) => { state.q = e.target.value.trim().toLowerCase(); state.page = 1; draw(); }));
   $('[data-role]', host).addEventListener('change', (e) => { state.role = e.target.value; state.page = 1; draw(); });
   $('[data-status]', host).addEventListener('change', (e) => { state.status = e.target.value; state.page = 1; draw(); });
+  $('[data-size]', host).addEventListener('change', (e) => { state.size = Number(e.target.value); state.page = 1; draw(); });
   $('[data-add]', host).addEventListener('click', () => userDialog(null, opts, reload));
   draw();
 }
@@ -230,15 +259,15 @@ async function permissionsDialog(role, opts, reload) {
   const box = (attrs, checked) => `<input type="checkbox" ${attrs}${checked ? ' checked' : ''}${readOnly ? ' disabled' : ''}>`;
   modal({
     title: `Permissions – ${data.role.name}`, submit: 'Update',
-    body: `${readOnly ? `<div class="note">${esc('Administrator always has every permission.')}</div>` : `<div class="pm-tools"><button type="button" class="btn sm" data-reset>Reset changes</button><button type="button" class="btn sm" data-clear>Clear all</button></div>`}
+    body: `${readOnly ? `<div class="note">${esc('Administrator always has every permission.')}</div>` : `<div class="pm-tools"><button type="button" class="pm-link" data-reset>↺ Reset changes</button><button type="button" class="pm-link" data-clear>${icon('delete')} Clear all</button></div>`}
       <div class="pm-matrix"><table class="pm-table"><thead><tr><th>Module</th>${opts.actions.map((a) => `<th>${esc(a.label)}</th>`).join('')}</tr></thead>
       ${opts.groups.map((g) => `<tbody data-group="${esc(g.key)}"><tr class="pm-group"><th colspan="${actions.length + 1}">
           <button type="button" class="pm-fold" data-fold="${esc(g.key)}" aria-expanded="true" aria-label="Collapse ${esc(g.label)}">▾</button>
-          <label>${box(`data-gbox="${esc(g.key)}"`, false)} ${esc(g.label)}</label><span class="pm-count" data-gcount="${esc(g.key)}"></span></th></tr>
+          <label>${box(`data-gbox="${esc(g.key)}"`, false)} ${esc(g.label)}</label> <span class="pm-count" data-gcount="${esc(g.key)}"></span></th></tr>
         ${g.modules.map((m) => `<tr class="pm-row" data-row="${esc(m.key)}"><td><label>${box(`data-rbox="${esc(m.key)}"`, false)} ${esc(m.label)}</label></td>
           ${actions.map((a) => `<td>${box(`data-cell="${esc(id(m.key, a))}" aria-label="${esc(m.label + ' ' + a.toLowerCase())}"`, chosen.has(id(m.key, a)))}</td>`).join('')}</tr>`).join('')}
       </tbody>`).join('')}</table></div>
-      <p class="pm-total sub" data-total></p>`,
+`,
     onSubmit: async () => {
       if (readOnly) return;
       const body = {};
@@ -251,6 +280,10 @@ async function permissionsDialog(role, opts, reload) {
   const dlg = $('#modal');
   $('.dialog', dlg).classList.add('pm-dialog');
   $('[data-close]', dlg).textContent = 'Cancel';
+  // The count sits in the footer, left of Cancel and Update; × closes like Cancel.
+  $('.dialog-actions', dlg).insertAdjacentHTML('afterbegin', '<span class="pm-total" data-total></span>');
+  $('.dialog > h3', dlg).insertAdjacentHTML('beforeend', '<button type="button" class="pm-x" aria-label="Close">×</button>');
+  $('.pm-x', dlg).addEventListener('click', () => $('[data-close]', dlg).click());
   const submit = $('.btn.pri', dlg);
   if (readOnly) submit.hidden = true;
   const setTri = (el, n, of) => { el.checked = n === of && of > 0; el.indeterminate = n > 0 && n < of; };
