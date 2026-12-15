@@ -1,6 +1,6 @@
 /* Pieces used by more than one CRM page. */
 import {
-  $, $$, ApiError, MODALITIES, PAGE_SIZE, badge, busy, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, post, query,
+  $, $$, ApiError, MODALITIES, PAGE_SIZE, badge, can, countUp, debounce, dueBadge, empty, enter, esc, fmtDate, get, hasPage, icon, modality, onClick, query,
   skeleton, table, toast
 } from '../core.js';
 import { hospitalLink } from '../domain.js';
@@ -210,21 +210,16 @@ export function exportPicks(filters) {
   };
 }
 
-/** Clients where one visit covers several machines, each with "Create one request". */
+/** Clients where one visit covers several machines, each with "New SRF". */
 export function bundleCards(bundles) {
   return bundles.map((b) => `<div class="bundle"><div><b>${esc(b.clientName)}</b> <small>${esc(b.clientCity)}</small>
     <div class="bundle-list">${b.machines.map((m) => `<span>${esc(MODALITIES[m.modality])} ${esc(m.serialNo)} ${dueBadge(m)}</span>`).join('')}</div></div>
-    ${can.editRequests() ? `<button class="btn pri sm" data-bundle="${b.clientId}">Create one request</button>` : ''}</div>`).join('');
+    ${can.editRequests() ? `<a class="btn pri sm" href="#srf/new${query({ client: b.clientId, machines: b.machines.map((m) => m.id).join(',') })}">New SRF</a>` : ''}</div>`).join('');
 }
 
-export const wireBundles = (box, bundles) => onClick(box, '[data-bundle]', (button) => {
-  const bundle = bundles.find((b) => b.clientId === Number(button.dataset.bundle));
-  createRequests(button, bundle.machines.map((m) => m.id));
-});
-
-/** One NEW request per client for these machines. */
-export const createRequests = (button, equipmentIds) => busy(button, async () => {
-  const { created } = await post('/api/requests/bulk', { equipmentIds, notes: null });
-  toast(`Created ${created.map((r) => r.requestNo).join(', ')}`);
-  go(created.length === 1 ? `service/${created[0].id}` : 'service?status=NEW');
-});
+/** A request comes from an approved SRF: the chosen machines start a new SRF for their hospital (one per hospital). */
+export const newSrfFor = (machines) => {
+  const hospitals = [...new Set(machines.map((m) => m.clientId))];
+  if (hospitals.length !== 1) { toast('Choose machines of one hospital: each hospital has its own SRF', 'bad'); return; }
+  go('srf/new' + query({ client: hospitals[0], machines: machines.map((m) => m.id).join(',') }));
+};

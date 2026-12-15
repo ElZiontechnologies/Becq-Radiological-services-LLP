@@ -70,14 +70,16 @@ public class ServiceRequestController {
 		return requests.get(id);
 	}
 
+	/** Pending work is made only when a signed SRF is approved (PRD M04), so a request can't be raised here. */
 	@PostMapping
-	public Map<String, Object> create(@RequestBody ServiceRequestForm form, @AuthenticationPrincipal SessionUser user) {
-		return requests.create(form, user);
+	public Map<String, Object> create(@RequestBody(required = false) ServiceRequestForm form,
+			@AuthenticationPrincipal SessionUser user) {
+		throw ServiceRequestService.onlyFromApprovedSrf();
 	}
 
 	@PostMapping("/bulk")
-	public Map<String, Object> bulk(@RequestBody Bulk body, @AuthenticationPrincipal SessionUser user) {
-		return Map.of("created", requests.createBulk(body.equipmentIds(), body.notes(), user));
+	public Map<String, Object> bulk(@RequestBody(required = false) Bulk body, @AuthenticationPrincipal SessionUser user) {
+		throw ServiceRequestService.onlyFromApprovedSrf();
 	}
 
 	@PostMapping("/{id}/cancel")

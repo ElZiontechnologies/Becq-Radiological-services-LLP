@@ -1,12 +1,11 @@
-/* Service: request list and board, new request, and the request page with its job card. */
+/* Service: request list and board, and the request page with its job card. A new request comes from an approved SRF. */
 import {
-  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, api, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate,
+  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, api, badge, busy, can, empty, esc, facts, field, fmtDate,
   fmtTime, formValues, get, icon, input, itemBadge, modal, modality, onClick, options, pageHead, pager, plural, post, printHtml, query, reasonField,
-  requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
+  requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast
 } from '../core.js';
-import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
-import { PICK_ALL, allowed, clientPicker, exportPicks, filterList, load, pickCell, startQa } from './shared.js';
-import { onSave, studio, studioForm } from './studio.js';
+import { addressOf, clientLink, isOpen, joined, makeModel, urgentBadge } from '../domain.js';
+import { PICK_ALL, allowed, exportPicks, filterList, go, load, pickCell, startQa } from './shared.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importOverlay, importWizard } from './importer.js';
 import { ULR_IMPORT_FIELDS } from '../import-fields.js';
@@ -14,7 +13,8 @@ import { openReminder, openTemplates, sendButtons, showLastReminded, wireSendBut
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
-  if (id === 'new') return load(box, () => newPage(box, q));
+  // A request is made by approving a signed SRF, so a new one starts as an SRF for the hospital.
+  if (id === 'new') return go('srf/new' + query({ client: q.get('client') || '', machines: q.get('equipment') || '' }));
   if (id === 'import') return importPage(box);
   if (id) return load(box, () => requestPage(box, id));
   return listPage(box, q);
@@ -166,86 +166,6 @@ function drawBoard(list, r) {
       <span class="meta">${x.visitDate ? `Visit ${fmtDate(x.visitDate)}` : ''} ${age(x)} ${stuck(x)}</span></a>`).join('') || '<div class="none">None</div>'}</section>`;
   }).join('')}</div>`;
   $$('.card', list).forEach((card, i) => card.style.setProperty('--i', Math.min(i, 12)));
-}
-
-/* ---------- New request ---------- */
-
-async function newPage(box, q) {
-  if (!allowed(box, can.editRequests(), 'create requests')) return;
-  let client = null;
-  if (q.get('client')) {
-    client = await get(`/api/clients/${encodeURIComponent(q.get('client'))}`);
-    if (!client.active) { box.innerHTML = empty(`${client.name} is inactive`, `<a class="btn" href="#client-dashboard/${client.id}">Open client</a>`); return; }
-  }
-  const wanted = Number(q.get('equipment')) || null;
-  const back = client ? `#client-dashboard/${client.id}` : '#service';
-  box.innerHTML = studioForm(`
-    <fieldset><legend>Request</legend>
-      ${field('clientId', 'Client', '<div data-client></div>', { wide: true, required: true })}
-      ${field('requestDate', 'Request date', input('requestDate', today(), `type="date" max="${today()}"`), { required: true })}
-      ${field('priority', 'Priority', select('priority', options({ NORMAL: 'Normal', URGENT: 'Urgent' }, 'NORMAL')))}
-      ${field('serviceType', 'Service', select('serviceType', options(SERVICE_TYPES, 'QA_TEST')))}
-      ${field('notes', 'Notes', textarea('notes', '', 'rows="3" maxlength="2000"'), { wide: true })}
-    </fieldset>
-    <fieldset data-field="items"><legend>Machines</legend><div class="wide" data-machines></div><div class="err wide" role="alert"></div></fieldset>`, 'Save request', back);
-  const form = $('form', box);
-  const list = $('[data-machines]', form);
-  const type = form.elements.serviceType;
-  let machines = [];
-  let asked = 0;
-
-  const draw = () => {
-    if (!client) { list.innerHTML = empty('Choose a client to see its machines'); return; }
-    if (!machines.length) { list.innerHTML = empty('This client has no machines in service', `<a class="btn" href="#equipment-register/new?client=${client.id}">Add a machine</a>`); return; }
-    const openIn = (m) => ((m.openServices || '').split(',').find((s) => s.startsWith(type.value + '=')) || '').split('=')[1];
-    // A machine under repair can still be ticked by hand, but is not suggested.
-    const tick = (m) => !openIn(m) && (wanted ? m.id === wanted : type.value === 'QA_TEST' && needsQa(m) && m.status === 'IN_SERVICE');
-    // Ticks made by hand stay when the service type changes, if the machine can still be chosen.
-    const kept = new Set($$('[data-machine]:checked', list).map((b) => Number(b.dataset.machine)));
-    const on = (m) => tick(m) || (kept.has(m.id) && !openIn(m));
-    const ticked = machines.filter(tick).length;
-    list.innerHTML = (ticked && !wanted ? `<div class="note blue">${icon('spark')}${plural(ticked, 'machine')} due soon ${ticked === 1 ? 'is' : 'are'} ticked for you</div>` : '') +
-      machines.map((m) => `<label class="machine${openIn(m) ? ' off' : ''}"><input type="checkbox" data-machine="${m.id}" ${on(m) ? 'checked' : ''} ${openIn(m) ? 'disabled' : ''}>
-        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? badge('Under repair', 'amber') : ''}${openIn(m) ? `<small>Already in ${esc(openIn(m))}</small>` : ''}</label>`).join('');
-  };
-  const pick = async (c) => {
-    const mine = ++asked;
-    client = c;
-    machines = [];
-    if (!c) { draw(); return; }
-    await load(list, async () => {
-      const r = await get('/api/equipment' + query({ clientId: c.id }));
-      if (mine !== asked) return;
-      machines = r.items.filter((m) => m.status !== 'DECOMMISSIONED');
-      draw();
-    }, 3);
-  };
-  let refresh = () => {};
-  clientPicker($('[data-client]', form), { preset: client, onPick: async (c) => { await pick(c); refresh(); } });
-  type.addEventListener('change', draw);
-  await pick(client);
-
-  refresh = studio(box, {
-    eyebrow: 'ULR',
-    title: 'New request',
-    back,
-    preview: () => {
-      const chosen = $$('[data-machine]:checked', list).map((b) => machines.find((m) => m.id === Number(b.dataset.machine))).filter(Boolean);
-      const el = form.elements;
-      return `<div class="pv-head"><span class="pv-mark">${chosen.length}</span>${urgentBadge({ priority: el.priority.value })}</div>
-        <b class="pv-name">${esc(client ? client.name : 'Choose a client')}</b><span class="pv-sub">${plural(chosen.length, 'machine')} · ${esc(SERVICE_TYPES[el.serviceType.value])} · ${fmtDate(el.requestDate.value)}</span>
-        ${dueList(chosen, 8, 'more') || '<small class="pv-sub">Tick the machines to visit</small>'}`;
-    }
-  });
-
-  onSave(form, {
-    path: 'service',
-    save: ({ serviceType, ...values }) => {
-      const items = $$('[data-machine]:checked', list).map((b) => ({ equipmentId: Number(b.dataset.machine), serviceType }));
-      return post('/api/requests', { ...values, clientId: client ? client.id : null, items });
-    },
-    done: (saved) => `Request ${saved.requestNo} created`
-  });
 }
 
 /* ---------- Request page ---------- */

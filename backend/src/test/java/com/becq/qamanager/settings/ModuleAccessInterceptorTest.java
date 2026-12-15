@@ -85,8 +85,10 @@ class ModuleAccessInterceptorTest {
 		assertThat(action("POST", "/api/reports/7/authorise")).isEqualTo(APPROVE);
 		assertThat(action("POST", "/api/reports/7/return")).isEqualTo(APPROVE);
 		assertThat(action("POST", "/api/reports/7/amend")).isEqualTo(APPROVE);
-		assertThat(action("POST", "/api/srf/7/verify")).isEqualTo(APPROVE);
-		assertThat(action("POST", "/api/srf/7/reject")).isEqualTo(APPROVE);
+		assertThat(action("POST", "/api/srf/7/review")).isEqualTo(APPROVE);
+		assertThat(action("POST", "/api/srf/7/approve")).isEqualTo(APPROVE);
+		assertThat(action("POST", "/api/srf/7/return")).isEqualTo(APPROVE);
+		assertThat(action("POST", "/api/srf/7/signed-copy")).isEqualTo(UPDATE);
 		assertThat(req("POST", "/api/staff/tasks/7/reopen")).contains(new Requirement(EnumSet.of(STAFF), APPROVE));
 	}
 

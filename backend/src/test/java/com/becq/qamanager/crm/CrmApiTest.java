@@ -162,8 +162,10 @@ class CrmApiTest extends CrmIntegrationTest {
 		long machine = machine(client, "P2", null);
 		assertThat(browser.post("/api/equipment/" + machine + "/decommission",
 				"{\"reason\": \"Sold to dealer\", \"date\": \"-99999-01-01\"}").statusCode()).isEqualTo(400);
+		// A request is made only by approving a signed SRF, so a hand-made one is refused whatever it says.
 		assertThat(browser.post("/api/requests", "{\"clientId\": " + client + ", \"requestDate\": \"0026-01-01\", \"items\": "
-				+ "[{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}").body()).contains("requestDate");
+				+ "[{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}").statusCode()).isEqualTo(409);
+		assertThat(count("service_request")).isZero();
 		assertThat(count("equipment")).isEqualTo(1);
 	}
 
@@ -177,8 +179,13 @@ class CrmApiTest extends CrmIntegrationTest {
 			.isEqualTo(200);
 		long machine = jdbc.sql("SELECT id FROM equipment").query(Long.class).single();
 		assertThat(browser.get("/api/equipment/" + machine).body()).contains("\"nextDueDate\":\"2028-11-21\"");
-		assertThat(browser.post("/api/requests", "{\"clientId\": " + client + ", \"items\": [{\"equipmentId\": " + machine
-				+ ", \"serviceType\": \"QA_TEST\"}]}").body()).contains("BRS/26/RN/0001");
+		HttpResponse<String> direct = browser.post("/api/requests", "{\"clientId\": " + client
+				+ ", \"items\": [{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}");
+		assertThat(direct.statusCode()).isEqualTo(409);
+		assertThat(direct.body()).contains("signed SRF is approved");
+		assertThat(browser.post("/api/requests/bulk", "{\"equipmentIds\": [" + machine + "]}").statusCode()).isEqualTo(409);
+		// The pending work as an approved SRF makes it (see SrfModuleTest).
+		request(client, machine);
 		assertThat(browser.get("/api/requests?status=NEW").body()).contains("KG Hospital");
 		assertThat(browser.get("/api/crm/summary").body()).contains("\"openRequests\":1");
 		assertThat(browser.get("/api/equipment?clientId=" + client).body()).contains("QA_TEST=BRS/26/RN/0001");

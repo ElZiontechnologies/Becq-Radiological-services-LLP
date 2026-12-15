@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.ReasonBody;
 
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -17,7 +18,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/srf")
@@ -31,7 +34,10 @@ public class SrfController {
 
 	private final WordPdf wordPdf;
 
-	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox, WordPdf wordPdf) {
+	private final SrfApproval approval;
+
+	public SrfController(SrfService srfs, SrfMail mail, SrfInbox inbox, WordPdf wordPdf, SrfApproval approval) {
+		this.approval = approval;
 		this.srfs = srfs;
 		this.mail = mail;
 		this.inbox = inbox;
@@ -68,14 +74,28 @@ public class SrfController {
 		return wordPdf.convert(file.content());
 	}
 
-	@PostMapping("/{id}/verify")
-	public Map<String, Object> verify(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
-		return inbox.verify(id, user);
+	/** The signed copy, uploaded by the office when it did not come in through the inbox check. */
+	@PostMapping(value = "/{id}/signed-copy", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public Map<String, Object> upload(@PathVariable long id, @RequestPart("file") MultipartFile file,
+			@AuthenticationPrincipal SessionUser user) {
+		return approval.upload(id, file, user);
 	}
 
-	@PostMapping("/{id}/reject")
-	public Map<String, Object> reject(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
-		return inbox.reject(id, user);
+	@PostMapping("/{id}/review")
+	public Map<String, Object> review(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return approval.review(id, user);
+	}
+
+	/** Approving creates the pending work; a retry answers with the same request. */
+	@PostMapping("/{id}/approve")
+	public Map<String, Object> approve(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
+		return approval.approve(id, user);
+	}
+
+	@PostMapping("/{id}/return")
+	public Map<String, Object> returnForClarification(@PathVariable long id, @RequestBody(required = false) ReasonBody body,
+			@AuthenticationPrincipal SessionUser user) {
+		return approval.returnForClarification(id, body == null ? null : body.reason(), user);
 	}
 
 	@PostMapping("/{id}/cancel")

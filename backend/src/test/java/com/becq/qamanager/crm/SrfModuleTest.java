@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.zip.ZipInputStream;
 
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.ReasonBody;
 import com.becq.qamanager.srf.SrfController;
 import com.becq.qamanager.srf.SrfForm;
 import com.becq.qamanager.srf.SrfInbox;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -102,39 +104,77 @@ class SrfModuleTest extends CrmIntegrationTest {
 	SrfInbox inbox;
 
 	@Test
-	void aReplyFromTheClientIsKeptAndVerified() throws Exception {
+	void aReplyFromTheClientIsKeptReviewedAndItsApprovalMakesThePendingWork() throws Exception {
 		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
-		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
-		controller.send(id, new SrfMail.Send("a@example.com", "SRF BRS/26/RN/0001", "Please sign"), accounts);
+		long hospital = client("Sushrutha Hospital");
+		long first = machine(hospital, "S1", null);
+		long second = machine(hospital, "S 2", null);
+		long id = (long) srfs.create(form(hospital, "a@example.com", "S1", "s2"), accounts).get("id");
+		String number = (String) srfs.get(id, accounts).get("srfNo");
+		controller.send(id, new SrfMail.Send("a@example.com", "SRF " + number, "Please sign"), accounts);
+		assertThat(count("service_request")).isZero();
 
-		assertThat(inbox.take(reply("stranger@example.com", "<1@x>"))).isZero();
-		assertThat(inbox.take(reply("A@example.com", "<2@x>"))).isEqualTo(1);
-		assertThat(inbox.take(reply("a@example.com", "<2@x>"))).isZero();
+		assertThat(inbox.take(reply("stranger@example.com", "<1@x>", number))).isZero();
+		assertThat(inbox.take(reply("A@example.com", "<2@x>", number))).isEqualTo(1);
+		assertThat(inbox.take(reply("a@example.com", "<2@x>", number))).isZero();
 
-		var srf = srfs.get(id, accounts);
-		assertThat(srf).containsEntry("status", "RECEIVED").containsEntry("canVerify", true);
-		controller.verify(id, accounts);
-		assertThat(srfs.get(id, accounts)).containsEntry("status", "SIGNED");
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "RECEIVED").containsEntry("canReview", true)
+			.containsEntry("canApprove", false);
+		// No pending work before the signed copy is reviewed and approved.
+		assertThat(refused(() -> controller.approve(id, accounts)).status().value()).isEqualTo(409);
+		assertThat(count("service_request")).isZero();
+		controller.review(id, accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "UNDER_REVIEW").containsEntry("canApprove", true)
+			.containsEntry("reviewedBy", "accounts");
+
+		var approved = controller.approve(id, accounts);
+		long request = ((Number) approved.get("requestId")).longValue();
+		assertThat(approved).containsEntry("requestNo", number).containsEntry("alreadyApproved", false);
+		assertThat(requests.get(request)).containsEntry("status", "NEW").containsEntry("requestNo", number);
+		assertThat(items(requests.get(request))).extracting(i -> ((Number) i.get("equipmentId")).longValue(),
+				i -> i.get("itemStatus"), i -> i.get("ulrNo"))
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(first, "PENDING", null),
+					org.assertj.core.groups.Tuple.tuple(second, "PENDING", null));
+		assertThat(srfs.get(id, viewer)).containsEntry("status", "APPROVED").containsEntry("requestId", request)
+			.containsEntry("approvedBy", "accounts").containsEntry("canEdit", false).containsEntry("canUpload", false);
+
+		// A retry makes nothing more and answers with the same request.
+		assertThat(controller.approve(id, accounts)).containsEntry("requestId", request)
+			.containsEntry("alreadyApproved", true);
+		assertThat(count("service_request")).isEqualTo(1);
+		assertThat(rows(srfs.get(id, accounts), "history")).extracting(h -> h.get("action"))
+			.contains("APPROVE", "REVIEW", "SEND");
+		// Approval reserves no ULR.
+		assertThat(jdbc.sql("SELECT count(*) FROM service_request_item WHERE ulr_no IS NOT NULL").query(Long.class).single())
+			.isZero();
 	}
 
 	@Test
-	void aWrongReplyIsRejectedACorrectedFormIsSentAgainAndAMistakeCancelled() throws Exception {
+	void aWrongReplyIsReturnedWithAReasonACorrectedFormIsSentAgainAndAMistakeCancelled() throws Exception {
 		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
 		var mail = new SrfMail.Send("a@example.com", "SRF BRS/26/RN/0001", "Please sign");
 		controller.send(id, mail, accounts);
 		assertThat(inbox.take(reply("a@example.com", "<1@x>"))).isEqualTo(1);
-		controller.reject(id, accounts);
-		assertThat(srfs.get(id, accounts)).containsEntry("status", "SENT");
-		// The rejected mail is not taken a second time.
+		assertThat(refused(() -> controller.returnForClarification(id, new ReasonBody(" "), accounts)).field())
+			.isEqualTo("reason");
+		controller.returnForClarification(id, new ReasonBody("Signature missing on page 2"), accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "RETURNED")
+			.containsEntry("returnReason", "Signature missing on page 2").containsEntry("canReview", false)
+			.containsEntry("canSend", true);
+		assertThat(rows(srfs.get(id, accounts), "history"))
+			.anySatisfy(h -> assertThat(h).containsEntry("action", "RETURN")
+				.containsEntry("reason", "Signature missing on page 2"));
+		// The returned mail is not taken a second time; a new reply is awaited and taken.
 		assertThat(inbox.take(reply("a@example.com", "<1@x>"))).isZero();
-
 		assertThat(inbox.take(reply("a@example.com", "<2@x>"))).isEqualTo(1);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "RECEIVED");
+
 		int version = (int) srfs.get(id, accounts).get("version");
 		SrfForm f = form("a@example.com", "S1", "S2");
 		srfs.update(id, new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(),
 				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), version, null), accounts);
-		assertThat(srfs.get(id, accounts)).containsEntry("status", "DRAFT");
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "DRAFT").containsEntry("revision", 2);
 
 		assertThatThrownBy(() -> controller.delete(id, accounts)).hasMessageContaining("cancelled");
 		controller.cancel(id, accounts);
@@ -145,7 +185,105 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThatThrownBy(() -> srfs.get(id, accounts)).hasMessageContaining("not found");
 	}
 
+	@Test
+	void aSignedCopyOfAnEarlierRevisionIsNotApproved() throws Exception {
+		Mockito.when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+		long hospital = client("Sushrutha Hospital");
+		machine(hospital, "S1", null);
+		machine(hospital, "S2", null);
+		long id = (long) srfs.create(form(hospital, "a@example.com", "S1"), accounts).get("id");
+		String number = (String) srfs.get(id, accounts).get("srfNo");
+		var mail = new SrfMail.Send("a@example.com", "SRF " + number, "Please sign");
+		controller.send(id, mail, accounts);
+		jdbc.sql("UPDATE srf_mailing SET message_id = '<sent@x>'").update();
+		// The form is changed and sent again; the client then signs the first mail's form.
+		int version = (int) srfs.get(id, accounts).get("version");
+		SrfForm f = form(hospital, "a@example.com", "S1", "S2");
+		srfs.update(id, new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(),
+				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), version, hospital), accounts);
+		controller.send(id, mail, accounts);
+		assertThat(inbox.take(reply("a@example.com", "<1@x>", number))).isEqualTo(1);
+		assertThat(rows(srfs.get(id, accounts), "replies"))
+			.singleElement().satisfies(r -> assertThat(r).containsEntry("revision", 1)
+				.containsEntry("current", false));
+		assertThat(refused(() -> controller.review(id, accounts)).getMessage()).contains("earlier version");
+
+		// The signed current form, handed over and uploaded by the office.
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1, 2 }), accounts);
+		controller.review(id, accounts);
+		assertThat(controller.approve(id, accounts)).containsEntry("requestNo", number);
+		assertThat(items(requests.get(((Number) srfs.get(id, accounts).get("requestId")).longValue()))).hasSize(2);
+	}
+
+	@Test
+	void theOfficeUploadsASignedCopyByHand() {
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		assertThat(refused(() -> controller.upload(id,
+				new MockMultipartFile("file", "signed.exe", "application/octet-stream", new byte[] { 1 }), accounts)).field())
+			.isEqualTo("file");
+		assertThat(refused(() -> controller.upload(id,
+				new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[0]), accounts)).field())
+			.isEqualTo("file");
+		assertThatThrownBy(() -> controller.upload(id,
+				new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), viewer))
+			.isInstanceOf(ApiException.class);
+		controller.upload(id, new MockMultipartFile("file", "signed.jpg", "image/jpeg", new byte[] { 1 }), accounts);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "RECEIVED");
+		assertThat(rows(srfs.get(id, accounts), "replies")).singleElement()
+			.satisfies(r -> assertThat(r).containsEntry("uploaded", true)
+				.containsEntry("current", true).containsEntry("from", "accounts"));
+	}
+
+	@Test
+	void approvalNeedsTheHospitalItsRegisteredMachinesAndTheApprovePermission() {
+		long hospital = client("Sushrutha Hospital");
+		machine(hospital, "S1", null);
+		long noHospital = signedAndInReview(form("a@example.com", "S1"));
+		assertThat(refused(() -> controller.approve(noHospital, accounts)).field()).isEqualTo("clientId");
+		long unknown = signedAndInReview(form(hospital, "a@example.com", "S1", "NEW-9"));
+		assertThat(refused(() -> controller.approve(unknown, accounts)).getMessage()).contains("NEW-9");
+		assertThat(count("service_request")).isZero();
+
+		// Without Approve on Service Request in the role's matrix, the signed copy can't be checked.
+		long waiting = (long) srfs.create(form(hospital, "a@example.com", "S1"), accounts).get("id");
+		controller.upload(waiting, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		jdbc.sql("""
+				DELETE FROM role_permission WHERE module = 'srf' AND action = 'APPROVE'
+				  AND role_id = (SELECT role_id FROM app_user WHERE id = :id)""").param("id", accounts.id()).update();
+		try {
+			assertThat(srfs.get(waiting, accounts)).containsEntry("canReview", false);
+			assertThat(refused(() -> controller.review(waiting, accounts)).status().value()).isEqualTo(403);
+			assertThat(refused(() -> controller.returnForClarification(waiting, new ReasonBody("Wrong site"), accounts))
+				.status().value()).isEqualTo(403);
+			assertThat(refused(() -> controller.review(waiting, viewer)).status().value()).isEqualTo(403);
+			controller.review(waiting, admin);
+			assertThat(controller.approve(waiting, admin)).containsEntry("alreadyApproved", false);
+		}
+		finally {
+			jdbc.sql("""
+					INSERT INTO role_permission (role_id, module, action)
+					SELECT role_id, 'srf', 'APPROVE' FROM app_user WHERE id = :id
+					ON CONFLICT DO NOTHING""").param("id", accounts.id()).update();
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<java.util.Map<String, Object>> rows(java.util.Map<String, Object> srf, String key) {
+		return (List<java.util.Map<String, Object>>) srf.get(key);
+	}
+
+	private long signedAndInReview(SrfForm form) {
+		long id = (long) srfs.create(form, accounts).get("id");
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		controller.review(id, accounts);
+		return id;
+	}
+
 	private static MimeMessage reply(String from, String messageId) throws Exception {
+		return reply(from, messageId, "BRS/26/RN/0001");
+	}
+
+	private static MimeMessage reply(String from, String messageId, String number) throws Exception {
 		var body = new MimeBodyPart();
 		body.setText("Signed copy attached");
 		var file = new MimeBodyPart();
@@ -159,7 +297,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 			}
 		};
 		message.setFrom(from);
-		message.setSubject("Re: SRF BRS/26/RN/0001");
+		message.setSubject("Re: SRF " + number);
 		message.setHeader("In-Reply-To", "<sent@x>");
 		message.setContent(new MimeMultipart(body, file));
 		message.saveChanges();
@@ -169,15 +307,19 @@ class SrfModuleTest extends CrmIntegrationTest {
 	@BeforeEach
 	void noForms() {
 		jdbc.sql("DELETE FROM app_setting WHERE key LIKE 'srf_mail_%'").update();
-		jdbc.sql("TRUNCATE srf, srf_equipment, srf_capability RESTART IDENTITY CASCADE").update();
+		jdbc.sql("TRUNCATE srf, srf_equipment, srf_capability, srf_mailing RESTART IDENTITY CASCADE").update();
 	}
 
 	private static SrfForm form(String emails, String... serials) {
+		return form(null, emails, serials);
+	}
+
+	private static SrfForm form(Long clientId, String emails, String... serials) {
 		return new SrfForm(null, TODAY, "AGFA", "Thane", "Sushrutha Hospital", "Bengaluru", emails, "c", "d",
 				List.of(serials).stream()
 					.map((s) -> new SrfForm.Equipment("Radiography (Fixed)", "Skanray", "DR 400i", s, "2 Years", ""))
 					.toList(),
-				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1, null);
+				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1, clientId);
 	}
 
 	@Test

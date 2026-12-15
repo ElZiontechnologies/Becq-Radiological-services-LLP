@@ -119,6 +119,11 @@ public class SrfMail {
 				.param("to", String.join(", ", addresses))
 				.param("message", messageId, Types.VARCHAR)
 				.update();
+			// Which revision of the form this mail carried, so the signed reply is tied to it.
+			jdbc.sql("INSERT INTO srf_mailing (srf_id, message_id, revision) SELECT id, :message, revision FROM srf WHERE id = :id")
+				.param("id", id)
+				.param("message", messageId, Types.VARCHAR)
+				.update();
 			remember("srf_mail_subject", template(subject, srf));
 			remember("srf_mail_body", template(body, srf));
 			audit.record(user, "SEND", "SRF", id, Map.of("srfNo", number, "to", String.join(", ", addresses)));

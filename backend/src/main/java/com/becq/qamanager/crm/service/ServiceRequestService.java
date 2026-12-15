@@ -259,6 +259,7 @@ public class ServiceRequestService {
 
 	/* ---------- Writing ---------- */
 
+	/** Not reachable from the API: there pending work comes only from an approved SRF ({@link #createForApprovedSrf}). */
 	@Transactional
 	public Map<String, Object> create(ServiceRequestForm form, SessionUser user) {
 		Access.require(user, Access.REQUEST_EDIT);
@@ -298,6 +299,28 @@ public class ServiceRequestService {
 	}
 
 	/**
+	 * For the SRF module, when a signed SRF is approved: the pending work, one QA test line per machine. The caller
+	 * checks who may approve and runs this in its own transaction.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Map<String, Object> createForApprovedSrf(long clientId, LocalDate requestDate, List<Long> equipmentIds,
+			String notes, SessionUser user) {
+		if (equipmentIds.isEmpty() || equipmentIds.size() > MAX_MACHINES) {
+			throw ApiException.invalid("items", "A request can have between 1 and " + MAX_MACHINES + " machines");
+		}
+		Map<Long, Machine> machines = lockMachines(equipmentIds);
+		if (machines.values().stream().anyMatch(machine -> machine.clientId() != clientId)) {
+			throw ApiException.invalid("items", "All machines must belong to the SRF's hospital");
+		}
+		LocalDate date = requestDate.isAfter(dates.today()) ? dates.today() : requestDate;
+		List<ServiceRequestForm.Item> items = equipmentIds.stream()
+			.distinct()
+			.map(id -> new ServiceRequestForm.Item(id, QA_TEST))
+			.toList();
+		return insert(clientId, date, "NORMAL", Checks.text(notes, 2000, "notes", "Notes"), items, machines, user);
+	}
+
+	/**
 	 * For QaReportHook: a request for one machine's QA test, made when its report is issued and no open request has
 	 * it. Like the hooks it does not check roles.
 	 */
@@ -309,7 +332,10 @@ public class ServiceRequestService {
 		return (long) created.get("id");
 	}
 
-	/** One NEW request per client for the chosen machines. If one machine is refused, nothing is saved. */
+	/**
+	 * One NEW request per client for the chosen machines. If one machine is refused, nothing is saved. Not reachable
+	 * from the API: there pending work comes only from an approved SRF.
+	 */
 	@Transactional
 	public List<Map<String, Object>> createBulk(List<Long> equipmentIds, String rawNotes, SessionUser user) {
 		Access.require(user, Access.REQUEST_EDIT);
@@ -774,6 +800,11 @@ public class ServiceRequestService {
 			.query(Long.class)
 			.optional()
 			.orElseThrow(ServiceRequestService::notFound);
+	}
+
+	/** The answer to raising a request any other way than by approving its signed SRF. */
+	public static ApiException onlyFromApprovedSrf() {
+		return ApiException.conflict("srf", "A request is made when its signed SRF is approved. Raise an SRF for the hospital");
 	}
 
 	private static ApiException notFound() {
