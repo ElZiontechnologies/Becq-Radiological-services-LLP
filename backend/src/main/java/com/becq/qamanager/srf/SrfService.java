@@ -142,7 +142,7 @@ public class SrfService {
 		boolean approver = mayApprove(user);
 		srf.put("canUpload", Access.has(user, EDIT) && SrfApproval.AWAITING_SIGNATURE.contains(status));
 		srf.put("canReview", approver && "RECEIVED".equals(status));
-		srf.put("canApprove", approver && "UNDER_REVIEW".equals(status));
+		srf.put("canApprove", approver && ("RECEIVED".equals(status) || "UNDER_REVIEW".equals(status)));
 		srf.put("canReturn", approver && ("RECEIVED".equals(status) || "UNDER_REVIEW".equals(status)));
 		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(status));
 		srf.put("canCancel", Access.has(user, EDIT) && (SENDABLE.contains(status) || "UNDER_REVIEW".equals(status)));

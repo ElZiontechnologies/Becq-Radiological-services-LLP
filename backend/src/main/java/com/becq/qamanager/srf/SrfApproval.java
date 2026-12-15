@@ -22,8 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * The check of a client's signed SRF (PRD M04): Signed received, then Under review, then Approved or Returned with a
- * reason. Approving is what creates the pending work: one service request with a QA test line for every machine on
+ * The check of a client's signed SRF (PRD M04): once the signed copy is received an approver approves it by hand or
+ * returns it with a reason; starting a review (Under review) first is optional. Approving is what creates the pending work: one service request with a QA test line for every machine on
  * the form. Retrying an approval gives back the same request and creates nothing more.
  */
 @Service
@@ -138,8 +138,9 @@ public class SrfApproval {
 			done.put("alreadyApproved", true);
 			return done;
 		}
-		if (!"UNDER_REVIEW".equals(srf.status())) {
-			throw ApiException.conflict(null, "Start the review of the signed copy first; this SRF is "
+		// Approved by hand once the signed copy is in, with or without a review started first.
+		if (!"RECEIVED".equals(srf.status()) && !"UNDER_REVIEW".equals(srf.status())) {
+			throw ApiException.conflict(null, "There is no signed copy waiting to be approved; this SRF is "
 					+ label(srf.status()));
 		}
 		requireCurrentSignedCopy(id, srf.revision());
@@ -152,6 +153,7 @@ public class SrfApproval {
 		long requestId = ((Number) created.get("id")).longValue();
 		jdbc.sql("""
 				UPDATE srf SET status = 'APPROVED', approved_by = :by, approved_at = now(), request_id = :request,
+				       reviewed_by = coalesce(reviewed_by, :by), reviewed_at = coalesce(reviewed_at, now()),
 				       version = version + 1, updated_at = now()
 				WHERE id = :id""").param("by", user.id()).param("request", requestId).param("id", id).update();
 		Map<String, Object> details = new LinkedHashMap<>();

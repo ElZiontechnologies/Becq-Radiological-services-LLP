@@ -119,9 +119,8 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(inbox.take(reply("a@example.com", "<2@x>", number))).isZero();
 
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "RECEIVED").containsEntry("canReview", true)
-			.containsEntry("canApprove", false);
-		// No pending work before the signed copy is reviewed and approved.
-		assertThat(refused(() -> controller.approve(id, accounts)).status().value()).isEqualTo(409);
+			.containsEntry("canApprove", true);
+		// No pending work until the signed copy is approved.
 		assertThat(count("service_request")).isZero();
 		controller.review(id, accounts);
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "UNDER_REVIEW").containsEntry("canApprove", true)
@@ -213,6 +212,24 @@ class SrfModuleTest extends CrmIntegrationTest {
 		controller.review(id, accounts);
 		assertThat(controller.approve(id, accounts)).containsEntry("requestNo", number);
 		assertThat(items(requests.get(((Number) srfs.get(id, accounts).get("requestId")).longValue()))).hasSize(2);
+	}
+
+	@Test
+	void aReceivedSignedCopyIsApprovedByHandWithoutAReview() {
+		long hospital = client("Sushrutha Hospital");
+		long machine = machine(hospital, "S1", null);
+		long id = (long) srfs.create(form(hospital, "a@example.com", "S1"), accounts).get("id");
+		assertThat(refused(() -> controller.approve(id, accounts)).status().value()).isEqualTo(409);
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		var approved = controller.approve(id, accounts);
+		long request = ((Number) approved.get("requestId")).longValue();
+		assertThat(items(requests.get(request))).extracting(i -> ((Number) i.get("equipmentId")).longValue())
+			.containsExactly(machine);
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "APPROVED").containsEntry("approvedBy", "accounts")
+			.containsEntry("reviewedBy", "accounts");
+		assertThat(controller.approve(id, accounts)).containsEntry("requestId", request)
+			.containsEntry("alreadyApproved", true);
+		assertThat(count("service_request")).isEqualTo(1);
 	}
 
 	@Test
