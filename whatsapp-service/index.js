@@ -59,8 +59,9 @@ async function start() {
     });
   } catch (error) {
     state.status = 'ERROR';
-    state.error = String(error && error.message || error).slice(0, 300);
-    console.error('WhatsApp session failed to start:', state.error);
+    // The details stay in the service log; callers only get a fixed message.
+    state.error = 'WhatsApp could not start. See the service log: journalctl -u becq-whatsapp';
+    console.error('WhatsApp session failed to start:', error);
     // Try again in a minute: the phone may be offline or Chrome may have been closed.
     setTimeout(start, 60_000);
   }
@@ -93,7 +94,8 @@ const server = createServer(async (req, res) => {
     }
     return reply(404, { error: 'Not found' });
   } catch (error) {
-    return reply(500, { error: String(error && error.message || error).slice(0, 300) });
+    console.error('WhatsApp request failed:', error);
+    return reply(500, { error: 'The WhatsApp service could not complete the request' });
   }
 });
 
