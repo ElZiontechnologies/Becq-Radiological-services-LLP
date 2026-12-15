@@ -8,7 +8,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -20,7 +19,6 @@ import java.util.concurrent.TimeUnit;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
-import com.becq.qamanager.crm.common.CrmAudit;
 
 import jakarta.mail.Address;
 import jakarta.mail.Folder;
@@ -45,7 +43,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -69,18 +66,16 @@ public class SrfInbox {
 	}
 
 	private final JdbcClient jdbc;
-	private final CrmAudit audit;
 	private final TransactionTemplate transaction;
 	private final SrfService srfs;
 	private final String host;
 	private final String username;
 	private final String password;
 
-	public SrfInbox(JdbcClient jdbc, CrmAudit audit, TransactionTemplate transaction, SrfService srfs,
+	public SrfInbox(JdbcClient jdbc, TransactionTemplate transaction, SrfService srfs,
 			@Value("${app.mail.imap-host:}") String host, @Value("${spring.mail.username:}") String username,
 			@Value("${spring.mail.password:}") String password) {
 		this.jdbc = jdbc;
-		this.audit = audit;
 		this.transaction = transaction;
 		this.srfs = srfs;
 		this.host = host;
@@ -155,7 +150,7 @@ public class SrfInbox {
 		return jdbc.sql("""
 				SELECT id, srf_no, coalesce(sent_to, emails) AS sent_to, coalesce(sent_at, updated_at) AS sent_at,
 				       sent_message_id
-				FROM srf WHERE status IN ('SENT', 'RECEIVED') ORDER BY sent_at DESC NULLS LAST, id DESC""")
+				FROM srf WHERE status IN ('SENT', 'RECEIVED', 'RETURNED') ORDER BY sent_at DESC NULLS LAST, id DESC""")
 			.query((rs, n) -> new Waiting(rs.getLong("id"), rs.getString("srf_no"), rs.getString("sent_to"),
 					rs.getTimestamp("sent_at").toInstant(), rs.getString("sent_message_id")))
 			.list();
@@ -202,10 +197,21 @@ public class SrfInbox {
 		}
 		Date received = message.getReceivedDate() != null ? message.getReceivedDate() : new Date();
 		transaction.executeWithoutResult((tx) -> {
+			// The revision the reply answers: that of the mail it replies to, else the form as last sent (a sent form
+			// that is changed becomes a draft, so its replies are no longer awaited until it is sent again).
+			int revision = jdbc.sql("""
+					SELECT coalesce((SELECT m.revision FROM srf_mailing m WHERE m.srf_id = s.id AND m.message_id = :replyTo
+					                 ORDER BY m.id DESC LIMIT 1), s.revision)
+					FROM srf s WHERE s.id = :srf""")
+				.param("replyTo", inReplyTo[0].strip())
+				.param("srf", srf.id())
+				.query(Integer.class)
+				.single();
 			for (Attachment file : files) {
 				jdbc.sql("""
-						INSERT INTO srf_reply_file (srf_id, message_id, from_email, file_name, content_type, content, received_at)
-						VALUES (:srf, :message, :from, :name, :type, :content, :at)""")
+						INSERT INTO srf_reply_file (srf_id, message_id, from_email, file_name, content_type, content, received_at,
+						                            revision)
+						VALUES (:srf, :message, :from, :name, :type, :content, :at, :revision)""")
 					.param("srf", srf.id())
 					.param("message", ids[0])
 					.param("from", sender)
@@ -213,11 +219,12 @@ public class SrfInbox {
 					.param("type", file.type())
 					.param("content", file.content())
 					.param("at", new Timestamp(received.getTime()))
+					.param("revision", revision)
 					.update();
 			}
 			jdbc.sql("""
 					UPDATE srf SET status = 'RECEIVED', version = version + 1, updated_at = now()
-					WHERE id = :id AND status = 'SENT'""").param("id", srf.id()).update();
+					WHERE id = :id AND status IN ('SENT', 'RETURNED')""").param("id", srf.id()).update();
 		});
 		return files.size();
 	}
@@ -256,21 +263,6 @@ public class SrfInbox {
 		return reason == null ? null : srf.srfNo() + ": a mail from " + sender + " was not taken, because " + reason;
 	}
 
-	/** The file is wrong: it is marked, and the form waits for another reply. */
-	@Transactional
-	public Map<String, Object> reject(long id, SessionUser user) {
-		srfs.requireEdit(user);
-		int changed = jdbc.sql("""
-				UPDATE srf SET status = 'SENT', version = version + 1, updated_at = now()
-				WHERE id = :id AND status = 'RECEIVED'""").param("id", id).update();
-		if (changed == 0) {
-			throw ApiException.conflict(null, "There is no reply waiting to be verified");
-		}
-		jdbc.sql("UPDATE srf_reply_file SET rejected = TRUE WHERE srf_id = :id").param("id", id).update();
-		audit.record(user, "REJECT", "SRF", id, Map.of("status", "SENT"));
-		return Map.of("id", id);
-	}
-
 	/** Forms mailed while the number had no year are answered with that number in the subject. */
 	private static String withoutYear(String number) {
 		return number.replaceFirst("^BRS/[0-9]{2}/RN/", "BRS/RN/");
@@ -292,11 +284,7 @@ public class SrfInbox {
 		if (name.length() > 200) {
 			name = name.substring(name.length() - 200);
 		}
-		String lower = name.toLowerCase(Locale.ROOT);
-		String type = lower.endsWith(".pdf") ? "application/pdf"
-				: lower.endsWith(".docx") ? SrfWord.TYPE
-						: lower.endsWith(".png") ? "image/png"
-								: lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : null;
+		String type = typeOf(name);
 		if (type == null || type.startsWith("image/") && !Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
 			return;
 		}
@@ -308,6 +296,15 @@ public class SrfInbox {
 		}
 	}
 
+	/** A signed copy is a Word, PDF or photo file; null for any other. */
+	static String typeOf(String name) {
+		String lower = name.toLowerCase(Locale.ROOT);
+		return lower.endsWith(".pdf") ? "application/pdf"
+				: lower.endsWith(".docx") ? SrfWord.TYPE
+						: lower.endsWith(".png") ? "image/png"
+								: lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : null;
+	}
+
 	public ReplyFile file(long srfId, long fileId, SessionUser user) {
 		srfs.get(srfId, user);
 		return jdbc.sql("SELECT file_name, content_type, content FROM srf_reply_file WHERE id = :id AND srf_id = :srf")
@@ -317,21 +314,5 @@ public class SrfInbox {
 					rs.getBytes("content")))
 			.optional()
 			.orElseThrow(() -> ApiException.notFound("File not found"));
-	}
-
-	/** The office has looked at the signed copy and accepts it. */
-	@Transactional
-	public Map<String, Object> verify(long id, SessionUser user) {
-		srfs.requireEdit(user);
-		int changed = jdbc.sql("""
-				UPDATE srf SET status = 'SIGNED', version = version + 1, updated_at = now()
-				WHERE id = :id AND status = 'RECEIVED'""").param("id", id).update();
-		if (changed == 0) {
-			throw ApiException.conflict(null, "There is no reply waiting to be verified");
-		}
-		Map<String, Object> details = new LinkedHashMap<>();
-		details.put("status", "SIGNED");
-		audit.record(user, "VERIFY", "SRF", id, details);
-		return Map.of("id", id);
 	}
 }

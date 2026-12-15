@@ -13,17 +13,14 @@ import java.util.Optional;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
-import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Today;
-import com.becq.qamanager.crm.service.ServiceRequestForm;
 import com.becq.qamanager.crm.service.ServiceRequestService;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -259,7 +256,8 @@ public class SchedulerService {
 	public Map<String, Object> options(Long requestId, SessionUser user) {
 		SchedulerAccess.requireBook(user);
 		Map<String, Object> result = new LinkedHashMap<>();
-		result.put("canRequest", Access.has(user, Access.REQUEST_EDIT));
+		// A new request is made only by approving its signed SRF.
+		result.put("canRequest", false);
 		// A linked request is listed even when there are more waiting requests than the limit. A request split over
 		// several visits waits while some of its machines are on none; "machines" counts those.
 		result.put("requests", jdbc.sql("""
@@ -318,9 +316,8 @@ public class SchedulerService {
 	/* ---------- Writing ---------- */
 
 	/**
-	 * The office books the date the hospital confirmed, for a waiting request or for machines chosen here. For a
-	 * waiting request, equipmentIds picks which of its machines this visit covers (none: every machine still to be
-	 * booked). The request stays NEW in the Service module until an engineer is assigned.
+	 * The office books the date the hospital confirmed for a waiting request: one made by approving a signed SRF.
+	 * equipmentIds picks which of its machines this visit covers (none: every machine still to be booked). The request stays NEW in the Service module until an engineer is assigned.
 	 */
 	@Transactional
 	public Map<String, Object> book(BookingForm form, SessionUser user) {
@@ -340,16 +337,10 @@ public class SchedulerService {
 				.orElseThrow(() -> ApiException.conflict("requestId", "This request is not waiting for a visit"));
 		}
 		else {
-			// SC-21: a new visit raises a request, which the Service module allows only to its own roles.
-			if (!Access.has(user, Access.REQUEST_EDIT)) {
-				throw new ApiException(HttpStatus.FORBIDDEN,
-						"Your role can't raise a request. Book a waiting request instead", "requestId");
-			}
-			Map<String, Object> created = createRequest(form, user);
-			requestId = ((Number) created.get("id")).longValue();
-			requestNo = (String) created.get("requestNo");
+			// PRD M04: pending work comes only from an approved signed SRF, so a visit can't raise a request.
+			throw ServiceRequestService.onlyFromApprovedSrf();
 		}
-		List<Long> items = freeItems(requestId, form.requestId() != null ? form.equipmentIds() : null);
+		List<Long> items = freeItems(requestId, form.equipmentIds());
 		long id = jdbc.sql("""
 				INSERT INTO visit (request_id, visit_date, created_by)
 				VALUES (:requestId, :date, :userId)
@@ -469,22 +460,6 @@ public class SchedulerService {
 
 	private record Stored(long requestId, String requestNo, String status, LocalDate date, Long engineerId,
 			String engineer, int version, boolean cancelled, boolean started) {
-	}
-
-	/** A new request for the chosen machines, with the Service module's own checks (POST /api/requests). */
-	private Map<String, Object> createRequest(BookingForm form, SessionUser user) {
-		if (form.clientId() == null) {
-			throw ApiException.invalid("clientId", "Choose a client");
-		}
-		if (form.equipmentIds() == null || form.equipmentIds().isEmpty()) {
-			throw ApiException.invalid("items", "Choose at least one machine");
-		}
-		String type = form.serviceType() == null ? "QA_TEST" : form.serviceType();
-		List<ServiceRequestForm.Item> items = form.equipmentIds()
-			.stream()
-			.map(equipmentId -> new ServiceRequestForm.Item(equipmentId, type))
-			.toList();
-		return requests.create(new ServiceRequestForm(form.clientId(), null, form.priority(), form.notes(), items), user);
 	}
 
 	/**

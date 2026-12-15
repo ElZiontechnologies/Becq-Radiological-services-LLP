@@ -443,7 +443,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long id = client("KG Hospital");
 		long machine = machine(id, "A1", null);
 		LocalDate day = TODAY.plusDays(3);
-		long visit = ((Number) scheduler.book(new BookingForm(null, id, List.of(machine), "QA_TEST", "NORMAL", null, day), admin).get("id")).longValue();
+		long visit = ((Number) scheduler.book(new BookingForm(request(id, machine), null, null, null, null, null, day), admin).get("id")).longValue();
 		assertThat(events(id)).filteredOn(e -> "VISIT".equals(e.get("type")))
 			.extracting(e -> e.get("day"), e -> e.get("detail"), e -> e.get("planned"))
 			.containsExactly(org.assertj.core.groups.Tuple.tuple(day.toString(), "engineer to be assigned", true));

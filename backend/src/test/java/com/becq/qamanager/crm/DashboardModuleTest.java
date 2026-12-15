@@ -181,8 +181,10 @@ class DashboardModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void aQualityManagerCanBeGivenASignIn() {
-		var saved = users.create(new UserAdminService.UserForm("Quality Lead", "quality.lead", "QUALITY_MANAGER", true,
-				List.of("compliance"), PASSWORD + "-qm"), admin);
+		long qualityManager = jdbc.sql("SELECT id FROM role WHERE built_in AND base_role = 'QUALITY_MANAGER'")
+			.query(Long.class).single();
+		var saved = users.create(new UserAdminService.UserForm("Quality Lead", "quality.lead", qualityManager, true,
+				PASSWORD + "-qm"), admin);
 		assertThat(jdbc.sql("SELECT role FROM app_user WHERE id = :id").param("id", saved.get("id")).query(String.class).single())
 			.isEqualTo("QUALITY_MANAGER");
 	}

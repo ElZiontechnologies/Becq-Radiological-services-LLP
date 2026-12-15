@@ -14,7 +14,7 @@ import {
   confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions
 } from './datatable.js';
 import {
-  allowed, bundleCards, clientPicker, countButton, createRequests, exportPicks, filterList, go, load, machineTable, startQa, wireBundles, wirePicks
+  allowed, bundleCards, clientPicker, countButton, exportPicks, filterList, go, load, machineTable, newSrfFor, startQa, wirePicks
 } from './shared.js';
 import { onSave, previewLines, studio, studioForm } from './studio.js';
 
@@ -273,7 +273,7 @@ function duePage(box, q) {
   const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
   const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '', page: 1 };
   box.innerHTML = pageHead('Due tracking', (can.exportClients() ? '<button class="btn" data-export-picked disabled>Export selected (0)</button>' : '') +
-    (can.editRequests() ? '<button class="btn pri" data-create disabled>Create requests (0)</button>' : '')) +
+    (can.editRequests() ? '<button class="btn pri" data-create disabled>New SRF (0)</button>' : '')) +
     `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
   const bar = $('.tabs', box);
@@ -296,16 +296,15 @@ function duePage(box, q) {
     if (!items.length || !box.isConnected) return;
     const b = $('[data-bundles]', box);
     b.innerHTML = `<details class="note blue" ${items.length <= 3 ? 'open' : ''}><summary><b>${icon('spark')}Bundle into one visit</b> · ${plural(items.length, 'client')} with 2 or more machines due within 30 days</summary>${bundleCards(items)}</details>`;
-    wireBundles(b, items);
   }).catch((error) => toast(error.message, 'bad'));
 
   const create = $('[data-create]', box);
   const exporter = $('[data-export-picked]', box);
-  const count = create ? countButton(create, 'Create requests') : () => {};
+  const count = create ? countButton(create, 'New SRF') : () => {};
   const countOut = exporter ? countButton(exporter, 'Export selected') : () => {};
   let chosen = [];
   let picked = [];
-  // A machine already waiting for QA can still be ticked to export; Create requests leaves it out.
+  // A machine already waiting for QA can still be ticked to export; New SRF leaves it out.
   const requestable = (m) => !(m.openServices || '').includes('QA_TEST=');
   filterList(box, {
     state,
@@ -320,14 +319,14 @@ function duePage(box, q) {
       if (create || exporter) {
         wirePicks(list, (ids) => {
           picked = r.items.filter((m) => ids.includes(m.id));
-          chosen = picked.filter(requestable).map((m) => m.id);
+          chosen = picked.filter(requestable);
           count(chosen);
           countOut(ids);
         });
       }
     }
   });
-  if (create) create.addEventListener('click', () => createRequests(create, chosen));
+  if (create) create.addEventListener('click', () => newSrfFor(chosen));
   if (exporter) exporter.addEventListener('click', () => download('becq-due-tracking', MACHINE_CSV, picked));
 }
 
@@ -541,7 +540,7 @@ async function machinePage(box, id) {
   const requestable = !out && m.clientActive && !m.openRequestId && can.editRequests();
   box.innerHTML = pageHead(`${esc(MODALITIES[m.modality])} · ${esc(m.serialNo)} ${dueBadge(m)}`, [
     startQa(m),
-    requestable ? `<a class="btn" href="#service/new?client=${m.clientId}&equipment=${m.id}">+ New request</a>` : '',
+    requestable ? `<a class="btn" href="#srf/new?client=${m.clientId}&machines=${m.id}">+ New SRF</a>` : '',
     can.editEquipment() && !out ? `<a class="btn" href="#equipment-register/${m.id}/edit">Edit</a>` : '',
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
   ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +

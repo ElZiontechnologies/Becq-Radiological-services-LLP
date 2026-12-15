@@ -3,14 +3,15 @@
  * choices; every field can also be typed by hand.
  */
 import {
-  $, $$, PAGE_SIZE, badge, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
+  $, $$, ApiError, PAGE_SIZE, badge, csrfToken, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
   table, textarea, toast, warning, MODALITIES, icon
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
 
-const TONES = { SENT: 'amber', RECEIVED: 'amber', SIGNED: 'green' };
-const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', RECEIVED: 'Reply received', SIGNED: 'Verified', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
+const TONES = { SENT: 'amber', RECEIVED: 'amber', UNDER_REVIEW: 'blue', APPROVED: 'green', RETURNED: 'red' };
+const STATUS = { DRAFT: 'Draft', SENT: 'Sent', RECEIVED: 'Signed received', UNDER_REVIEW: 'Under review', APPROVED: 'Approved', RETURNED: 'Returned', CANCELLED: 'Cancelled' };
+const ACTIONS = { CREATE: 'Created', UPDATE: 'Edited', SEND: 'Sent to client', UPLOAD: 'Signed copy uploaded', REVIEW: 'Review started', APPROVE: 'Approved', RETURN: 'Returned', CANCEL: 'Cancelled' };
 const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statement of conformity.';
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
 const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with QA-DXE'], ['NABL_SCOPE', 'Accreditation for the scope from NABL'],
@@ -23,7 +24,10 @@ const pdfLink = (id, label) => `<a class="btn sm" href="/api/srf/${Number(id)}/p
 export function srfPage(box, { params, query: q }) {
   const [page] = params;
   // From a hospital's page: the new SRF starts with that hospital picked (its details, email and machines filled).
-  if (page === 'new') return load(box, () => formPage(box, null, /^\d+$/.test((q && q.get('client')) || '') ? q.get('client') : null));
+  if (page === 'new') {
+    const machines = new Set(((q && q.get('machines')) || '').split(',').filter((x) => /^\d+$/.test(x)).map(Number));
+    return load(box, () => formPage(box, null, /^\d+$/.test((q && q.get('client')) || '') ? q.get('client') : null, machines.size ? machines : null));
+  }
   if (/^\d+$/.test(page || '')) return load(box, () => formPage(box, page));
   return load(box, () => listPage(box));
 }
@@ -77,10 +81,38 @@ async function listPage(box) {
 
 const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.id)}`;
 
-const repliesCard = (id, srf) => (srf.replies || []).length ? `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">
-  ${srf.replies.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
-    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span>${r.rejected ? badge('Rejected', 'red') : ''}</div>`).join('')}
-  ${srf.canVerify ? '<p><button type="button" class="btn pri" data-verify>Verify</button> <button type="button" class="btn" data-reject>Reject</button></p>' : ''}</div></fieldset></div>` : '';
+const repliesCard = (id, srf) => {
+  const files = srf.replies || [];
+  const approved = srf.status === 'APPROVED' ? `<p>${badge('Approved', 'green')} ${esc(srf.approvedBy || '')} · ${fmtDate(srf.approvedAt)}${srf.requestId ? ` · Request <a href="#service/${Number(srf.requestId)}"><b>${esc(srf.requestNo)}</b></a>` : ''}</p>` : '';
+  const returned = srf.status === 'RETURNED' && srf.returnReason ? warning('Returned: ' + esc(srf.returnReason)) : '';
+  const actions = [
+    srf.canReview ? '<button type="button" class="btn pri" data-review>Start review</button>' : '',
+    srf.canApprove ? '<button type="button" class="btn pri" data-approve>Approve</button>' : '',
+    srf.canReturn ? '<button type="button" class="btn" data-return>Return</button>' : '',
+    srf.canUpload ? '<button type="button" class="btn" data-upload>Upload signed copy</button><input type="file" data-upload-file accept=".pdf,.docx,.png,.jpg,.jpeg" hidden>' : ''
+  ].filter(Boolean).join(' ');
+  if (!files.length && !approved && !returned && !actions) return '';
+  return `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">${approved}${returned}
+  ${files.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
+    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span>${r.rejected ? badge('Rejected', 'red') : r.current ? '' : badge('Earlier version', 'grey')}</div>`).join('')}
+  ${actions ? `<p>${actions}</p>` : ''}</div></fieldset></div>`;
+};
+
+const historyCard = (srf) => (srf.history || []).length ? `<div class="form crm-form"><fieldset><legend>History</legend><div class="wide">
+  ${srf.history.map((h) => `<div class="srf-reply"><b>${esc(ACTIONS[h.action] || h.action)}</b><span class="sub">${esc(h.by || '')} · ${fmtDate(h.at)}${h.requestNo ? ' · ' + esc(h.requestNo) : ''}</span>${h.reason ? `<span>${esc(h.reason)}</span>` : ''}</div>`).join('')}
+  </div></fieldset></div>` : '';
+
+/** Sends the signed copy as a multipart form with the CSRF token. */
+async function uploadSigned(id, file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`/api/srf/${Number(id)}/signed-copy`, { method: 'POST', body: form, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-XSRF-TOKEN': await csrfToken() } });
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* no body */ }
+    throw new ApiError(res.status, data);
+  }
+}
 
 /** Opens a received file in a popup: a photo as it is, a PDF or Word file drawn page by page. */
 async function showReply(url, name) {
@@ -132,7 +164,7 @@ const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
-async function formPage(box, id, presetClient = null) {
+async function formPage(box, id, presetClient = null, presetMachines = null) {
   const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
   // Only an active hospital is offered; another one (or one not found) just leaves the picker empty.
   const preset = presetClient ? await get(`/api/clients/${encodeURIComponent(presetClient)}`).then((c) => (c.active ? c : null)).catch(() => null) : null;
@@ -166,7 +198,8 @@ async function formPage(box, id, presetClient = null) {
       <fieldset><legend>Evaluation of capability and resources</legend><div class="srf-cap wide">
         ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="tick"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></fieldset>
-      <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>`;
+      <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>` +
+    (id ? historyCard(srf) : '');
 
   // A sent form is watched for the client's reply.
   const watched = $('form', box);
@@ -174,10 +207,10 @@ async function formPage(box, id, presetClient = null) {
   let dirty = false;
   ['input', 'change'].forEach((type) => watched.addEventListener(type, () => { dirty = true; }));
   watched.addEventListener('click', (e) => { if (e.target.closest('[data-add], [data-remove]')) dirty = true; }, true);
-  if (srf.status === 'SENT') {
+  if (srf.status === 'SENT' || srf.status === 'RETURNED') {
     whileShown(watched, async () => {
       const now = await get(`/api/srf/${id}`).catch(() => null);
-      if (now && now.status !== 'SENT' && !dirty && watched.isConnected) load(box, () => formPage(box, id));
+      if (now && now.status !== srf.status && !dirty && watched.isConnected) load(box, () => formPage(box, id));
     });
   }
 
@@ -186,12 +219,50 @@ async function formPage(box, id, presetClient = null) {
     return showReply(replyUrl(id, reply), reply.fileName);
   })));
 
-  const verify = $('[data-verify]', box);
-  if (verify) verify.addEventListener('click', () => busy(verify, async () => {
-    await post(`/api/srf/${id}/verify`);
-    toast('Signed copy verified');
-    load(box, () => formPage(box, id));
+  const reload = () => load(box, () => formPage(box, id));
+  const review = $('[data-review]', box);
+  if (review) review.addEventListener('click', () => busy(review, async () => {
+    await post(`/api/srf/${id}/review`);
+    toast('Review started');
+    reload();
   }));
+
+  const approve = $('[data-approve]', box);
+  if (approve) approve.addEventListener('click', () => modal({
+    title: 'Approve SRF', submit: 'Approve',
+    body: `<p class="sub">A request is created for the ${(srf.equipment || []).length} machine(s) on this form.</p>`,
+    onSubmit: async () => {
+      const r = await post(`/api/srf/${id}/approve`);
+      toast(`Request ${r.requestNo} created`);
+      reload();
+    }
+  }));
+
+  const giveBack = $('[data-return]', box);
+  if (giveBack) giveBack.addEventListener('click', () => modal({
+    title: 'Return SRF', submit: 'Return', danger: true,
+    body: field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="500"'), { required: true }),
+    onSubmit: async (v) => {
+      await post(`/api/srf/${id}/return`, { reason: v.reason });
+      toast('SRF returned');
+      reload();
+    }
+  }));
+
+  const uploadButton = $('[data-upload]', box);
+  if (uploadButton) {
+    const picker = $('[data-upload-file]', box);
+    uploadButton.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const file = picker.files[0];
+      if (!file) return;
+      busy(uploadButton, async () => {
+        await uploadSigned(id, file);
+        toast('Signed copy added');
+        reload();
+      });
+    });
+  }
 
   const send = $('[data-send]', box);
   if (send) send.addEventListener('click', () => {
@@ -208,7 +279,6 @@ async function formPage(box, id, presetClient = null) {
       after();
     }
   }));
-  confirmThen($('[data-reject]', box), 'Reject file', 'The file is marked as rejected and the SRF waits for another reply. Use Send to client to ask again.', 'reject', 'Reply rejected');
   confirmThen($('[data-cancel-srf]', box), 'Cancel SRF', 'It stays in the list as Cancelled and can no longer be edited or sent.', 'cancel', 'SRF cancelled');
   confirmThen($('[data-delete-srf]', box), 'Delete SRF', 'The SRF and any files received for it are removed for good.', 'delete', 'SRF deleted', () => go('srf'));
 
@@ -259,8 +329,10 @@ async function formPage(box, id, presetClient = null) {
         form.elements.srfNo.disabled = true;
         machines = (await get('/api/equipment' + query({ clientId: c.id }))).items.filter((m) => m.status !== 'DECOMMISSIONED');
         ['make', 'model', 'serialNo'].forEach((k) => offer('srf-' + k, machines.map((m) => m[k])));
-        // The list leaves some details out, so each machine is read.
-        const full = await Promise.all(machines.slice(0, 50).map((m) => get(`/api/equipment/${m.id}`)));
+        // The list leaves some details out, so each machine is read. Machines chosen before opening the form come first.
+        const only = presetMachines && machines.filter((m) => presetMachines.has(m.id));
+        presetMachines = null;
+        const full = await Promise.all((only && only.length ? only : machines.slice(0, 50)).map((m) => get(`/api/equipment/${m.id}`)));
         if (clientId !== c.id) return;
         rows.replaceChildren();
         (full.length ? full.map(rowOf) : [{}]).forEach(addRow);

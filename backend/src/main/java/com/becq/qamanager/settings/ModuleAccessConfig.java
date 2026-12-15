@@ -4,18 +4,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Puts the module check in front of every API call. */
+/** Puts the permission check in front of every API call. */
 @Configuration
 class ModuleAccessConfig implements WebMvcConfigurer {
 
-	private final ModuleAccess access;
+	private final PermissionService permissions;
 
-	ModuleAccessConfig(ModuleAccess access) {
-		this.access = access;
+	ModuleAccessConfig(PermissionService permissions) {
+		this.permissions = permissions;
 	}
 
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
-		registry.addInterceptor(new ModuleAccessInterceptor(access)).addPathPatterns("/api/**");
+		registry.addInterceptor(new ModuleAccessInterceptor(permissions)).addPathPatterns("/api/**");
 	}
 }

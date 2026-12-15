@@ -187,32 +187,18 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void bookingMachinesMakesTheRequestThroughTheServiceRules() {
+	void bookingMachinesWithoutAnApprovedSrfIsRefused() {
+		// PRD M04: pending work comes only from an approved signed SRF, so a visit can't raise a request.
 		long other = client("Erode Scans");
 		long first = machine(other, "ER-1", "2024-11-01");
-		long second = machine(other, "ER-2", null);
-		Map<String, Object> booked = scheduler.book(
-				new BookingForm(null, other, List.of(first, second), "QA_TEST", "URGENT", "Call Dr. Mani first", DAY), accounts);
-
-		long made = (long) booked.get("requestId");
-		assertThat((String) booked.get("requestNo")).startsWith("BRS/");
-		assertThat(requests.get(made)).containsEntry("status", "NEW").containsEntry("priority", "URGENT")
-			.containsEntry("notes", "Call Dr. Mani first");
-		assertThat(items(requests.get(made))).hasSize(2);
-		assertThat(calendar()).extracting(v -> v.get("requestId")).containsExactly(made);
-
-		// The Service rules still apply: CF-1 is already in an open QA request, and nothing is saved.
-		long visits = count("visit");
+		long requestsBefore = count("service_request");
 		ApiException refused = refused(() -> scheduler.book(
-				new BookingForm(null, client, List.of(machine), "QA_TEST", null, null, DAY), accounts));
+				new BookingForm(null, other, List.of(first), "QA_TEST", "URGENT", "Call Dr. Mani first", DAY), accounts));
 		assertThat(refused.status().value()).isEqualTo(409);
-		assertThat(count("visit")).isEqualTo(visits);
-		assertThat(refused(() -> scheduler.book(new BookingForm(null, client, List.of(first), null, null, null, DAY),
-				accounts)).field()).isEqualTo("items");
-		assertThat(refused(() -> scheduler.book(new BookingForm(null, null, List.of(first), null, null, null, DAY),
-				accounts)).field()).isEqualTo("clientId");
-		assertThat(refused(() -> scheduler.book(new BookingForm(null, other, List.of(), null, null, null, DAY),
-				accounts)).field()).isEqualTo("items");
+		assertThat(refused.getMessage()).contains("signed SRF is approved");
+		assertThat(count("service_request")).isEqualTo(requestsBefore);
+		assertThat(count("visit")).isZero();
+		assertThat(scheduler.options(null, accounts)).containsEntry("canRequest", false);
 	}
 
 	@Test
@@ -743,16 +729,13 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void aTechnicalManagerBooksWaitingRequestsOnly() {
-		// SC-21: raising a request is the Service module's rule (Admin, Accounts), so a new visit is refused up front.
 		jdbc.sql("UPDATE app_user SET role = 'TECHNICAL_MANAGER' WHERE id = :id").param("id", viewer.id()).update();
 		SessionUser manager = new SessionUser(viewer.id(), "viewer", "viewer", "TECHNICAL_MANAGER");
 		assertThat(scheduler.options(null, manager)).containsEntry("canRequest", false);
-		assertThat(scheduler.options(null, accounts)).containsEntry("canRequest", true);
 
 		ApiException refusal = refused(() -> scheduler.book(
 				new BookingForm(null, client, List.of(machine(client, "CF-9", null)), "QA_TEST", null, null, DAY), manager));
-		assertThat(refusal.status().value()).isEqualTo(403);
-		assertThat(refusal.getMessage()).contains("waiting request");
+		assertThat(refusal.status().value()).isEqualTo(409);
 		assertThat(items(scheduler.all(null, admin))).isEmpty();
 
 		assertThat(scheduler.book(booking(DAY), manager)).containsEntry("requestId", request);
