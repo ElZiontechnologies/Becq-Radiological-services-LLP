@@ -76,7 +76,7 @@ public class StaffService {
 	}
 
 	/**
-	 * Adds a staff member. With {@code login}, also creates their sign-in (username, password, role, modules) and
+	 * Adds a staff member. With {@code login}, also creates their sign-in (username, password, role) and
 	 * links it, in one step; creating sign-ins is for Administrators, as in Settings.
 	 */
 	@Transactional
@@ -84,8 +84,8 @@ public class StaffService {
 		requireManager(me);
 		StaffForm f = form;
 		if (login != null) {
-			long userId = ((Number) users.create(new UserAdminService.UserForm(form.name(), login.username(), login.role(),
-					true, login.modules(), login.password()), me).get("id")).longValue();
+			long userId = ((Number) users.create(new UserAdminService.UserForm(form.name(), login.username(), login.roleId(),
+					true, login.password()), me).get("id")).longValue();
 			f = new StaffForm(form.name(), form.designation(), form.category(), form.qualification(), form.phone(),
 					form.email(), form.joinedOn(), form.active(), form.rsoCertificate(), form.rsoValidUntil(), form.tldBadge(),
 					form.tldNextExchange(), userId);

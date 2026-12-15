@@ -219,16 +219,13 @@ async function staffDialog(s, me, reload) {
       (canCreateLogin ? `<div class="new-login wide" hidden>
         ${field('loginUsername', 'Username', input('loginUsername', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { hint: 'Lowercase letters, digits, dot, dash or underscore', required: true })}
         ${field('loginPassword', 'Password', input('loginPassword', '', 'type="password" autocomplete="new-password" maxlength="128"'), { hint: 'At least 12 characters', required: true })}
-        ${field('loginRole', 'Role', select('loginRole', options(opts.roles, 'ENGINEER')))}
-        <div class="f wide" data-field="modules"><label>Modules this person can open</label><div class="module-ticks">${opts.modules.map((m) =>
-          `<label class="tick"><input type="checkbox" name="module" value="${esc(m.key)}"${['qa', 'reports'].includes(m.key) ? ' checked' : ''}> ${esc(m.label)}</label>`).join('')}</div>
-          <div class="hint">Dashboard and My work are always available.</div><div class="err" role="alert"></div></div></div>` : ''),
+        ${field('loginRole', 'Role', select('loginRole', opts.roles.map((r) => `<option value="${r.id}"${r.builtIn && r.baseRole === 'ENGINEER' ? ' selected' : ''}>${esc(r.name)}</option>`).join('')))}</div>` : ''),
     onSubmit: async (f) => {
       const creating = f.userId === 'new';
       const staff = { ...f, active: f.active === 'true', userId: f.userId && !creating ? Number(f.userId) : null };
       if (s) await put(`/api/staff/people/${s.id}`, staff);
       else await post('/api/staff/people', { staff, login: creating ? { username: f.loginUsername, password: $('#modal #f-loginPassword').value,
-        role: f.loginRole, modules: $$('#modal input[name=module]:checked').map((c) => c.value) } : null });
+        roleId: Number(f.loginRole) } : null });
       toast('Staff member saved');
       reload();
     }
