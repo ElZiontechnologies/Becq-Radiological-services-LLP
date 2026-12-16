@@ -189,14 +189,8 @@
 .qa-mod .page .w7 { width: 7%; } .qa-mod .page .w9 { width: 9%; } .qa-mod .page .w14 { width: 15%; } .qa-mod .page .w18 { width: 19%; }
 .qa-mod .page .w22 { width: 22%; } .qa-mod .page .w24 { width: 24%; } .qa-mod .page .w40 { width: 40%; }
 /* Letterhead (front page) */
-.qa-mod .page .lh { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.qa-mod .page .lh .logo { width: 125px; }
-.qa-mod .page .lh .c { flex: 1; padding: 0 6px; display: flex; flex-direction: column; align-items: center; text-align: center; font-family: Calibri, Arial, sans-serif; font-size: 12px; line-height: 1.35; }
-.qa-mod .page .lh .c b { font: 700 16px 'Times New Roman', serif; color: #2f4a8a; }
-.qa-mod .page .lh .c i { font: 700 13px 'Times New Roman', serif; color: #1f9d6b; max-width: 105mm; }
-.qa-mod .page .lh .nabl { width: 125px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.qa-mod .page .lh .nabl img { width: 90px; }
-.qa-mod .page .lh .nabl b { font: 700 10px Arial, sans-serif; color: #333; }
+.qa-mod .page .lh { margin-bottom: 4px; text-align: center; }
+.qa-mod .page .lh img { display: inline-block; width: 97%; }
 /* Front page tables */
 .qa-mod .page .fp { margin-bottom: 14px; }
 .qa-mod .page .fp.eq, .qa-mod .page .fp.sg { margin-bottom: 0; }
@@ -204,7 +198,33 @@
 .qa-mod .page .fp .title { text-align: center; color: #e00; font: 700 14.5px Arial, sans-serif; letter-spacing: .01em; padding: 3px; }
 .qa-mod .page .fp .cust { vertical-align: top; height: 98px; }
 .qa-mod .page .fp .cust b, .qa-mod .page .fp .cust > span { display: block; margin-bottom: 4px; }
-.qa-mod .page .fp .cust > span.v { font-size: 11px; }
+.qa-mod .page .fp .cust > span.v { font-size: 11px; text-transform: uppercase; }
+.qa-mod .page .fp .cust > span.v:first-of-type { font-size: 12.5px; }
+/* Contact details: labels in one column, values lined up in the next, as on the sheets. */
+.qa-mod .page .fp .cust .ct { display: grid; grid-template-columns: 38% 1fr; row-gap: 4px; }
+.qa-mod .page .fp .cust .ct b { margin: 0; }
+.qa-mod .page .fp .cust .ct span { color: #111; overflow-wrap: anywhere; }
+/* Working condition at the left, the test-conditions label at the right of one cell, its result in the last. */
+.qa-mod .page .fp .wc { display: flex; justify-content: space-between; gap: 12px; padding-right: 6px; }
+.qa-mod .page .fp .std { display: block; }
+/* Name and designation rows tall enough to hold the signature and seal inside their boxes. */
+.qa-mod .page .fp.sg tr.nm td { height: 34px; }
+.qa-mod .page .fp.sg tr.dg td { height: 56px; }
+.qa-mod .page .fp.sg td.sgh { font-size: 10.5px; }
+/* The front page in the sheets' larger type, filling the page as they do. */
+.qa-mod .page.front .fp td, .qa-mod .page.front .fp th, .qa-mod .page.front .fp.eq td.v { font-size: 12px; padding: 2.5px 6px; white-space: nowrap; }
+.qa-mod .page.front .fp.eq td:first-child { width: 17%; } .qa-mod .page.front .fp.eq td:nth-child(3) { width: 21%; }
+.qa-mod .page.front .fp.eq td.v, .qa-mod .page.front .fp.inst td:nth-child(2) { white-space: normal; }
+.qa-mod .page.front .fp.inst th:last-child { width: 25%; }
+.qa-mod .page.front .fp.eq td[colspan] { width: auto; white-space: normal; }
+.qa-mod .page.front .fp .cust, .qa-mod .page.front .fp.sg td, .qa-mod .page.front .fp.notes td { white-space: normal; }
+.qa-mod .page.front .fp .title { font-size: 15px; padding: 4px; }
+.qa-mod .page.front .fp .cust > span.v { font-size: 11.5px; }
+.qa-mod .page.front .fp .cust > span.v:first-of-type { font-size: 13px; }
+.qa-mod .page.front .fp.inst th { font-size: 11.5px; }
+.qa-mod .page.front .fp.notes td { font-size: 11.5px; }
+.qa-mod .page.front .fp.sg td.sgh { font-size: 11px; }
+.qa-mod .page.front .fp.sg .w17 { width: 17%; }
 .qa-mod .page .fp.eq td.v { font-size: 11.5px; }
 .qa-mod .page .fp s { color: #111; }
 .qa-mod .page .fp.notes td { font-size: 11px; vertical-align: top; }
@@ -279,9 +299,12 @@
 
 @media print {
   body:has(#qaPrintArea) * { visibility: hidden; }
-  #qaPrintArea, #qaPrintArea * { visibility: visible; }
+  body:has(#qaPrintArea) #qaPrintArea, body:has(#qaPrintArea) #qaPrintArea * { visibility: visible; }
   #qaPrintArea { position: absolute; left: 0; top: 0; width: 100%; }
   body:has(#qaPrintArea) .shell, body:has(#qaPrintArea) .main, body:has(#qaPrintArea) .content { display: block; height: auto; overflow: visible; }
+  /* The page's entrance animations (the phone one too: A4 is narrower than 900px) start again for the print and
+     would leave the report blank. */
+  body:has(#qaPrintArea) #view > *, body:has(#qaPrintArea) .enter > * { animation: none !important; }
   .qa-mod .paper-wrap { background: none; border: 0; padding: 0; }
   .qa-mod .page { box-shadow: none; page: qa-a4; margin: 0; page-break-after: always; min-height: auto; height: 297mm; overflow: hidden; }
   @page qa-a4 { size: A4; margin: 0; }
