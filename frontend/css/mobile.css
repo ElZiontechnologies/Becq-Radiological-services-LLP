@@ -2,7 +2,7 @@
    any of it. It reshapes the pages' own pieces (app bar, drawer, tabs, filters, cards, dialogs); it adds no colours of
    its own beyond the app's green and keeps every control the page already has. */
 
-.m-edge, .m-up, .m-fold, .m-mark, .m-head, .m-title, .m-theme, .m-me { display: none; }
+.m-edge, .m-up, .m-fold, .m-mark, .m-name, .m-title, .m-theme, .m-me { display: none; }
 
 /* ================= Tablet and phone (up to 900px) ================= */
 @media (max-width: 900px) {
@@ -17,8 +17,8 @@
   .top .menu-btn svg { width: 20px; height: 20px; }
   .m-mark { display: block; width: 28px; height: 28px; transition: transform .35s var(--m-spring), opacity .25s; }
   /* The app's name and the page's name share one spot: the name rolls up and away as the page title rolls in. */
-  .m-head { position: relative; display: grid; flex: 0 1 auto; min-width: 0; height: 38px; overflow: hidden; }
-  .m-head > * { grid-area: 1 / 1; align-self: center; transition: opacity .25s, transform .35s var(--m-ease); }
+  .m-name { position: relative; display: grid; flex: 0 1 auto; min-width: 0; height: 38px; overflow: hidden; }
+  .m-name > * { grid-area: 1 / 1; align-self: center; transition: opacity .25s, transform .35s var(--m-ease); }
   .m-brand { display: flex; flex-direction: column; line-height: 1.05; }
   .m-brand b { font-size: 15px; font-weight: 750; letter-spacing: .06em; color: #12855c; }
   .m-brand small { margin-top: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8a94a3; }

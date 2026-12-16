@@ -27,7 +27,7 @@ function appBar(view) {
   // Left: the logo with the app's name, which gives way to the page's name once its heading scrolls off.
   // Right: light / dark mode and the user's avatar (which opens the full menu).
   top.insertAdjacentHTML('beforeend', '<img class="m-mark" src="/images/logo-mark.png" alt="">' +
-    '<span class="m-head"><span class="m-brand" aria-hidden="true"><b>BECQ</b><small>QA Manager</small></span><b class="m-title" aria-live="polite"></b></span>' +
+    '<span class="m-name"><span class="m-brand" aria-hidden="true"><b>BECQ</b><small>QA Manager</small></span><b class="m-title" aria-live="polite"></b></span>' +
     '<span class="sp"></span><button type="button" class="m-theme"></button><button type="button" class="m-me" aria-label="Open menu"></button>');
   $('.m-me', top).addEventListener('click', openMenu);
   const themeBtn = $('.m-theme', top);
