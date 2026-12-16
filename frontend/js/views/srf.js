@@ -33,7 +33,7 @@ const dispatchCard = (id, srf) => {
       <span class="srf-mail-t"><b>${resend ? 'Mail it again' : 'Mail to client'}</b><small data-mail-to>${esc(srf.emails || 'Add the client email first')}</small></span>
       <span class="srf-go" aria-hidden="true">${SVG('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>')}</span></button>` : '';
   const docs = srf.status === 'DRAFT' ? `<div class="srf-docs">
-      <a class="srf-doc pdf" href="/api/srf/${n}/pdf" target="_blank" rel="noopener"><span class="srf-ext">PDF</span><span><b>Preview</b><small>New tab</small></span></a>
+      <button type="button" class="srf-doc pdf" data-preview-form><span class="srf-ext">PDF</span><span><b>Preview</b><small>As it is mailed</small></span></button>
       <a class="srf-doc word" href="/api/srf/${n}/word"><span class="srf-ext">DOC</span><span><b>Word copy</b><small>Download</small></span></a></div>` : '';
   const quiet = [
     srf.canCancel ? `<button type="button" class="srf-quiet" data-cancel-srf>${SVG('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>')}Cancel this SRF</button>` : '',
@@ -237,6 +237,10 @@ async function formPage(box, id, presetClient = null, presetMachines = null) {
       if (now && now.status !== srf.status && !dirty && watched.isConnected) load(box, () => formPage(box, id));
     });
   }
+
+  const previewForm = $('[data-preview-form]', box);
+  if (previewForm) previewForm.addEventListener('click', () => busy(previewForm, () =>
+    showReply(`/api/srf/${Number(id)}/pdf`, `${String(srf.srfNo).replace(/[^A-Za-z0-9-]/g, '-')}.pdf`)));
 
   $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
     const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));

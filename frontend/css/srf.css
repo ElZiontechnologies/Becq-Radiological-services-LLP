@@ -54,7 +54,7 @@ html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b
 
 .srf-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .srf-doc { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--hair, #e7e7ea); border-radius: 11px;
-  background: #fafaf9; color: inherit; text-decoration: none; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+  background: #fafaf9; color: inherit; text-decoration: none; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
 .srf-doc:hover { transform: translateY(-2px); background: #fff; }
 .srf-doc.pdf:hover { border-color: #fca5a5; }
 .srf-doc.word:hover { border-color: #93c5fd; }
