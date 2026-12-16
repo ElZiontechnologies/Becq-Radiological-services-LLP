@@ -5,13 +5,16 @@
    built from the sidebar's links (so a user sees only the modules their role may open), and the filter fold only
    hides and shows the page's own controls. */
 import '../css/mobile.css';
+import { currentTheme, toggleTheme } from './theme-mode.js';
 
 const PHONE = matchMedia('(max-width: 640px)');
 const SMALL = matchMedia('(max-width: 900px)');
 const $ = (s, r = document) => r.querySelector(s);
 
 const UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
-const FILTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const FILTER ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
 
 const openMenu = () => { $('#nav').classList.add('open'); $('#scrim').classList.add('on'); document.body.classList.add('m-drawer'); };
 const closeMenu = () => { $('#nav').classList.remove('open'); $('#scrim').classList.remove('on'); document.body.classList.remove('m-drawer'); };
@@ -21,8 +24,21 @@ function appBar(view) {
   const top = $('.top');
   if (!top || top.dataset.m) return;
   top.dataset.m = '1';
-  top.insertAdjacentHTML('beforeend', '<img class="m-mark" src="/images/logo-mark.png" alt=""><b class="m-title" aria-live="polite"></b><span class="sp"></span><button type="button" class="m-me" aria-label="Open menu"></button>');
+  // Left: the logo with the app's name, which gives way to the page's name once its heading scrolls off.
+  // Right: light / dark mode and the user's avatar (which opens the full menu).
+  top.insertAdjacentHTML('beforeend', '<img class="m-mark" src="/images/logo-mark.png" alt="">' +
+    '<span class="m-head"><span class="m-brand" aria-hidden="true"><b>BECQ</b><small>QA Manager</small></span><b class="m-title" aria-live="polite"></b></span>' +
+    '<span class="sp"></span><button type="button" class="m-theme"></button><button type="button" class="m-me" aria-label="Open menu"></button>');
   $('.m-me', top).addEventListener('click', openMenu);
+  const themeBtn = $('.m-theme', top);
+  const paintTheme = () => {
+    const dark = currentTheme() === 'dark';
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    themeBtn.innerHTML = dark ? SUN : MOON;
+  };
+  themeBtn.addEventListener('click', () => { toggleTheme(); themeBtn.classList.remove('m-spin'); void themeBtn.offsetWidth; themeBtn.classList.add('m-spin'); });
+  document.addEventListener('themechange', paintTheme);
+  paintTheme();
   const title = $('.m-title', top);
   let heading = null;
   const seen = new IntersectionObserver(([e]) => top.classList.toggle('m-titled', !e.isIntersecting), { root: view });

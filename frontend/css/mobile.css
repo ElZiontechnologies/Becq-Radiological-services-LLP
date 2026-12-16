@@ -2,7 +2,7 @@
    any of it. It reshapes the pages' own pieces (app bar, drawer, tabs, filters, cards, dialogs); it adds no colours of
    its own beyond the app's green and keeps every control the page already has. */
 
-.m-edge, .m-up, .m-fold, .m-mark, .m-title, .m-me { display: none; }
+.m-edge, .m-up, .m-fold, .m-mark, .m-head, .m-title, .m-theme, .m-me { display: none; }
 
 /* ================= Tablet and phone (up to 900px) ================= */
 @media (max-width: 900px) {
@@ -16,10 +16,22 @@
   .top .menu-btn { width: 42px; height: 42px; justify-content: center; border-radius: 12px; }
   .top .menu-btn svg { width: 20px; height: 20px; }
   .m-mark { display: block; width: 28px; height: 28px; transition: transform .35s var(--m-spring), opacity .25s; }
+  /* The app's name and the page's name share one spot: the name rolls up and away as the page title rolls in. */
+  .m-head { position: relative; display: grid; flex: 0 1 auto; min-width: 0; height: 38px; overflow: hidden; }
+  .m-head > * { grid-area: 1 / 1; align-self: center; transition: opacity .25s, transform .35s var(--m-ease); }
+  .m-brand { display: flex; flex-direction: column; line-height: 1.05; }
+  .m-brand b { font-size: 15px; font-weight: 750; letter-spacing: .06em; color: #12855c; }
+  .m-brand small { margin-top: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8a94a3; }
+  .top.m-titled .m-brand { opacity: 0; transform: translateY(-14px); }
   .m-title { display: block; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 650; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap;
-    opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .35s var(--m-ease); }
+    opacity: 0; transform: translateY(14px); }
   .top.m-titled .m-title { opacity: 1; transform: none; }
   .top.m-titled .m-mark { transform: scale(.86); }
+  .m-theme { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid #ececef; border-radius: 50%; background: #fff;
+    color: #52525b; cursor: pointer; transition: transform .2s var(--m-spring), background .2s; -webkit-tap-highlight-color: transparent; }
+  .m-theme svg { width: 18px; height: 18px; }
+  .m-theme:active { transform: scale(.9); }
+  .m-theme.m-spin svg { animation: m-spin .5s var(--m-spring); }
   .m-me { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid #bfe6d4; border-radius: 50%; background: #edf8f3;
     color: #12855c; font: inherit; font-weight: 700; cursor: pointer; transition: transform .2s var(--m-spring); }
   .m-me:active { transform: scale(.92); }
@@ -183,9 +195,13 @@
   /* The handle: a slim green sliver on the left edge, breathing softly so it is found. */
   .m-edge-handle { position: fixed; left: 0; top: 50%; z-index: 26; width: 26px; height: 92px; margin-top: -46px; padding: 0; border: 0; background: none; cursor: pointer;
     -webkit-tap-highlight-color: transparent; transition: opacity .25s, transform .35s var(--m-spring); }
-  .m-edge-handle i { position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 0 6px 6px 0; background: linear-gradient(180deg, #1fa377, #12855c);
-    box-shadow: 0 0 0 0 rgb(31 163 119 / 45%); animation: m-breathe 2.8s ease-in-out infinite; transition: width .3s var(--m-spring); }
-  .m-edge-handle:active i { width: 9px; }
+  /* A small green tab that stands out of the edge, with a chevron pointing in, so it is plain to see and to hit. */
+  .m-edge-handle { width: 32px; }
+  .m-edge-handle i { position: absolute; left: 0; top: 18px; bottom: 18px; width: 14px; border-radius: 0 12px 12px 0; background: linear-gradient(180deg, #1fa377, #12855c);
+    box-shadow: 0 0 0 0 rgb(31 163 119 / 45%), 3px 4px 12px -4px rgb(18 133 92 / 55%); animation: m-breathe 2.8s ease-in-out infinite; transition: width .3s var(--m-spring); }
+  .m-edge-handle i::after { content: ''; position: absolute; left: 3px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border: solid #fff; border-width: 2px 2px 0 0;
+    border-radius: 1px; transform: rotate(45deg); opacity: .95; }
+  .m-edge-handle:active i { width: 18px; }
   .m-edge.open .m-edge-handle { opacity: 0; transform: translateX(-10px); pointer-events: none; }
   #nav.open ~ * .m-edge-handle, body:has(#nav.open) .m-edge-handle, body:has(#modal) .m-edge-handle { opacity: 0; pointer-events: none; }
 
@@ -220,7 +236,7 @@
   .m-edge.open .m-edge-label { opacity: 1; transform: none; pointer-events: auto; transition-delay: .12s; }
   .m-edge-label.m-pop { animation: m-pop .32s var(--m-spring); }
 }
-@keyframes m-breathe { 50% { box-shadow: 0 0 0 5px rgb(31 163 119 / 0%); filter: brightness(1.15); } }
+@keyframes m-breathe { 50% { box-shadow: 0 0 0 5px rgb(31 163 119 / 0%), 3px 4px 12px -4px rgb(18 133 92 / 55%); filter: brightness(1.15); } }
 @keyframes m-edge-in { from { opacity: 0; transform: translateX(-26px) scale(.5); } }
 @keyframes m-pop { 40% { transform: scale(1.06); } }
 @media (max-width: 900px) {
@@ -234,3 +250,60 @@
 /* Phones and tablets: the menu button gives way to the edge handle; the avatar on the right still opens the full drawer. */
 @media (max-width: 900px) { #menuBtn { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .m-edge-handle i, .m-edge-list a, .m-edge-label { animation: none !important; } .m-edge-panel { transition: opacity .2s !important; } }
+
+/* ================= Neater pages on a phone ================= */
+@keyframes m-spin { from { transform: rotate(-90deg) scale(.6); opacity: 0; } }
+@media (max-width: 900px) {
+  html[data-theme="dark"] .m-brand b { color: #3fcf98; }
+  html[data-theme="dark"] .m-theme { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); color: #d4d4d8; }
+}
+@media (max-width: 640px) {
+  /* Equipment Register (hospital cards) and Client Dashboard (folders): two to a row, each one trimmed to fit. */
+  #view .hcards, #view.vx .hcards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #view.vx .hcard { --hc-disc: 40px; --hc-block: 50px; --hc-fillet: 16px; height: 196px; border-radius: 20px; }
+  #view.vx .hcard-cover { padding: 14px 12px 12px; border-radius: 20px; }
+  #view.vx .hcard-cover::before { font-size: 64px; right: -4px; top: 4px; }
+  #view.vx .hcard-head { flex-direction: column; gap: 8px; }
+  #view.vx .hcard-mark { width: 32px; height: 32px; border-radius: 10px; font-size: 12px; }
+  #view.vx a.hcard-name { font-size: 13.5px; -webkit-line-clamp: 1; line-clamp: 1; display: block; white-space: nowrap; text-overflow: ellipsis; }
+  #view.vx .hcard-place { font-size: 11.5px; }
+  #view.vx .hcard-body { margin-top: 8px; }
+  #view.vx .hchips { max-height: 52px; overflow: hidden; gap: 4px; }
+  #view.vx a.hchip { padding: 2px 8px; font-size: 11px; }
+  #view.vx .hcard-foot b { font-size: 20px; }
+  #view.vx .hcard-foot span { font-size: 11.5px; }
+  #view.vx a.hcard-go .ic { width: 16px; height: 16px; }
+
+  .gfolders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 8px 0 6px; }
+  .gf-body { aspect-ratio: 5 / 6; --gf-gh: 72%; }
+  .gf-glass { grid-template: 'mark keys' auto 'title title' auto 'foot foot' 1fr / auto 1fr; row-gap: 6px; padding: 9px 9px 8px; }
+  .gf-keys { justify-self: end; }
+  .gf-mark, .gf-key { width: 26px; height: 26px; }
+  .gf-name { font-size: 13px; }
+  .gf-sub { font-size: 10.5px; }
+  .gf-foot { flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 5px; font-size: 10.5px; }
+  .gf-count b { font-size: 14px; }
+  .gf-pill { padding: 1px 6px; font-size: 10px; gap: 4px; }
+  .gf-sheet-meta { display: none; }
+
+  /* A page's search and filter row: the search takes the full width, the pickers share the row under it. */
+  #view .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #view .toolbar > input[type="search"] { flex: 1 1 100%; min-width: 0; }
+  #view .toolbar > select { flex: 1 1 0; min-width: 0; }
+  #view .toolbar > .xs.muted { flex: none; margin-left: auto; }
+
+  /* Accounts: the create button on its own line above the status tabs, which scroll sideways. */
+  #view .acc-sw-listhead { flex-wrap: wrap; gap: 10px; }
+  #view .acc-sw-listhead .acc-action { order: -1; width: 100%; }
+  #view .acc-sw-listhead .acc-action .btn { width: 100%; justify-content: center; }
+  #view .acc-sw-status { width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  #view .acc-sw-status::-webkit-scrollbar { display: none; }
+  #view .acc-sw-status button { flex: none; }
+
+  /* Table cards: every value starts at the left edge of its cell (some pages centre their links), the title reads
+     first in bold, and the label sits close above its value. */
+  html #view .tbl td:not(.m-act) > * { align-self: flex-start; text-align: left; }
+  html #view .tbl td.m-head, html #view .tbl td.m-head * { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
+  #view .tbl tr { gap: 12px 14px; }
+  #view .tbl td::before { margin-bottom: 1px; }
+}
