@@ -175,4 +175,6 @@ On this Windows machine set `JAVA_HOME` to the JDK 21 folder first if `./mvnw` s
 2. **Frontend**: `cd frontend && npm ci && npm run build`, then copy `dist/` to the web server.
 3. **Nginx**: use `frontend/nginx.conf`. Set your domain, TLS certificate and `dist` path. It serves the site over HTTPS, sends the security headers and forwards `/api` to the backend.
 4. Use a managed PostgreSQL or a separate server with backups, and a strong unique `DB_PASSWORD`.
+   The backend must connect as an ordinary role that owns the tables, never as a superuser: PostgreSQL skips
+   row-level security (migration V57) for superusers. Check with `SELECT rolsuper FROM pg_roles WHERE rolname = current_user;`.
 5. If you run more than one backend instance, move the per-IP limit in `LoginAttemptLimiter` to a shared store such as Redis.

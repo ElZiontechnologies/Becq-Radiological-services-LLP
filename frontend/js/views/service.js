@@ -1,19 +1,20 @@
-/* Service: request list and board, new request, and the request page with its job card. */
+/* Service: request list and board, and the request page with its job card. A new request comes from an approved SRF. */
 import {
-  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, api, badge, busy, can, dueBadge, empty, esc, facts, field, fmtDate,
+  $, $$, MODALITIES, REQUEST_STATUS, SERVICE_TYPES, ITEM_STATUS, api, badge, busy, can, empty, esc, facts, field, fmtDate,
   fmtTime, formValues, get, icon, input, itemBadge, modal, modality, onClick, options, pageHead, pager, plural, post, printHtml, query, reasonField,
-  requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast, today
+  requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast
 } from '../core.js';
-import { addressOf, clientLink, dueList, isOpen, joined, makeModel, needsQa, urgentBadge } from '../domain.js';
-import { PICK_ALL, allowed, clientPicker, exportPicks, filterList, load, pickCell, startQa } from './shared.js';
-import { onSave, studio, studioForm } from './studio.js';
+import { addressOf, clientLink, isOpen, joined, makeModel, urgentBadge } from '../domain.js';
+import { PICK_ALL, allowed, exportPicks, filterList, go, load, pickCell, startQa } from './shared.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importOverlay, importWizard } from './importer.js';
 import { ULR_IMPORT_FIELDS } from '../import-fields.js';
+import { openReminder, openTemplates, sendButtons, showLastReminded, wireSendButtons } from '../reminders/index.js';
 
 export function servicePage(box, { params, query: q }) {
   const [id] = params;
-  if (id === 'new') return load(box, () => newPage(box, q));
+  // A request is made by approving a signed SRF, so a new one starts as an SRF for the hospital.
+  if (id === 'new') return go('srf/new' + query({ client: q.get('client') || '', machines: q.get('equipment') || '' }));
   if (id === 'import') return importPage(box);
   if (id) return load(box, () => requestPage(box, id));
   return listPage(box, q);
@@ -36,14 +37,44 @@ function listPage(box, q) {
       <label class="inline">From <input type="date" data-f="from" value="${esc(state.from)}"></label><label class="inline">To <input type="date" data-f="to" value="${esc(state.to)}"></label>
       ${listTools(can.exportClients(), { importHref: canImportUlr() ? '#service/import' : '' })}`}</div><div data-list></div>`;
   const picks = board ? null : exportPicks($('.filters', box));
+  let showBulk = () => {};
   filterList(box, {
     state,
     path: 'service',
     url: board ? '/api/requests' : '/api/requests/items',
     address: () => ({ view: board ? 'board' : '', ...state, board: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks?.clear(),
-    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); }
+    draw: board ? drawBoard : (list, r) => { drawList(list, r); picks.wire(list, r.items); showBulk(); }
   });
+  if (!board) {
+    // "Send reminders (n)" while rows are ticked: one send for all the ticked machines.
+    const bulk = document.createElement('button');
+    bulk.type = 'button';
+    bulk.className = 'btn';
+    bulk.hidden = true;
+    $('.filters', box).append(bulk);
+    showBulk = () => setTimeout(() => {
+      const n = new Set(picks.rows.map((x) => x.equipmentId)).size;
+      bulk.hidden = !n;
+      bulk.textContent = `Send reminders (${n})`;
+    });
+    bulk.addEventListener('click', () => openReminder({
+      module: 'ULR',
+      equipmentIds: picks.rows.map((x) => x.equipmentId),
+      itemIds: Object.fromEntries(picks.rows.map((x) => [x.equipmentId, x.id])),
+      channels: ['WHATSAPP', 'MAIL']
+    }));
+    const list = $('[data-list]', box);
+    list.addEventListener('change', (e) => { if (e.target.matches('[data-pick], [data-all]')) showBulk(); });
+    wireSendButtons(list, 'ULR');
+    // The ULR register's own message templates.
+    const templates = document.createElement('button');
+    templates.type = 'button';
+    templates.className = 'btn';
+    templates.textContent = 'Message templates';
+    templates.addEventListener('click', () => openTemplates('ULR', 'ULR reminders'));
+    $('.filters', box).append(templates);
+  }
   if (!board) {
     wireListTools($('.filters', box), {
       exportAs: async () => download('becq-ulr-register', ULR_CSV,
@@ -91,41 +122,10 @@ const REMINDER = {
   RETESTED: ['Re-tested since', 'grey'], DECOMMISSIONED: ['Decommissioned', 'grey'], NO_DATE: ['No due date', 'grey']
 };
 
-/* ---------- Reminder by WhatsApp or mail: opens WhatsApp / the mail app with the message written; nothing is sent from here ---------- */
-const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
-const MAIL_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
+/* ---------- Reminder by WhatsApp or mail: sent by BECQ through js/reminders (WhatsApp via the linked account, mail via Gmail) ---------- */
+export const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3a2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+export const MAIL_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>';
 
-/** An Indian mobile as WhatsApp wants it: country code and digits only (98430 12345 → 919843012345). */
-export const waNumber = (phone) => {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
-  if (d.length === 10) d = '91' + d;
-  return d.length >= 11 ? d : '';
-};
-
-/** The reminder for one ULR row, in plain words. */
-export function reminderText(x) {
-  const machine = `${MODALITIES[x.modality] || 'machine'} (S/N ${x.serialNo})`;
-  const date = x.recalibrationDate ? fmtDate(x.recalibrationDate) : '';
-  const line = !date ? `This is a reminder about the QA test of your ${machine}, request ${x.requestNo}.`
-    : x.reminder === 'OVERDUE' ? `The QA test of your ${machine} was due on ${date}. Please let us know a convenient date to carry it out.`
-      : `The QA test of your ${machine} is due on ${date}. Please let us know a convenient date to carry it out.`;
-  return [`Dear ${x.contactName || x.clientName},`, '', line, ...(x.ulrNo ? [`Last report: ${x.ulrNo}`] : []), '',
-    'Regards,', 'BECQ Radiological Services LLP'].join('\n');
-}
-
-/** WhatsApp and mail buttons that open the reminder written out; greyed when the client has no number or mail. Renewal Reminder uses them too. */
-export const remindLinks = (x) => {
-  const wa = waNumber(x.contactPhone);
-  const text = reminderText(x);
-  const subject = `QA test reminder – ${MODALITIES[x.modality] || 'machine'} S/N ${x.serialNo}`;
-  const off = (cls, ic, why) => `<span class="ulr-rm ${cls} off" title="${why}" aria-label="${why}">${ic}</span>`;
-  return `<span class="ulr-remind">${wa
-    ? `<a class="ulr-rm wa" href="https://wa.me/${wa}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" title="WhatsApp reminder to ${esc(x.contactPhone)}" aria-label="WhatsApp reminder for ${esc(x.serialNo)}">${WA_ICON}</a>`
-    : off('wa', WA_ICON, 'No mobile number on record')}${x.contactEmail
-    ? `<a class="ulr-rm mail" href="mailto:${esc(x.contactEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}" title="Mail reminder to ${esc(x.contactEmail)}" aria-label="Mail reminder for ${esc(x.serialNo)}">${MAIL_ICON}</a>`
-    : off('mail', MAIL_ICON, 'No email on record')}</span>`;
-};
 const qaReportText = (x) => x.itemStatus === 'REPORT_ISSUED' ? 'Done' : ITEM_STATUS[x.itemStatus];
 
 /** The register's columns in a CSV, as the table shows them. */
@@ -150,7 +150,8 @@ function drawList(list, r) {
     <td class="nw">${fmtDate(x.testDate)}${x.qaResult === 'FAIL' ? '<small>Failed</small>' : ''}</td>
     <td class="nw">${fmtDate(x.recalibrationDate)}</td>
     <td class="num">${x.daysLeft ?? '–'}</td>
-    <td class="nw">${remindLinks(x)}</td></tr>`)) + '</div>' + pager(r, 'machine');
+    <td class="nw">${sendButtons(x, { wa: WA_ICON, mail: MAIL_ICON })}<small data-last-reminded="${x.equipmentId}"></small></td></tr>`)) + '</div>' + pager(r, 'machine');
+  showLastReminded(list);
   resizableColumns(list, 'ulr-register');
 }
 
@@ -165,86 +166,6 @@ function drawBoard(list, r) {
       <span class="meta">${x.visitDate ? `Visit ${fmtDate(x.visitDate)}` : ''} ${age(x)} ${stuck(x)}</span></a>`).join('') || '<div class="none">None</div>'}</section>`;
   }).join('')}</div>`;
   $$('.card', list).forEach((card, i) => card.style.setProperty('--i', Math.min(i, 12)));
-}
-
-/* ---------- New request ---------- */
-
-async function newPage(box, q) {
-  if (!allowed(box, can.editRequests(), 'create requests')) return;
-  let client = null;
-  if (q.get('client')) {
-    client = await get(`/api/clients/${encodeURIComponent(q.get('client'))}`);
-    if (!client.active) { box.innerHTML = empty(`${client.name} is inactive`, `<a class="btn" href="#client-dashboard/${client.id}">Open client</a>`); return; }
-  }
-  const wanted = Number(q.get('equipment')) || null;
-  const back = client ? `#client-dashboard/${client.id}` : '#service';
-  box.innerHTML = studioForm(`
-    <fieldset><legend>Request</legend>
-      ${field('clientId', 'Client', '<div data-client></div>', { wide: true, required: true })}
-      ${field('requestDate', 'Request date', input('requestDate', today(), `type="date" max="${today()}"`), { required: true })}
-      ${field('priority', 'Priority', select('priority', options({ NORMAL: 'Normal', URGENT: 'Urgent' }, 'NORMAL')))}
-      ${field('serviceType', 'Service', select('serviceType', options(SERVICE_TYPES, 'QA_TEST')))}
-      ${field('notes', 'Notes', textarea('notes', '', 'rows="3" maxlength="2000"'), { wide: true })}
-    </fieldset>
-    <fieldset data-field="items"><legend>Machines</legend><div class="wide" data-machines></div><div class="err wide" role="alert"></div></fieldset>`, 'Save request', back);
-  const form = $('form', box);
-  const list = $('[data-machines]', form);
-  const type = form.elements.serviceType;
-  let machines = [];
-  let asked = 0;
-
-  const draw = () => {
-    if (!client) { list.innerHTML = empty('Choose a client to see its machines'); return; }
-    if (!machines.length) { list.innerHTML = empty('This client has no machines in service', `<a class="btn" href="#equipment-register/new?client=${client.id}">Add a machine</a>`); return; }
-    const openIn = (m) => ((m.openServices || '').split(',').find((s) => s.startsWith(type.value + '=')) || '').split('=')[1];
-    // A machine under repair can still be ticked by hand, but is not suggested.
-    const tick = (m) => !openIn(m) && (wanted ? m.id === wanted : type.value === 'QA_TEST' && needsQa(m) && m.status === 'IN_SERVICE');
-    // Ticks made by hand stay when the service type changes, if the machine can still be chosen.
-    const kept = new Set($$('[data-machine]:checked', list).map((b) => Number(b.dataset.machine)));
-    const on = (m) => tick(m) || (kept.has(m.id) && !openIn(m));
-    const ticked = machines.filter(tick).length;
-    list.innerHTML = (ticked && !wanted ? `<div class="note blue">${icon('spark')}${plural(ticked, 'machine')} due soon ${ticked === 1 ? 'is' : 'are'} ticked for you</div>` : '') +
-      machines.map((m) => `<label class="machine${openIn(m) ? ' off' : ''}"><input type="checkbox" data-machine="${m.id}" ${on(m) ? 'checked' : ''} ${openIn(m) ? 'disabled' : ''}>
-        ${modality(m.modality)}<b>${esc(m.serialNo)}</b><span>${esc(makeModel(m))}</span>${dueBadge(m)}${m.status === 'UNDER_REPAIR' ? badge('Under repair', 'amber') : ''}${openIn(m) ? `<small>Already in ${esc(openIn(m))}</small>` : ''}</label>`).join('');
-  };
-  const pick = async (c) => {
-    const mine = ++asked;
-    client = c;
-    machines = [];
-    if (!c) { draw(); return; }
-    await load(list, async () => {
-      const r = await get('/api/equipment' + query({ clientId: c.id }));
-      if (mine !== asked) return;
-      machines = r.items.filter((m) => m.status !== 'DECOMMISSIONED');
-      draw();
-    }, 3);
-  };
-  let refresh = () => {};
-  clientPicker($('[data-client]', form), { preset: client, onPick: async (c) => { await pick(c); refresh(); } });
-  type.addEventListener('change', draw);
-  await pick(client);
-
-  refresh = studio(box, {
-    eyebrow: 'ULR',
-    title: 'New request',
-    back,
-    preview: () => {
-      const chosen = $$('[data-machine]:checked', list).map((b) => machines.find((m) => m.id === Number(b.dataset.machine))).filter(Boolean);
-      const el = form.elements;
-      return `<div class="pv-head"><span class="pv-mark">${chosen.length}</span>${urgentBadge({ priority: el.priority.value })}</div>
-        <b class="pv-name">${esc(client ? client.name : 'Choose a client')}</b><span class="pv-sub">${plural(chosen.length, 'machine')} · ${esc(SERVICE_TYPES[el.serviceType.value])} · ${fmtDate(el.requestDate.value)}</span>
-        ${dueList(chosen, 8, 'more') || '<small class="pv-sub">Tick the machines to visit</small>'}`;
-    }
-  });
-
-  onSave(form, {
-    path: 'service',
-    save: ({ serviceType, ...values }) => {
-      const items = $$('[data-machine]:checked', list).map((b) => ({ equipmentId: Number(b.dataset.machine), serviceType }));
-      return post('/api/requests', { ...values, clientId: client ? client.id : null, items });
-    },
-    done: (saved) => `Request ${saved.requestNo} created`
-  });
 }
 
 /* ---------- Request page ---------- */

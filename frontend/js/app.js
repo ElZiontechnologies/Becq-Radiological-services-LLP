@@ -74,7 +74,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   let ME = null;
   let vaultAllowed = false;
-  /** Modules the signed-in user may open (from /api/settings/me). Dashboard and Staff Management are always open. */
+  /** Modules the signed-in user's role may view (from /api/settings/me). Dashboard and Staff Management are always open. */
   let myModules = new Set();
   /** Work assigned to the signed-in user and not started yet. */
   let newWork = 0;
@@ -209,9 +209,10 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   });
   /** What the pages need to know once someone is signed in. */
   async function loadForUser() {
-    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ modules: [] })), loadFolders()]);
+    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ permissions: {} })), loadFolders()]);
     vaultAllowed = vault;
-    myModules = new Set(mine.modules);
+    // A module shows when the role may view it.
+    myModules = new Set(Object.entries(mine.permissions || {}).filter(([, actions]) => actions.includes('VIEW')).map(([key]) => key));
   }
   const setError = (msg) => { $('#lerr').textContent = msg || ''; };
 

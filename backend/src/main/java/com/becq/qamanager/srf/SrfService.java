@@ -18,6 +18,9 @@ import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.Today;
 import com.becq.qamanager.crm.service.ClientSrf;
+import com.becq.qamanager.settings.AppModule;
+import com.becq.qamanager.settings.PermissionAction;
+import com.becq.qamanager.settings.PermissionService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,8 +28,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service Requests (SRF): the office fills them. Until one is verified or cancelled it can be corrected; a corrected
- * one is a draft again and has to be mailed again.
+ * Service Requests (SRF): the office fills them. Until its signed copy is under review, approved or the form is
+ * cancelled it can be corrected; a corrected one is a draft again, of a new revision, and has to be mailed again.
+ * The check of the signed copy is in {@link SrfApproval}.
  */
 @Service
 public class SrfService {
@@ -34,7 +38,7 @@ public class SrfService {
 	private static final Set<String> EDIT = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS");
 	private static final Set<String> READ = Set.of("ADMIN", "TECHNICAL_MANAGER", "ACCOUNTS", "VIEWER");
 	static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
-	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT", "RECEIVED");
+	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT", "RECEIVED", "RETURNED");
 	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
 			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
 
@@ -42,12 +46,15 @@ public class SrfService {
 	private final CrmAudit audit;
 	private final Today today;
 	private final ClientSrf clientSrf;
+	private final PermissionService permissions;
 
-	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today, ClientSrf clientSrf) {
+	public SrfService(JdbcClient jdbc, CrmAudit audit, Today today, ClientSrf clientSrf,
+			PermissionService permissions) {
 		this.jdbc = jdbc;
 		this.audit = audit;
 		this.today = today;
 		this.clientSrf = clientSrf;
+		this.permissions = permissions;
 	}
 
 	public Map<String, Object> list(String q, String status, int page, SessionUser user) {
@@ -96,10 +103,18 @@ public class SrfService {
 	public Map<String, Object> get(long id, SessionUser user) {
 		require(user, READ);
 		Map<String, Object> srf = jdbc.sql("""
-				SELECT id, srf_no AS "srfNo", srf_date AS "srfDate", requester_name AS "requesterName",
-				       requester_address AS "requesterAddress", site_name AS "siteName", site_address AS "siteAddress",
-				       emails, client_id AS "clientId", conformity_text AS "conformityText", decision_rule AS "decisionRule", status, version
-				FROM srf WHERE id = :id""")
+				SELECT s.id, s.srf_no AS "srfNo", s.srf_date AS "srfDate", s.requester_name AS "requesterName",
+				       s.requester_address AS "requesterAddress", s.site_name AS "siteName", s.site_address AS "siteAddress",
+				       s.emails, s.client_id AS "clientId", s.conformity_text AS "conformityText", s.decision_rule AS "decisionRule",
+				       s.status, s.version, s.revision, s.return_reason AS "returnReason",
+				       rv.full_name AS "reviewedBy", s.reviewed_at AS "reviewedAt",
+				       ap.full_name AS "approvedBy", s.approved_at AS "approvedAt",
+				       s.request_id AS "requestId", r.request_no AS "requestNo"
+				FROM srf s
+				LEFT JOIN app_user rv ON rv.id = s.reviewed_by
+				LEFT JOIN app_user ap ON ap.id = s.approved_by
+				LEFT JOIN service_request r ON r.id = s.request_id
+				WHERE s.id = :id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.optional()
@@ -112,14 +127,31 @@ public class SrfService {
 			.list());
 		srf.put("capability", capabilities(id));
 		srf.put("replies", jdbc.sql("""
-				SELECT id, file_name AS "fileName", from_email AS "from", received_at AS "receivedAt", rejected
-				FROM srf_reply_file WHERE srf_id = :id ORDER BY received_at DESC, id""")
+				SELECT f.id, f.file_name AS "fileName", f.from_email AS "from", f.received_at AS "receivedAt", f.rejected,
+				       f.revision, f.uploaded_by IS NOT NULL AS "uploaded",
+				       (NOT f.rejected AND f.revision IS NOT DISTINCT FROM s.revision) AS "current"
+				FROM srf_reply_file f JOIN srf s ON s.id = f.srf_id
+				WHERE f.srf_id = :id ORDER BY f.received_at DESC, f.id""")
 			.param("id", id)
 			.query(JsonRow.MAPPER)
 			.list());
-		srf.put("canVerify", Access.has(user, EDIT) && "RECEIVED".equals(srf.get("status")));
-		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
-		srf.put("canCancel", srf.get("canEdit"));
+		srf.put("history", jdbc.sql("""
+				SELECT a.action, u.full_name AS "by", a.created_at AS "at", a.details ->> 'reason' AS "reason",
+				       a.details ->> 'requestNo' AS "requestNo"
+				FROM crm_audit a LEFT JOIN app_user u ON u.id = a.user_id
+				WHERE a.entity = 'SRF' AND a.entity_id = :id
+				ORDER BY a.created_at DESC, a.id DESC LIMIT 100""")
+			.param("id", id)
+			.query(JsonRow.MAPPER)
+			.list());
+		Object status = srf.get("status");
+		boolean approver = mayApprove(user);
+		srf.put("canUpload", Access.has(user, EDIT) && SrfApproval.AWAITING_SIGNATURE.contains(status));
+		srf.put("canReview", approver && "RECEIVED".equals(status));
+		srf.put("canApprove", approver && ("RECEIVED".equals(status) || "UNDER_REVIEW".equals(status)));
+		srf.put("canReturn", approver && ("RECEIVED".equals(status) || "UNDER_REVIEW".equals(status)));
+		srf.put("canEdit", Access.has(user, EDIT) && SENDABLE.contains(status));
+		srf.put("canCancel", Access.has(user, EDIT) && (SENDABLE.contains(status) || "UNDER_REVIEW".equals(status)));
 		srf.put("canDelete", Access.has(user, EDIT) && "CANCELLED".equals(srf.get("status")));
 		srf.put("canSend", Access.has(user, EDIT) && SENDABLE.contains(srf.get("status")));
 		return srf;
@@ -131,7 +163,7 @@ public class SrfService {
 		require(user, EDIT);
 		int changed = jdbc.sql("""
 				UPDATE srf SET status = 'CANCELLED', version = version + 1, updated_at = now()
-				WHERE id = :id AND status IN ('DRAFT', 'SENT', 'RECEIVED')""").param("id", id).update();
+				WHERE id = :id AND status IN ('DRAFT', 'SENT', 'RECEIVED', 'UNDER_REVIEW', 'RETURNED')""").param("id", id).update();
 		if (changed == 0) {
 			throw ApiException.conflict(null, "This SRF can no longer be cancelled");
 		}
@@ -160,6 +192,11 @@ public class SrfService {
 
 	void requireEdit(SessionUser user) {
 		require(user, EDIT);
+	}
+
+	/** Who may review, approve and return: an SRF role with Approve on Service Request in the permission matrix. */
+	boolean mayApprove(SessionUser user) {
+		return Access.has(user, EDIT) && permissions.has(user, AppModule.SRF, PermissionAction.APPROVE);
 	}
 
 	/** The SRF, if this user may mail it now. A sent one may be sent again. */
@@ -211,8 +248,8 @@ public class SrfService {
 				UPDATE srf SET srf_date = :date, requester_name = :requesterName,
 				       requester_address = :requesterAddress, site_name = :siteName, site_address = :siteAddress,
 				       emails = :emails, conformity_text = :conformity, decision_rule = :rule, status = 'DRAFT',
-				       version = version + 1, updated_at = now()
-				WHERE id = :id AND version = :version AND status IN ('DRAFT', 'SENT', 'RECEIVED')"""))
+				       version = version + 1, revision = revision + 1, updated_at = now()
+				WHERE id = :id AND version = :version AND status IN ('DRAFT', 'SENT', 'RECEIVED', 'RETURNED')"""))
 			.param("id", id)
 			.param("version", form.version() == null ? 0 : form.version())
 			.update();

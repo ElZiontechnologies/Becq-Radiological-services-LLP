@@ -12,7 +12,9 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,31 +28,41 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 class SettingsController {
 
-	private final ModuleAccess access;
+	private final PermissionService permissions;
 	private final UserAdminService users;
+	private final RoleAdminService roles;
 	private final CompanySettings company;
 	private final AuditLogService audit;
 
-	SettingsController(ModuleAccess access, UserAdminService users, CompanySettings company, AuditLogService audit) {
-		this.access = access;
+	SettingsController(PermissionService permissions, UserAdminService users, RoleAdminService roles,
+			CompanySettings company, AuditLogService audit) {
+		this.permissions = permissions;
 		this.users = users;
+		this.roles = roles;
 		this.company = company;
 		this.audit = audit;
 	}
 
-	/** The modules the signed-in user may open; the sidebar shows only these. */
+	/** The signed-in user's role and what it may do; the sidebar shows the modules it may view. */
 	@GetMapping("/me")
 	Map<String, Object> me(@AuthenticationPrincipal SessionUser me) {
-		return Map.of("modules", access.modulesOf(me).stream().map(AppModule::key).toList());
+		Map<String, Object> role = me == null ? Map.of() : permissions.roleOf(me);
+		return Map.of("role", role, "permissions", RoleAdminService.keys(permissions.permissionsOf(me)));
 	}
 
-	/** Roles and modules to choose from when adding a user. */
+	/** Roles, modules grouped as in the sidebar, and actions, for the Users and Roles screens. */
 	@GetMapping("/options")
 	Map<String, Object> options(@AuthenticationPrincipal SessionUser me) {
 		UserAdminService.requireAdmin(me);
-		return Map.of("roles", UserAdminService.ROLES,
-				"modules", Arrays.stream(AppModule.values()).map(m -> Map.of("key", m.key(), "label", m.label())).toList());
+		return Map.of("roles", roles.choices(),
+				"baseRoles", RoleAdminService.BASE_ROLES,
+				"groups", RoleAdminService.moduleGroups(),
+				"actions", Arrays.stream(PermissionAction.values())
+					.map(a -> Map.of("key", a.name(), "label", a.label()))
+					.toList());
 	}
+
+	/* ---------- Users ---------- */
 
 	@GetMapping("/users")
 	List<Map<String, Object>> users(@AuthenticationPrincipal SessionUser me) {
@@ -68,6 +80,14 @@ class SettingsController {
 		users.update(id, form, me);
 	}
 
+	record ActiveRequest(Boolean active) {
+	}
+
+	@PatchMapping("/users/{id}/active")
+	void setActive(@PathVariable long id, @RequestBody ActiveRequest body, @AuthenticationPrincipal SessionUser me) {
+		users.setActive(id, Boolean.TRUE.equals(body.active()), me);
+	}
+
 	record PasswordRequest(String password) {
 
 		@Override
@@ -80,6 +100,42 @@ class SettingsController {
 	void resetPassword(@PathVariable long id, @RequestBody PasswordRequest body, @AuthenticationPrincipal SessionUser me) {
 		users.resetPassword(id, body.password(), me);
 	}
+
+	/* ---------- Roles ---------- */
+
+	@GetMapping("/roles")
+	List<Map<String, Object>> roles(@AuthenticationPrincipal SessionUser me) {
+		return roles.list(me);
+	}
+
+	@PostMapping("/roles")
+	Map<String, Object> addRole(@RequestBody RoleAdminService.RoleForm form, @AuthenticationPrincipal SessionUser me) {
+		return roles.create(form, me);
+	}
+
+	@PutMapping("/roles/{id}")
+	void updateRole(@PathVariable long id, @RequestBody RoleAdminService.RoleForm form,
+			@AuthenticationPrincipal SessionUser me) {
+		roles.update(id, form, me);
+	}
+
+	@DeleteMapping("/roles/{id}")
+	void deleteRole(@PathVariable long id, @AuthenticationPrincipal SessionUser me) {
+		roles.delete(id, me);
+	}
+
+	@GetMapping("/roles/{id}/permissions")
+	Map<String, Object> rolePermissions(@PathVariable long id, @AuthenticationPrincipal SessionUser me) {
+		return roles.permissions(id, me);
+	}
+
+	@PutMapping("/roles/{id}/permissions")
+	void saveRolePermissions(@PathVariable long id, @RequestBody Map<String, List<String>> body,
+			@AuthenticationPrincipal SessionUser me) {
+		roles.replacePermissions(id, body, me);
+	}
+
+	/* ---------- Company and audit log ---------- */
 
 	@GetMapping("/company")
 	Map<String, Object> company(@AuthenticationPrincipal SessionUser me) {

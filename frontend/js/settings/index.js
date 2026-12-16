@@ -1,15 +1,16 @@
-// Settings (Administration): company profile, users and their modules, report settings, audit log and security.
+// Settings (Administration): company profile, users, roles and their permissions, report settings, audit log and security.
 // Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
 
-import { $, $$, STATES, busy, comingSoon, empty, esc, field, fmtTime, formValues, get, input, modal, options, pageHead,
-  post, put, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
+import { $, $$, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, icon, input, modal, options, pageHead,
+  patch, post, put, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
 import { renderSettings as renderReportSettings } from '../reports/settings.js';
 import '../reports/index.js';
 import '../../css/settings.css';
 import { drawAccess, drawAuthenticator } from '../vault/settings.js';
+import { messagingSettings } from '../reminders/index.js';
 
-const TABS = [['company', 'Company profile'], ['users', 'Users & access'],
-  ['report', 'Report settings & ULR'], ['audit', 'Audit log'], ['security', 'Security']];
+const TABS = [['company', 'Company profile'], ['users', 'Users'], ['roles', 'Roles'],
+  ['report', 'Report settings & ULR'], ['messaging', 'Messaging'], ['audit', 'Audit log'], ['security', 'Security']];
 
 export function settingsPage(box, me, to) {
   if (me.role !== 'ADMIN') {
@@ -18,10 +19,10 @@ export function settingsPage(box, me, to) {
   }
   box.classList.add('set-page');
   const tab = TABS.some(([k]) => k === to.params[0]) ? to.params[0] : 'company';
-  box.innerHTML = pageHead('Settings', '', 'Company profile, users, report settings, audit log and security.') +
+  box.innerHTML = pageHead('Settings', '', 'Company profile, users, roles, report settings, messaging, audit log and security.') +
     `<div class="tabs">${TABS.map(([k, l]) => `<a href="#settings/${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</a>`).join('')}</div><div data-tab>${skeleton()}</div>`;
   const host = $('[data-tab]', box);
-  ({ company, users, report, audit, security })[tab](host, me);
+  ({ company, users, roles, report, messaging: messagingSettings, audit, security })[tab](host, me);
 }
 
 const val = (o, k) => o[k] ?? '';
@@ -79,55 +80,260 @@ async function company(host) {
 
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? '']));
 
-/* ---------- Users & access ---------- */
+/* ---------- Users ---------- */
+
+const initials = (name) => String(name || '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+const statusSwitch = (u, me) => `<label class="set-switch" title="${u.active ? 'Active' : 'Disabled'}"><input type="checkbox" data-active="${u.id}"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''} aria-label="${esc(u.active ? 'Active' : 'Disabled')}"><span></span></label>`;
+
+/** "Never", "just now", "5m ago", "3h ago", "12d ago", then the date. */
+function shortAgo(instant) {
+  if (!instant) return 'Never';
+  const min = Math.floor((Date.now() - new Date(instant).getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min}m ago`;
+  if (min < 1440) return `${Math.floor(min / 60)}h ago`;
+  if (min < 43200) return `${Math.floor(min / 1440)}d ago`;
+  return fmtTime(instant);
+}
+
+const USER_SORTS = { name: (u) => u.name.toLowerCase(), username: (u) => u.username, role: (u) => u.roleName.toLowerCase(),
+  lastLoginAt: (u) => u.lastLoginAt || '', active: (u) => (u.active ? 1 : 0) };
 
 async function users(host, me) {
   const [list, opts] = await Promise.all([get('/api/settings/users'), get('/api/settings/options')]);
-  const roleName = (r) => opts.roles[r] || r;
-  const moduleNames = (u) => u.role === 'ADMIN' ? 'All modules'
-    : u.modules.length ? u.modules.map((k) => (opts.modules.find((m) => m.key === k) || { label: k }).label).join(', ') : 'Dashboard and My work only';
-  host.innerHTML = `<div class="note">${esc('Administrators see everything. For everyone else, tick the modules they may open: the others are hidden and refused. Dashboard and Staff Management → My work are always available.')}</div>
-    <div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add user</button></div>` +
-    // The lists' table look (css/lists.css), without their buttons.
-    '<div class="wide-list vx-table">' + table(['User', 'Role', 'Modules', 'Last sign-in', 'Status', 'Actions'], list.map((u) => `<tr>
-      <td><b>${esc(u.name)}</b><div class="sub mono">${esc(u.username)}</div></td><td>${esc(roleName(u.role))}</td>
-      <td class="sub">${esc(moduleNames(u))}</td><td>${esc(u.lastLoginAt ? fmtTime(u.lastLoginAt) : 'Never')}</td>
-      <td>${u.active ? badge(u.locked ? 'Locked' : 'Active', u.locked ? 'amber' : 'green') : badge('Disabled', 'grey')}</td>
-      <td class="nw"><button class="btn sm" data-edit="${u.id}">Edit</button> <button class="btn sm" data-pass="${u.id}">Reset password</button></td></tr>`)) + '</div>';
+  const state = { q: '', role: '', status: '', size: 10, page: 1, sort: '', dir: 1 };
+  host.innerHTML = `<div class="toolbar set-users-bar">
+      <label class="set-search">${icon('search')}<input type="search" data-search placeholder="Search" maxlength="100" aria-label="Search users"></label>
+      ${select('roleFilter', '<option value="">All Roles</option>' + opts.roles.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''), 'data-role aria-label="Role"')}
+      ${select('statusFilter', options({ '': 'All Status', active: 'Active', disabled: 'Disabled' }, ''), 'data-status aria-label="Status"')}
+      <span class="sp"></span>
+      <label class="set-rows">Rows per page ${select('size', options({ 10: '10', 25: '25', 50: '50', 100: '100' }, String(state.size)), 'data-size')}</label>
+      <button class="btn pri" data-add>Add user</button></div>
+    <div data-list></div>`;
+  const shown = () => {
+    const rows = list.filter((u) => (!state.q || `${u.name} ${u.username}`.toLowerCase().includes(state.q))
+      && (!state.role || String(u.roleId) === state.role)
+      && (!state.status || (state.status === 'active') === u.active));
+    const key = USER_SORTS[state.sort];
+    return key ? rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * state.dir) : rows;
+  };
+  const head = (key, label) => `<button type="button" class="set-sort${state.sort === key ? (state.dir > 0 ? ' up' : ' down') : ''}" data-sort="${key}">${esc(label)}<span aria-hidden="true"></span></button>`;
+  const draw = () => {
+    const rows = shown();
+    const pages = Math.max(1, Math.ceil(rows.length / state.size));
+    state.page = Math.min(Math.max(1, state.page), pages);
+    const from = (state.page - 1) * state.size;
+    const pageRows = rows.slice(from, from + state.size);
+    $('[data-list]', host).innerHTML = `<div class="set-users">` + (rows.length
+      ? table(['#', head('name', 'User'), head('username', 'Username'), head('role', 'Role'), head('lastLoginAt', 'Last Login'), head('active', 'Status'), 'Actions'], pageRows.map((u, i) => `<tr>
+        <td class="set-num">${from + i + 1}</td>
+        <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(u.name) || '?')}</span>${esc(u.name)}</span></td>
+        <td>${esc(u.username)}</td><td>${esc(u.roleName)}</td>
+        <td class="set-when">${esc(shortAgo(u.lastLoginAt))}</td>
+        <td class="set-center"><span class="set-status">${statusSwitch(u, me)}${u.active && u.locked ? badge('Locked', 'amber') : ''}</span></td>
+        <td class="set-center nw"><button type="button" class="set-icon" data-edit="${u.id}" title="Edit" aria-label="Edit ${esc(u.name)}">${icon('edit')}</button><button type="button" class="set-icon" data-pass="${u.id}" title="Reset password" aria-label="Reset the password of ${esc(u.name)}">${icon('shield')}</button></td></tr>`))
+      : empty('No users found.')) +
+      `<div class="set-foot"><span>${rows.length ? `Showing ${from + 1} to ${from + pageRows.length} of ${rows.length} users` : 'Showing 0 users'}</span>
+        <span class="set-pages"><button type="button" class="set-icon" data-prev${state.page <= 1 ? ' disabled' : ''} aria-label="Previous page">‹</button>
+          <input type="number" data-page min="1" max="${pages}" value="${state.page}" aria-label="Page"> <span>of ${pages}</span>
+          <button type="button" class="set-icon" data-next${state.page >= pages ? ' disabled' : ''} aria-label="Next page">›</button></span><span></span></div></div>`;
+    $$('[data-sort]', host).forEach((b) => b.addEventListener('click', () => {
+      state.dir = state.sort === b.dataset.sort ? -state.dir : 1;
+      state.sort = b.dataset.sort;
+      draw();
+    }));
+    $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
+    $$('[data-pass]', host).forEach((b) => b.addEventListener('click', () => passwordDialog(list.find((u) => String(u.id) === b.dataset.pass))));
+    $$('[data-active]', host).forEach((box) => box.addEventListener('change', async () => {
+      const u = list.find((x) => String(x.id) === box.dataset.active);
+      box.disabled = true;
+      try {
+        await patch(`/api/settings/users/${u.id}/active`, { active: box.checked });
+        u.active = box.checked;
+        toast(u.active ? `${u.name} enabled` : `${u.name} disabled and signed out`);
+      } catch (error) {
+        box.checked = u.active;
+        toast(error.message, 'bad');
+      } finally {
+        box.disabled = false;
+      }
+    }));
+    $('[data-prev]', host).addEventListener('click', () => { state.page--; draw(); });
+    $('[data-next]', host).addEventListener('click', () => { state.page++; draw(); });
+    $('[data-page]', host).addEventListener('change', (e) => { state.page = Number(e.target.value) || 1; draw(); });
+  };
   const reload = () => users(host, me);
+  $('[data-search]', host).addEventListener('input', debounce((e) => { state.q = e.target.value.trim().toLowerCase(); state.page = 1; draw(); }));
+  $('[data-role]', host).addEventListener('change', (e) => { state.role = e.target.value; state.page = 1; draw(); });
+  $('[data-status]', host).addEventListener('change', (e) => { state.status = e.target.value; state.page = 1; draw(); });
+  $('[data-size]', host).addEventListener('change', (e) => { state.size = Number(e.target.value); state.page = 1; draw(); });
   $('[data-add]', host).addEventListener('click', () => userDialog(null, opts, reload));
-  $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
-  $$('[data-pass]', host).forEach((b) => b.addEventListener('click', () => {
-    const u = list.find((x) => String(x.id) === b.dataset.pass);
-    modal({ title: `New password for ${u.name}`, submit: 'Set password',
-      body: field('password', 'New password', input('password', '', 'type="password" autocomplete="new-password" maxlength="128"'), { hint: 'At least 12 characters, not containing the username. They will be signed out everywhere.', required: true }),
-      onSubmit: async (v) => { await post(`/api/settings/users/${u.id}/password`, { password: v.password }); toast('Password changed'); } });
-  }));
+  draw();
+}
+
+const roleOptions = (opts, selected) => opts.roles.map((r) => `<option value="${r.id}"${r.id === selected ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+
+function passwordDialog(u) {
+  modal({ title: `New password for ${u.name}`, submit: 'Set password',
+    body: field('password', 'New password', input('password', '', 'type="password" autocomplete="new-password" maxlength="128"'), { required: true }),
+    onSubmit: async (v) => { await post(`/api/settings/users/${u.id}/password`, { password: v.password }); toast('Password changed'); } });
 }
 
 function userDialog(user, opts, reload) {
   const isNew = !user;
-  const has = (k) => !user || user.role === 'ADMIN' || user.modules.includes(k);
-  const roleOptions = options(opts.roles, user ? user.role : 'ENGINEER');
+  const defaultRole = (opts.roles.find((r) => r.builtIn && r.baseRole === 'ENGINEER') || opts.roles[0] || {}).id;
   modal({
     title: isNew ? 'Add user' : `Edit ${user.name}`, submit: isNew ? 'Add user' : 'Save',
     body: field('name', 'Full name', input('name', user ? user.name : '', 'maxlength="120"'), { required: true }) +
-      (isNew ? field('username', 'Username', input('username', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { hint: 'Lowercase letters, digits, dot, dash or underscore', required: true }) : '') +
-      field('role', 'Role', select('role', roleOptions)) +
+      (isNew ? field('username', 'Username', input('username', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { required: true }) : '') +
+      field('roleId', 'Role', select('roleId', roleOptions(opts, user ? user.roleId : defaultRole))) +
       field('active', 'Status', select('active', options({ true: 'Active', false: 'Disabled' }, String(user ? user.active : true)))) +
-      (isNew ? field('password', 'Password', input('password', '', 'type="password" autocomplete="new-password" maxlength="128"'), { hint: 'At least 12 characters', required: true }) : '') +
-      `<div class="f wide" data-field="modules"><label>Modules this user can open</label><div class="module-ticks">${opts.modules.map((m) =>
-        `<label class="tick"><input type="checkbox" name="module" value="${esc(m.key)}"${has(m.key) ? ' checked' : ''}> ${esc(m.label)}</label>`).join('')}</div>
-        <div class="hint">Ignored for Administrators, who always see everything.</div><div class="err" role="alert"></div></div>`,
+      (isNew ? field('password', 'Password', input('password', '', 'type="password" autocomplete="new-password" maxlength="128"'), { required: true }) : ''),
     onSubmit: async (v) => {
-      const modules = $$('#modal input[name=module]:checked').map((c) => c.value);
-      const body = { name: v.name, role: v.role, active: v.active === 'true', modules };
+      const body = { name: v.name, roleId: Number(v.roleId), active: v.active === 'true' };
       if (isNew) await post('/api/settings/users', { ...body, username: v.username, password: $('#modal #f-password').value });
       else await put(`/api/settings/users/${user.id}`, body);
       toast(isNew ? 'User added' : 'User saved');
       reload();
     }
   });
+}
+
+/* ---------- Roles ---------- */
+
+async function roles(host) {
+  const [list, opts] = await Promise.all([get('/api/settings/roles'), get('/api/settings/options')]);
+  host.innerHTML = '<div class="toolbar"><span class="sp"></span><button class="btn pri" data-add>Add role</button></div>' +
+    '<div class="wide-list vx-table">' + table(['Role', 'Based on', 'Type', 'Users', 'Actions'], list.map((r) => `<tr>
+      <td><b>${esc(r.name)}</b>${r.description ? `<div class="sub">${esc(r.description)}</div>` : ''}</td>
+      <td>${esc(r.baseRoleName)}</td><td>${r.builtIn ? badge('Built-in', 'blue') : badge('Custom', 'grey')}</td><td>${r.users}</td>
+      <td class="nw"><button class="btn sm" data-perm="${r.id}">Permissions</button>${r.editable ? ` <button class="btn sm" data-edit="${r.id}">Edit</button>` : ''}${r.builtIn ? '' : ` <button class="btn sm danger" data-del="${r.id}">Delete</button>`}</td></tr>`)) + '</div>';
+  const reload = () => roles(host);
+  const find = (id) => list.find((r) => String(r.id) === id);
+  $('[data-add]', host).addEventListener('click', () => roleDialog(null, opts, reload));
+  $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => roleDialog(find(b.dataset.edit), opts, reload)));
+  $$('[data-perm]', host).forEach((b) => b.addEventListener('click', () => permissionsDialog(find(b.dataset.perm), opts, reload)));
+  $$('[data-del]', host).forEach((b) => b.addEventListener('click', () => {
+    const r = find(b.dataset.del);
+    modal({ title: `Delete ${r.name}?`, submit: 'Delete role', danger: true, body: '',
+      onSubmit: async () => { await del(`/api/settings/roles/${r.id}`); toast('Role deleted'); reload(); } });
+  }));
+}
+
+function roleDialog(role, opts, reload) {
+  const isNew = !role;
+  const bases = Object.fromEntries(Object.entries(opts.baseRoles).filter(([k]) => k !== 'ADMIN' || (role && role.baseRole === 'ADMIN')));
+  modal({
+    title: isNew ? 'Add role' : `Edit ${role.name}`, submit: isNew ? 'Add role' : 'Save',
+    body: field('name', 'Name', input('name', role ? role.name : '', 'maxlength="80"'), { required: true }) +
+      field('baseRole', 'Based on', select('baseRole', options(bases, role ? role.baseRole : 'ENGINEER'), role && role.builtIn ? 'disabled' : '')) +
+      field('description', 'Description', textarea('description', role ? role.description : '', 'rows="2" maxlength="300"'), { wide: true }),
+    onSubmit: async (v) => {
+      const body = { name: v.name, baseRole: role && role.builtIn ? role.baseRole : v.baseRole, description: v.description || '' };
+      if (isNew) {
+        const saved = await post('/api/settings/roles', body);
+        toast('Role added');
+        reload();
+        const created = { id: saved.id, name: body.name, editable: true };
+        setTimeout(() => permissionsDialog(created, opts, reload));
+      } else {
+        await put(`/api/settings/roles/${role.id}`, body);
+        toast('Role saved');
+        reload();
+      }
+    }
+  });
+}
+
+/** "Permissions – <Role>": modules grouped as in the sidebar, one checkbox per action. */
+async function permissionsDialog(role, opts, reload) {
+  const data = await get(`/api/settings/roles/${role.id}/permissions`);
+  const readOnly = !data.role.editable;
+  const actions = opts.actions.map((a) => a.key);
+  const modules = opts.groups.flatMap((g) => g.modules.map((m) => m.key));
+  const total = modules.length * actions.length;
+  const id = (m, a) => `${m}:${a}`;
+  const initial = new Set(Object.entries(data.permissions).flatMap(([m, list]) => list.map((a) => id(m, a))));
+  let chosen = new Set(initial);
+  const collapsed = new Set();
+  const box = (attrs, checked) => `<input type="checkbox" ${attrs}${checked ? ' checked' : ''}${readOnly ? ' disabled' : ''}>`;
+  modal({
+    title: `Permissions – ${data.role.name}`, submit: 'Update',
+    body: `${readOnly ? `<div class="note">${esc('Administrator always has every permission.')}</div>` : `<div class="pm-tools"><button type="button" class="pm-link" data-reset>↺ Reset changes</button><button type="button" class="pm-link" data-clear>${icon('delete')} Clear all</button></div>`}
+      <div class="pm-matrix"><table class="pm-table"><thead><tr><th>Module</th>${opts.actions.map((a) => `<th>${esc(a.label)}</th>`).join('')}</tr></thead>
+      ${opts.groups.map((g) => `<tbody data-group="${esc(g.key)}"><tr class="pm-group"><th colspan="${actions.length + 1}">
+          <button type="button" class="pm-fold" data-fold="${esc(g.key)}" aria-expanded="true" aria-label="Collapse ${esc(g.label)}">▾</button>
+          <label>${box(`data-gbox="${esc(g.key)}"`, false)} ${esc(g.label)}</label> <span class="pm-count" data-gcount="${esc(g.key)}"></span></th></tr>
+        ${g.modules.map((m) => `<tr class="pm-row" data-row="${esc(m.key)}"><td><label>${box(`data-rbox="${esc(m.key)}"`, false)} ${esc(m.label)}</label></td>
+          ${actions.map((a) => `<td>${box(`data-cell="${esc(id(m.key, a))}" aria-label="${esc(m.label + ' ' + a.toLowerCase())}"`, chosen.has(id(m.key, a)))}</td>`).join('')}</tr>`).join('')}
+      </tbody>`).join('')}</table></div>
+`,
+    onSubmit: async () => {
+      if (readOnly) return;
+      const body = {};
+      for (const key of chosen) { const [m, a] = key.split(':'); (body[m] = body[m] || []).push(a); }
+      await put(`/api/settings/roles/${role.id}/permissions`, body);
+      toast('Permissions updated');
+      reload();
+    }
+  });
+  const dlg = $('#modal');
+  $('.dialog', dlg).classList.add('pm-dialog');
+  $('[data-close]', dlg).textContent = 'Cancel';
+  // The count sits in the footer, left of Cancel and Update; × closes like Cancel.
+  $('.dialog-actions', dlg).insertAdjacentHTML('afterbegin', '<span class="pm-total" data-total></span>');
+  $('.dialog > h3', dlg).insertAdjacentHTML('beforeend', '<button type="button" class="pm-x" aria-label="Close">×</button>');
+  $('.pm-x', dlg).addEventListener('click', () => $('[data-close]', dlg).click());
+  const submit = $('.btn.pri', dlg);
+  if (readOnly) submit.hidden = true;
+  const setTri = (el, n, of) => { el.checked = n === of && of > 0; el.indeterminate = n > 0 && n < of; };
+  const sync = () => {
+    $$('[data-cell]', dlg).forEach((c) => { c.checked = chosen.has(c.dataset.cell); });
+    modules.forEach((m) => setTri($(`[data-rbox="${CSS.escape(m)}"]`, dlg), actions.filter((a) => chosen.has(id(m, a))).length, actions.length));
+    opts.groups.forEach((g) => {
+      const n = g.modules.reduce((sum, m) => sum + actions.filter((a) => chosen.has(id(m.key, a))).length, 0);
+      const of = g.modules.length * actions.length;
+      setTri($(`[data-gbox="${CSS.escape(g.key)}"]`, dlg), n, of);
+      $(`[data-gcount="${CSS.escape(g.key)}"]`, dlg).textContent = `${n} / ${of}`;
+      $$(`[data-group="${CSS.escape(g.key)}"] .pm-row`, dlg).forEach((tr) => { tr.hidden = collapsed.has(g.key); });
+      const fold = $(`[data-fold="${CSS.escape(g.key)}"]`, dlg);
+      fold.setAttribute('aria-expanded', String(!collapsed.has(g.key)));
+      fold.classList.toggle('shut', collapsed.has(g.key));
+    });
+    $('[data-total]', dlg).textContent = `${chosen.size} of ${total} permissions selected`;
+    const changed = chosen.size !== initial.size || [...chosen].some((k) => !initial.has(k));
+    submit.disabled = readOnly || !changed;
+  };
+  const setRow = (m, on) => actions.forEach((a) => (on ? chosen.add(id(m, a)) : chosen.delete(id(m, a))));
+  dlg.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.cell) {
+      const [m, a] = t.dataset.cell.split(':');
+      if (t.checked) {
+        chosen.add(t.dataset.cell);
+        // Other actions are no use without View.
+        chosen.add(id(m, 'VIEW'));
+      } else if (a === 'VIEW') {
+        setRow(m, false);
+      } else {
+        chosen.delete(t.dataset.cell);
+      }
+    } else if (t.dataset.rbox) {
+      setRow(t.dataset.rbox, t.checked);
+    } else if (t.dataset.gbox) {
+      opts.groups.find((g) => g.key === t.dataset.gbox).modules.forEach((m) => setRow(m.key, t.checked));
+    } else {
+      return;
+    }
+    sync();
+  });
+  dlg.addEventListener('click', (e) => {
+    const fold = e.target.closest('[data-fold]');
+    if (fold) { collapsed.has(fold.dataset.fold) ? collapsed.delete(fold.dataset.fold) : collapsed.add(fold.dataset.fold); sync(); }
+    if (e.target.closest('[data-reset]')) { chosen = new Set(initial); sync(); }
+    if (e.target.closest('[data-clear]')) { chosen.clear(); sync(); }
+  });
+  sync();
 }
 
 /* ---------- Report settings & ULR (the Reports module's own settings form) ---------- */

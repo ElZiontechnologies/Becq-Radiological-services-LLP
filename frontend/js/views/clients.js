@@ -10,7 +10,7 @@ import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
 import { printStickers } from '../qr.js';
-import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell, wireBundles } from './shared.js';
+import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
 import { SHEETS, arrivedFrom, bySheetOrder, glassFolder, newFolder, wireGlassFolders } from './glass-folders.js';
 
@@ -470,7 +470,6 @@ async function clientPage(box, id) {
       ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
       '<div data-line></div></div>';
 
-  wireBundles(box, bundles);
   onClick(box, '[data-stickers]', (b) => machineStickers(b, c));
   hospitalTimeline($('[data-line]', box), c);
 }
