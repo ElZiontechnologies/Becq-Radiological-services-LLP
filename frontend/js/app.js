@@ -15,6 +15,7 @@ import { dateFields } from './datefield.js';
 import { inputRules } from './input-rules.js';
 import { selectSearch } from './select-search.js';
 import { comboLists } from './combo.js';
+import { alignTables } from './table-align.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -198,6 +199,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   inputRules();
   selectSearch();
   comboLists();
+  alignTables();
   spotlightFilters($('#view'));
 
   /* ---------- Auth ---------- */
