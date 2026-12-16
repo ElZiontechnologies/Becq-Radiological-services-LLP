@@ -112,6 +112,12 @@ public class SrfController {
 		return srfs.defaults(user);
 	}
 
+	/** The SRF number a hospital has, or the one it will be given when the SRF is saved. */
+	@GetMapping("/number")
+	public Map<String, Object> number(@RequestParam long clientId, @AuthenticationPrincipal SessionUser user) {
+		return srfs.numberFor(clientId, user);
+	}
+
 	@GetMapping("/{id}")
 	public Map<String, Object> get(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		return srfs.get(id, user);

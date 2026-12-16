@@ -8,6 +8,7 @@ import {
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
+import { markSaved, previewLines, studio } from './studio.js';
 
 const TONES = { SENT: 'amber', RECEIVED: 'amber', SIGNED: 'green' };
 const STATUS = { DRAFT: 'Draft', SENT: 'Sent', VIEWED: 'Viewed', RECEIVED: 'Reply received', SIGNED: 'Verified', REJECTED: 'Rejected', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
@@ -142,10 +143,12 @@ async function formPage(box, id, presetClient = null) {
     ${field(key + 'Name', 'Name', input(key + 'Name', srf[key + 'Name'] || '', 'maxlength="200"'), { required: true, wide: true })}
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
-  box.innerHTML = pageHead(id ? esc(srf.srfNo) : 'New SRF', id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') + (srf.canDelete ? ' <button type="button" class="btn sm danger" data-delete-srf>Delete SRF</button>' : '') : '') +
+  // What can be done with the saved SRF, the warnings and the client's reply sit in the studio's side column.
+  const actions = id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') + (srf.canDelete ? ' <button type="button" class="btn sm danger" data-delete-srf>Delete SRF</button>' : '') : '';
+  box.innerHTML = `<div class="srf-side" data-srf-side>${actions.trim() ? `<div class="srf-actions">${actions}</div>` : ''}` +
     (editable ? '' : warning(srf.status === 'CANCELLED' ? 'This SRF is cancelled.' : 'This SRF can only be viewed.')) +
     (editable && id && srf.status !== 'DRAFT' ? warning('This SRF has been sent. If you change and save it, send it to the client again.') : '') +
-    repliesCard(id, srf) +
+    repliesCard(id, srf) + '</div>' +
     `<form class="form crm-form" novalidate>
       <fieldset><legend>Request</legend>
         ${editable ? '<div class="f wide"><label>Hospital</label><div data-pick></div><div class="hint">Fills the details, email and machines from the client record. Or type them below.</div></div>' : ''}
@@ -155,8 +158,8 @@ async function formPage(box, id, presetClient = null) {
       </fieldset>
       ${party('requester', 'Requester name and address')}${party('site', 'QA test to be conducted at')}
       <fieldset><legend>Equipment</legend><div class="f wide" data-field="equipment">
-        <div class="tbl-wrap"><table class="tbl srf-eq"><thead><tr>${COLUMNS.map(([, label]) => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody data-rows></tbody></table></div>
-        <div class="err" role="alert"></div>${editable ? '<button type="button" class="btn sm" data-add>+ Add machine</button>' : ''}
+        <div class="tbl-wrap"><table class="tbl srf-eq no-ticks"><thead><tr>${editable ? '<th class="srf-pick"><input type="checkbox" data-eq-all aria-label="Include every machine"></th>' : ''}${COLUMNS.map(([, label]) => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody data-rows></tbody></table></div>
+        <div class="err" role="alert"></div>${editable ? '<div class="hint">Tick the machines this SRF is for. Only the ticked ones are saved and printed.</div><button type="button" class="btn sm" data-add>+ Add machine</button>' : ''}
         <datalist id="srf-type">${Object.values(MODALITIES).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
         <datalist id="srf-qaFrequency">${FREQUENCIES.map((f) => `<option value="${f}">`).join('')}</datalist>
         <datalist id="srf-make"></datalist><datalist id="srf-model"></datalist><datalist id="srf-serialNo"></datalist></div></fieldset>
@@ -216,11 +219,21 @@ async function formPage(box, id, presetClient = null) {
   const rows = $('[data-rows]', form);
   let machines = [];
 
-  const addRow = (e = {}) => {
+  const rowsTicked = () => $$('[data-eq-pick]', rows);
+  const syncAll = () => {
+    const all = $('[data-eq-all]', form);
+    if (!all) return;
+    const on = rowsTicked().filter((b) => b.checked).length;
+    all.checked = on > 0 && on === rowsTicked().length;
+    all.indeterminate = on > 0 && on < rowsTicked().length;
+  };
+  const addRow = (e = {}, ticked = true) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = COLUMNS.map(([key, label]) => `<td><input data-col="${key}" list="srf-${key}" aria-label="${label}" value="${esc(e[key] || '')}"></td>`).join('') +
+    tr.innerHTML = (editable ? `<td class="srf-pick"><input type="checkbox" data-eq-pick aria-label="Include this machine"${ticked ? ' checked' : ''}></td>` : '') + COLUMNS.map(([key, label]) => `<td><input data-col="${key}" list="srf-${key}" aria-label="${label}" value="${esc(e[key] || '')}"></td>`).join('') +
       `<td>${editable ? '<button type="button" class="btn sm quiet" data-remove aria-label="Remove machine">✕</button>' : ''}</td>`;
     rows.append(tr);
+    tr.classList.toggle('srf-off', !ticked);
+    syncAll();
     // Picking a registered serial number fills the rest of the row.
     $('[data-col="serialNo"]', tr).addEventListener('change', async (ev) => {
       const found = machines.find((x) => x.serialNo === ev.target.value);
@@ -231,14 +244,39 @@ async function formPage(box, id, presetClient = null) {
       Object.entries(rowOf(m)).forEach(([k, v]) => { if (v) $(`[data-col="${k}"]`, tr).value = v; });
     });
   };
-  (srf.equipment || [{}]).forEach(addRow);
+  (srf.equipment || [{}]).forEach((machine) => addRow(machine, true));
+
+  // The same full-page form as a client, a machine or a request: sections on the left, a live preview on the right.
+  const machinesOn = () => (editable ? rowsTicked().filter((b) => b.checked).length : $$('tr', rows).length);
+  const refreshPreview = studio(box, {
+    eyebrow: 'SRF',
+    title: id ? srf.srfNo : 'New SRF',
+    back: '#srf',
+    side: $('[data-srf-side]', box),
+    preview: () => {
+      const el = form.elements;
+      const on = machinesOn();
+      return `<div class="pv-head"><span class="pv-mark">${on}</span>${id ? badge(STATUS[srf.status] || srf.status, TONES[srf.status] || 'grey') : badge('Draft', 'grey')}</div>
+        <b class="pv-name">${esc(el.requesterName.value || 'Requester')}</b><span class="pv-sub">${esc(el.srfNo.value)}${el.srfDate.value ? ' · ' + fmtDate(el.srfDate.value) : ''}</span>
+        ${previewLines([['Test site', el.siteName.value], ['Email', el.emails.value], ['Machines', on ? `${on} on this SRF` : '']])}`;
+    }
+  });
 
   if (!editable) {
     $$('input, textarea, select', form).forEach((el) => { el.disabled = true; });
     return;
   }
-  $('[data-add]', form).addEventListener('click', () => addRow());
-  rows.addEventListener('click', (e) => { const b = e.target.closest('[data-remove]'); if (b) b.closest('tr').remove(); });
+  $('[data-add]', form).addEventListener('click', () => { addRow(); refreshPreview(); });
+  rows.addEventListener('click', (e) => { const b = e.target.closest('[data-remove]'); if (b) { b.closest('tr').remove(); syncAll(); refreshPreview(); } });
+  rows.addEventListener('change', (e) => {
+    if (!e.target.matches('[data-eq-pick]')) return;
+    e.target.closest('tr').classList.toggle('srf-off', !e.target.checked);
+    syncAll();
+  });
+  $('[data-eq-all]', form).addEventListener('change', (e) => {
+    rowsTicked().forEach((b) => { b.checked = e.target.checked; b.closest('tr').classList.toggle('srf-off', !b.checked); });
+    syncAll();
+  });
 
   const offer = (list, values) => { $('#' + list, form).innerHTML = [...new Set(values.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join(''); };
   let clientId = srf.clientId || null;
@@ -255,7 +293,7 @@ async function formPage(box, id, presetClient = null) {
         const mails = [c.email, ...(c.contacts || []).map((x) => x.email)].filter(Boolean);
         offer('srf-emails', mails);
         form.elements.emails.value = mails[0] || '';
-        form.elements.srfNo.value = c.srfNo || 'Given on save';
+        form.elements.srfNo.value = c.srfNo || (await get('/api/srf/number' + query({ clientId: c.id }))).srfNo;
         form.elements.srfNo.disabled = true;
         machines = (await get('/api/equipment' + query({ clientId: c.id }))).items.filter((m) => m.status !== 'DECOMMISSIONED');
         ['make', 'model', 'serialNo'].forEach((k) => offer('srf-' + k, machines.map((m) => m[k])));
@@ -263,7 +301,9 @@ async function formPage(box, id, presetClient = null) {
         const full = await Promise.all(machines.slice(0, 50).map((m) => get(`/api/equipment/${m.id}`)));
         if (clientId !== c.id) return;
         rows.replaceChildren();
-        (full.length ? full.map(rowOf) : [{}]).forEach(addRow);
+        // The hospital's machines come in unticked: the person picks which ones this SRF is for.
+        (full.length ? full.map(rowOf) : [{}]).forEach((machine) => addRow(machine, !full.length));
+        refreshPreview();
       } catch (error) { toast(error.message, 'bad'); }
   };
   clientPicker(holder, { onPick: fill, preset });
@@ -273,11 +313,12 @@ async function formPage(box, id, presetClient = null) {
     e.preventDefault();
     const body = {
       ...formValues(form), version: srf.version || null, clientId,
-      equipment: $$('tr', rows).map((tr) => Object.fromEntries(COLUMNS.map(([k]) => [k, $(`[data-col="${k}"]`, tr).value.trim()]))),
+      equipment: $$('tr', rows).filter((tr) => $('[data-eq-pick]', tr).checked).map((tr) => Object.fromEntries(COLUMNS.map(([k]) => [k, $(`[data-col="${k}"]`, tr).value.trim()]))),
       capability: $$('[data-cap]', form).map((d) => ({ item: d.dataset.cap, yes: $('[type=checkbox]', d).checked, remark: $('[type=text]', d).value.trim() }))
     };
     busy($('.btn.pri', form), async () => {
       const r = id ? await put(`/api/srf/${id}`, body) : await post('/api/srf', body);
+      markSaved(form);
       toast(`${r.srfNo} saved as draft`);
       if (id) load(box, () => formPage(box, id));
       else go(`srf/${r.id}`);
