@@ -556,8 +556,18 @@ export function refuse(fieldName, message) {
 
 /** Copies each column's heading onto its cells, so a table can become labelled cards on a phone. */
 export function labelTables(root) {
+  // A heading's words only: sort arrows (aria-hidden) are left out, and a second line such as "Created time" is kept apart.
+  const headText = (th) => {
+    const parts = [];
+    const walk = (node) => node.childNodes.forEach((n) => {
+      if (n.nodeType === 3) { const t = n.textContent.trim(); if (t) parts.push(t); }
+      else if (n.nodeType === 1 && n.getAttribute('aria-hidden') !== 'true') walk(n);
+    });
+    walk(th);
+    return parts.join(' · ');
+  };
   const label = () => $$('.tbl', root).forEach((table) => {
-    const heads = $$('thead th', table).map((th) => th.textContent.trim());
+    const heads = $$('thead th', table).map(headText);
     $$('tbody tr', table).forEach((tr, row) => {
       // Row number for the staggered entrance; far rows arrive together.
       tr.style.setProperty('--i', Math.min(row, 14));
