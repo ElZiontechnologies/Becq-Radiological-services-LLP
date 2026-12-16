@@ -62,3 +62,16 @@ html[data-theme="dark"] .sp-search:focus-within { border-color: #3fae82; box-sha
 html[data-theme="dark"] select.sp-on, html[data-theme="dark"] .nsel-btn.sp-on { border-color: #3fae82 !important; box-shadow: 0 0 0 3px rgb(63 174 130 / 18%) !important; }
 .cb-list { scrollbar-width: thin; scrollbar-color: rgb(18 133 92 / 35%) transparent; }
 html[data-theme="dark"] .cb-list { scrollbar-color: rgb(63 174 130 / 40%) transparent; }
+
+/* Every other <select> in the app (toolbars, cells, anything outside .filters/.form): the same closed look as our
+   fields. Zero specificity (:where), so any page's own select style still wins. */
+:where(select:not([multiple])) {
+  appearance: none; min-height: 36px; padding: 7px 34px 7px 11px; border: 1px solid var(--line, #e4e4e7); border-radius: 9px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center / 16px;
+  color: inherit; font: inherit; font-size: 13.5px; text-overflow: ellipsis; cursor: pointer; transition: border-color .18s, box-shadow .18s;
+}
+:where(select:not([multiple])):hover:not(:disabled) { border-color: #cfd3da; }
+:where(select:not([multiple])):focus { outline: none; border-color: #12855c; box-shadow: 0 0 0 3px rgb(18 133 92 / 12%); }
+:where(select:not([multiple])):disabled { background-color: var(--grey-bg, #f4f4f5); color: var(--mut, #71717a); cursor: not-allowed; }
+:where(html[data-theme="dark"]) :where(select:not([multiple])) { border-color: var(--t-line, #2e2e32); background-color: #0f0f10; color: var(--t-ink, #f4f4f5); }
+select.sp-on, .nsel-btn.sp-on { outline: none !important; }
