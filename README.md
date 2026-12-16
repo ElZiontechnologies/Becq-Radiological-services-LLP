@@ -64,6 +64,16 @@ Optional: load sample clients, machines and requests (development only, into an 
 docker compose exec -T db psql -U becq -d becq -v ON_ERROR_STOP=1 -1 < docs/crm-dev-seed.sql
 ```
 
+Optional: demo data made by running the whole flow through the API (development or demo copy only, into a fresh
+database, with the backend running). Six hospitals and 17 machines go through SRF → signed copy → approval → visit →
+QA report → ULR → invoice → receipt, so every machine has an issued QA report and ULR, every request carries the
+hospital's SRF number and every receipt its UTR:
+
+```bash
+BECQ_URL=http://127.0.0.1:8080 BECQ_ADMIN_USER=<admin username> BECQ_ADMIN_PASSWORD=<admin password> \
+DEMO_USER_PASSWORD=<password for the demo staff logins> node docs/demo-flow-seed.mjs
+```
+
 The CRM modules are described in [docs/CRM_MODULES.md](docs/CRM_MODULES.md), including how to run the tests.
 
 Ports are set in `.env` with `FRONTEND_PORT` and `BACKEND_PORT`. Frontend edits show up immediately in the browser.

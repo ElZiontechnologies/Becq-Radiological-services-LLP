@@ -19,3 +19,70 @@ html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b
 .srf-side { display: grid; gap: 14px; }
 .srf-side:empty { display: none; }
 .srf-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- The saved SRF's actions: one dispatch card ----------
+   The mail (the only way the SRF reaches the client) is the big green tile: on hover the envelope's flap lifts and a
+   paper plane flies out. The PDF and Word copies are two file tiles; Cancel / Delete are a quiet line at the foot. */
+.srf-dock { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--hair, #e7e7ea); border-radius: 16px; background: #fff;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
+.srf-mail { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(135deg, #12855c, #1fa377); color: #fff; font: inherit; text-align: left; cursor: pointer;
+  box-shadow: 0 8px 20px -10px rgb(18 133 92 / 70%); transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), box-shadow .25s; }
+.srf-mail::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 22%) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .7s ease; pointer-events: none; }
+.srf-mail:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -12px rgb(18 133 92 / 80%); }
+.srf-mail:hover::after { transform: translateX(120%); }
+.srf-mail:active { transform: translateY(0) scale(.99); }
+.srf-mail:focus-visible { outline: 2px solid #12855c; outline-offset: 2px; }
+.srf-mail:disabled { opacity: .7; cursor: progress; }
+.srf-env { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: rgb(255 255 255 / 18%); }
+.srf-env > svg { width: 22px; height: 22px; }
+.srf-env > svg { transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.srf-mail:hover .srf-env > svg { transform: translateY(2px) scale(.92); }
+.srf-plane { position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; margin: -7px 0 0 -7px; opacity: 0; transform: scale(.4); }
+.srf-plane svg { width: 15px; height: 15px; }
+.srf-mail:hover .srf-plane { animation: srf-fly .9s cubic-bezier(.3, .7, .4, 1) both; }
+@keyframes srf-fly { 0% { opacity: 0; transform: translate(0, 2px) scale(.4); } 25% { opacity: 1; transform: translate(0, -6px) scale(1); }
+  100% { opacity: 0; transform: translate(26px, -22px) rotate(8deg) scale(.9); } }
+.srf-mail.working .srf-plane { animation: srf-fly .9s cubic-bezier(.3, .7, .4, 1) infinite; }
+.srf-mail-t { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.srf-dock .srf-mail .srf-mail-t b { color: #fff;  font-size: 14px; font-weight: 650; }
+#view .srf-dock .srf-mail .srf-mail-t small { overflow: hidden; color: rgb(255 255 255 / 82%); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.srf-go { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #12855c; transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.srf-go svg { width: 16px; height: 16px; }
+.srf-mail:hover .srf-go { transform: translateX(3px); }
+
+.srf-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.srf-doc { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--hair, #e7e7ea); border-radius: 11px;
+  background: #fafaf9; color: inherit; text-decoration: none; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.srf-doc:hover { transform: translateY(-2px); background: #fff; }
+.srf-doc.pdf:hover { border-color: #fca5a5; }
+.srf-doc.word:hover { border-color: #93c5fd; }
+.srf-doc > span:last-child { display: grid; min-width: 0; }
+.srf-doc b { font-size: 12.5px; font-weight: 600; }
+#view .srf-doc small { overflow: hidden; color: var(--mut, #71717a); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* A small paper sheet with a folded corner, its type on a coloured band. */
+.srf-ext { position: relative; display: grid; place-items: end center; flex: none; width: 28px; height: 34px; padding-bottom: 5px; border-radius: 4px;
+  background: #fff; box-shadow: inset 0 0 0 1.5px currentColor; font-size: 8px; font-weight: 800; letter-spacing: .03em; transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.srf-ext::before { content: ''; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 0 3px 0 3px; background: currentColor; opacity: .35; }
+.srf-doc.pdf .srf-ext { color: #dc2626; }
+.srf-doc.word .srf-ext { color: #2563eb; }
+.srf-doc:hover .srf-ext { transform: rotate(-6deg) translateY(-1px); }
+
+.srf-quiet-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding-top: 8px; border-top: 1px dashed var(--hair, #e7e7ea); }
+.srf-quiet { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--mut, #71717a);
+  font: inherit; font-size: 12px; cursor: pointer; transition: color .15s, background .15s; }
+.srf-quiet svg { width: 14px; height: 14px; }
+.srf-quiet:hover { background: #fef2f2; color: #dc2626; }
+.srf-quiet:focus-visible { outline: 2px solid #dc2626; outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) { .srf-mail, .srf-mail::after, .srf-doc, .srf-ext, .srf-go, .srf-flap { transition: none; } .srf-plane { animation: none !important; } }
+
+html[data-theme="dark"] .srf-dock { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); }
+html[data-theme="dark"] .srf-doc { background: #141416; border-color: var(--t-line, #2e2e32); }
+html[data-theme="dark"] .srf-doc:hover { background: #1c1c1f; }
+html[data-theme="dark"] .srf-ext { background: #0f0f10; }
+html[data-theme="dark"] .srf-doc.pdf .srf-ext { color: #f87171; }
+html[data-theme="dark"] .srf-doc.word .srf-ext { color: #60a5fa; }
+html[data-theme="dark"] .srf-quiet-row { border-color: var(--t-line, #2e2e32); }
+html[data-theme="dark"] .srf-quiet:hover { background: rgb(220 38 38 / 14%); color: #fca5a5; }
