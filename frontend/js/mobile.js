@@ -126,22 +126,33 @@ function edgeNav() {
 
   // Touching the handle brings it out at once; a swipe in from the edge does too. Still holding, the finger runs through
   // the icons; letting go after a slide opens the one in the middle, letting go without one just lets it slide away.
-  let start = null;
+  // Nothing opens while the page is being scrolled: a finger that moves up or down first is scrolling the page, and a
+  // touch that only stops a page still gliding is not a tap. Only a still tap on the handle or a slide to the right does.
+  let start = null, pageMoved = 0;
+  document.addEventListener('scroll', (e) => { if (root.contains(e.target)) return; pageMoved = Date.now(); if (open && !holding) hide(); }, { capture: true, passive: true });
   addEventListener('touchstart', (e) => {
     if (!SMALL.matches || e.touches.length !== 1 || $('#nav').classList.contains('open') || document.documentElement.classList.contains('scan-only')) return;
     lastTouch = Date.now();
     const t = e.touches[0];
     if (open && (panel.contains(e.target) || label.contains(e.target))) { holding = true; clearTimeout(idle); return; }
     const onHandle = handle.contains(e.target);
-    if (!onHandle && t.clientX > 22) return;
-    start = { x: t.clientX, y: t.clientY, top: 0, scrub: false, opened: false };
-    if (onHandle) { show(); start.opened = true; start.top = list.scrollTop; }
-    holding = true; clearTimeout(idle);
+    if (open || (!onHandle && t.clientX > 22)) return;
+    start = { x: t.clientX, y: t.clientY, at: Date.now(), top: 0, scrub: false, opened: false, moved: false, onHandle, gliding: Date.now() - pageMoved < 300 };
+    // Holding the handle still for a moment brings it out too, ready for the finger to run up and down.
+    if (onHandle && !start.gliding) {
+      const s = start;
+      setTimeout(() => { if (start === s && !s.moved && !s.opened) { show(); holding = true; clearTimeout(idle); s.opened = true; s.top = list.scrollTop; } }, 420);
+    }
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!start) return;
     const t = e.touches[0];
-    if (!start.opened && t.clientX - start.x > 18) { show(); start.opened = true; start.y = t.clientY; start.top = list.scrollTop; }
+    const dx = t.clientX - start.x, dy = t.clientY - start.y;
+    if (!start.opened) {
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) start.moved = true;
+      if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { start = null; return; } // the page is being scrolled
+      if (dx > 14 && dx >= Math.abs(dy)) { show(); holding = true; clearTimeout(idle); start.opened = true; start.y = t.clientY; start.top = list.scrollTop; }
+    }
     if (start.opened) {
       const dy = t.clientY - start.y;
       if (Math.abs(dy) > 8) start.scrub = true;
@@ -150,10 +161,15 @@ function edgeNav() {
     }
   }, { passive: false });
   const release = () => {
+    const s = start; start = null;
+    lastTouch = Date.now();
+    // A still, short tap on the handle (not one that stopped the page gliding) brings the panel out for a moment.
+    if (s && !s.opened) {
+      if (s.onHandle && !s.moved && !s.gliding && Date.now() - s.at < 450) { show(); rest(1600); }
+      return;
+    }
     if (!holding) return;
     holding = false;
-    lastTouch = Date.now();
-    const s = start; start = null;
     if (s && s.opened && s.scrub) { goFocus(); return; }
     if (open) rest();
   };
