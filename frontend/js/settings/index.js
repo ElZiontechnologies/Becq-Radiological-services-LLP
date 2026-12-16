@@ -1,13 +1,14 @@
 // Settings (Administration): company profile, users, roles and their permissions, report settings, audit log and security.
 // Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
 
-import { $, $$, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, icon, input, modal, options, pageHead,
-  patch, post, put, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
+import { $, $$, PAGE_SIZE, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, icon, input, modal, options, pageHead,
+  pager, patch, post, put, searchBox, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
 import { renderSettings as renderReportSettings } from '../reports/settings.js';
 import '../reports/index.js';
 import '../../css/settings.css';
 import { drawAccess, drawAuthenticator } from '../vault/settings.js';
 import { messagingSettings } from '../reminders/index.js';
+import { previewLines, ring } from '../views/studio.js';
 
 const TABS = [['company', 'Company profile'], ['users', 'Users'], ['roles', 'Roles'],
   ['report', 'Report settings & ULR'], ['messaging', 'Messaging'], ['audit', 'Audit log'], ['security', 'Security']];
@@ -31,7 +32,7 @@ const val = (o, k) => o[k] ?? '';
 
 async function company(host) {
   const [p, c] = await Promise.all([get('/api/accounts/profile'), get('/api/settings/company')]);
-  host.innerHTML = `<form class="form crm-form" novalidate>
+  host.innerHTML = `<form class="form crm-form studio set-studio" novalidate>
     <fieldset><legend>Company</legend>
       ${field('companyName', 'Company name', input('companyName', val(p, 'companyName'), 'maxlength="160" required'), { wide: true, required: true })}
       ${field('tagline', 'Tagline (printed under the name)', input('tagline', val(c, 'tagline'), 'maxlength="160"'), { wide: true })}
@@ -64,6 +65,7 @@ async function company(host) {
     <p class="sub">Invoice prefix, SAC code and GST rate are under Accounts → Business details. The NABL QR code, authorised signature and company seal are uploaded under <a href="#settings/report">Report settings &amp; ULR</a>.</p>
     <div class="form-actions"><button class="btn pri">Save changes</button></div></form>`;
   const form = $('form', host);
+  companyLayout(form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = formValues(form);
@@ -79,6 +81,65 @@ async function company(host) {
 }
 
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? '']));
+
+/** What a complete company profile has: the details printed on reports and invoices. */
+const COMPANY_WANTED = [['companyName', 'company name'], ['address', 'address'], ['city', 'city'], ['pincode', 'PIN code'],
+  ['phone', 'phone'], ['email', 'email'], ['gstin', 'GSTIN'], ['pan', 'PAN'], ['aerbAuthorisation', 'AERB authorisation no.'],
+  ['bankName', 'bank name'], ['bankAccount', 'account number'], ['bankIfsc', 'IFSC']];
+
+/**
+ * The company form in the app's studio layout, under the Settings tabs: its sections listed on the left, the form in the
+ * middle, and on the right a live preview of the letterhead details with Save. The fields and what is saved stay the same.
+ */
+function companyLayout(form) {
+  const sections = $$('fieldset', form);
+  const note = $('p.sub', form);
+  const actions = $('.form-actions', form);
+  const nav = document.createElement('nav');
+  nav.className = 'st-nav';
+  nav.setAttribute('aria-label', 'Sections');
+  nav.innerHTML = sections.map((s, i) => `<button type="button" data-go="${i}"><i>${i + 1}</i><span>${esc($('legend', s).textContent)}</span></button>`).join('');
+  const main = document.createElement('div');
+  main.className = 'st-main';
+  main.append(...sections);
+  const aside = document.createElement('aside');
+  aside.className = 'st-side';
+  aside.innerHTML = '<small>Live preview</small><div class="st-card" aria-live="off"></div><small class="set-meter" data-meter></small>';
+  aside.append(actions, note);
+  form.replaceChildren(nav, main, aside);
+
+  const buttons = $$('[data-go]', nav);
+  const mark = (at) => buttons.forEach((b, i) => {
+    b.classList.toggle('on', i === at);
+    if (i === at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+  mark(0);
+  buttons.forEach((b, i) => b.addEventListener('click', () => {
+    mark(i);
+    sections[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('input, select, textarea', sections[i])?.focus({ preventScroll: true });
+  }));
+  form.addEventListener('focusin', (e) => {
+    const at = sections.findIndex((s) => s.contains(e.target));
+    if (at >= 0) mark(at);
+  });
+
+  const draw = () => {
+    const v = formValues(form);
+    const missing = COMPANY_WANTED.filter(([k]) => !String(v[k] || '').trim()).map(([, l]) => l);
+    const percent = Math.round(100 * (COMPANY_WANTED.length - missing.length) / COMPANY_WANTED.length);
+    const place = [v.city, STATES[v.companyStateCode], v.pincode].filter(Boolean).join(', ');
+    const lines = [['Address', [v.address, place].filter(Boolean).join(', ')], ['Phone', v.phone], ['Email', v.email],
+      ['Website', v.website], ['GSTIN', v.gstin], ['PAN', v.pan], ['AERB no.', v.aerbAuthorisation], ['NABL no.', v.nablCertificate],
+      ['Bank', [v.bankName, v.bankIfsc].filter(Boolean).join(' · ')], ['Periodic QA', v.qaFrequencyMonths ? `Every ${v.qaFrequencyMonths} months` : '']];
+    $('.st-card', aside).innerHTML = `<div class="pv-head"><span class="pv-mark">${esc(initials(v.companyName) || '?')}</span>${ring(percent, `Profile ${percent}% complete`)}</div>
+      <b class="pv-name">${esc(v.companyName || 'Company name')}</b><span class="pv-sub">${esc(v.tagline || 'Tagline')}</span>${previewLines(lines)}`;
+    $('[data-meter]', aside).textContent = `Profile ${percent}% complete` + (missing.length ? ` · missing: ${missing.join(', ')}` : '');
+  };
+  draw();
+  form.addEventListener('input', draw);
+  form.addEventListener('change', draw);
+}
 
 /* ---------- Users ---------- */
 
@@ -101,14 +162,12 @@ const USER_SORTS = { name: (u) => u.name.toLowerCase(), username: (u) => u.usern
 
 async function users(host, me) {
   const [list, opts] = await Promise.all([get('/api/settings/users'), get('/api/settings/options')]);
-  const state = { q: '', role: '', status: '', size: 10, page: 1, sort: '', dir: 1 };
-  host.innerHTML = `<div class="toolbar set-users-bar">
-      <label class="set-search">${icon('search')}<input type="search" data-search placeholder="Search" maxlength="100" aria-label="Search users"></label>
+  const state = { q: '', role: '', status: '', size: PAGE_SIZE, page: 1, sort: '', dir: 1 };
+  host.innerHTML = `<div class="filters set-users-bar">
+      ${searchBox('Search name or username')}
       ${select('roleFilter', '<option value="">All Roles</option>' + opts.roles.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''), 'data-role aria-label="Role"')}
       ${select('statusFilter', options({ '': 'All Status', active: 'Active', disabled: 'Disabled' }, ''), 'data-status aria-label="Status"')}
-      <span class="sp"></span>
-      <label class="set-rows">Rows per page ${select('size', options({ 10: '10', 25: '25', 50: '50', 100: '100' }, String(state.size)), 'data-size')}</label>
-      <button class="btn pri" data-add>Add user</button></div>
+      <button class="btn pri" data-add>+ Add user</button></div>
     <div data-list></div>`;
   const shown = () => {
     const rows = list.filter((u) => (!state.q || `${u.name} ${u.username}`.toLowerCase().includes(state.q))
@@ -124,7 +183,7 @@ async function users(host, me) {
     state.page = Math.min(Math.max(1, state.page), pages);
     const from = (state.page - 1) * state.size;
     const pageRows = rows.slice(from, from + state.size);
-    $('[data-list]', host).innerHTML = `<div class="set-users">` + (rows.length
+    $('[data-list]', host).innerHTML = `<div class="wide-list vx-table set-users">` + (rows.length
       ? table(['#', head('name', 'User'), head('username', 'Username'), head('role', 'Role'), head('lastLoginAt', 'Last Login'), head('active', 'Status'), 'Actions'], pageRows.map((u, i) => `<tr>
         <td class="set-num">${from + i + 1}</td>
         <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(u.name) || '?')}</span>${esc(u.name)}</span></td>
@@ -132,11 +191,7 @@ async function users(host, me) {
         <td class="set-when">${esc(shortAgo(u.lastLoginAt))}</td>
         <td class="set-center"><span class="set-status">${statusSwitch(u, me)}${u.active && u.locked ? badge('Locked', 'amber') : ''}</span></td>
         <td class="set-center nw"><button type="button" class="set-icon" data-edit="${u.id}" title="Edit" aria-label="Edit ${esc(u.name)}">${icon('edit')}</button><button type="button" class="set-icon" data-pass="${u.id}" title="Reset password" aria-label="Reset the password of ${esc(u.name)}">${icon('shield')}</button></td></tr>`))
-      : empty('No users found.')) +
-      `<div class="set-foot"><span>${rows.length ? `Showing ${from + 1} to ${from + pageRows.length} of ${rows.length} users` : 'Showing 0 users'}</span>
-        <span class="set-pages"><button type="button" class="set-icon" data-prev${state.page <= 1 ? ' disabled' : ''} aria-label="Previous page">‹</button>
-          <input type="number" data-page min="1" max="${pages}" value="${state.page}" aria-label="Page"> <span>of ${pages}</span>
-          <button type="button" class="set-icon" data-next${state.page >= pages ? ' disabled' : ''} aria-label="Next page">›</button></span><span></span></div></div>`;
+      : empty('No users found.')) + '</div>' + pager({ total: rows.length, page: state.page, pageSize: state.size }, { count: true });
     $$('[data-sort]', host).forEach((b) => b.addEventListener('click', () => {
       state.dir = state.sort === b.dataset.sort ? -state.dir : 1;
       state.sort = b.dataset.sort;
@@ -158,15 +213,12 @@ async function users(host, me) {
         box.disabled = false;
       }
     }));
-    $('[data-prev]', host).addEventListener('click', () => { state.page--; draw(); });
-    $('[data-next]', host).addEventListener('click', () => { state.page++; draw(); });
-    $('[data-page]', host).addEventListener('change', (e) => { state.page = Number(e.target.value) || 1; draw(); });
+    $$('[data-go]', host).forEach((b) => b.addEventListener('click', () => { state.page = Number(b.dataset.go); draw(); }));
   };
   const reload = () => users(host, me);
   $('[data-search]', host).addEventListener('input', debounce((e) => { state.q = e.target.value.trim().toLowerCase(); state.page = 1; draw(); }));
   $('[data-role]', host).addEventListener('change', (e) => { state.role = e.target.value; state.page = 1; draw(); });
   $('[data-status]', host).addEventListener('change', (e) => { state.status = e.target.value; state.page = 1; draw(); });
-  $('[data-size]', host).addEventListener('change', (e) => { state.size = Number(e.target.value); state.page = 1; draw(); });
   $('[data-add]', host).addEventListener('click', () => userDialog(null, opts, reload));
   draw();
 }
@@ -346,18 +398,22 @@ function report(host) {
 /* ---------- Audit log ---------- */
 
 async function audit(host) {
-  host.innerHTML = '<div class="toolbar"><input type="search" data-search placeholder="Search user or action…" maxlength="100"><span class="sub" data-count></span></div><div data-list></div>';
+  host.innerHTML = `<div class="filters set-audit-bar">${searchBox('Search user or action')}<span class="set-count" data-count></span></div><div data-list></div>`;
+  const SIZE = 50;
   let page = 0;
+  // Sign-ins in green, failures and locks in red, the rest in grey.
+  const tone = (action) => (/fail|lock|denied|refused/i.test(action) ? 'red' : /signed in|sign-in|login/i.test(action) ? 'green' : 'grey');
   const draw = async () => {
     const q = $('[data-search]', host).value.trim();
-    const r = await get(`/api/settings/audit?page=${page}&size=50${q ? '&q=' + encodeURIComponent(q) : ''}`);
+    const r = await get(`/api/settings/audit?page=${page}&size=${SIZE}${q ? '&q=' + encodeURIComponent(q) : ''}`);
     $('[data-count]', host).textContent = `${r.total} entr${r.total === 1 ? 'y' : 'ies'}`;
     $('[data-list]', host).innerHTML = r.items.length
-      ? '<div class="wide-list">' + table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td><td>${esc(x.user)}</td><td>${esc(x.action)}</td></tr>`)) + '</div>' +
-        `<div class="pager">${page > 0 ? '<button class="btn sm" data-prev>Newer</button>' : ''}${(page + 1) * 50 < r.total ? '<button class="btn sm" data-next>Older</button>' : ''}</div>`
+      ? '<div class="wide-list vx-table set-audit">' + table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td>
+          <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(x.user) || '?')}</span>${esc(x.user)}</span></td>
+          <td>${badge(x.action, tone(x.action))}</td></tr>`)) + '</div>' +
+        pager({ total: r.total, page: page + 1, pageSize: SIZE }, { count: true })
       : empty('No activity found.');
-    const prev = $('[data-prev]', host); if (prev) prev.addEventListener('click', () => { page--; draw(); });
-    const next = $('[data-next]', host); if (next) next.addEventListener('click', () => { page++; draw(); });
+    $$('[data-go]', host).forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.go) - 1; draw(); }));
   };
   $('[data-search]', host).addEventListener('input', debounce(() => { page = 0; draw(); }));
   draw();
