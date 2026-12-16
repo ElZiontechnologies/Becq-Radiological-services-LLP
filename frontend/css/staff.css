@@ -3,7 +3,7 @@
 .staff-page .toolbar .sp { flex: 1; }
 .staff-page .tick { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .staff-page .staff-h { font-size: 15px; margin: 22px 0 10px; }
-.staff-page .work-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.staff-page .work-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .staff-page .work-card { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
 .staff-page .work-card header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
 .staff-page .work-card p { margin: 2px 0; font-size: 13px; color: var(--fg2); }

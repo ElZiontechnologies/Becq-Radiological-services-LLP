@@ -16,6 +16,13 @@ function retestLinks(rep) {
   return parts.length ? `<p class="xs">${parts.join(' · ')}</p>` : '';
 }
 
+// The report pages sit inside the app's layout, where a named @page cannot reach them, and the invoices' 12 mm page
+// margin would push every page's foot onto a page of its own: while a report prints, the paper has no margin.
+addEventListener('beforeprint', () => {
+  if (document.getElementById('qaPrintArea') && !document.getElementById('qaPageStyle')) document.head.insertAdjacentHTML('beforeend', '<style id="qaPageStyle">@page { size: A4; margin: 0; }</style>');
+});
+addEventListener('afterprint', () => { const st = document.getElementById('qaPageStyle'); if (st) st.remove(); });
+
 export async function renderReportDocument(view, me, id) {
   view.innerHTML = '<div class="muted">Loading…</div>';
   const r = await api('/api/reports/' + id);
@@ -85,8 +92,10 @@ export function fitDetailPages(root) {
   all.forEach((p, i) => { const no = p.querySelector('.pno'); if (no) no.textContent = `Page ${i + 1} of ${all.length}`; });
 }
 
-/** A date as the reports print it: 18-11-2026. */
-const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('-') : '');
+/** A date as the reports print it: 18/11/2026. */
+const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+/** The test standards with the AERB code in bold, as on the sheets. */
+const standard = (text) => esc(text || '').replace(/AERB\/[A-Z0-9/-]+(?:,\s*\d{4})?/g, (m) => `<b>${m}</b>`);
 /** A calibration date: 21.06.2025. */
 const dotted = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('.') : '');
 /** Several values in one summary cell, one per line. */
@@ -300,23 +309,20 @@ function pages(rep, mod, issued) {
       <table class="kv"><tr><td>Name of the Engineer</td><td>: ${esc(signatory)}</td></tr><tr><td>Designation</td><td>: ${esc(S.signatoryDesignation || '')}</td></tr>
       <tr><td>Name of Service Agency</td><td>: ${esc(S.companyName)}</td></tr><tr><td>Seal of Service Agency</td><td>: ${img(S.sealImageId, 'seal', 'after')}</td></tr></table></div></div>`;
 
-  const letterhead = `<div class="lh"><img class="logo" src="/images/logo.png" alt="">
-      <div class="c"><b>${esc(S.companyName)}</b>${S.companyTagline ? `<i>(${esc(S.companyTagline)})</i>` : ''}<span>${esc(S.companyAddress)}</span>
-        <span>${[S.companyPhone ? 'Ph: ' + esc(S.companyPhone) : '', S.companyEmail ? 'Email: ' + esc(S.companyEmail) : ''].filter(Boolean).join('&nbsp; ')}</span>
-        ${S.companyGstin ? `<span>GST No: ${esc(S.companyGstin)}</span>` : ''}</div>
-      <div class="nabl">${S.nablImageId ? `<img src="/api/reports/images/${S.nablImageId}" alt="">` : ''}${S.nablCertificate ? `<b>${esc(S.nablCertificate)}</b>` : ''}</div></div>`;
+  // BECQ's letterhead exactly as on the sample sheets.
+  const letterhead = '<div class="lh"><img src="/images/report-letterhead.png" alt=""></div>';
 
   const types = ['Original', 'Correction', 'Amendment'];
   const reportType = types.map((t) => (t === rep.reportType ? esc(t) : `<s>${esc(t)}</s>`)).join(' /');
   const instruments = d.instruments.map((x, k) => `<tr><td class="c">${k + 1}</td><td>${esc(x.name)}</td><td class="c">${esc(x.serialNo)}</td><td class="c">${esc(x.make)}</td>
-      <td class="c">${x.calibratedOn || x.validUntil ? `${dotted(x.calibratedOn)}-${dotted(x.validUntil)}` : ''}</td></tr>`).join('');
+      <td class="c">${[x.calibratedOn, x.validUntil].filter(Boolean).map(dotted).join('-')}</td></tr>`).join('');
 
-  const front = (no, of) => `<div class="page">${watermark}${letterhead}
-    <table class="fp"><tr><td class="w14">ULR NO</td><td class="w40 c">${esc(ulr)}</td><td class="w18">Request No</td><td class="c">${esc(d.requestNo || '')}</td></tr>
+  const front = (no, of) => `<div class="page front">${watermark}${letterhead}
+    <table class="fp hd"><tr><td class="w14">ULR NO</td><td class="w40">${esc(ulr)}</td><td class="w18">Request No</td><td>${esc(d.requestNo || '')}</td></tr>
       <tr><td colspan="4" class="title">QUALITY ASSURANCE TEST REPORT FOR DIAGNOSTIC X RAY EQUIPMENT</td></tr>
       <tr><td colspan="2" class="cust"><b>Customer Name &amp; Location of Testing Activities:</b><span class="v">${esc(d.customerName || '')}</span><span class="v">${esc(d.customerAddress || '')}</span></td>
-        <td colspan="2" class="cust"><b>Contact Details of Customer;</b><b>Name : <span class="v">${esc(d.contactName || '')}</span></b><b>Phone Number: <span class="v">${esc(d.contactPhone || '')}</span></b>
-          <b>Designation : <span class="v">${esc(d.contactDesignation || '')}</span></b><b>Mail : <span class="v">${esc(d.contactEmail || '')}</span></b></td></tr></table>
+        <td colspan="2" class="cust"><b>Contact Details of Customer;</b><div class="ct">${[['Name :', d.contactName], ['Phone Number:', d.contactPhone],
+          ['Designation :', d.contactDesignation], ['Mail :', d.contactEmail]].map(([k, v]) => `<b>${k}</b><span>${esc(v || '')}</span>`).join('')}</div></td></tr></table>
     <table class="fp eq"><tr><td class="w14">Equipment Type</td><td class="v w40">${esc(mod.equipmentType)}</td><td class="w18">Request Date</td><td class="v">${dmy(d.requestDate)}</td></tr>
       <tr><td>Make</td><td class="v">${esc(d.make || '')}</td><td>QA Test Done Date</td><td class="v">${dmy(d.testDate)}</td></tr>
       <tr><td>Model</td><td class="v">${esc(d.model || '')}</td><td>QA Test Next Due Date</td><td class="v">${rep.nextDueDate ? dmy(rep.nextDueDate) : '—'}</td></tr>
@@ -324,16 +330,16 @@ function pages(rep, mod, issued) {
       <tr><td>Serial No</td><td class="v">${esc(d.serialNo || '')}</td><td>Temperature</td><td class="v">${d.temperature ? esc(d.temperature) + '<sup>o</sup>C' : ''}</td></tr>
       <tr><td>Max&nbsp; kVp / mAs</td><td class="v">${esc([d.maxKvp, d.maxMas].filter(Boolean).join('/'))}</td><td>Humidity</td><td class="v">${d.humidity ? esc(d.humidity) + '%' : ''}</td></tr>
       <tr><td>Report Type</td><td class="v">${reportType}</td><td>Place Of Supply</td><td class="v">${esc(d.placeOfSupply || '')}</td></tr>
-      <tr><td colspan="2" class="b">Working Condition of Machine: <span class="v">${esc(d.workingCondition || '')}</span></td><td class="b r">QA &amp; RPS Test Conditions</td>
+      <tr><td colspan="3" class="b"><div class="wc"><span>Working Condition of Machine: <span class="v">${esc(d.workingCondition || '')}</span></span><span>QA &amp; RPS Test Conditions</span></div></td>
         <td class="v">${esc(overall)} (Refer the Report)</td></tr>
-      <tr><td colspan="4" class="b">QA &amp; RPS Test Standards:</td></tr><tr><td colspan="4">${esc(S.testStandard)}</td></tr>
+      <tr><td colspan="4"><div class="b">QA &amp; RPS Test Standards:</div><span class="std">${standard(S.testStandard)}</span></td></tr>
       <tr><td colspan="4" class="b c">Equipment used during the QA &amp; RPS Test</td></tr></table>
     <table class="fp inst"><tr><th class="w9">S.NO</th><th>EQUIPMENT</th><th class="w18">EQU.S.NO</th><th class="w14">MAKE</th><th class="w22">Calibration Status</th></tr>${instruments}</table>
     ${issued && rep.reportType === 'Amendment' ? `<table class="fp"><tr><td><b>Amendment:</b> supersedes the earlier issue of this ULR. Reason: ${esc(rep.amendReason || '')}</td></tr></table>` : ''}
-    <table class="fp sg"><tr><td colspan="2">Tested ,Reported, Reviewed &amp; Authorized By</td><td class="w22">(Signature)</td><td class="w22">Seal of the Institution</td></tr>
-      <tr><td class="w14">Name</td><td class="b">${esc(signatory)}</td><td rowspan="2" class="c">${img(S.signatureImageId, 'sign')}</td><td rowspan="2" class="c">${img(S.sealImageId, 'seal')}</td></tr>
-      <tr><td>Designation</td><td class="b">${esc(S.signatoryDesignation || '')}</td></tr></table>
-    <table class="fp notes"><tr><td class="b">Note</td><td class="w22 c">Scan QR for BECQ</td></tr>
+    <table class="fp sg"><tr><td colspan="2">Tested ,Reported, Reviewed &amp; Authorized By</td><td class="w18 sgh">(Signature)</td><td class="w24">Seal of the Institution</td></tr>
+      <tr class="nm"><td class="w17">Name</td><td class="b">${esc(signatory)}</td><td rowspan="2" class="c">${img(S.signatureImageId, 'sign')}</td><td rowspan="2" class="c">${img(S.sealImageId, 'seal')}</td></tr>
+      <tr class="dg"><td>Designation</td><td class="b">${esc(S.signatoryDesignation || '')}</td></tr></table>
+    <table class="fp notes"><tr><td class="b">Note</td><td class="w24 c">Scan QR for BECQ</td></tr>
       <tr><td>${(S.reportNotes || '').split('\n').filter(Boolean).map((t, i) => `<div>${i + 1}. ${esc(t)}</div>`).join('')}</td>
         <td class="c">${S.qrImageId ? `<img class="qr" src="/api/reports/images/${S.qrImageId}" alt="">` : ''}</td></tr></table>
     ${pageNo(no, of)}</div>`;

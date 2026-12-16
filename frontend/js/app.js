@@ -17,6 +17,7 @@ import { selectPop } from './select-pop.js';
 import { mobileLayer } from './mobile.js';
 import { comboLists } from './combo.js';
 import { alignTables } from './table-align.js';
+import { fitTables } from './table-fit.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -137,6 +138,9 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     const scan = isScan(to.key, to.params);
     document.documentElement.classList.toggle('scan-only', scan);
     renderNav();
+    // On a short window the sidebar scrolls under the user's card: bring the current page's row into view.
+    const onRow = $('#nav a.on');
+    if (onRow && $('#nav').scrollHeight > $('#nav').clientHeight) onRow.scrollIntoView({ block: 'nearest' });
     document.title = (scan ? 'QA reports' : l) + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
@@ -201,6 +205,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   selectPop();
   comboLists();
   alignTables();
+  fitTables();
   spotlightFilters($('#view'));
   mobileLayer();
 

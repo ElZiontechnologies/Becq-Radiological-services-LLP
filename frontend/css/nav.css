@@ -39,6 +39,17 @@
   .nav .logo { padding-bottom: 6px; }
 }
 .nav .foot { gap: 10px; padding: 8px; border-color: var(--line); border-radius: 12px; }
+/* Very short windows (a 1366x768 laptop at 125% scaling, zoom, a docked browser): rows tighten again, and the user's card
+   stays pinned at the foot of the sidebar while the rows above it scroll, so the avatar, theme and Sign out never fall off. */
+@media (min-width: 641px) and (max-height: 640px) {
+  .nav a { padding-block: 3px; }
+  .nav .grp { margin: 3px 10px 1px; line-height: 1.2; }
+  .nav .logo { padding-top: 2px; padding-bottom: 4px; }
+}
+@media (min-width: 901px) {
+  .nav .foot { position: sticky; bottom: 0; z-index: 2; }
+  .nav { scroll-padding-bottom: 72px; }
+}
 .nav .foot .av { background: var(--accent-soft); color: var(--accent); border-color: #bfe6d4; }
 /* Sign out: an icon at the right end of the user's card */
 .nav .foot .t { flex: 1; min-width: 0; }

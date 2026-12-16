@@ -4,7 +4,7 @@
 .srf-eq .srf-pick { width: 44px; text-align: center; }
 .srf-eq .srf-pick input { width: auto; min-width: 0; }
 .srf-eq tr.srf-off td:not(.srf-pick) { opacity: .45; }
-.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .srf-cap > div { display: grid; gap: 6px; align-content: start; }
 .crm-form .wide { grid-column: 1 / -1; min-width: 0; }
 /* The client's signed copy: the files, each opened in a popup. */

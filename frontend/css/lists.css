@@ -210,3 +210,17 @@
 #view table.al-on :is(th, td).al-r, #modal table.al-on :is(th, td).al-r { text-align: right !important; font-variant-numeric: tabular-nums; }
 #view table.al-on th.al-c > .set-sort, #view table.al-on th.al-c > button { justify-content: center; }
 #view table.al-on th.al-r > .set-sort, #view table.al-on th.al-r > button { justify-content: flex-end; }
+
+/* A list too wide for a laptop screen (js/table-fit.js): long text wraps so every column is in view; short values,
+   amounts, badges and buttons stay on one line. */
+@media (min-width: 901px) {
+  #view .tbl.fit-wrap td { white-space: normal; overflow-wrap: normal; }
+  #view .tbl.fit-wrap td:is(.fit-keep, .al-r, .al-c) { white-space: nowrap; }
+  #view .tbl.fit-wrap td.addr { min-width: 150px; }
+  /* Headings may take two lines ("Recalibration / date") and cells sit a little closer, to win the last columns back. */
+  #view .tbl.fit-wrap th { white-space: normal; }
+  #view .tbl.fit-wrap :is(th, td):not(:first-child) { padding-left: 10px; padding-right: 10px; }
+  /* Last step: the row's last column stays at the right edge while the rest scrolls under it. */
+  #view .tbl.fit-stick :is(th, td):last-child { position: sticky; right: 0; z-index: 1; box-shadow: -10px 0 12px -12px rgb(16 24 40 / 35%); }
+  #view .tbl.fit-stick td:last-child { background: var(--t-card, #fff); }
+}

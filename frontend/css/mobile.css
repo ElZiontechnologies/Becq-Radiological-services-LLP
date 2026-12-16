@@ -234,3 +234,45 @@
 /* Phones and tablets: the menu button gives way to the edge handle; the avatar on the right still opens the full drawer. */
 @media (max-width: 900px) { #menuBtn { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .m-edge-handle i, .m-edge-list a, .m-edge-label { animation: none !important; } .m-edge-panel { transition: opacity .2s !important; } }
+/* ================= Fit on every screen: pieces that were cut off or squeezed ================= */
+/* Tablet: short tables (fewer than 7 columns) stay tables, so their cells wrap instead of pushing columns out of sight. */
+@media (min-width: 641px) and (max-width: 900px) {
+  #view .wide-list .tbl:not(.m-wide) td { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 900px) {
+  /* Reports: the search box and the modality list share the row and fill it. */
+  #view .qa-mod .toolbar input[type=search] { flex: 1 1 260px; width: auto; }
+  #view .qa-mod .toolbar select { flex: 1 1 160px; }
+}
+@media (max-width: 640px) {
+  /* Page header actions wrap onto a second line rather than hiding past the edge. */
+  #view .crm-ph .actions { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; }
+  /* Accounts: the status tabs take the full width; Create Invoice sits on its own line under them. */
+  #view .acc-sw-listhead { flex-wrap: wrap; align-items: stretch; }
+  #view .acc-sw-listhead .acc-sw-status { flex: 1 1 100%; min-width: 0; }
+  #view .acc-sw-listhead .acc-action { order: -1; flex: 1 1 100%; padding: 0 0 4px; }
+  #view .acc-sw-listhead .acc-action .btn { width: 100%; }
+  /* A card cell holding a name over a smaller line (client and city) keeps them stacked. */
+  #view .tbl td > a:has(> b + small) { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; }
+  /* A card's foot with no button in it (only a dash) is left out. */
+  #view .tbl td.m-act:not(:has(button, a, input, select)) { display: none; }
+  /* Reports: search and modality one under the other, full width. */
+  #view .qa-mod .toolbar > :is(input[type=search], select) { flex: 1 1 100%; }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+  #view .tbl.m-wide td.m-act:not(:has(button, a, input, select)) { display: none; }
+}
+@media (max-width: 480px) {
+  /* Full-page forms on a narrow phone: close and title on the first line, the save buttons share the line under it. */
+  #view .st-top .form-actions { flex: 1 1 100%; display: flex; gap: 8px; }
+  #view .st-top .form-actions > .btn { flex: 1 1 0; min-height: 44px; }
+}
+/* A radio or tick inside a choice card keeps its own size beside the words. */
+:is(#view, #modal) .acc-choice input { flex: none; width: auto; margin: 0; }
+@media (max-width: 640px) {
+  /* Invoice / quotation form: Cancel and the side saves share one line, Save takes the line under it, so the bar stays low. */
+  #view .acc-sw .acc-sw-bar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+  #view .acc-sw .acc-sw-bar .grow { display: none; }
+  #view .acc-sw .acc-sw-bar .btn { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 8px; font-size: 12.5px; white-space: normal; line-height: 1.2; text-align: center; }
+  #view .acc-sw .acc-sw-bar .btn.pri { flex-basis: 100%; min-height: 44px; font-size: 14px; }
+}
