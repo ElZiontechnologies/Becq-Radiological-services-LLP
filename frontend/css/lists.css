@@ -202,3 +202,11 @@
 .mt-model { color: var(--mut, #6b7280); }
 .imp-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .imp-inline-head b { font-size: 15px; }
+
+/* One alignment for every table (js/table-align.js): each heading over its data, text and dates at the left,
+   amounts at the right, tick boxes, badges and actions in the middle. */
+#view table.al-on :is(th, td).al-l, #modal table.al-on :is(th, td).al-l { text-align: left !important; }
+#view table.al-on :is(th, td).al-c, #modal table.al-on :is(th, td).al-c { text-align: center !important; }
+#view table.al-on :is(th, td).al-r, #modal table.al-on :is(th, td).al-r { text-align: right !important; font-variant-numeric: tabular-nums; }
+#view table.al-on th.al-c > .set-sort, #view table.al-on th.al-c > button { justify-content: center; }
+#view table.al-on th.al-r > .set-sort, #view table.al-on th.al-r > button { justify-content: flex-end; }

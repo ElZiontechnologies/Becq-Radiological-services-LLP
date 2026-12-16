@@ -13,8 +13,10 @@ import { dashboardPage } from './views/dashboard.js';
 import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
 import { inputRules } from './input-rules.js';
-import { selectSearch } from './select-search.js';
+import { selectPop } from './select-pop.js';
+import { mobileLayer } from './mobile.js';
 import { comboLists } from './combo.js';
+import { alignTables } from './table-align.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
@@ -196,9 +198,11 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   scrubber($('#view'));
   dateFields(document.body);
   inputRules();
-  selectSearch();
+  selectPop();
   comboLists();
+  alignTables();
   spotlightFilters($('#view'));
+  mobileLayer();
 
   /* ---------- Auth ---------- */
   const setMe = (u) => { ME = u; setUser(u); };

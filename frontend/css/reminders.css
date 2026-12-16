@@ -23,3 +23,11 @@
 .rm-template { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .rm-template .btn { margin-top: 8px; }
 .rm-card code, #modal .sub code { font-size: 12px; }
+
+/* Dark mode: the cards, previews and the progress panel take the dark card colours. */
+html[data-theme="dark"] :is(.rm-card, .rm-template, #rm-progress) { background: var(--t-card); border-color: var(--t-line); color: var(--t-ink); }
+html[data-theme="dark"] .rm-card h3 { color: var(--t-ink); }
+html[data-theme="dark"] .rm-preview { background: #141416; border-color: var(--t-line); color: var(--t-ink); }
+html[data-theme="dark"] .rm-msg + .rm-msg { border-top-color: var(--t-line); }
+html[data-theme="dark"] .rm-warn { color: #fcd34d; }
+html[data-theme="dark"] #rm-progress li small { color: #fca5a5; }

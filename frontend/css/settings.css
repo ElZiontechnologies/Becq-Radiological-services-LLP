@@ -10,22 +10,7 @@
 .set-page .wide-list .tbl td.nw { white-space: nowrap; }
 
 /* Users: search with icon, filters and rows per page in one bar; sortable heads; initials avatar; status switch. */
-.set-page .set-users-bar select { min-width: 150px; }
-.set-page .set-search { position: relative; display: flex; align-items: center; flex: 0 1 380px; margin: 0; }
-.set-page .set-search .ic { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--mut); pointer-events: none; }
-.set-page .set-search input { width: 100%; padding-left: 34px; }
-.set-page .set-rows { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; color: var(--mut); white-space: nowrap; }
-.set-page .set-rows select { width: auto; min-width: 72px; }
-.set-page .set-users { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
-.set-page .set-users .tbl-wrap { margin: 0; border: 0; border-radius: 0; }
-.set-page .set-users .tbl { width: 100%; }
-.set-page .set-users .tbl th { background: var(--bg); color: var(--fg2); font-weight: 500; text-align: left; }
-.set-page .set-users .tbl :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
 .set-page .set-users .tbl td { vertical-align: middle; }
-.set-page .set-users .tbl th:first-child, .set-page .set-users .set-num { width: 48px; text-align: center; color: var(--mut); }
-.set-page .set-users .tbl th:nth-last-child(-n+2) { text-align: center; }
-.set-page .set-center, .set-page .set-when { text-align: center; }
-.set-page .set-when { color: var(--mut); }
 .set-page .set-sort { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .set-page .set-sort span { display: inline-grid; font-size: 8px; line-height: 7px; color: #b4b4bc; }
 .set-page .set-sort span::before { content: '▲'; }
@@ -47,9 +32,6 @@
 .set-page .set-icon:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
 .set-page .set-icon:disabled { opacity: .4; cursor: default; }
 .set-page .set-icon .ic { width: 16px; height: 16px; }
-.set-page .set-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); color: var(--mut); font-size: 13px; }
-.set-page .set-pages { display: inline-flex; align-items: center; gap: 8px; }
-.set-page .set-pages input { width: 56px; text-align: center; padding: 5px 6px; }
 
 /* Permissions dialog: modules grouped as in the sidebar, one column per action. */
 #modal .dialog.pm-dialog { max-width: 900px; width: 100%; }
@@ -76,3 +58,29 @@
 #modal .pm-count { margin-left: 6px; color: var(--mut); font-weight: 400; font-size: 12px; }
 #modal .pm-dialog .dialog-actions { align-items: center; margin-top: 14px; }
 #modal .pm-total { margin-right: auto; color: var(--mut); font-size: 13px; }
+
+/* Company profile in the studio layout (sections, form, live preview) under the Settings tabs. */
+.set-page .studio.set-studio { max-width: none; margin: 18px 0 0; padding: 0; grid-template-columns: 190px minmax(0, 1fr) 300px; gap: 24px 28px; }
+.set-page .set-studio .st-nav, .set-page .set-studio .st-side { top: 16px; }
+.set-page .set-studio fieldset { scroll-margin-top: 16px; }
+.set-page .set-studio .st-side .form-actions { margin: 0; padding: 0; border: 0; justify-content: stretch; }
+.set-page .set-studio .st-side .form-actions .btn { flex: 1; justify-content: center; }
+.set-page .set-studio .st-side > p.sub { margin: 0; font-size: 12.5px; line-height: 1.5; }
+#view .set-page .set-studio .set-meter { margin: 0; padding: 0 4px; color: var(--mut); font-size: 12.5px; line-height: 1.5; }
+@media (max-width: 1180px) {
+  .set-page .studio.set-studio { grid-template-columns: minmax(0, 1fr) 280px; }
+  .set-page .set-studio .st-nav { grid-column: 1 / -1; position: static; display: flex; overflow-x: auto; }
+}
+@media (max-width: 860px) {
+  .set-page .studio.set-studio { grid-template-columns: minmax(0, 1fr); }
+  .set-page .set-studio .st-side { position: static; }
+}
+
+/* Users and Audit log: the app's list look (filters bar, wide list, pager). */
+.set-page .set-users-bar, .set-page .set-audit-bar { align-items: center; }
+.set-page .set-users-bar select { width: auto; min-width: 150px; }
+.set-page .set-users-bar .btn.pri { margin-left: auto; }
+#view .set-page .set-count { margin: 0 6px 0 auto; color: var(--mut); font-size: 13px; white-space: nowrap; }
+.set-page .set-users .set-num { width: 48px; color: var(--mut); }
+.set-page .set-when { color: var(--mut); }
+.set-page .set-audit .badge { white-space: nowrap; }

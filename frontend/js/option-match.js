@@ -1,4 +1,4 @@
-/* Which dropdown options match what was typed (used by select-search.js). Kept apart, with no page or CSS, so the
+/* Which dropdown options match what was typed (used by select-pop.js and combo.js). Kept apart, with no page or CSS, so the
    tests can load it. */
 
 /** Lower case, accents and extra spaces gone, so "Ct  scan" finds "CT Scan". */
