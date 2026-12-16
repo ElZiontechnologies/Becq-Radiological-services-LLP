@@ -193,31 +193,30 @@
   .m-edge.open .m-edge-scrim { opacity: 1; pointer-events: auto; }
 
   /* The panel: dark glass that bulges out of the edge (its curved outline is set from js as a clip-path). */
-  .m-edge-panel { position: fixed; left: 0; top: 50%; z-index: 28; width: 74px; height: min(430px, 64vh); margin-top: calc(min(430px, 64vh) / -2);
-    background: linear-gradient(90deg, #050506, #111114); box-shadow: inset -1px 0 0 rgb(255 255 255 / 6%);
+  .m-edge-panel { position: fixed; left: 0; top: 50%; z-index: 28; width: 52px; height: min(320px, 50vh); margin-top: calc(min(320px, 50vh) / -2);
+    background: var(--t-card, #fff); box-shadow: inset -1px 0 0 var(--t-line, #e5e7eb);
     transform-origin: left center; transform: scaleX(0) scaleY(.55); opacity: 0; pointer-events: none;
     transition: transform .5s cubic-bezier(.34, 1.36, .5, 1), opacity .2s; }
   .m-edge.open .m-edge-panel { transform: none; opacity: 1; pointer-events: auto; }
   .m-edge-list { height: 100%; overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory; overscroll-behavior: contain;
-    padding: calc(min(430px, 64vh) / 2 - 27px) 0; box-sizing: border-box;
+    padding: calc(min(320px, 50vh) / 2 - 21px) 0; box-sizing: border-box;
     -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); }
   .m-edge-list::-webkit-scrollbar { display: none; }
-  .m-edge-list a { position: relative; display: grid; place-items: center; height: 54px; scroll-snap-align: center; color: var(--c); opacity: var(--o, 1);
+  .m-edge-list a { position: relative; display: grid; place-items: center; height: 42px; scroll-snap-align: center; color: #8a94a3; opacity: var(--o, 1);
     transform: scale(var(--s, 1)); transition: transform .18s ease-out, opacity .18s; -webkit-tap-highlight-color: transparent; }
   .m-edge.open .m-edge-list a { animation: m-edge-in .5s var(--m-spring) both; animation-delay: calc(min(var(--n, 0), 12) * 22ms + 90ms); }
-  .m-edge-list a svg { width: 26px; height: 26px; stroke-width: 2; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c) 45%, transparent)); }
-  .m-edge-list a.m-focus::before { content: ''; position: absolute; inset: 7px 12px; border-radius: 14px; background: color-mix(in srgb, var(--c) 18%, transparent);
-    box-shadow: 0 0 18px -4px color-mix(in srgb, var(--c) 60%, transparent); }
-  .m-edge-list a[aria-selected="true"]::after { content: ''; position: absolute; left: 4px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--c); }
+  .m-edge-list a svg { width: 19px; height: 19px; stroke-width: 2; }
+  .m-edge-list a.m-focus { color: var(--c); }
+  .m-edge-list a.m-focus::before { content: ''; position: absolute; inset: 5px 9px; border-radius: 10px; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .m-edge-list a[aria-selected="true"]::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--c); }
 
   /* The name of the icon in the middle, popping out beside the panel. */
-  .m-edge-label { position: fixed; left: 86px; top: 50%; z-index: 28; max-width: calc(100vw - 110px); margin-top: -19px; height: 38px; padding: 0 16px; border: 0; border-radius: 999px;
-    background: rgb(12 12 14 / 92%); color: #fff; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis; box-shadow: 0 10px 26px -12px rgb(0 0 0 / 60%), inset 0 0 0 1px color-mix(in srgb, var(--c, #22c55e) 40%, transparent);
+  .m-edge-label { position: fixed; left: 60px; top: 50%; z-index: 28; max-width: calc(100vw - 80px); margin-top: -15px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: var(--t-card, #fff); color: var(--t-ink, #111); font: inherit; font-size: 12px; font-weight: 650; letter-spacing: .02em; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 22px -12px rgb(0 0 0 / 35%), inset 0 0 0 1px var(--t-line, #e5e7eb);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; opacity: 0; transform: translateX(-12px) scale(.9); pointer-events: none;
     transition: opacity .2s, transform .35s var(--m-spring); }
-  .m-edge-label::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 0; border-radius: 50%; background: var(--c, #22c55e); vertical-align: middle;
-    box-shadow: 0 0 10px var(--c, #22c55e); }
+  .m-edge-label::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--c); vertical-align: middle; }
   .m-edge.open .m-edge-label { opacity: 1; transform: none; pointer-events: auto; transition-delay: .12s; }
   .m-edge-label.m-pop { animation: m-pop .32s var(--m-spring); }
 }
@@ -225,6 +224,11 @@
 @keyframes m-edge-in { from { opacity: 0; transform: translateX(-26px) scale(.5); } }
 @keyframes m-pop { 40% { transform: scale(1.06); } }
 @media (max-width: 900px) {
-  html[data-theme="dark"] .m-edge-panel { background: linear-gradient(90deg, #1d2a24, #262a2e); box-shadow: inset -1px 0 0 rgb(31 163 119 / 35%); }
+  .m-edge { --c: #12855c; }
+  html[data-theme="dark"] .m-edge { --c: #1fa377; }
+  html[data-theme="dark"] .m-edge-panel { background: #1f2226; box-shadow: inset -1px 0 0 rgb(255 255 255 / 9%); }
+  html[data-theme="dark"] .m-edge-scrim { background: rgb(0 0 0 / 45%); }
+  html[data-theme="dark"] .m-edge-list a { color: #7d8794; }
+  html[data-theme="dark"] .m-edge-list a.m-focus { color: var(--c); }
 }
 @media (prefers-reduced-motion: reduce) { .m-edge-handle i, .m-edge-list a, .m-edge-label { animation: none !important; } .m-edge-panel { transition: opacity .2s !important; } }

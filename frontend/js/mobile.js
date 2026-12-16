@@ -41,9 +41,8 @@ function appBar(view) {
 }
 
 /* ---------- Edge navigation (phones and tablets): a slim handle on the left edge; a touch or a swipe from the edge
-   bulges a curved panel out of the side with every module as a coloured icon. Sliding the finger up and down runs
+   bulges a curved panel out of the side with every module as an icon in the app's green. Sliding the finger up and down runs
    through them like a wheel, the one in the middle grows and shows its name, and letting go there opens it. ---------- */
-const COLOURS = ['#22c55e', '#8b5cf6', '#d946ef', '#06b6d4', '#f59e0b', '#3b82f6', '#f43f5e', '#14b8a6', '#f97316', '#6366f1', '#ec4899', '#10b981', '#0ea5e9', '#a855f7', '#eab308', '#94a3b8'];
 const escText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function edgeNav() {
@@ -59,14 +58,14 @@ function edgeNav() {
 
   const shape = () => {
     // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 74;
+    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46;
     panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
   };
   const build = () => {
     const links = [...document.querySelectorAll('#nav a[href^="#"]')];
-    items = links.map((a, i) => ({ href: a.getAttribute('href'), name: (a.querySelector('.lbl') || a).textContent.trim(), svg: a.querySelector('svg')?.outerHTML || '', on: a.classList.contains('on'), colour: COLOURS[i % COLOURS.length] }));
+    items = links.map((a, i) => ({ href: a.getAttribute('href'), name: (a.querySelector('.lbl') || a).textContent.trim(), svg: a.querySelector('svg')?.outerHTML || '', on: a.classList.contains('on') }));
     list.innerHTML = items.map((it, i) => `<a href="${escText(it.href)}" role="option" data-i="${i}" aria-label="${escText(it.name)}"${it.on ? ' aria-selected="true"' : ''}>${it.svg}</a>`).join('');
-    [...list.children].forEach((a, i) => { a.style.setProperty('--c', items[i].colour); a.style.setProperty('--n', i); });
+    [...list.children].forEach((a, i) => { a.style.setProperty('--n', i); });
   };
   // The icon nearest the middle line is the one in focus; the others shrink and fade with distance, like a wheel.
   const wheel = () => {
@@ -76,14 +75,13 @@ function edgeNav() {
     [...list.children].forEach((a, i) => {
       const d = Math.abs(a.offsetTop + a.offsetHeight / 2 - mid);
       if (d < bestD) { bestD = d; best = i; }
-      a.style.setProperty('--s', Math.max(0.62, 1.28 - d / 110).toFixed(3));
-      a.style.setProperty('--o', Math.max(0.22, 1 - d / 190).toFixed(3));
+      a.style.setProperty('--s', Math.max(0.78, 1.1 - d / 140).toFixed(3));
+      a.style.setProperty('--o', Math.max(0.3, 1 - d / 150).toFixed(3));
     });
     if (best !== focus || !label.textContent) {
       focus = best;
       [...list.children].forEach((a, i) => a.classList.toggle('m-focus', i === best));
       label.textContent = items[best]?.name || '';
-      label.style.setProperty('--c', items[best]?.colour || '#22c55e');
       label.classList.remove('m-pop'); void label.offsetWidth; label.classList.add('m-pop');
     }
   };
