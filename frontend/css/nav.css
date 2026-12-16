@@ -21,6 +21,10 @@
 /* Menu headings in the logo green (the darker shade, so the small text stays readable) */
 .nav .grp { position: relative; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .nav .logo { position: relative; padding: 6px 8px 16px; }
+/* The sidebar is a flex column: on a short window (small laptop, zoom, bookmarks bar) the browser squeezed the headings
+   (overflow:hidden lets a flex item shrink below its text) and cut their letters in half. Nothing in it shrinks now;
+   the sidebar scrolls instead when it cannot fit. */
+.nav > * { flex-shrink: 0; }
 /* Laptop and desktop: every item fits one screen without scrolling the sidebar. Slimmer rows, and each heading on one
    line (a long one, like Security & Compliance, used to wrap to two). Short screens tighten a little more. */
 @media (min-width: 641px) {
