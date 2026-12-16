@@ -50,8 +50,42 @@ export function srfPage(box, { params, query: q }) {
     const machines = new Set(((q && q.get('machines')) || '').split(',').filter((x) => /^\d+$/.test(x)).map(Number));
     return load(box, () => formPage(box, null, /^\d+$/.test((q && q.get('client')) || '') ? q.get('client') : null, machines.size ? machines : null));
   }
-  if (/^\d+$/.test(page || '')) return load(box, () => formPage(box, page));
+  // Once the signed copy is in, the SRF opens on the page that checks it; #srf/<id>/form still opens the form itself.
+  if (/^\d+$/.test(page || '')) return load(box, async () => {
+    const srf = await get(`/api/srf/${page}`);
+    return params[1] !== 'form' && REPLIED.includes(srf.status) ? replyPage(box, page, srf) : formPage(box, page, null, null, srf);
+  });
   return load(box, () => listPage(box));
+}
+
+const REPLIED = ['RECEIVED', 'UNDER_REVIEW', 'APPROVED'];
+
+/** The client's reply and what is done with it, and nothing else: no form, so none of its lists are fetched. */
+function replyPage(box, id, srf) {
+  const files = srf.replies || [];
+  const shown = files.find((r) => r.current && !r.rejected) || files[0];
+  box.innerHTML = pageHead(`${esc(srf.srfNo)} · Client reply`, `<a class="btn" href="#srf">Back</a> <a class="btn" href="#srf/${Number(id)}/form">Open the SRF form</a>`) +
+    `<p>${badge(STATUS[srf.status] || srf.status, TONES[srf.status] || 'grey')} ${esc(srf.requesterName)} · ${esc(srf.siteName)} · ${(srf.equipment || []).length} machine(s)</p>` +
+    repliesCard(id, srf) + (shown ? '<div data-file>Opening…</div>' : '');
+  wireReply(box, id, srf, () => load(box, async () => replyPage(box, id, await get(`/api/srf/${id}`))));
+  if (shown) showFile($('[data-file]', box), replyUrl(id, shown), shown.fileName);
+}
+
+/** Draws a received file into the element: a photo as it is, a PDF or Word file page by page. */
+async function showFile(viewer, url, name, dialog = null) {
+  try {
+    if (/\.(png|jpe?g)$/i.test(name)) {
+      viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
+      return;
+    }
+    // A Word file is turned into a PDF by the server, so it reads as it does in Word.
+    const free = await drawPdf(viewer, /\.pdf$/i.test(name) ? url : `${url}/pdf`);
+    if (!viewer.isConnected) free();
+    else if (dialog) dialog.addEventListener('close', free);
+    else window.addEventListener('hashchange', free, { once: true });
+  } catch {
+    viewer.textContent = 'This file cannot be shown here. Use the download button.';
+  }
 }
 
 // Runs every half minute until the element leaves the page.
@@ -149,18 +183,58 @@ async function showReply(url, name) {
   // Leaving the page must not leave the popup open over the next one.
   window.addEventListener('hashchange', () => dialog.close(), { once: true });
   dialog.showModal();
-  const viewer = $('[data-file]', dialog);
-  try {
-    if (/\.(png|jpe?g)$/i.test(name)) {
-      viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
-    } else {
-      // A Word file is turned into a PDF by the server, so it reads as it does in Word.
-      const free = await drawPdf(viewer, /\.pdf$/i.test(name) ? url : `${url}/pdf`);
-      if (dialog.isConnected) dialog.addEventListener('close', free);
-      else free();
+  await showFile($('[data-file]', dialog), url, name, dialog);
+}
+
+/** The buttons of the signed-copy card: open a file, review, approve, return, upload. */
+function wireReply(box, id, srf, reload) {
+  $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
+    const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));
+    return showReply(replyUrl(id, reply), reply.fileName);
+  })));
+
+  const review = $('[data-review]', box);
+  if (review) review.addEventListener('click', () => busy(review, async () => {
+    await post(`/api/srf/${id}/review`);
+    toast('Review started');
+    reload();
+  }));
+
+  const approve = $('[data-approve]', box);
+  if (approve) approve.addEventListener('click', () => modal({
+    title: 'Approve SRF', submit: 'Approve',
+    body: `<p class="sub">A request is created for the ${(srf.equipment || []).length} machine(s) on this form.</p>`,
+    onSubmit: async () => {
+      const r = await post(`/api/srf/${id}/approve`);
+      toast(`Request ${r.requestNo} created`);
+      reload();
     }
-  } catch {
-    viewer.textContent = 'This file cannot be shown here. Use the download button.';
+  }));
+
+  const giveBack = $('[data-return]', box);
+  if (giveBack) giveBack.addEventListener('click', () => modal({
+    title: 'Return SRF', submit: 'Return', danger: true,
+    body: field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="500"'), { required: true }),
+    onSubmit: async (v) => {
+      await post(`/api/srf/${id}/return`, { reason: v.reason });
+      toast('SRF returned');
+      reload();
+    }
+  }));
+
+  const uploadButton = $('[data-upload]', box);
+  if (uploadButton) {
+    const picker = $('[data-upload-file]', box);
+    uploadButton.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const file = picker.files[0];
+      if (!file) return;
+      busy(uploadButton, async () => {
+        await uploadSigned(id, file);
+        toast('Signed copy added');
+        reload();
+      });
+    });
   }
 }
 
@@ -186,8 +260,8 @@ const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
-async function formPage(box, id, presetClient = null, presetMachines = null) {
-  const srf = id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults');
+async function formPage(box, id, presetClient = null, presetMachines = null, loaded = null) {
+  const srf = loaded || (id ? await get(`/api/srf/${id}`) : await get('/api/srf/defaults'));
   // Only an active hospital is offered; another one (or one not found) just leaves the picker empty.
   const preset = presetClient ? await get(`/api/clients/${encodeURIComponent(presetClient)}`).then((c) => (c.active ? c : null)).catch(() => null) : null;
   const editable = id ? srf.canEdit : true;
@@ -234,7 +308,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null) {
   if (srf.status === 'SENT' || srf.status === 'RETURNED') {
     whileShown(watched, async () => {
       const now = await get(`/api/srf/${id}`).catch(() => null);
-      if (now && now.status !== srf.status && !dirty && watched.isConnected) load(box, () => formPage(box, id));
+      if (now && now.status !== srf.status && !dirty && watched.isConnected) load(box, async () => (REPLIED.includes(now.status) ? replyPage(box, id, now) : formPage(box, id, null, null, now)));
     });
   }
 
@@ -242,55 +316,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null) {
   if (previewForm) previewForm.addEventListener('click', () => busy(previewForm, () =>
     showReply(`/api/srf/${Number(id)}/pdf`, `${String(srf.srfNo).replace(/[^A-Za-z0-9-]/g, '-')}.pdf`)));
 
-  $$('[data-preview]', box).forEach((button) => button.addEventListener('click', () => busy(button, () => {
-    const reply = srf.replies.find((r) => r.id === Number(button.dataset.preview));
-    return showReply(replyUrl(id, reply), reply.fileName);
-  })));
-
-  const reload = () => load(box, () => formPage(box, id));
-  const review = $('[data-review]', box);
-  if (review) review.addEventListener('click', () => busy(review, async () => {
-    await post(`/api/srf/${id}/review`);
-    toast('Review started');
-    reload();
-  }));
-
-  const approve = $('[data-approve]', box);
-  if (approve) approve.addEventListener('click', () => modal({
-    title: 'Approve SRF', submit: 'Approve',
-    body: `<p class="sub">A request is created for the ${(srf.equipment || []).length} machine(s) on this form.</p>`,
-    onSubmit: async () => {
-      const r = await post(`/api/srf/${id}/approve`);
-      toast(`Request ${r.requestNo} created`);
-      reload();
-    }
-  }));
-
-  const giveBack = $('[data-return]', box);
-  if (giveBack) giveBack.addEventListener('click', () => modal({
-    title: 'Return SRF', submit: 'Return', danger: true,
-    body: field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="500"'), { required: true }),
-    onSubmit: async (v) => {
-      await post(`/api/srf/${id}/return`, { reason: v.reason });
-      toast('SRF returned');
-      reload();
-    }
-  }));
-
-  const uploadButton = $('[data-upload]', box);
-  if (uploadButton) {
-    const picker = $('[data-upload-file]', box);
-    uploadButton.addEventListener('click', () => picker.click());
-    picker.addEventListener('change', () => {
-      const file = picker.files[0];
-      if (!file) return;
-      busy(uploadButton, async () => {
-        await uploadSigned(id, file);
-        toast('Signed copy added');
-        reload();
-      });
-    });
-  }
+  wireReply(box, id, srf, () => load(box, () => formPage(box, id)));
 
   const send = $('[data-send]', box);
   // The mail button names who it goes to, as the email field is typed.
