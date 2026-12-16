@@ -214,7 +214,7 @@ export function exportPicks(filters) {
 export function bundleCards(bundles) {
   return bundles.map((b) => `<div class="bundle"><div><b>${esc(b.clientName)}</b> <small>${esc(b.clientCity)}</small>
     <div class="bundle-list">${b.machines.map((m) => `<span>${esc(MODALITIES[m.modality])} ${esc(m.serialNo)} ${dueBadge(m)}</span>`).join('')}</div></div>
-    ${can.editRequests() ? `<a class="btn pri sm" href="#srf/new${query({ client: b.clientId, machines: b.machines.map((m) => m.id).join(',') })}">New SRF</a>` : ''}</div>`).join('');
+    ${can.newSrf() ? `<a class="btn pri sm" href="#srf/new${query({ client: b.clientId, machines: b.machines.map((m) => m.id).join(',') })}">New SRF</a>` : ''}</div>`).join('');
 }
 
 /** A request comes from an approved SRF: the chosen machines start a new SRF for their hospital (one per hospital). */

@@ -87,15 +87,27 @@ export function query(params) {
 /* ---------- Who may do what (the server checks again) ---------- */
 let user = null;
 export const setUser = (u) => { user = u; };
+/** The signed-in user's permissions (module → actions), from /api/settings/me. */
+let permissions = {};
+export const setPermissions = (p) => { permissions = p || {}; };
+/** True when the permissions allow the action on at least one of the modules, as the server checks it. */
+const may = (modules, action) => modules.some((m) => (permissions[m] || []).includes(action));
+const hasRole = (...roles) => !!user && roles.includes(user.role);
+// The modules that may change each kind of record: the same as ModuleAccessInterceptor on the server.
+const CLIENTS = ['client-dashboard', 'equipment-register', 'service', 'scheduler', 'accounts'];
+const MACHINES = ['equipment-register', 'client-dashboard', 'service', 'scheduler'];
+const REQUESTS = ['service', 'scheduler', 'client-dashboard', 'equipment-register', 'accounts'];
+/** A button shows when the role does this work and its permissions allow the action: CREATE, UPDATE or DELETE. */
 export const can = {
-  editClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
-  editEquipment: () => !!user && ['ADMIN', 'ENGINEER'].includes(user.role),
-  editRequests: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
+  editClients: (action = 'UPDATE') => hasRole('ADMIN', 'ACCOUNTS') && may(CLIENTS, action),
+  editEquipment: (action = 'UPDATE') => hasRole('ADMIN', 'ENGINEER') && may(MACHINES, action),
+  editRequests: (action = 'UPDATE') => hasRole('ADMIN', 'ACCOUNTS') && may(REQUESTS, action),
+  newSrf: () => hasRole('ADMIN', 'ACCOUNTS') && may(['srf'], 'CREATE'),
   // Notes and "Not tested", which the engineers on site do too.
-  workRequests: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role),
-  exportClients: () => !!user && ['ADMIN', 'ACCOUNTS'].includes(user.role),
+  workRequests: () => hasRole('ADMIN', 'ACCOUNTS', 'ENGINEER') && may(REQUESTS, 'UPDATE'),
+  exportClients: () => hasRole('ADMIN', 'ACCOUNTS') && may(CLIENTS, 'EXPORT'),
   // Calls, meetings, notes and follow-ups on a hospital's timeline.
-  logActivity: () => !!user && ['ADMIN', 'ACCOUNTS', 'ENGINEER'].includes(user.role)
+  logActivity: () => hasRole('ADMIN', 'ACCOUNTS', 'ENGINEER') && may(CLIENTS, 'UPDATE')
 };
 
 /* ---------- Words ---------- */

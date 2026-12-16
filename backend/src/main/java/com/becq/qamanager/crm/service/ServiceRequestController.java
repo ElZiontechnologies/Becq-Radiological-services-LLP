@@ -55,6 +55,14 @@ public class ServiceRequestController {
 		return requests.list(status, clientId, from, to, q, page, board);
 	}
 
+	/** The Dashboard's three tabs of open requests in one call, each as {@link #list} would answer it. */
+	@GetMapping("/queue")
+	public Map<String, Object> queue() {
+		return Map.of("NEW", requests.list("NEW", null, null, null, null, null, false),
+				"SCHEDULED", requests.list("SCHEDULED", null, null, null, null, null, false),
+				"IN_PROGRESS", requests.list("IN_PROGRESS", null, null, null, null, null, false));
+	}
+
 	/** The ULR register: one row per machine on a request. */
 	@GetMapping("/items")
 	public Map<String, Object> items(@RequestParam(required = false) String status,

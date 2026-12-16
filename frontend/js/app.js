@@ -1,6 +1,6 @@
-import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser, loadFolders } from './core.js';
+import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser, setPermissions } from './core.js';
 import { closePalette, openPalette } from './palette.js';
-import { loadScanBase } from './qr.js';
+import { setScanBase } from './qr.js';
 import { flyMarkHome, startLoginScene } from './login-scene.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
@@ -21,7 +21,7 @@ import '../css/nav.css';
 import { themeButton, toggleTheme } from './theme-mode.js';
 import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
-import { mayUseVault, passwordsPage } from './vault/index.js';
+import { passwordsPage } from './vault/index.js';
 import { settingsPage } from './settings/index.js';
 import { staffPage } from './staff/index.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
@@ -209,8 +209,10 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   });
   /** What the pages need to know once someone is signed in. */
   async function loadForUser() {
-    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ permissions: {} })), loadFolders()]);
-    vaultAllowed = vault;
+    const mine = await get('/api/settings/me').catch(() => ({ permissions: {} }));
+    vaultAllowed = Boolean(mine.vaultAllowed);
+    setScanBase(mine.publicBaseUrl);
+    setPermissions(mine.permissions);
     // A module shows when the role may view it.
     myModules = new Set(Object.entries(mine.permissions || {}).filter(([, actions]) => actions.includes('VIEW')).map(([key]) => key));
   }
