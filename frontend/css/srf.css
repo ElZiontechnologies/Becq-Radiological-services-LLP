@@ -1,5 +1,9 @@
 /* Service Request. Lists and forms use the shared styles (crm.css); only the machine table and the capability grid are its own. */
 .srf-eq input { width: 100%; min-width: 120px; }
+/* The tick that says whether a machine is on this SRF; a machine left unticked is dimmed and is not saved. */
+.srf-eq .srf-pick { width: 44px; text-align: center; }
+.srf-eq .srf-pick input { width: auto; min-width: 0; }
+.srf-eq tr.srf-off td:not(.srf-pick) { opacity: .45; }
 .srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .srf-cap > div { display: grid; gap: 6px; align-content: start; }
 .crm-form .wide { grid-column: 1 / -1; min-width: 0; }
@@ -10,3 +14,8 @@
 /* An SRF number reads as a link wherever it is listed, the dashboard included. */
 #view .srf-no, .dash .rq-title b.srf-no { flex: none; color: #2563eb; }
 html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b.srf-no { color: #60a5fa; }
+
+/* The saved SRF's buttons, warnings and the client's reply, in the studio's side column. */
+.srf-side { display: grid; gap: 14px; }
+.srf-side:empty { display: none; }
+.srf-actions { display: flex; flex-wrap: wrap; gap: 8px; }

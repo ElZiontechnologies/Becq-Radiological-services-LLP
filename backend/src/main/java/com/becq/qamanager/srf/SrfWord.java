@@ -36,6 +36,10 @@ final class SrfWord {
 
 	private static final String W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 	private static final String BODY = "word/document.xml";
+	/** The least height of a machine's row: one or two lines of the form's 10 pt text. */
+	private static final int MACHINE_ROW = 440;
+	/** The least height of the name and address row: three lines of 12 pt. */
+	private static final int NAME_ROW = 900;
 	/** The form's capability rows, left then right. */
 	private static final String[][] CAPABILITIES = { { "AERB_APPROVAL", "COMPETENT_PERSON" },
 			{ "QA_DXE", "SUITABLE_EQUIPMENT" }, { "NABL_SCOPE", "ONSITE_TESTING" } };
@@ -79,6 +83,9 @@ final class SrfWord {
 		set(cell(head.get(2), 0), text(srf.get("requesterName")) + "\n" + text(srf.get("requesterAddress")));
 		set(cell(head.get(2), 1), text(srf.get("siteName")) + "\n" + text(srf.get("siteAddress")));
 
+		// The form leaves room for a long address; the row only needs the lines the address really takes.
+		setRowHeight(head.get(2), NAME_ROW);
+
 		// One copy of the form's equipment row per machine.
 		Element blank = children(tables.get(1), "tr").get(1);
 		for (Map<String, Object> machine : (List<Map<String, Object>>) srf.get("equipment")) {
@@ -87,6 +94,9 @@ final class SrfWord {
 			for (String key : List.of("type", "make", "model", "serialNo", "qaFrequency", "remarks")) {
 				set(cell(row, column++), text(machine.get(key)));
 			}
+			// The form's blank row is tall; a machine only needs the height of its text, so many fit on the page.
+			setRowHeight(row, MACHINE_ROW);
+			keepWhole(row);
 			tables.get(1).insertBefore(row, blank);
 		}
 		tables.get(1).removeChild(blank);
@@ -96,6 +106,11 @@ final class SrfWord {
 		labelled(cell(statements, 1), "Decision Rule:", text(srf.get("decisionRule")));
 
 		List<Element> evaluation = children(tables.get(3), "tr");
+		// Tighter rows leave room for more machines above the capability block, which then stays on the first page.
+		int[] evaluationHeights = { 340, 340, 600, 600, 600, 600 };
+		for (int i = 0; i < evaluation.size() && i < evaluationHeights.length; i++) {
+			setRowHeight(evaluation.get(i), evaluationHeights[i]);
+		}
 		for (int i = 0; i < CAPABILITIES.length; i++) {
 			for (int side = 0; side < 2; side++) {
 				Map<String, Object> item = null;
@@ -110,11 +125,110 @@ final class SrfWord {
 			}
 		}
 
+		// The capability block and the customer's instruction box move to the next page together, never cut in two.
+		List<Element> evaluationRows = new ArrayList<>(evaluation);
+		List<Element> instructionRows = children(tables.get(4), "tr");
+		for (Element row : evaluationRows) {
+			keepWhole(row);
+			keepWithNext(row);
+		}
+		keepWhole(instructionRows.get(0));
+		keepWithNext(instructionRows.get(0));
+		keepWhole(instructionRows.get(1));
+		for (Element row : children(tables.get(0), "tr")) {
+			keepWhole(row);
+		}
+
+		shrinkClosingParagraph(body);
+
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		TransformerFactory transformers = TransformerFactory.newInstance();
 		transformers.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
 		transformers.newTransformer().transform(new DOMSource(document), new StreamResult(out));
 		return out.toByteArray();
+	}
+
+	/**
+	 * Word needs a paragraph after the last table. At the form's 12 pt it can fall onto a page of its own when the
+	 * form is nearly full, so it is made as small as the paragraphs between the tables.
+	 */
+	private static void shrinkClosingParagraph(Element body) {
+		List<Element> paragraphs = children(body, "p");
+		Element last = paragraphs.get(paragraphs.size() - 1);
+		Element properties = children(last, "pPr").stream().findFirst().orElse(null);
+		if (properties == null) {
+			return;
+		}
+		Element spacing = last.getOwnerDocument().createElementNS(W, "w:spacing");
+		spacing.setAttributeNS(W, "w:after", "0");
+		spacing.setAttributeNS(W, "w:line", "120");
+		spacing.setAttributeNS(W, "w:lineRule", "auto");
+		Element mark = children(properties, "rPr").stream().findFirst().orElse(null);
+		properties.insertBefore(spacing, mark);
+		if (mark != null) {
+			for (String size : List.of("sz", "szCs")) {
+				for (Element found : children(mark, size)) {
+					found.setAttributeNS(W, "w:val", "4");
+				}
+			}
+		}
+	}
+
+	/** A row that is never split by a page break. */
+	private static void keepWhole(Element row) {
+		Element properties = rowProperties(row);
+		if (children(properties, "cantSplit").isEmpty()) {
+			Element split = row.getOwnerDocument().createElementNS(W, "w:cantSplit");
+			Element height = children(properties, "trHeight").stream().findFirst().orElse(null);
+			if (height != null) {
+				properties.insertBefore(split, height);
+			}
+			else {
+				properties.appendChild(split);
+			}
+		}
+	}
+
+	/** The row's height is at least this many twentieths of a point, however tall the form made it. */
+	private static void setRowHeight(Element row, int twips) {
+		Element properties = rowProperties(row);
+		for (Element old : children(properties, "trHeight")) {
+			properties.removeChild(old);
+		}
+		Element height = row.getOwnerDocument().createElementNS(W, "w:trHeight");
+		height.setAttributeNS(W, "w:val", Integer.toString(twips));
+		properties.appendChild(height);
+	}
+
+	/** Every paragraph of the row stays on the page of the one after it. */
+	private static void keepWithNext(Element row) {
+		for (Element cell : children(row, "tc")) {
+			for (Element paragraph : children(cell, "p")) {
+				Element properties = children(paragraph, "pPr").stream().findFirst().orElse(null);
+				if (properties == null) {
+					properties = paragraph.getOwnerDocument().createElementNS(W, "w:pPr");
+					paragraph.insertBefore(properties, paragraph.getFirstChild());
+				}
+				if (!children(properties, "keepNext").isEmpty()) {
+					continue;
+				}
+				Element keep = paragraph.getOwnerDocument().createElementNS(W, "w:keepNext");
+				// Word reads paragraph properties in a fixed order: the style comes first, then keepNext.
+				Element style = children(properties, "pStyle").stream().findFirst().orElse(null);
+				properties.insertBefore(keep, style == null ? properties.getFirstChild() : style.getNextSibling());
+			}
+		}
+	}
+
+	private static Element rowProperties(Element row) {
+		Element properties = children(row, "trPr").stream().findFirst().orElse(null);
+		if (properties == null) {
+			properties = row.getOwnerDocument().createElementNS(W, "w:trPr");
+			// Row properties come after the table-level exceptions and before the first cell.
+			Element first = children(row, "tc").get(0);
+			row.insertBefore(properties, first);
+		}
+		return properties;
 	}
 
 	/** Replaces what a cell says, one paragraph per line, in the form's own font and alignment. */

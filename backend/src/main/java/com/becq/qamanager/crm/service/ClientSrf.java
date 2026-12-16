@@ -29,6 +29,25 @@ public class ClientSrf {
 		return current != null ? current : save(clientId, freeNumber(date));
 	}
 
+	/** The SRF this client has, or the one it would be given on its first request, without giving it. */
+	public String preview(long clientId, LocalDate date) {
+		String given = jdbc.sql("SELECT srf_no FROM client WHERE id = :id")
+			.param("id", clientId)
+			.query(String.class)
+			.optional()
+			.orElse(null);
+		if (given != null) {
+			return given;
+		}
+		for (int skip = 0; skip < 1000; skip++) {
+			String number = numbers.peek("REQUEST", date, skip);
+			if (!heldByOther(-1, number)) {
+				return number;
+			}
+		}
+		throw new IllegalStateException("No free SRF number");
+	}
+
 	/**
 	 * The client's SRF for a row imported from a sheet: the one it already has, else the sheet's own number (when
 	 * no other hospital holds it), else the next one from the series.

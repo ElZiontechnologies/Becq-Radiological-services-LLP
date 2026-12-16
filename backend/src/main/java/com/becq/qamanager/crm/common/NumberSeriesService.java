@@ -35,6 +35,15 @@ public class NumberSeriesService {
 		return format(row.prefix(), row.nextNumber(), row.digits(), date);
 	}
 
+	/** The number {@link #next} would give, {@code skip} places further on, without using it up. */
+	public String peek(String series, LocalDate date, int skip) {
+		Series row = jdbc.sql("SELECT prefix, next_number, digits FROM number_series WHERE series = :series")
+			.param("series", series)
+			.query((rs, n) -> new Series(rs.getString("prefix"), rs.getLong("next_number"), rs.getInt("digits")))
+			.single();
+		return format(row.prefix(), row.nextNumber() + skip, row.digits(), date);
+	}
+
 	static String format(String prefix, long number, int digits, LocalDate date) {
 		String year = String.format("%02d", date.getYear() % 100);
 		return prefix.replace("{YY}", year) + String.format("%0" + digits + "d", number);
