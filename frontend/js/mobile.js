@@ -103,27 +103,40 @@ function edgeNav() {
   const hide = () => {
     if (!open) return;
     open = false;
+    clearTimeout(idle);
     root.classList.remove('open');
     handle.setAttribute('aria-expanded', 'false');
   };
   const goFocus = () => { const it = items[focus]; hide(); if (it && it.href !== location.hash) location.hash = it.href; };
 
-  handle.addEventListener('click', () => (open ? hide() : show()));
-  $('.m-edge-scrim', root).addEventListener('click', hide);
+  // The panel is there only while it is being touched or scrolled: once the finger is off and the list is still for a
+  // moment, it slides back into the edge.
+  let idle = 0, holding = false, lastTouch = 0;
+  const rest = (ms = 1000) => { clearTimeout(idle); idle = setTimeout(() => { if (!holding) hide(); }, ms); };
+  list.addEventListener('scroll', () => { if (open && !holding) rest(); }, { passive: true });
+
+  handle.addEventListener('click', () => { if (Date.now() - lastTouch < 700) return; if (open) hide(); else { show(); rest(1600); } });
+  // The click a browser sends after a tap on the handle lands on the scrim (the handle steps aside as the panel opens).
+  $('.m-edge-scrim', root).addEventListener('click', () => { if (Date.now() - lastTouch > 450) hide(); });
   label.addEventListener('click', goFocus);
   list.addEventListener('click', (e) => { if (e.target.closest('a')) hide(); });
   addEventListener('hashchange', hide);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   addEventListener('resize', () => { if (open) shape(); });
 
-  // A swipe in from the left edge opens it; still holding, the finger runs through the icons; letting go opens one.
+  // Touching the handle brings it out at once; a swipe in from the edge does too. Still holding, the finger runs through
+  // the icons; letting go after a slide opens the one in the middle, letting go without one just lets it slide away.
   let start = null;
   addEventListener('touchstart', (e) => {
     if (!SMALL.matches || e.touches.length !== 1 || $('#nav').classList.contains('open') || document.documentElement.classList.contains('scan-only')) return;
+    lastTouch = Date.now();
     const t = e.touches[0];
+    if (open && (panel.contains(e.target) || label.contains(e.target))) { holding = true; clearTimeout(idle); return; }
     const onHandle = handle.contains(e.target);
-    if (open || (!onHandle && t.clientX > 22)) return;
+    if (!onHandle && t.clientX > 22) return;
     start = { x: t.clientX, y: t.clientY, top: 0, scrub: false, opened: false };
+    if (onHandle) { show(); start.opened = true; start.top = list.scrollTop; }
+    holding = true; clearTimeout(idle);
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!start) return;
@@ -136,11 +149,16 @@ function edgeNav() {
       if (e.cancelable) e.preventDefault();
     }
   }, { passive: false });
-  addEventListener('touchend', () => {
-    if (!start) return;
-    if (start.opened && start.scrub) goFocus();
-    start = null;
-  }, { passive: true });
+  const release = () => {
+    if (!holding) return;
+    holding = false;
+    lastTouch = Date.now();
+    const s = start; start = null;
+    if (s && s.opened && s.scrub) { goFocus(); return; }
+    if (open) rest();
+  };
+  addEventListener('touchend', release, { passive: true });
+  addEventListener('touchcancel', release, { passive: true });
 }
 /* ---------- Scrolling: the app bar's shadow once the page moves; a back-to-top button ---------- */
 function scrolling(view) {
