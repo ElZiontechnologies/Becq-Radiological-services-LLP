@@ -94,6 +94,12 @@ public class SrfService {
 		return result;
 	}
 
+	/** The number a hospital's SRF carries, or will be given when it is saved. */
+	public Map<String, Object> numberFor(long clientId, SessionUser user) {
+		require(user, EDIT);
+		return Map.of("srfNo", clientSrf.preview(clientId, today.date()));
+	}
+
 	public Map<String, Object> get(long id, SessionUser user) {
 		require(user, READ);
 		Map<String, Object> srf = jdbc.sql("""

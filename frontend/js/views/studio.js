@@ -19,6 +19,9 @@ window.addEventListener('beforeunload', (e) => {
   if (unsaved()) e.preventDefault();
 });
 
+/** A page that saves in its own way says so, so leaving it afterwards does not ask about unsaved changes. */
+export const markSaved = (form) => { if (guard && guard.form === form) guard = null; };
+
 /** The form's HTML: the sections with Save and Cancel. */
 export const studioForm = (sections, save, back) => `<form class="form crm-form" novalidate>${sections}<div class="form-actions"><button class="btn pri">${esc(save)}</button><a class="btn" href="${esc(back)}">Cancel</a></div></form>`;
 
@@ -80,7 +83,10 @@ export function studio(box, { eyebrow, title, back, preview, side = null }) {
   form.replaceChildren(top, nav, main, aside);
 
   const buttons = $$('[data-go]', nav);
+  let pinned = 0;
   buttons.forEach((b, i) => b.addEventListener('click', () => {
+    pinned = Date.now() + 900;
+    mark(i);
     sections[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
     const first = $('input:not([disabled]), select, textarea', sections[i]);
     if (first) first.focus({ preventScroll: true });
@@ -95,6 +101,23 @@ export function studio(box, { eyebrow, title, back, preview, side = null }) {
     const at = sections.findIndex((s) => s.contains(e.target));
     if (at >= 0) mark(at);
   });
+  // The list follows the scrolling: the section being read is the last one whose top has risen past a line that moves
+  // down the page as it is scrolled, from just under the header at the top to the bottom edge at the end, so even a
+  // short last section is reached. A click on the list picks its section itself, so the scrolling that the click causes
+  // does not change it.
+  let frame = 0;
+  const follow = () => {
+    frame = 0;
+    if (Date.now() < pinned) return;
+    const area = box.getBoundingClientRect();
+    const room = box.scrollHeight - box.clientHeight;
+    const progress = room > 0 ? Math.min(1, box.scrollTop / room) : 1;
+    const line = area.top + 140 + (area.height - 140) * progress;
+    let at = 0;
+    sections.forEach((s, i) => { if (s.getBoundingClientRect().top <= line) at = i; });
+    mark(at);
+  };
+  box.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(follow); }, { passive: true });
 
   const card = $('.st-card', aside);
   const refresh = () => {
