@@ -14,6 +14,7 @@ import { markListPage, tidyTables } from './list-fx.js';
 import { dateFields } from './datefield.js';
 import { inputRules } from './input-rules.js';
 import { selectPop } from './select-pop.js';
+import { mobileLayer } from './mobile.js';
 import { comboLists } from './combo.js';
 import { alignTables } from './table-align.js';
 import { scrubber } from './scrubber.js';
@@ -201,6 +202,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   comboLists();
   alignTables();
   spotlightFilters($('#view'));
+  mobileLayer();
 
   /* ---------- Auth ---------- */
   const setMe = (u) => { ME = u; setUser(u); };
