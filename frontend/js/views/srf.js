@@ -20,7 +20,28 @@ const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with 
 const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '5 Years'];
 const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Model'], ['serialNo', 'Serial no.'], ['qaFrequency', 'QA frequency'], ['remarks', 'Any other remarks']];
 
-const pdfLink = (id, label) => `<a class="btn sm" href="/api/srf/${Number(id)}/pdf" target="_blank" rel="noopener">${label}</a>`;
+const SVG = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
+
+/* What can be done with a saved SRF, as one card in the side column: the mail to the client on top (it is the only way
+   the SRF goes out), the PDF and Word copies as two file tiles, and Cancel / Delete as a quiet line at the foot. */
+const dispatchCard = (id, srf) => {
+  const n = Number(id);
+  const resend = srf.status !== 'DRAFT';
+  const mail = srf.canSend ? `<button type="button" class="srf-mail" data-send>
+      <span class="srf-env" aria-hidden="true">${SVG('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path class="srf-flap" d="m3.5 6.5 8.5 6 8.5-6"/>')}
+        <span class="srf-plane">${SVG('<path d="M21 3 10 14"/><path d="m21 3-6.5 18-3.5-7-7-3.5Z"/>')}</span></span>
+      <span class="srf-mail-t"><b>${resend ? 'Mail it again' : 'Mail to client'}</b><small data-mail-to>${esc(srf.emails || 'Add the client email first')}</small></span>
+      <span class="srf-go" aria-hidden="true">${SVG('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>')}</span></button>` : '';
+  const docs = srf.status === 'DRAFT' ? `<div class="srf-docs">
+      <a class="srf-doc pdf" href="/api/srf/${n}/pdf" target="_blank" rel="noopener"><span class="srf-ext">PDF</span><span><b>Preview</b><small>New tab</small></span></a>
+      <a class="srf-doc word" href="/api/srf/${n}/word"><span class="srf-ext">DOC</span><span><b>Word copy</b><small>Download</small></span></a></div>` : '';
+  const quiet = [
+    srf.canCancel ? `<button type="button" class="srf-quiet" data-cancel-srf>${SVG('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>')}Cancel this SRF</button>` : '',
+    srf.canDelete ? `<button type="button" class="srf-quiet" data-delete-srf>${SVG('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/>')}Delete SRF</button>` : ''
+  ].filter(Boolean).join('');
+  if (!mail && !docs && !quiet) return '';
+  return `<div class="srf-actions srf-dock">${mail}${docs}${quiet ? `<div class="srf-quiet-row">${quiet}</div>` : ''}</div>`;
+};
 
 export function srfPage(box, { params, query: q }) {
   const [page] = params;
@@ -176,8 +197,8 @@ async function formPage(box, id, presetClient = null, presetMachines = null) {
     ${field(key + 'Address', 'Address', textarea(key + 'Address', srf[key + 'Address'] || '', 'rows="3" maxlength="600"'), { required: true, wide: true })}</fieldset>`;
 
   // What can be done with the saved SRF, the warnings and the client's reply sit in the studio's side column.
-  const actions = id ? (srf.status === 'DRAFT' ? pdfLink(id, 'Preview PDF') + ` <a class="btn sm" href="/api/srf/${Number(id)}/word">Download Word</a>` : '') + (srf.canSend ? ' <button type="button" class="btn sm pri" data-send>Send to client</button>' : '') + (srf.canCancel ? ' <button type="button" class="btn sm danger" data-cancel-srf>Cancel SRF</button>' : '') + (srf.canDelete ? ' <button type="button" class="btn sm danger" data-delete-srf>Delete SRF</button>' : '') : '';
-  box.innerHTML = `<div class="srf-side" data-srf-side>${actions.trim() ? `<div class="srf-actions">${actions}</div>` : ''}` +
+  const actions = id ? dispatchCard(id, srf) : '';
+  box.innerHTML = `<div class="srf-side" data-srf-side>${actions}` +
     (editable ? '' : warning(srf.status === 'CANCELLED' ? 'This SRF is cancelled.' : 'This SRF can only be viewed.')) +
     (editable && id && srf.status !== 'DRAFT' ? warning('This SRF has been sent. If you change and save it, send it to the client again.') : '') +
     repliesCard(id, srf) + '</div>' +
@@ -268,6 +289,10 @@ async function formPage(box, id, presetClient = null, presetMachines = null) {
   }
 
   const send = $('[data-send]', box);
+  // The mail button names who it goes to, as the email field is typed.
+  const mailTo = $('[data-mail-to]', box);
+  const emails = $('[name="emails"]', box);
+  if (mailTo && emails) emails.addEventListener('input', () => { mailTo.textContent = emails.value.trim() || 'Add the client email first'; });
   if (send) send.addEventListener('click', () => {
     if (dirty) { toast('Save your changes first; the mail carries the saved SRF', 'bad'); return; }
     busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id))));
