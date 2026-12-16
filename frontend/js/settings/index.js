@@ -9,6 +9,7 @@ import '../../css/settings.css';
 import { drawAccess, drawAuthenticator } from '../vault/settings.js';
 import { messagingSettings } from '../reminders/index.js';
 import { previewLines, ring } from '../views/studio.js';
+import { rowActions, wireRowActions } from '../views/datatable.js';
 
 const TABS = [['company', 'Company profile'], ['users', 'Users'], ['roles', 'Roles'],
   ['report', 'Report settings & ULR'], ['messaging', 'Messaging'], ['audit', 'Audit log'], ['security', 'Security']];
@@ -190,15 +191,19 @@ async function users(host, me) {
         <td>${esc(u.username)}</td><td>${esc(u.roleName)}</td>
         <td class="set-when">${esc(shortAgo(u.lastLoginAt))}</td>
         <td class="set-center"><span class="set-status">${statusSwitch(u, me)}${u.active && u.locked ? badge('Locked', 'amber') : ''}</span></td>
-        <td class="set-center nw"><button type="button" class="set-icon" data-edit="${u.id}" title="Edit" aria-label="Edit ${esc(u.name)}">${icon('edit')}</button><button type="button" class="set-icon" data-pass="${u.id}" title="Reset password" aria-label="Reset the password of ${esc(u.name)}">${icon('shield')}</button></td></tr>`))
+        <td class="act-cell">${rowActions(u.name, u.id, [{ icon: 'edit', label: 'Edit user', act: 'edit' }, { icon: 'login', label: 'Reset password', act: 'pass' }])}</td></tr>`))
       : empty('No users found.')) + '</div>' + pager({ total: rows.length, page: state.page, pageSize: state.size }, { count: true });
     $$('[data-sort]', host).forEach((b) => b.addEventListener('click', () => {
       state.dir = state.sort === b.dataset.sort ? -state.dir : 1;
       state.sort = b.dataset.sort;
       draw();
     }));
-    $$('[data-edit]', host).forEach((b) => b.addEventListener('click', () => userDialog(list.find((u) => String(u.id) === b.dataset.edit), opts, reload)));
-    $$('[data-pass]', host).forEach((b) => b.addEventListener('click', () => passwordDialog(list.find((u) => String(u.id) === b.dataset.pass))));
+    // The "⋯" in each row springs out Edit user and Reset password, as in the other lists.
+    wireRowActions($('[data-list]', host), () => {}, (act, id) => {
+      const u = list.find((x) => x.id === id);
+      if (act === 'edit') userDialog(u, opts, reload);
+      if (act === 'pass') passwordDialog(u);
+    });
     $$('[data-active]', host).forEach((box) => box.addEventListener('change', async () => {
       const u = list.find((x) => String(x.id) === box.dataset.active);
       box.disabled = true;
