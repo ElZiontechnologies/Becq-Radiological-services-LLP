@@ -133,8 +133,7 @@ public class QaReportService {
 	}
 
 	/**
-	 * Starts a draft for a machine ({@code equipmentId}) on the visit booked for it, by the engineer that visit is
-	 * assigned to. The report is tied to that machine and visit for good: its type comes from the machine, its front
+	 * Starts a draft for a machine ({@code equipmentId}) on the visit booked for it, by any tester. The report is tied to that machine and visit for good: its type comes from the machine, its front
 	 * page is filled from the register and the visit, and its client, serial no., request and engineer cannot be
 	 * changed.
 	 */
@@ -142,7 +141,7 @@ public class QaReportService {
 	public ReportView create(SessionUser user, Modality modality, Long equipmentId) {
 		requireTester(user);
 		if (equipmentId == null) {
-			throw new ReportExceptions.BadRequest("Choose the machine to test from your visits");
+			throw new ReportExceptions.BadRequest("Choose the machine to test from the booked visits");
 		}
 		ReportMachine.Machine machine = machines.find(equipmentId)
 			.orElseThrow(() -> new ReportExceptions.BadRequest("That machine is not in the Equipment Register"));
@@ -157,9 +156,6 @@ public class QaReportService {
 		}
 		VisitLink.Visit visit = visits.forMachine(equipmentId)
 			.orElseThrow(() -> new ReportExceptions.BadRequest("No visit is booked for this machine's QA test"));
-		if (visit.engineerId() == null || visit.engineerId() != user.id()) {
-			throw new ReportExceptions.Forbidden("Only the engineer assigned to this visit can test this machine");
-		}
 		modality = machine.modality();
 		ReportDetails details = withVisit(machine.details(), visit);
 		JsonNode readings = evaluator.defaults(modality);
@@ -171,11 +167,11 @@ public class QaReportService {
 		return get(user, id);
 	}
 
-	/** The machines of a type the signed-in engineer is to test on their visits, to start a test from. */
+	/** The machines of a type that are waiting on a booked visit, to start a test from. */
 	@Transactional(readOnly = true)
 	public List<VisitLink.Assigned> assignedVisits(SessionUser user, Modality modality) {
 		requireTester(user);
-		return visits.assignedTo(user.id(), modality);
+		return visits.waiting(modality);
 	}
 
 	/** Header of a machine and its latest issued reports (at most {@code limit}), for its QR code. */
@@ -210,7 +206,7 @@ public class QaReportService {
 		ReportRecord report = visible(user, id);
 		if (!ReportAccess.canWithdraw(user, report)) {
 			throw ReportStatus.EDITABLE.contains(report.status())
-					? new ReportExceptions.Forbidden("Only the engineer assigned to this test's visit or a reviewer can withdraw it")
+					? new ReportExceptions.Forbidden("Only who started this report, the visit's engineer or a reviewer can withdraw it")
 					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be withdrawn");
 		}
 		reports.withdraw(id, reason.trim(), user.name());
@@ -228,7 +224,7 @@ public class QaReportService {
 		}
 		if (!ReportAccess.canSubmit(user, report)) {
 			throw new ReportExceptions.Forbidden(report.visitId() != null
-					? "Only the engineer assigned to this visit can submit this test"
+					? "The visit of this test was cancelled in the Scheduler"
 					: report.isAmendment() ? "Only an administrator or technical manager can submit an amendment"
 							: "This test was not started from a visit. Start the test again from the machine's visit");
 		}
@@ -408,7 +404,7 @@ public class QaReportService {
 		if (!ReportAccess.canEdit(user, report)) {
 			throw ReportStatus.EDITABLE.contains(report.status())
 					? new ReportExceptions.Forbidden(report.visitCancelled() ? "The visit of this test was cancelled in the Scheduler"
-							: report.visitId() != null ? "Only the engineer assigned to this test's visit can change it"
+							: report.visitId() != null ? "Your role can't change this test"
 									: "Only the engineer who created this report or a reviewer can change it")
 					: new ReportExceptions.Conflict("This report is " + report.status().name().toLowerCase() + " and can no longer be changed");
 		}

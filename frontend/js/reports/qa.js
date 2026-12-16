@@ -100,6 +100,6 @@ async function newTest(button, key) {
   const label = (v) => `<b>${esc(v.clientName)}</b>${v.clientCity ? ' · ' + esc(v.clientCity) : ''}
     <div class="xs muted">${esc([[v.make, v.model].filter(Boolean).join(' '), v.serialNo, v.room].filter(Boolean).join(' · '))}</div>
     <div class="xs muted">${esc(v.requestNo || '')} · ${fmtDate(v.visitDate)}</div>`;
-  const visit = await pickDialog('Choose the machine to test', r.data, label, 'No visit is assigned to you for this test type.');
+  const visit = await pickDialog('Choose the machine to test', r.data, label, 'No visit is booked for this test type.');
   if (visit) location.hash = '#qa-reports/new?equipment=' + visit.equipmentId;
 }
