@@ -1,6 +1,7 @@
-/* Phone and tablet only (up to 900px wide): the app bar, the bottom tab bar, the drawer's gestures, folding filters
-   and a back-to-top button. Nothing here runs or shows on a laptop or desktop: every piece checks the width, and
-   css/mobile.css draws them only inside its media queries. No page's own code or data is touched: the tab bar is
+/* Phone and tablet only (up to 900px wide): the app bar, the edge navigation (a small handle on the left edge that
+   opens a curved panel of module icons), the drawer's gestures, folding filters and a back-to-top button. Nothing here
+   runs or shows on a laptop or desktop: every piece checks the width, and css/mobile.css draws them only inside its
+   media queries. No page's own code or data is touched: the edge panel is
    built from the sidebar's links (so a user sees only the modules their role may open), and the filter fold only
    hides and shows the page's own controls. */
 import '../css/mobile.css';
@@ -9,10 +10,6 @@ const PHONE = matchMedia('(max-width: 640px)');
 const SMALL = matchMedia('(max-width: 900px)');
 const $ = (s, r = document) => r.querySelector(s);
 
-/** The four modules on the bar, in this order of preference; More opens the drawer for the rest. */
-const PREFERRED = ['dashboard', 'client-dashboard', 'equipment-register', 'qa', 'srf', 'service', 'scheduler', 'accounts'];
-const SHORT = { dashboard: 'Home', 'client-dashboard': 'Clients', 'equipment-register': 'Equipment', qa: 'QA', srf: 'Requests', service: 'ULR', scheduler: 'Schedule', accounts: 'Accounts' };
-const MORE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>';
 const UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
 const FILTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
 
@@ -43,40 +40,112 @@ function appBar(view) {
   sync();
 }
 
-/* ---------- Bottom tab bar (phones) ---------- */
-function tabBar() {
-  const bar = document.createElement('nav');
-  bar.className = 'm-tabs';
-  bar.setAttribute('aria-label', 'Quick links');
-  ($('#app') || document.body).append(bar);
-  const draw = () => {
-    const links = [...document.querySelectorAll('#nav a[href^="#"]')];
-    const byKey = new Map(links.map((a) => [a.getAttribute('href').slice(1).split('/')[0], a]));
-    const keys = PREFERRED.filter((k) => byKey.has(k)).slice(0, 4);
-    const current = location.hash.slice(1).split(/[/?]/)[0] || 'dashboard';
-    const onMore = !keys.includes(current);
-    bar.innerHTML = keys.map((k) => {
-      const a = byKey.get(k);
-      const svg = a.querySelector('svg')?.outerHTML || '';
-      const count = a.querySelector('.nav-count') ? `<i class="m-dot">${a.querySelector('.nav-count').textContent}</i>` : '';
-      return `<a href="#${k}" class="${k === current ? 'on' : ''}" ${k === current ? 'aria-current="page"' : ''}><span class="m-ic">${svg}${count}</span><span>${SHORT[k]}</span></a>`;
-    }).join('') + `<button type="button" class="${onMore ? 'on' : ''}" data-more aria-label="More modules"><span class="m-ic">${MORE}</span><span>More</span></button>`;
-    $('[data-more]', bar).addEventListener('click', openMenu);
-    // The green pill slides to the active tab.
-    const on = $('.on', bar);
-    if (on) { bar.style.setProperty('--x', `${on.offsetLeft + on.offsetWidth / 2}px`); bar.classList.add('m-ready'); }
-  };
-  // The drawer's rows get their place in line, so they can slide in one after another.
-  const stagger = () => [...$('#nav').children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 24)));
-  new MutationObserver(() => { draw(); stagger(); }).observe($('#nav'), { childList: true });
-  stagger();
-  addEventListener('hashchange', draw);
-  draw();
-  return bar;
-}
+/* ---------- Edge navigation (phones and tablets): a slim handle on the left edge; a touch or a swipe from the edge
+   bulges a curved panel out of the side with every module as a coloured icon. Sliding the finger up and down runs
+   through them like a wheel, the one in the middle grows and shows its name, and letting go there opens it. ---------- */
+const COLOURS = ['#22c55e', '#8b5cf6', '#d946ef', '#06b6d4', '#f59e0b', '#3b82f6', '#f43f5e', '#14b8a6', '#f97316', '#6366f1', '#ec4899', '#10b981', '#0ea5e9', '#a855f7', '#eab308', '#94a3b8'];
+const escText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/* ---------- Scrolling: the tab bar steps aside going down, back going up; a back-to-top button ---------- */
-function scrolling(view, bar) {
+function edgeNav() {
+  const root = document.createElement('div');
+  root.className = 'm-edge';
+  root.innerHTML = `<button type="button" class="m-edge-handle" aria-label="Quick navigation" aria-expanded="false"><i></i></button>
+    <div class="m-edge-scrim"></div>
+    <div class="m-edge-panel" role="dialog" aria-label="Quick navigation"><div class="m-edge-list" role="listbox"></div></div>
+    <button type="button" class="m-edge-label" tabindex="-1"></button>`;
+  ($('#app') || document.body).append(root);
+  const handle = $('.m-edge-handle', root), panel = $('.m-edge-panel', root), list = $('.m-edge-list', root), label = $('.m-edge-label', root);
+  let items = [], focus = 0, open = false, queued = false;
+
+  const shape = () => {
+    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
+    const w = panel.offsetWidth, h = panel.offsetHeight, c = 74;
+    panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
+  };
+  const build = () => {
+    const links = [...document.querySelectorAll('#nav a[href^="#"]')];
+    items = links.map((a, i) => ({ href: a.getAttribute('href'), name: (a.querySelector('.lbl') || a).textContent.trim(), svg: a.querySelector('svg')?.outerHTML || '', on: a.classList.contains('on'), colour: COLOURS[i % COLOURS.length] }));
+    list.innerHTML = items.map((it, i) => `<a href="${escText(it.href)}" role="option" data-i="${i}" aria-label="${escText(it.name)}"${it.on ? ' aria-selected="true"' : ''}>${it.svg}</a>`).join('');
+    [...list.children].forEach((a, i) => { a.style.setProperty('--c', items[i].colour); a.style.setProperty('--n', i); });
+  };
+  // The icon nearest the middle line is the one in focus; the others shrink and fade with distance, like a wheel.
+  const wheel = () => {
+    queued = false;
+    const mid = list.scrollTop + list.clientHeight / 2;
+    let best = 0, bestD = Infinity;
+    [...list.children].forEach((a, i) => {
+      const d = Math.abs(a.offsetTop + a.offsetHeight / 2 - mid);
+      if (d < bestD) { bestD = d; best = i; }
+      a.style.setProperty('--s', Math.max(0.62, 1.28 - d / 110).toFixed(3));
+      a.style.setProperty('--o', Math.max(0.22, 1 - d / 190).toFixed(3));
+    });
+    if (best !== focus || !label.textContent) {
+      focus = best;
+      [...list.children].forEach((a, i) => a.classList.toggle('m-focus', i === best));
+      label.textContent = items[best]?.name || '';
+      label.style.setProperty('--c', items[best]?.colour || '#22c55e');
+      label.classList.remove('m-pop'); void label.offsetWidth; label.classList.add('m-pop');
+    }
+  };
+  list.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(wheel); } }, { passive: true });
+
+  const show = () => {
+    if (open) return;
+    open = true;
+    build();
+    root.classList.add('open');
+    handle.setAttribute('aria-expanded', 'true');
+    shape();
+    const at = Math.max(0, items.findIndex((it) => it.on));
+    const a = list.children[at];
+    if (a) list.scrollTop = a.offsetTop - (list.clientHeight - a.offsetHeight) / 2;
+    label.textContent = '';
+    wheel();
+  };
+  const hide = () => {
+    if (!open) return;
+    open = false;
+    root.classList.remove('open');
+    handle.setAttribute('aria-expanded', 'false');
+  };
+  const goFocus = () => { const it = items[focus]; hide(); if (it && it.href !== location.hash) location.hash = it.href; };
+
+  handle.addEventListener('click', () => (open ? hide() : show()));
+  $('.m-edge-scrim', root).addEventListener('click', hide);
+  label.addEventListener('click', goFocus);
+  list.addEventListener('click', (e) => { if (e.target.closest('a')) hide(); });
+  addEventListener('hashchange', hide);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  addEventListener('resize', () => { if (open) shape(); });
+
+  // A swipe in from the left edge opens it; still holding, the finger runs through the icons; letting go opens one.
+  let start = null;
+  addEventListener('touchstart', (e) => {
+    if (!SMALL.matches || e.touches.length !== 1 || $('#nav').classList.contains('open') || document.documentElement.classList.contains('scan-only')) return;
+    const t = e.touches[0];
+    const onHandle = handle.contains(e.target);
+    if (open || (!onHandle && t.clientX > 22)) return;
+    start = { x: t.clientX, y: t.clientY, top: 0, scrub: false, opened: false };
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!start) return;
+    const t = e.touches[0];
+    if (!start.opened && t.clientX - start.x > 18) { show(); start.opened = true; start.y = t.clientY; start.top = list.scrollTop; }
+    if (start.opened) {
+      const dy = t.clientY - start.y;
+      if (Math.abs(dy) > 8) start.scrub = true;
+      list.scrollTop = start.top + dy * 1.6;
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+  addEventListener('touchend', () => {
+    if (!start) return;
+    if (start.opened && start.scrub) goFocus();
+    start = null;
+  }, { passive: true });
+}
+/* ---------- Scrolling: the app bar's shadow once the page moves; a back-to-top button ---------- */
+function scrolling(view) {
   const up = document.createElement('button');
   up.type = 'button';
   up.className = 'm-up';
@@ -84,14 +153,11 @@ function scrolling(view, bar) {
   up.innerHTML = UP;
   ($('#app') || document.body).append(up);
   up.addEventListener('click', () => view.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-  let last = 0;
   view.addEventListener('scroll', () => {
     const y = view.scrollTop;
-    if (Math.abs(y - last) > 6) { bar.classList.toggle('m-away', y > last && y > 120); last = y; }
     up.classList.toggle('on', y > 700);
     $('.top').classList.toggle('m-scrolled', y > 4);
   }, { passive: true });
-  addEventListener('hashchange', () => { bar.classList.remove('m-away'); last = 0; });
 }
 
 /* ---------- Drawer gestures: swipe in from the left edge to open, swipe left to close ---------- */
@@ -101,14 +167,14 @@ function gestures() {
     if (!SMALL.matches || e.touches.length !== 1) return;
     const t = e.touches[0];
     const open = $('#nav').classList.contains('open');
-    if (!open && t.clientX > 24) return;
+    if (!open) return;
     x0 = t.clientX; y0 = t.clientY; from = open ? 'open' : 'edge';
   }, { passive: true });
   addEventListener('touchend', (e) => {
     if (x0 === null) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - x0, dy = Math.abs(t.clientY - y0);
-    if (dy < 60) { if (from === 'edge' && dx > 60) openMenu(); if (from === 'open' && dx < -60) closeMenu(); }
+    if (dy < 60) { if (from === 'open' && dx < -60) closeMenu(); }
     x0 = null;
   }, { passive: true });
 }
@@ -193,8 +259,12 @@ function cardCells(view) {
   const view = $('#view');
   if (!view) return;
   appBar(view);
-  const bar = tabBar();
-  scrolling(view, bar);
+  // The drawer's rows get their place in line, so they can slide in one after another.
+  const stagger = () => [...$('#nav').children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 24)));
+  new MutationObserver(stagger).observe($('#nav'), { childList: true });
+  stagger();
+  edgeNav();
+  scrolling(view);
   gestures();
   foldFilters(view);
   tabsIntoView(view);
