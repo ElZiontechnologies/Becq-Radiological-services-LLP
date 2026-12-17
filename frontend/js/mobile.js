@@ -77,9 +77,10 @@ function edgeNav() {
   let items = [], focus = 0, open = false, queued = false;
 
   const shape = () => {
-    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 34;
-    panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
+    // The panel's outline: a round cap at each end that wraps the circle sitting there (see .m-edge-orb), so nothing of the
+    // panel shows above the top circle or below the foot one.
+    const w = panel.offsetWidth, h = panel.offsetHeight, r = w / 2;
+    panel.style.setProperty('clip-path', `path('M0 ${r} A${r} ${r} 0 0 1 ${w} ${r} L${w} ${h - r} A${r} ${r} 0 0 1 0 ${h - r} Z')`);
   };
   // The circles: light / dark mode at the top, the signed-in user at the foot (opens the full menu).
   const paintOrbs = () => {
