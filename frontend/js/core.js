@@ -1,5 +1,6 @@
 /* Helpers shared by the app shell and the CRM pages. */
 import { blockOf, pageWindow } from './pages.js';
+import { indianDay } from './dmy.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -151,7 +152,7 @@ export const today = () => dayOf(Date.now());
 /** "2026-11-22" -> "22 Nov 2026". */
 export function fmtDate(iso) {
   if (!iso) return '–';
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const [y, m, d] = indianDay(iso).split('-').map(Number);
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 

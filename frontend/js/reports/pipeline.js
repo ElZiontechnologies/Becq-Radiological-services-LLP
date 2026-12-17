@@ -4,6 +4,7 @@
 // readings entered in its table as the ones to check; clicking its step scrolls there and blinks them in red.
 // An instrument whose calibration had expired on the test date fails the Instruments step the same way.
 import { $, $$ } from './ui.js';
+import { indianDay } from '../dmy.js';
 
 const TICK = '<svg class="pp-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 const CROSS = '<svg class="pp-no" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
@@ -22,7 +23,7 @@ const testState = (t) => {
 
 const expired = (validUntil, testDate) => {
   if (!validUntil) return false;
-  const ref = testDate || new Date().toISOString().slice(0, 10);
+  const ref = testDate || indianDay(new Date().toISOString());
   return new Date(validUntil + 'T00:00:00') < new Date(ref + 'T00:00:00');
 };
 

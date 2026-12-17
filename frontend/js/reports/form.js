@@ -1,5 +1,6 @@
 // QA test entry: details, instruments and readings for each test, with live results and autosave.
 import { api, errorText } from './api.js';
+import { indianDay } from '../dmy.js';
 import { $, $$, esc, resultBadge, statusBadge, badge, toast, confirmDialog, promptDialog, debounce } from './ui.js';
 import { modality } from './modalities.js';
 import { BODIES, cells } from './tests.js';
@@ -224,7 +225,7 @@ const detailsDone = (d) => Boolean(d.customerName && d.serialNo && d.testDate &&
 /** Calibration status on the test date, as in the reference: Valid, Due in N days, or Expired. */
 function calibration(validUntil, testDate) {
   if (!validUntil) return badge('mut', 'No date');
-  const ref = testDate || new Date().toISOString().slice(0, 10);
+  const ref = testDate || indianDay(new Date().toISOString());
   const days = Math.round((new Date(validUntil + 'T00:00:00') - new Date(ref + 'T00:00:00')) / 864e5);
   return days < 0 ? badge('bad', 'Expired') : days <= 45 ? badge('warn', `Due in ${days}d`) : badge('ok', 'Valid');
 }

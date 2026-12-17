@@ -1,7 +1,7 @@
 // node --test "frontend/test/*.test.js"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { maskDmy, parseDmy, toDmy } from '../js/dmy.js';
+import { indianDay, maskDmy, parseDmy, toDmy } from '../js/dmy.js';
 
 test('an ISO date shows as day / month / year', () => {
   assert.equal(toDmy('2026-12-05'), '05/12/2026');
@@ -41,4 +41,13 @@ test('empty is empty, and a half-typed or impossible date is not a date', () => 
   assert.equal(parseDmy('00/12/2026'), null);
   assert.equal(parseDmy('12/13/2026'), null);
   assert.equal(parseDmy('29/02/2028'), '2028-02-29');
+});
+
+test('a point in time shows the day it was in India, a plain date is kept', () => {
+  assert.equal(indianDay('2026-12-16T23:40:00Z'), '2026-12-17');
+  assert.equal(indianDay('2026-12-16T23:40:00.123456+00:00'), '2026-12-17');
+  assert.equal(indianDay('2026-12-17T05:10:00+05:30'), '2026-12-17');
+  assert.equal(indianDay('2026-12-16T18:29:00Z'), '2026-12-16');
+  assert.equal(indianDay('2026-12-16'), '2026-12-16');
+  assert.equal(indianDay(null), '');
 });
