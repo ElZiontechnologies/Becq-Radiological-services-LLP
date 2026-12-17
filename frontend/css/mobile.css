@@ -284,7 +284,6 @@
   .gf-foot { flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 5px; font-size: 10.5px; }
   .gf-count b { font-size: 14px; }
   .gf-pill { padding: 1px 6px; font-size: 10px; gap: 4px; }
-  .gf-sheet-meta { display: none; }
   /* A folder's menu opens toward the middle of the screen, so on the left-hand folder it never runs off the edge. */
   .gfolders > .gf:nth-child(odd) .gf-menu { right: auto; left: 6px; transform-origin: top left; }
   .gf-menu { min-width: 184px; width: max-content; max-width: calc(100vw - 48px); }
