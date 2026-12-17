@@ -68,16 +68,38 @@ function edgeNav() {
   root.innerHTML = `<button type="button" class="m-edge-handle" aria-label="Quick navigation" aria-expanded="false"><i></i></button>
     <div class="m-edge-scrim"></div>
     <div class="m-edge-panel" role="dialog" aria-label="Quick navigation"><div class="m-edge-list" role="listbox"></div></div>
+    <button type="button" class="m-edge-orb m-edge-theme"></button>
+    <button type="button" class="m-edge-orb m-edge-me" aria-label="Open menu"></button>
     <button type="button" class="m-edge-label" tabindex="-1"></button>`;
   ($('#app') || document.body).append(root);
   const handle = $('.m-edge-handle', root), panel = $('.m-edge-panel', root), list = $('.m-edge-list', root), label = $('.m-edge-label', root);
+  const themeOrb = $('.m-edge-theme', root), meOrb = $('.m-edge-me', root);
   let items = [], focus = 0, open = false, queued = false;
 
+  /** Where the two circles sit in the panel: the centre's distance from its top and bottom, and the notch's radius. */
+  const ORB_AT = 30, NOTCH = 25;
   const shape = () => {
-    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46;
-    panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
+    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot;
+    // a round notch is cut at each end (even-odd fill), and the light/dark and avatar circles sit in them.
+    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46, cx = w / 2;
+    const hole = (cy) => `M${cx - NOTCH} ${cy} a${NOTCH} ${NOTCH} 0 1 0 ${NOTCH * 2} 0 a${NOTCH} ${NOTCH} 0 1 0 ${-NOTCH * 2} 0 Z`;
+    panel.style.setProperty('clip-path', `path(evenodd, 'M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z ${hole(ORB_AT)} ${hole(h - ORB_AT)}')`);
   };
+  // The circles: light / dark mode at the top, the signed-in user at the foot (opens the full menu).
+  const paintOrbs = () => {
+    const dark = currentTheme() === 'dark';
+    themeOrb.innerHTML = dark ? SUN : MOON;
+    themeOrb.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const me = $('#nav .foot .av');
+    meOrb.textContent = me ? me.textContent.trim() : '';
+  };
+  document.addEventListener('themechange', paintOrbs);
+  themeOrb.addEventListener('click', () => {
+    toggleTheme();
+    themeOrb.classList.remove('m-spin'); void themeOrb.offsetWidth; themeOrb.classList.add('m-spin');
+    if (open) rest(1800);
+  });
+  meOrb.addEventListener('click', () => { hide(); openMenu(); });
   const build = () => {
     const links = [...document.querySelectorAll('#nav a[href^="#"]')];
     items = links.map((a, i) => ({ href: a.getAttribute('href'), name: (a.querySelector('.lbl') || a).textContent.trim(), svg: a.querySelector('svg')?.outerHTML || '', on: a.classList.contains('on') }));
@@ -130,6 +152,7 @@ function edgeNav() {
     if (open) return;
     open = true;
     build();
+    paintOrbs();
     root.classList.add('open');
     handle.setAttribute('aria-expanded', 'true');
     shape();
