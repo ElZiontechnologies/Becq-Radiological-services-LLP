@@ -605,13 +605,30 @@ async function renewalsPage(box, q) {
   const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${sendButtons({
     ...m, equipmentId: m.id, id: null
   }, { wa: WA_ICON, mail: MAIL_ICON })}</span><small data-last-reminded="${m.id}"></small>`;
-  box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
+  // One list of every machine; the city is a filter, kept in the address so the day toggle keeps it.
+  const cities = r.cities.map((c) => c.city);
+  let city = cities.includes(q.get('city')) ? q.get('city') : '';
+  const link = (d, c) => '#scheduler/renewals' + query({ days: d, city: c || undefined });
+  const machines = r.cities.flatMap((c) => c.machines.map((m) => ({ ...m, city: c.city })));
+  box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="${link(d, city)}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
-    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client Name', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], c.machines.map((m) => `<tr>
-      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
+    (machines.length ? `<div class="filters"><select data-city aria-label="City">${options(Object.fromEntries(cities.map((c) => [c, c])), city, 'All cities')}</select></div>` +
+      table(['Client Name', 'City', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], machines.map((m) => `<tr data-city-row="${esc(m.city)}">
+      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${esc(m.city)}</td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
       <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(m.ulrNo || '–')}</td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
-      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`))}`).join('') || empty(`No machine is due in the next ${days} days`));
+      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`))
+      : empty(`No machine is due in the next ${days} days`));
+  const filter = () => {
+    $$('[data-city-row]', box).forEach((row) => { row.hidden = !!city && row.dataset.cityRow !== city; });
+    $$('.toggle a', box).forEach((a, i) => { a.href = link([30, 60, 90][i], city); });
+  };
+  $('[data-city]', box)?.addEventListener('change', (e) => {
+    city = e.target.value;
+    filter();
+    history.replaceState(null, '', link(days, city));
+  });
+  filter();
   box.querySelectorAll('[data-remind]').forEach((b) => b.addEventListener('click', () => {
     b.hidden = true;
     b.nextElementSibling.hidden = false;
