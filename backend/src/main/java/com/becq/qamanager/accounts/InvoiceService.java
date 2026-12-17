@@ -43,7 +43,6 @@ public class InvoiceService {
 	/** Receipt numbers: RCT/26-27/0001, per financial year of the receipt date (AC-19). */
 	private static final String RECEIPT_PREFIX = "RCT";
 	private static final Set<String> MODES = Set.of("UPI", "BANK_TRANSFER", "CHEQUE", "CASH");
-	private static final int MAX_ROWS = 500;
 	/** The most invoices one receipt can be spread over. */
 	private static final int MAX_PARTS = 50;
 	private static final Map<String, String> SERVICE_LABELS = Map.of("QA_TEST", "QA test", "RADIATION_SURVEY",
@@ -98,12 +97,10 @@ public class InvoiceService {
 				  AND (CAST(:clientId AS bigint) IS NULL OR i.client_id = :clientId)
 				  AND (CAST(:q AS text) IS NULL OR lower(coalesce(i.invoice_no, '')) LIKE :q OR c.name_norm LIKE :q
 				       OR lower(coalesce(r.request_no, '')) LIKE :q)
-				ORDER BY (i.status = 'DRAFT') DESC, i.invoice_date DESC, i.id DESC
-				LIMIT :limit""")
+				ORDER BY (i.status = 'DRAFT') DESC, i.invoice_date DESC, i.id DESC""")
 			.param("status", Checks.text(status, 12, "status", "Status"), Types.VARCHAR)
 			.param("clientId", clientId, Types.BIGINT)
 			.param("q", Checks.like(q), Types.VARCHAR)
-			.param("limit", MAX_ROWS)
 			.query(JsonRow.MAPPER)
 			.list();
 		rows.forEach(this::addPaymentStatus);
@@ -209,8 +206,7 @@ public class InvoiceService {
 				JOIN invoice i ON i.id = rc.invoice_id
 				LEFT JOIN app_user u ON u.id = rc.created_by
 				LEFT JOIN app_user ru ON ru.id = rc.reversed_by
-				ORDER BY rc.receipt_date DESC, rc.id DESC
-				LIMIT 500""")
+				ORDER BY rc.receipt_date DESC, rc.id DESC""")
 			.query(JsonRow.MAPPER)
 			.list();
 	}

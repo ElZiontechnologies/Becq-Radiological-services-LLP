@@ -76,7 +76,7 @@ public class WorkService {
 		return jdbc.sql(SELECT + "WHERE NOT" + CALLED_OFF + """
 				  AND (CAST(:status AS text) IS NULL OR t.status = :status)
 				  AND (CAST(:assignee AS bigint) IS NULL OR t.assignee_id = :assignee)
-				ORDER BY (t.status = 'DONE'), t.due_date NULLS LAST, t.id DESC LIMIT 500""")
+				ORDER BY (t.status = 'DONE'), t.due_date NULLS LAST, t.id DESC""")
 			.param("status", status)
 			.param("assignee", assigneeId)
 			.query(JsonRow.MAPPER)

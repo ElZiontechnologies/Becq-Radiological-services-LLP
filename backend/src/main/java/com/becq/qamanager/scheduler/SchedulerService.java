@@ -161,11 +161,9 @@ public class SchedulerService {
 				WHERE (CAST(:own AS bigint) IS NULL OR v.engineer_id = :own)
 				  AND (CAST(:q AS text) IS NULL OR lower(r.request_no) LIKE :q OR c.name_norm LIKE :q
 				       OR lower(u.full_name) LIKE :q)
-				ORDER BY v.visit_date DESC, v.id DESC
-				LIMIT :limit""")
+				ORDER BY v.visit_date DESC, v.id DESC""")
 			.param("own", SchedulerAccess.ownOnly(user), Types.BIGINT)
 			.param("q", Checks.like(q), Types.VARCHAR)
-			.param("limit", MAX_ROWS)
 			.param("today", today.date())
 			.query(JsonRow.MAPPER)
 			.list());
