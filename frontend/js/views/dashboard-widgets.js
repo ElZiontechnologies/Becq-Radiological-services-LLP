@@ -73,7 +73,7 @@ const complianceRow = (item, now) => ({
 });
 const requestRow = (r) => ({
   title: r.clientName, detail: requestName(r), date: r.visitDate || r.requestDate,
-  tag: r.stuck ? 'Stuck' : r.priority === 'URGENT' ? 'Urgent' : '',
+  tag: r.stuck ? 'Delayed' : r.priority === 'URGENT' ? 'Urgent' : '',
   tone: r.stuck ? 'red' : r.priority === 'URGENT' ? 'amber' : REQUEST_TONES[r.status], href: linkTo('#service', r.id)
 });
 const billRow = (i, now) => ({
@@ -148,7 +148,7 @@ export function attention(data, role) {
     ...(workQueue || []).filter((r) => r.stuck || r.priority === 'URGENT').map((r) => {
       const date = r.visitDate || r.requestDate;
       const overdue = r.stuck && r.status === 'SCHEDULED' && validDay(date) && date < now;
-      return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request stuck' : 'Urgent request', who: r.clientName, what: requestName(r),
+      return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request delayed' : 'Urgent request', who: r.clientName, what: requestName(r),
         date: overdue ? date : '', tone: r.stuck ? 'red' : 'amber', href: linkTo('#service', r.id) };
     }),
     ...(finance?.overdueInvoices || []).map((i) => ({
