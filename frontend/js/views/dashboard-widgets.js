@@ -103,14 +103,17 @@ function alertCards(items, now, empty, totals = {}) {
   });
   // The server sends only the first few of some kinds; their chip shows the full count, so it matches the cards above.
   kinds.forEach((k, kind) => { if (totals[kind] > k.n) k.n = totals[kind]; });
+  // Each kind of alert has its own colour (css/dashboard.css, by data-k), so the chips and cards tell kinds apart.
+  const kindKey = (kind) => String(kind || '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
   const chips = `<div class="att-sum">${[...kinds].map(([kind, k]) =>
-    `<span class="att-chip dash-${k.tone}"><b>${k.n}</b>${esc(kind)}</span>`).join('')}</div>`;
+    `<span class="att-chip dash-${k.tone}" data-k="${esc(kindKey(kind))}"><b>${k.n}</b>${esc(kind)}</span>`).join('')}</div>`;
   const card = (a, i) => {
     const due = shortDue(now, a.date);
     const body = `<span class="att-bar" aria-hidden="true"></span>
       <span class="att-copy"><b>${esc(a.who || a.kind)}</b><small>${esc(joined([a.kind, a.what]))}</small></span>
       ${due ? `<span class="att-due"${a.date ? ` title="${esc(dateLabel(a.date))}"` : ''}>${esc(due)}</span>` : ''}`;
-    return `<li style="--i:${i}">${a.href ? `<a class="att-card dash-${a.tone}" href="${esc(a.href)}">${body}</a>` : `<div class="att-card dash-${a.tone}">${body}</div>`}</li>`;
+    const k = esc(kindKey(a.kind));
+    return `<li style="--i:${i}">${a.href ? `<a class="att-card dash-${a.tone}" data-k="${k}" href="${esc(a.href)}">${body}</a>` : `<div class="att-card dash-${a.tone}" data-k="${k}">${body}</div>`}</li>`;
   };
   const shown = `<ul class="att-list">${items.slice(0, 6).map(card).join('')}</ul>`;
   const more = items.length > 6 ? `<details class="dash-more att-more"><summary>Show ${esc(plural(items.length - 6, 'more alert'))}</summary><ul class="att-list">${items.slice(6).map(card).join('')}</ul></details>` : '';
@@ -149,7 +152,7 @@ export function attention(data, role) {
       const date = r.visitDate || r.requestDate;
       const overdue = r.stuck && r.status === 'SCHEDULED' && validDay(date) && date < now;
       return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request stuck' : 'Urgent request', who: r.clientName, what: requestName(r),
-        date: overdue ? date : '', tone: r.stuck ? 'red' : 'amber', href: linkTo('#service', r.id) };
+        date: overdue ? date : '', tone: 'red', href: linkTo('#service', r.id) };
     }),
     ...(finance?.overdueInvoices || []).map((i) => ({
       kind: 'Invoice overdue', who: i.clientName, what: joined([i.invoiceNo, rupees(i.balance)]), date: i.dueDate, tone: 'red',

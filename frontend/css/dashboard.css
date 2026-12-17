@@ -808,3 +808,28 @@
 @media (prefers-reduced-motion: reduce) {
   .dash *, .dash *::before, .dash *::after { animation: none !important; transition: none !important; }
 }
+
+/* Needs attention: every kind of alert in its own colour (data-k from dashboard-widgets.js), on its count chip and on
+   its cards' side bar and due tag. Urgent requests are red; the rest are spread over the wheel so kinds stand apart. */
+.dash :is(.att-chip, .att-card)[data-k="urgent-request"]         { --dash-tone: #c81e1e; --dash-tint: #fdeeee; --dash-plot: #ef4444; }
+.dash :is(.att-chip, .att-card)[data-k="request-stuck"]          { --dash-tone: #be185d; --dash-tint: #fdeff5; --dash-plot: #ec4899; }
+.dash :is(.att-chip, .att-card)[data-k="qa-overdue"]             { --dash-tone: #c2410c; --dash-tint: #fef1e8; --dash-plot: #f97316; }
+.dash :is(.att-chip, .att-card)[data-k="qa-failed"]              { --dash-tone: #9f1239; --dash-tint: #fdeef2; --dash-plot: #e11d48; }
+.dash :is(.att-chip, .att-card)[data-k="visit-overdue"]          { --dash-tone: #b45309; --dash-tint: #fdf5e6; --dash-plot: #f59e0b; }
+.dash :is(.att-chip, .att-card)[data-k="instrument-calibration"] { --dash-tone: #4338ca; --dash-tint: #eef0fe; --dash-plot: #6366f1; }
+.dash :is(.att-chip, .att-card)[data-k="rso-certificate"]        { --dash-tone: #7e22ce; --dash-tint: #f6effe; --dash-plot: #a855f7; }
+.dash :is(.att-chip, .att-card)[data-k="tld-exchange"]           { --dash-tone: #0f766e; --dash-tint: #e8f7f5; --dash-plot: #14b8a6; }
+.dash :is(.att-chip, .att-card)[data-k="licence"]                { --dash-tone: #1d4ed8; --dash-tint: #edf3fe; --dash-plot: #3b82f6; }
+.dash :is(.att-chip, .att-card)[data-k="invoice-overdue"]        { --dash-tone: #92400e; --dash-tint: #fbf3e4; --dash-plot: #d97706; }
+.dash :is(.att-chip, .att-card)[data-k="awaiting-review"]        { --dash-tone: #0369a1; --dash-tint: #e9f5fc; --dash-plot: #0ea5e9; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="urgent-request"]         { --dash-tone: #fca5a5; --dash-tint: #3b1617; --dash-plot: #ef4444; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="request-stuck"]          { --dash-tone: #f9a8d4; --dash-tint: #3a1529; --dash-plot: #ec4899; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="qa-overdue"]             { --dash-tone: #fdba74; --dash-tint: #3a2010; --dash-plot: #f97316; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="qa-failed"]              { --dash-tone: #fda4af; --dash-tint: #3a1320; --dash-plot: #e11d48; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="visit-overdue"]          { --dash-tone: #fcd34d; --dash-tint: #382a0c; --dash-plot: #f59e0b; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="instrument-calibration"] { --dash-tone: #a5b4fc; --dash-tint: #1e1f45; --dash-plot: #6366f1; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="rso-certificate"]        { --dash-tone: #d8b4fe; --dash-tint: #2d1a45; --dash-plot: #a855f7; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="tld-exchange"]           { --dash-tone: #5eead4; --dash-tint: #0f2f2b; --dash-plot: #14b8a6; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="licence"]                { --dash-tone: #93c5fd; --dash-tint: #16264a; --dash-plot: #3b82f6; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="invoice-overdue"]        { --dash-tone: #fbbf77; --dash-tint: #35230d; --dash-plot: #d97706; }
+html[data-theme="dark"] .dash :is(.att-chip, .att-card)[data-k="awaiting-review"]        { --dash-tone: #7dd3fc; --dash-tint: #0f2a3b; --dash-plot: #0ea5e9; }
