@@ -43,13 +43,13 @@ const dispatchCard = (id, srf) => {
   return `<div class="srf-actions srf-dock">${mail}${docs}${quiet ? `<div class="srf-quiet-row">${quiet}</div>` : ''}</div>`;
 };
 
-/** Days back an SRF date may go: the same as the server's rule. A saved SRF keeps its own date, however old. */
-const SRF_DAYS_BACK = 30;
-
-/** The min and max of the SRF date box: from 30 days ago (or the saved date, if older) to today in India. */
+/**
+ * The min and max of the SRF date box, as the server checks it: from the first of this month to today in India. A saved
+ * SRF keeps its own date, so an older saved date stays allowed.
+ */
 function srfDateRange(saved) {
   const today = indianDay(new Date().toISOString());
-  const earliest = new Date(Date.parse(today + 'T00:00:00Z') - SRF_DAYS_BACK * 86400000).toISOString().slice(0, 10);
+  const earliest = today.slice(0, 8) + '01';
   return `min="${saved && saved < earliest ? saved : earliest}" max="${today}"`;
 }
 
