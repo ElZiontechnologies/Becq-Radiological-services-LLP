@@ -76,14 +76,10 @@ function edgeNav() {
   const themeOrb = $('.m-edge-theme', root), meOrb = $('.m-edge-me', root);
   let items = [], focus = 0, open = false, queued = false;
 
-  /** Where the two circles sit in the panel: the centre's distance from its top and bottom, and the notch's radius. */
-  const ORB_AT = 30, NOTCH = 25;
   const shape = () => {
-    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot;
-    // a round notch is cut at each end (even-odd fill), and the light/dark and avatar circles sit in them.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46, cx = w / 2;
-    const hole = (cy) => `M${cx - NOTCH} ${cy} a${NOTCH} ${NOTCH} 0 1 0 ${NOTCH * 2} 0 a${NOTCH} ${NOTCH} 0 1 0 ${-NOTCH * 2} 0 Z`;
-    panel.style.setProperty('clip-path', `path(evenodd, 'M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z ${hole(ORB_AT)} ${hole(h - ORB_AT)}')`);
+    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
+    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46;
+    panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
   };
   // The circles: light / dark mode at the top, the signed-in user at the foot (opens the full menu).
   const paintOrbs = () => {

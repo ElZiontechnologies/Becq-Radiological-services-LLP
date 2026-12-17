@@ -215,15 +215,15 @@
   .m-edge.open .m-edge-scrim { opacity: 1; pointer-events: auto; }
 
   /* The panel: dark glass that bulges out of the edge (its curved outline is set from js as a clip-path). */
-  .m-edge { --eh: min(400px, 62vh); }
+  .m-edge { --eh: min(340px, 52vh); }
   .m-edge-panel { position: fixed; left: 0; top: 50%; z-index: 28; width: 52px; height: var(--eh); margin-top: calc(var(--eh) / -2);
     background: var(--t-card, #fff); box-shadow: inset -1px 0 0 var(--t-line, #e5e7eb);
     transform-origin: left center; transform: scaleX(0) scaleY(.55); opacity: 0; pointer-events: none;
     transition: transform .5s cubic-bezier(.34, 1.36, .5, 1), opacity .2s; }
   .m-edge.open .m-edge-panel { transform: none; opacity: 1; pointer-events: auto; }
-  /* The icons run between the two circles' notches. */
-  .m-edge-list { position: absolute; left: 0; right: 0; top: 58px; bottom: 58px; overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory; overscroll-behavior: contain;
-    padding: calc((var(--eh) - 116px) / 2 - 21px) 0; box-sizing: border-box;
+  /* The icons run between the two small circles at the panel's ends. */
+  .m-edge-list { position: absolute; left: 0; right: 0; top: 52px; bottom: 52px; overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+    padding: calc((var(--eh) - 104px) / 2 - 21px) 0; box-sizing: border-box;
     -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); }
   .m-edge-list::-webkit-scrollbar { display: none; }
   .m-edge-list a { position: relative; display: grid; place-items: center; height: 42px; scroll-snap-align: center; color: #8a94a3; opacity: var(--o, 1);
@@ -243,16 +243,14 @@
   .m-edge-label::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--c); vertical-align: middle; }
   .m-edge.open .m-edge-label { opacity: 1; transform: none; pointer-events: auto; transition-delay: .12s; }
   .m-edge-label.m-pop { animation: m-pop .32s var(--m-spring); }
-  /* The two circles in the panel's notches: light / dark mode at the top, the signed-in user at the foot. They pop out
-     with the panel, a little after it, and tuck back in when it closes. */
-  .m-edge-orb { position: fixed; left: 7px; z-index: 29; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%;
-    font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .02em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  /* Two small circles inside the panel's ends: light / dark mode at the top, the signed-in user at the foot. Flat, no
+     ring or halo around them; they pop out with the panel, a little after it, and tuck back in when it closes. */
+  .m-edge-orb { position: fixed; left: 11px; z-index: 29; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+    font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; cursor: pointer; -webkit-tap-highlight-color: transparent;
     opacity: 0; transform: scale(.2); pointer-events: none; transition: opacity .2s, transform .45s var(--m-spring); }
-  .m-edge-orb svg { width: 18px; height: 18px; }
-  .m-edge-theme { top: calc(50% - var(--eh) / 2 + 11px); background: var(--t-card, #fff); color: #12855c;
-    box-shadow: 0 6px 16px -6px rgb(16 40 30 / 45%), inset 0 0 0 1px #d7efe4; }
-  .m-edge-me { top: calc(50% + var(--eh) / 2 - 49px); background: linear-gradient(145deg, #1fa377, #12855c); color: #fff;
-    box-shadow: 0 8px 18px -6px rgb(18 133 92 / 60%), inset 0 0 0 1px rgb(255 255 255 / 22%); }
+  .m-edge-orb svg { width: 15px; height: 15px; }
+  .m-edge-theme { top: calc(50% - var(--eh) / 2 + 20px); background: #edf8f3; color: #12855c; }
+  .m-edge-me { top: calc(50% + var(--eh) / 2 - 50px); background: linear-gradient(145deg, #1fa377, #12855c); color: #fff; }
   .m-edge.open .m-edge-orb { opacity: 1; transform: none; pointer-events: auto; transition-delay: .14s; }
   .m-edge.open .m-edge-me { transition-delay: .2s; }
   .m-edge-orb:active { transform: scale(.88); }
@@ -271,7 +269,7 @@
   html[data-theme="dark"] .m-edge-panel { background: #1f2226; box-shadow: inset -1px 0 0 rgb(255 255 255 / 9%); }
   html[data-theme="dark"] .m-edge-scrim { background: rgb(0 0 0 / 45%); }
   html[data-theme="dark"] .m-edge-list a { color: #7d8794; }
-  html[data-theme="dark"] .m-edge-theme { background: #1f2226; color: #7fe0b4; box-shadow: 0 6px 16px -6px rgb(0 0 0 / 70%), inset 0 0 0 1px rgb(127 224 180 / 25%); }
+  html[data-theme="dark"] .m-edge-theme { background: rgb(31 163 119 / 16%); color: #7fe0b4; }
   html[data-theme="dark"] .m-edge-list a.m-focus { color: var(--c); }
 }
 /* Phones and tablets: the menu button gives way to the edge handle; the avatar on the right still opens the full drawer. */
