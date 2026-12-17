@@ -28,14 +28,45 @@
 .qa-mod .card, .qa-mod .tw { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh); }
 .qa-mod .card > .bd { padding: 18px; }
 .qa-mod .card.narrow { max-width: 880px; }
-/* Settings → Report settings & ULR: the form fills the page like the other Settings tabs (no empty band at the right),
-   three fields to a row on a wide screen, with headings and hints sized like Company profile's. */
-.set-page .qa-mod .card.narrow { max-width: none; }
-.set-page .qa-mod .card.narrow > .bd { padding: 24px 26px; }
-@media (min-width: 1100px) { .set-page .qa-mod .card.narrow .form.two { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; } }
-.set-page .qa-mod .form .sec { padding-top: 18px; font-size: 15px; font-weight: 650; }
-.set-page .qa-mod .form .sec:first-child { padding-top: 0; }
-.set-page .qa-mod .form .help { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--mut); }
+/* Settings → Report settings & ULR (reports/settings.js): one card per section, its name and purpose on the left and
+   its fields on the right in a six-unit grid (full, half or third), so no field runs the whole page wide. The next ULR
+   is previewed live beside Numbering; the images are tiles; Save stays in reach at the foot while scrolling. */
+.qa-mod .rs { display: grid; gap: 16px; }
+.qa-mod .rs-sec { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 20px 40px; padding: 24px 26px;
+  border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--sh); }
+.qa-mod .rs-aside h3 { margin: 12px 0 4px; font-size: 15px; font-weight: 650; }
+.qa-mod .rs-aside p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mut); }
+.qa-mod .rs-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #edf8f3; color: #12855c; font-size: 12.5px; font-weight: 700; }
+.qa-mod .rs-next { display: grid; gap: 4px; margin-top: 16px; padding: 10px 12px; border: 1px dashed #9fd6bf; border-radius: 10px; background: #f5fbf8; }
+.qa-mod .rs-next small { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #12855c; }
+.qa-mod .rs-next b { overflow-wrap: anywhere; font-size: 13.5px; font-weight: 600; }
+.qa-mod .rs-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 18px; align-content: start; }
+.qa-mod .rs-f { grid-column: span 3; min-width: 0; }
+.qa-mod .rs-f.full { grid-column: 1 / -1; }
+.qa-mod .rs-f.third { grid-column: span 2; }
+.qa-mod .rs-f label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--fg); }
+.qa-mod .rs .help { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--mut); }
+.qa-mod .rs-fields:has(.rs-imgs) { display: block; }
+.qa-mod .rs-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.qa-mod .rs-img { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.qa-mod .rs-img-box { display: grid; place-items: center; height: 92px; margin-bottom: 6px; border: 1px dashed var(--line); border-radius: 10px; background: #fafafa; }
+.qa-mod .rs-img.has .rs-img-box { border-style: solid; background: #fff; }
+.qa-mod .rs-img-box img { max-width: 90%; max-height: 76px; object-fit: contain; }
+.qa-mod .rs-img-empty { font-size: 22px; line-height: 1; color: #a1a1aa; }
+.qa-mod .rs-img b { font-size: 13px; font-weight: 600; }
+.qa-mod .rs-img small { font-size: 11.5px; line-height: 1.4; color: var(--mut); }
+.qa-mod .rs-img-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
+.qa-mod .rs-save { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; padding: 14px 0 4px;
+  background: linear-gradient(180deg, transparent, var(--bg, #f7f7f8) 45%); }
+@media (max-width: 900px) { .qa-mod .rs-sec { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px; } }
+@media (max-width: 640px) { .qa-mod .rs-f, .qa-mod .rs-f.third { grid-column: 1 / -1; } .qa-mod .rs-save .btn { width: 100%; justify-content: center; } }
+html[data-theme="dark"] .qa-mod .rs-sec { background: var(--t-card); border-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod .rs-mark { background: rgb(31 163 119 / 16%); color: #7fe0b4; }
+html[data-theme="dark"] .qa-mod .rs-next { background: rgb(31 163 119 / 10%); border-color: rgb(31 163 119 / 40%); }
+html[data-theme="dark"] .qa-mod .rs-next small { color: #7fe0b4; }
+html[data-theme="dark"] .qa-mod .rs-img { border-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod .rs-img-box { background: #1c1c1f; border-color: var(--t-line); }
+html[data-theme="dark"] .qa-mod .rs-save { background: linear-gradient(180deg, transparent, var(--t-page, #0a0a0a) 45%); }
 .qa-mod .card .actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 .qa-mod .tw { overflow: auto; }
 .qa-mod .empty { padding: 44px 20px; text-align: center; color: var(--mut); }
