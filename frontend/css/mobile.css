@@ -443,3 +443,14 @@
   #view.vx .hcard { height: 176px; }
   #view.vx .hcard-mark { display: none; }
 }
+
+/* Back arrow (js/mobile.js backArrows): the added arrow and the forms' arrow-for-a-cross only ever show on a phone. */
+html #view a.m-back, .m-back-x > .m-back-ic { display: none; }
+@media (max-width: 640px) {
+  html #view a.m-back { display: inline-grid; flex: none; place-items: center; vertical-align: middle; width: 32px; height: 32px; margin: -3px 10px 0 0; border: 1px solid var(--t-line, #e4e4e7);
+    border-radius: 10px; background: var(--t-card, #fff); color: var(--t-ink, #18181b); box-shadow: var(--t-shadow, none); text-decoration: none; }
+  #view :is(h1, h2):has(> a.m-back) { display: flex; flex-flow: row nowrap; align-items: center; }
+  #view .m-back-ic { width: 18px; height: 18px; rotate: 180deg; }
+  .m-back-x > .ic:not(.m-back-ic) { display: none; }
+  .m-back-x > .m-back-ic { display: block; }
+}

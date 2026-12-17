@@ -352,10 +352,39 @@ function cardCells(view) {
   mark();
 }
 
+/* ---------- Back arrow (phones): every page below a menu page has one in front of its title. Most pages draw their own
+   (core.js pageHead); the rest get one here, pointing one level out the same way (a record or form to its list, an edit
+   page to its record). A full-page form's close cross shows as the arrow: the same link, so its unsaved-changes check
+   still runs. Nothing here shows on a tablet or a desktop. ---------- */
+const BACK = '<svg class="ic m-back-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+function backTarget(hash = location.hash) {
+  const [key = 'dashboard', ...params] = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
+  if (!params.length || key === 'compliance') return '';
+  if (params.length > 1 && ['edit', 'scan'].includes(params[1])) return `#${key}/${params[0]}`;
+  return `#${key}`;
+}
+function backArrows(view) {
+  let queued = false;
+  const shown = (e) => e.getClientRects().length > 0;
+  const fix = () => {
+    queued = false;
+    for (const x of view.querySelectorAll('.st-top > a[aria-label="Close"]:not(.m-back-x)')) { x.classList.add('m-back-x'); x.insertAdjacentHTML('beforeend', BACK); }
+    if (!PHONE.matches) return;
+    const href = backTarget();
+    if (!href || [...view.querySelectorAll('.back-btn, .m-back, .st-top > a')].some(shown)) return;
+    const h = view.querySelector('h1, h2');
+    if (h) h.insertAdjacentHTML('afterbegin', `<a class="back-btn m-back" href="${escText(href)}" aria-label="Back" title="Back">${BACK}</a>`);
+  };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(fix); } }).observe(view, { childList: true, subtree: true });
+  PHONE.addEventListener('change', fix);
+  fix();
+}
+
 /** Wire once, after the shell is on the page. */export function mobileLayer() {
   const view = $('#view');
   if (!view) return;
   appBar(view);
+  backArrows(view);
   // The drawer's rows get their place in line, so they can slide in one after another.
   const stagger = () => [...$('#nav').children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 24)));
   new MutationObserver(stagger).observe($('#nav'), { childList: true });
