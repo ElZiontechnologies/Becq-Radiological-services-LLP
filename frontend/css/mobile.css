@@ -397,3 +397,49 @@
   .gf:hover:not(.menu) .gf-glass > :is(.gf-title, .gf-foot), .gf:hover:not(.menu) .gf-top .gf-mark { opacity: 1; transform: none; }
   .gf:hover:not(.menu) .gf-glass { background: var(--gf-glass); }
 }
+
+@media (max-width: 640px) {
+  /* ----- Minimal: on a phone every page is tighter. Smaller titles, slimmer padding and gaps, shorter tiles; nothing is
+     removed except decoration that repeats what is already on screen (the dashboard tiles' arrow, a card's initials
+     badge where its big watermark already shows them). ----- */
+  #view .crm-ph { gap: 10px; margin-bottom: 14px; }
+  #view .crm-ph h2 { font-size: 22px; }
+  #view .crm-ph .actions > * { min-height: 40px; }
+  #view :is(.btn, button.btn) { min-height: 38px; }
+  .m-fold { height: 40px; }
+  #view .filters input[type=search], #view .toolbar input[type=search] { min-height: 40px; height: 40px; }
+
+  #view .dash-hero { padding: 16px 18px; border-radius: 16px; }
+  #view .dash-hero h2 { font-size: 20px; }
+  #view .dash-panel { padding: 14px; border-radius: 14px; }
+  #view .dash-panel h3 { font-size: 14.5px; }
+  #view .dash-kpis { gap: 8px !important; }
+  #view .dash-kpis > .dash-kpi { position: relative; min-height: 0; justify-content: flex-start; padding: 12px !important; border-radius: 14px; }
+  #view .dash-kpi-head { position: absolute; top: 10px; right: 10px; margin: 0; }
+  #view .dash-kpi-head > svg { display: none; }
+  #view .dash-kpi-head .dash-icon { width: 26px; height: 26px; }
+  #view .dash-kpis .dash-kpi-label { display: block; max-width: calc(100% - 32px); font-size: 10.5px; white-space: normal; }
+  #view .dash-kpi-value { margin-top: 4px; font-size: 24px; }
+  #view .dash-kpi small { font-size: 11px; }
+  #view .att-card { padding-block: 8px; }
+  #view .att-list { gap: 6px; }
+
+  #view .strip { gap: 8px; margin-bottom: 14px; }
+  #view .stat, #view.theme .strip .stat { min-height: 0; padding: 11px 13px; border-radius: 12px; }
+  #view .strip .stat > b { font-size: 21px; }
+  #view .strip .stat > span { font-size: 11.5px; }
+  /* The odd one out that spans the row reads as one line: number, then its label. */
+  #view .strip.cards > .stat:last-child:nth-child(odd) { flex-direction: row; align-items: baseline; gap: 10px; }
+  #view .facts { padding-inline: 14px; }
+  #view .card { padding: 11px; }
+  #view :is(.st-card, .rs-sec) { padding: 14px; }
+  #view .hl { padding: 12px; }
+  #view .empty { padding: 22px 14px; }
+  #view .acc-empty { padding: 28px 16px; }
+  #view .tbl tr { gap: 8px 12px; padding: 12px 14px; border-radius: 14px; }
+  #view .tbl td.m-head, #view .tbl.m-wide td.m-head { padding-bottom: 8px; font-size: 14.5px; }
+  #view .tbl td.m-act { padding-top: 8px; }
+
+  #view.vx .hcard { height: 176px; }
+  #view.vx .hcard-mark { display: none; }
+}
