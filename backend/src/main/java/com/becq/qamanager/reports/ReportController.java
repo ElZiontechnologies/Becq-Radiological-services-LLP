@@ -72,7 +72,7 @@ public class ReportController {
 		return choices.forModality(modality);
 	}
 
-	/** The machines of a type the signed-in engineer is to test on their visits: a test is started from one of them. */
+	/** The machines of a type waiting on booked visits, shared by every tester: a test is started from one of them. */
 	@GetMapping("/my-visits")
 	public List<VisitLink.Assigned> myVisits(@AuthenticationPrincipal SessionUser user,
 			@RequestParam(required = false) Modality modality) {

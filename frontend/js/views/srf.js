@@ -267,11 +267,12 @@ function wireReply(box, id, srf, reload) {
 }
 
 // The saved SRF is what gets attached; changes still on the screen are not.
-async function sendDialog(id, sent) {
+async function sendDialog(id, sent, unconfirmed = []) {
   const draft = await get(`/api/srf/${id}/email`);
   srfModal({
     title: 'Send to client', submit: 'Send mail',
     body: (draft.configured ? '' : warning('Email is not set up on the server yet.')) +
+      (unconfirmed.length ? warning(`Not ticked in the capability checklist, so the SRF says No: ${unconfirmed.join(', ')}.`) : '') +
       field('to', 'To', input('to', draft.to, 'maxlength="600"'), { required: true }) +
       field('subject', 'Subject', input('subject', draft.subject, 'maxlength="200"'), { required: true }) +
       field('body', 'Message', textarea('body', draft.body, 'rows="10" maxlength="4000"'), { required: true, hint: 'The saved SRF is attached as a Word document' }),
@@ -322,7 +323,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
         ${field('conformityText', 'Statement of conformity', textarea('conformityText', srf.conformityText ?? (id ? '' : CONFORMITY), 'rows="2" maxlength="1000"'), { wide: true })}
         ${field('decisionRule', 'Decision rule', textarea('decisionRule', srf.decisionRule ?? (id ? '' : RULE), 'rows="2" maxlength="1000"'), { wide: true })}</fieldset>
       <fieldset><legend>Evaluation of capability and resources</legend><div class="srf-cap wide">
-        ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="tick"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
+        ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="tick"><input type="checkbox" ${saved[key]?.yes ? 'checked' : ''}> ${label}</label>
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></fieldset>
       ${id ? historyCard(srf) : ''}
       <div class="form-actions">${act({ art: 'close', title: editable ? 'Cancel' : 'Close', href: '#srf' })}${editable ? act({ art: 'save', title: 'Save draft', tone: 'green', attrs: 'type="submit" data-save' }) : ''}</div></form>`;
@@ -353,7 +354,8 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
   if (mailTo && emails) emails.addEventListener('input', () => { mailTo.textContent = emails.value.trim() || 'Add the client email first'; });
   if (send) send.addEventListener('click', () => {
     if (dirty) { toast('Save your changes first; the mail carries the saved SRF', 'bad'); return; }
-    busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id))));
+    const unconfirmed = CAPABILITY.filter(([key]) => !$(`[data-cap="${key}"] input[type="checkbox"]`, box).checked).map(([, label]) => label);
+    busy(send, () => sendDialog(id, () => load(box, () => formPage(box, id)), unconfirmed));
   });
 
   // Both are asked about first, as neither can be undone.

@@ -91,7 +91,7 @@ function table(m, items) {
   return `<div class="tw"><table class="dt"><thead><tr><th>Test</th><th>Client &amp; equipment</th><th>Engineer</th><th>Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-/** A test is started only for a machine on one of the engineer's own visits. */
+/** A test is started from a machine on a booked visit; every tester shares that queue, whoever the visit is assigned to. */
 async function newTest(button, key) {
   button.disabled = true;
   const r = await api('/api/reports/my-visits?modality=' + encodeURIComponent(key));
