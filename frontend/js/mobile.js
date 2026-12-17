@@ -78,7 +78,7 @@ function edgeNav() {
 
   const shape = () => {
     // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46;
+    const w = panel.offsetWidth, h = panel.offsetHeight, c = 34;
     panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
   };
   // The circles: light / dark mode at the top, the signed-in user at the foot (opens the full menu).
