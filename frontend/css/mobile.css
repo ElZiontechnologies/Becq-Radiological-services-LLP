@@ -307,6 +307,11 @@
 
   .gfolders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 8px 0 6px; }
   .gf-body { aspect-ratio: 5 / 6; --gf-gh: 72%; }
+  /* The taller phone folder gets an outline drawn for its own 5 : 6 box (the desktop one is 3 : 2 and would stretch:
+     a tall thin tab, squeezed corners), and its painted art is cropped to fill rather than squeezed sideways. */
+  .gf-back { --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 600' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H150C166 0 173 6 181 17L192 33C199 41 205 44 218 44H480A20 20 0 0 1 500 64V580A20 20 0 0 1 480 600H20A20 20 0 0 1 0 580Z'/%3E%3C/svg%3E"); }
+  .gf-back canvas { object-fit: cover; }
+  .gf-glass { border-radius: 14px 14px 4cqw 4cqw; }
   .gf-glass { grid-template: 'mark keys' auto 'title title' auto 'foot foot' 1fr / auto 1fr; row-gap: 6px; padding: 9px 9px 8px; }
   .gf-keys { justify-self: end; }
   .gf-mark, .gf-key { width: 26px; height: 26px; }
