@@ -224,6 +224,9 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
   cursor: default;
 }
 .gf-menu[hidden] { display: none; }
+/* Each folder is its own layer (perspective), so the one with its menu open comes to the front: otherwise the folder
+   after it in the grid draws over the menu. */
+.gf.menu { z-index: 20; }
 @keyframes gf-menu { from { opacity: 0; transform: translateY(-6px) scale(.92); } }
 .gf-item {
   position: relative;
