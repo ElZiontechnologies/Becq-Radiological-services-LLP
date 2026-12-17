@@ -2,7 +2,7 @@
  * One alignment rule for every table in the app, with each heading aligned like the data under it:
  *   - left:   text, names, addresses, codes, serial numbers and dates (and anything mixed);
  *   - right:  amounts and plain numbers (₹, digits, commas, decimals, %), so the digits line up;
- *   - centre: tick boxes, the "#" / S.No column, status badges, switches and action buttons.
+ *   - centre: tick boxes, the "#" / S.No column, short status badges, switches and action buttons.
  * Each column is looked at once its rows are drawn, and drawn again when its rows change. Printed documents
  * (the QA report, the invoice) and grids that are typed into keep their own layout.
  */
@@ -25,9 +25,10 @@ function kindOf(td) {
   const buttons = td.querySelectorAll('button, a.btn');
   if (buttons.length && !text.replace(/\s/g, '').length) return 'center';
   if (EMPTY.test(text)) return td.children.length ? 'center' : 'skip';
-  // A cell that is only a badge (or two): a status.
+  // A cell that is only a badge (or two): a status. A badge holding a sentence (the Audit log's actions) is read as
+  // text, so its column lines up on the left instead of ragged down the middle.
   const badges = td.querySelectorAll('.badge');
-  if (badges.length && [...badges].reduce((n, b) => n + b.textContent.trim().length, 0) >= text.replace(/\s+/g, '').length - 1) return 'center';
+  if (badges.length && [...badges].reduce((n, b) => n + b.textContent.trim().length, 0) >= text.replace(/\s+/g, '').length - 1) return text.length > 24 ? 'left' : 'center';
   // Long digit runs without commas are codes (PIN, phone, IDs), not amounts.
   if (/^\d{5,}$/.test(text)) return 'left';
   if (NUMBER.test(text)) return 'right';
