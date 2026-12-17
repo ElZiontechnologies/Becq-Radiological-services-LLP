@@ -14,7 +14,7 @@ export async function renderQaTesting(view, me, modKey) {
   const total = counts.data.reduce((a, c) => a + c.total, 0);
   const tab = mods.some((m) => m.key === modKey) ? modKey : 'all';
 
-  view.innerHTML = `<div class="ph"><div><h2>QA Testing</h2></div></div>
+  view.innerHTML = `<div class="ph crm-ph"><div><h2>QA Testing</h2></div></div>
     <div class="tabs"><a href="#qa" class="${tab === 'all' ? 'on' : ''}">Overview <span class="n">${total}</span></a>
       ${mods.map((m) => `<a href="#qa/${m.key}" class="${m.key === tab ? 'on' : ''}">${esc(m.name)} <span class="n">${byMod[m.key]?.total ?? 0}</span></a>`).join('')}</div>
     <div id="qaBody"></div>`;

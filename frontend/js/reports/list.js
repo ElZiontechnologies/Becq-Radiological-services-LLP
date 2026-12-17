@@ -21,7 +21,7 @@ export async function renderReports(view, me, tabName) {
   const mods = await modalities();
   MODALITY_NAMES = Object.fromEntries(mods.map((m) => [m.key, m.name]));
 
-  view.innerHTML = `<div class="ph"><div><h2>Reports</h2></div></div>
+  view.innerHTML = `<div class="ph crm-ph"><div><h2>Reports</h2></div></div>
     <div class="tabs">${TABS.filter((t) => tester || READER_TABS.includes(t[0])).map(([k, , l]) => `<a href="#reports/${k}" class="${k === tab ? 'on' : ''}" data-tab="${k}">${esc(l)} <span class="n" data-count="${k}"></span></a>`).join('')}
 </div>
     <div id="tabBody"></div>`;

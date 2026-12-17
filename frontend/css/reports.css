@@ -317,7 +317,9 @@
 .qa-mod .mod-card .mod-head > div { flex: 1; }
 .qa-mod .mod-card .mod-head b { font-size: 15px; }
 .qa-mod .mod-card .mod-tests { margin: 10px 0 12px; min-height: 32px; line-height: 1.5; }
-.qa-mod .mod-card .mod-actions { display: flex; gap: 8px; }
+.qa-mod .mod-card, .qa-mod .mod-card > .bd { display: flex; flex-direction: column; }
+.qa-mod .mod-card > .bd { flex: 1; }
+.qa-mod .mod-card .mod-actions { display: flex; gap: 8px; margin-top: auto; }
 .qa-mod .empty-btn { margin-top: 14px; }
 .qa-mod .inst-status { white-space: nowrap; }
 @media (max-width: 1200px) { .qa-mod .grid3 { grid-template-columns: 1fr 1fr; } }
