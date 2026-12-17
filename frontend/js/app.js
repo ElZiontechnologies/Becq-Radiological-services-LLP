@@ -81,9 +81,19 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   let myModules = new Set();
   /** Work assigned to the signed-in user and not started yet. */
   let newWork = 0;
-  const refreshNewWork = () => get('/api/staff/my-work/count').then((r) => {
-    if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
-  }).catch(() => {});
+  let countedAt = 0;
+  let wasOnStaff = false;
+  // The sidebar's number is asked for at most once a minute, not on every page; on the way into and out of
+  // Staff Management, where work is started and finished, it is asked for again.
+  const refreshNewWork = () => {
+    const onStaff = route().key === 'staff-management';
+    if (!onStaff && !wasOnStaff && Date.now() - countedAt < 60_000) return;
+    wasOnStaff = onStaff;
+    countedAt = Date.now();
+    get('/api/staff/my-work/count').then((r) => {
+      if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
+    }).catch(() => {});
+  };
   const ALWAYS_OPEN = new Set(['dashboard', 'staff-management']);
   // Pages reached from a module rather than the sidebar.
   const PAGE_MODULES = { report: ['qa', 'reports'], 'qa-reports': ['reports'] };
@@ -210,7 +220,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   mobileLayer();
 
   /* ---------- Auth ---------- */
-  const setMe = (u) => { ME = u; setUser(u); };
+  // Someone else signing in starts with their own number of new work, not the last person's.
+  const setMe = (u) => { ME = u; countedAt = 0; newWork = 0; setUser(u); };
   onSessionEnded(() => {
     if (!ME) return;
     setMe(null);
