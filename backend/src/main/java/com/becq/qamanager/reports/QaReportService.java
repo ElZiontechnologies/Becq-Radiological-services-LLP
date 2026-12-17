@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -156,6 +157,11 @@ public class QaReportService {
 		}
 		VisitLink.Visit visit = visits.forMachine(equipmentId)
 			.orElseThrow(() -> new ReportExceptions.BadRequest("No visit is booked for this machine's QA test"));
+		// One test per machine per visit: asking again (a second click, a colleague) opens the one already started.
+		Optional<Long> open = reports.openTest(visit.id(), equipmentId);
+		if (open.isPresent()) {
+			return get(user, open.get());
+		}
 		modality = machine.modality();
 		ReportDetails details = withVisit(machine.details(), visit);
 		JsonNode readings = evaluator.defaults(modality);

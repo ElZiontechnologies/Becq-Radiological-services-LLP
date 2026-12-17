@@ -88,6 +88,17 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2026-11-27");
 	}
 
+	@Test
+	void startingATestTwiceOpensTheSameReport() {
+		long client = client("Twice Hospital");
+		long machine = machine(client, "T1", "2024-11-22");
+		request(client, machine);
+
+		ReportView first = start(machine);
+		assertThat(reports.create(engineer, null, machine).id()).isEqualTo(first.id());
+		assertThat(reports.create(admin, null, machine).qaNo()).isEqualTo(first.qaNo());
+	}
+
 	/** A FAIL is issued with a ULR and recorded in the register; the machine's due date stays. */
 	@Test
 	void failedTestIsIssuedWithAUlr() {

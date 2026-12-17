@@ -359,16 +359,17 @@ class MachineReportsTest {
 
 	@Test
 	void theQrShowsOnlyThisMachinesCurrentIssuedReportsLatestFirstTwoAtMost() {
+		// One machine has one open test at a time, so each is issued before the next is started.
 		long oldest = service.create(admin, null, carm).id();
+		issue(oldest, "U1-" + tag, "2022-01-10", "ISSUED");
 		long middle = service.create(admin, null, carm).id();
+		issue(middle, "U2-" + tag, "2024-01-10", "ISSUED");
 		long latest = service.create(admin, null, carm).id();
+		issue(latest, "U3-" + tag, "2026-01-10", "ISSUED");
 		long superseded = service.create(admin, null, carm).id();
+		issue(superseded, "U4-" + tag, "2026-06-10", "SUPERSEDED");
 		long draft = service.create(admin, null, carm).id();
 		long other = service.create(admin, null, otherCarm).id();
-		issue(oldest, "U1-" + tag, "2022-01-10", "ISSUED");
-		issue(middle, "U2-" + tag, "2024-01-10", "ISSUED");
-		issue(latest, "U3-" + tag, "2026-01-10", "ISSUED");
-		issue(superseded, "U4-" + tag, "2026-06-10", "SUPERSEDED");
 		issue(other, "U5-" + tag, "2026-07-10", "ISSUED");
 
 		QaReportService.MachineReports shown = service.machineReports(viewer, carm, 2);
