@@ -1,7 +1,7 @@
 /*
  * Client Dashboard folders as glass folders: a painted back panel, the folder's clients as file sheets behind a pane of
- * frosted glass hinged at the bottom. The sheets stay hidden behind the glass; hovering leans the glass and three of them
- * rise into view. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, import clients into it from Excel, rename right on the glass,
+ * frosted glass hinged at the bottom. The sheets stay hidden behind the glass; hovering leans the glass back and the three
+ * most urgent clients rise into view, each with its QA due ("Overdue 12d", "Due in 9d") and a click away from its page. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, import clients into it from Excel, rename right on the glass,
  * and delete by holding the key down (a folder with clients still asks where they go).
  */
 import '../../css/folders.css';
@@ -27,25 +27,44 @@ const UPLOAD = svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2
 const PEN = svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>');
 const BIN = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
 
-/** Worst QA health first, so the clients that need a visit are the ones on show. */
+/** Worst QA health first, then the earliest due (most overdue) first, so the clients that need a visit are on show. */
 const RANK = { RED: 0, AMBER: 1, GREEN: 2, NONE: 3 };
-export const bySheetOrder = (a, b) => (RANK[a.health] ?? 4) - (RANK[b.health] ?? 4) || a.name.localeCompare(b.name);
+export const bySheetOrder = (a, b) => (RANK[a.health] ?? 4) - (RANK[b.health] ?? 4) ||
+  (a.earliestDue || '9999').localeCompare(b.earliestDue || '9999') || a.name.localeCompare(b.name);
 
 const TONE = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: 'grey' };
 const HEALTH_WORD = { RED: 'QA overdue', AMBER: 'QA due soon', GREEN: 'All QA valid', NONE: 'No machines' };
 
+const DAY = 864e5;
+/** What a sheet says about its client's QA, in a few characters: "Overdue 12d", "Due in 9d", "Due Jan 2028". */
+export function dueWord(c, today = new Date()) {
+  if (!c.machines) return 'No machines';
+  if (!c.earliestDue) return HEALTH_WORD[c.health] || '';
+  const due = new Date(`${c.earliestDue}T00:00:00`);
+  const days = Math.round((due - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / DAY);
+  if (days < 0) return `Overdue ${-days}d`;
+  if (days === 0) return 'Due today';
+  if (c.health !== 'GREEN' || days <= 60) return `Due in ${days}d`;
+  return `Due ${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`;
+}
+
+/** A client's file sheet: a link straight to that client, the most urgent clients on top. */
 function sheet(c) {
-  return `<span class="gf-sheet ${TONE[c.health] || 'grey'}" title="${esc(joined([c.name, c.city, HEALTH_WORD[c.health]]))}">
+  const due = dueWord(c);
+  return `<a class="gf-sheet ${TONE[c.health] || 'grey'}" href="#client-dashboard/${encodeURIComponent(c.id)}" tabindex="-1"
+      title="${esc(joined([c.name, c.city, c.machines ? plural(c.machines, 'machine') : '', due]))}">
     <span class="gf-sheet-mark" aria-hidden="true">${esc(initials(c.name))}</span>
     <span class="gf-sheet-name">${esc(c.name)}${c.active === false ? ' <em>inactive</em>' : ''}</span>
-    <span class="gf-sheet-meta">${esc(joined([c.city, c.machines ? plural(c.machines, 'machine') : '']))}</span>
-  </span>`;
+    <span class="gf-sheet-meta">${esc(due)}</span>
+  </a>`;
 }
 
 /** One folder. `sheets` are its first clients (already sorted); `open` is the folder's client list. */
 export function glassFolder(f, sheets, open) {
   const { name: art, seed } = artFor(f.code);
-  const files = sheets.map(sheet).join('') || '<span class="gf-sheet gf-more">No clients yet</span>';
+  const files = sheets.map(sheet).join('') || (can.editClients()
+    ? `<a class="gf-sheet gf-more" href="#client-dashboard/new?type=${encodeURIComponent(f.code)}" tabindex="-1">No clients yet · <b>Add the first</b></a>`
+    : '<span class="gf-sheet gf-more">No clients yet</span>');
   const pills = [['red', f.overdue, 'overdue'], ['amber', f.dueSoon, 'due soon']]
     .filter(([, n]) => n).map(([tone, n, word]) => `<span class="gf-pill ${tone}"><i></i>${n} ${word}</span>`).join('') ||
     (f.machines ? '<span class="gf-pill green"><i></i>All QA on time</span>' : '');
@@ -185,6 +204,7 @@ export function wireGlassFolders(grid, folders, on) {
       return;
     }
     if (e.target.closest('.gf-menu')) return;
+    if (e.target.closest('a.gf-sheet')) return; // a sheet opens its own client
     e.preventDefault();
     enter(card);
   });
