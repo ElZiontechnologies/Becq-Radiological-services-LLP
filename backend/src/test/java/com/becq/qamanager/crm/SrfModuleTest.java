@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.zip.ZipInputStream;
 
@@ -337,6 +338,24 @@ class SrfModuleTest extends CrmIntegrationTest {
 					.map((s) -> new SrfForm.Equipment("Radiography (Fixed)", "Skanray", "DR 400i", s, "2 Years", ""))
 					.toList(),
 				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1, clientId);
+	}
+
+	@Test
+	void theSrfDateIsADayOfTheCurrentMonthUpToToday() {
+		SrfForm f = form("a@example.com", "S1");
+		java.util.function.Function<LocalDate, SrfForm> on = (date) -> new SrfForm(null, date, f.requesterName(),
+				f.requesterAddress(), f.siteName(), f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), 1, null);
+		LocalDate now = TODAY;
+		assertThat(refused(() -> srfs.create(on.apply(LocalDate.of(1999, 9, 9)), accounts)).field()).isEqualTo("srfDate");
+		assertThat(refused(() -> srfs.create(on.apply(now.withDayOfMonth(1).minusDays(1)), accounts)).field()).isEqualTo("srfDate");
+		assertThat(refused(() -> srfs.create(on.apply(now.plusDays(1)), accounts)).field()).isEqualTo("srfDate");
+		srfs.create(on.apply(now.withDayOfMonth(1)), accounts);
+		long id = (long) srfs.create(on.apply(now), accounts).get("id");
+		// An SRF saved long ago keeps its date when it is edited, but cannot be moved to another old date.
+		jdbc.sql("UPDATE srf SET srf_date = :d WHERE id = :id").param("d", now.minusDays(90)).param("id", id).update();
+		srfs.update(id, new SrfForm(null, now.minusDays(90), f.requesterName(), f.requesterAddress(), f.siteName(),
+				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), 1, null), accounts);
+		assertThat(refused(() -> srfs.update(id, on.apply(now.minusDays(89)), accounts)).field()).isEqualTo("srfDate");
 	}
 
 	@Test

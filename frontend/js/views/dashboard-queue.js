@@ -50,7 +50,7 @@ export function requestQueue() {
   let cancelling = [];
 
   /* ---------- Drawing ---------- */
-  const chip = (r) => r.stuck ? '<span class="rq-chip stuck">Stuck</span>' : r.priority === 'URGENT' ? '<span class="rq-chip urgent">Urgent</span>'
+  const chip = (r) => r.stuck ? '<span class="rq-chip stuck">Delayed</span>' : r.priority === 'URGENT' ? '<span class="rq-chip urgent">Urgent</span>'
     : '<span class="rq-chip">Normal</span>';
   const glyph = { NEW: 'plus', SCHEDULED: 'clock', IN_PROGRESS: 'spark' };
   const detail = (r) => [r.requestNo, r.clientCity, plural(r.machines, 'machine'),
