@@ -169,6 +169,22 @@ class CrmApiTest extends CrmIntegrationTest {
 		assertThat(count("equipment")).isEqualTo(1);
 	}
 
+	/** Found by sending every endpoint nonsense: each of these answered "server error". */
+	@Test
+	void nonsenseIsNeverAServerError() throws Exception {
+		Browser browser = new Browser().signIn("admin");
+		for (String path : List.of("/api/compliance/aerb/authorisations?q=%00", "/api/compliance/instruments?q=%00",
+				"/api/compliance/aerb/authorisations/picker/clients?q=%00")) {
+			assertThat(browser.get(path).statusCode()).as(path).isEqualTo(200);
+		}
+		for (String path : List.of("/api/reports?page=-1&size=-1", "/api/reports/machine/0", "/api/settings/audit?q=" + "y".repeat(200))) {
+			assertThat(browser.get(path).statusCode()).as(path).isEqualTo(400);
+		}
+		assertThat(browser.post("/api/staff/people", "{}").statusCode()).isEqualTo(400);
+		assertThat(browser.post("/api/reminders/templates", "{}").statusCode()).isEqualTo(400);
+		assertThat(browser.post("/api/staff/people", "{\"staff\": {\"name\": \"a\\u0000b\"}}").statusCode()).isEqualTo(400);
+	}
+
 	@Test
 	void mainFlowOverHttp() throws Exception {
 		Browser browser = new Browser().signIn("admin");

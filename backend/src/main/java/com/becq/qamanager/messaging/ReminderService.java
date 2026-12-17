@@ -129,7 +129,7 @@ public class ReminderService {
 	public Map<String, Object> saveTemplate(Long id, TemplateForm f, SessionUser me) {
 		requireSender(me);
 		String channel = f.channel();
-		if (!CHANNELS.contains(channel)) {
+		if (channel == null || !CHANNELS.contains(channel)) {
 			throw ApiException.invalid("channel", "Choose WhatsApp or mail");
 		}
 		String name = text(f.name(), 80, "name");
@@ -179,7 +179,7 @@ public class ReminderService {
 		if (ids.isEmpty() || ids.size() > MAX_PER_SEND) {
 			throw ApiException.invalid("equipmentIds", "Pick between 1 and " + MAX_PER_SEND + " machines");
 		}
-		List<String> channels = r.channels() == null ? List.of() : r.channels().stream().filter(CHANNELS::contains).distinct().toList();
+		List<String> channels = r.channels() == null ? List.of() : r.channels().stream().filter((c) -> c != null && CHANNELS.contains(c)).distinct().toList();
 		if (channels.isEmpty()) {
 			throw ApiException.invalid("channels", "Choose WhatsApp, mail or both");
 		}
@@ -348,7 +348,7 @@ public class ReminderService {
 
 	/** The chosen template of the module, or its first one for the channel when none is chosen. */
 	private Map<String, Object> template(String module, String channel, Long id) {
-		if (!CHANNELS.contains(channel)) {
+		if (channel == null || !CHANNELS.contains(channel)) {
 			throw ApiException.invalid("channel", "Choose WhatsApp or mail");
 		}
 		return jdbc.sql("""

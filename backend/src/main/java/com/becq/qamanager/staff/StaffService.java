@@ -83,6 +83,9 @@ public class StaffService {
 	@Transactional
 	public Map<String, Object> create(StaffForm form, UserAdminService.UserForm login, SessionUser me) {
 		requireManager(me);
+		if (form == null) {
+			throw ApiException.invalid("name", "Enter the staff member's name");
+		}
 		StaffForm f = form;
 		if (login != null) {
 			long userId = ((Number) users.create(new UserAdminService.UserForm(form.name(), login.username(), login.roleId(),
