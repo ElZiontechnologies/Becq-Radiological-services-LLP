@@ -6,6 +6,7 @@
    hides and shows the page's own controls. */
 import '../css/mobile.css';
 import { currentTheme, toggleTheme } from './theme-mode.js';
+import { hasUnsaved } from './views/studio.js';
 
 const PHONE = matchMedia('(max-width: 640px)');
 const SMALL = matchMedia('(max-width: 900px)');
@@ -95,11 +96,33 @@ function edgeNav() {
       a.style.setProperty('--o', Math.max(0.3, 1 - d / 150).toFixed(3));
     });
     if (best !== focus || !label.textContent) {
+      const moved = best !== focus;
       focus = best;
       [...list.children].forEach((a, i) => a.classList.toggle('m-focus', i === best));
       label.textContent = items[best]?.name || '';
       label.classList.remove('m-pop'); void label.offsetWidth; label.classList.add('m-pop');
+      if (moved) label.classList.remove('m-here');
+      if (moved && open) { if (holding && navigator.vibrate) navigator.vibrate(6); steer(); }
     }
+  };
+  // Live: the icon the finger rests on for a moment opens behind the panel, which stays out, so running up and down
+  // changes the page as it goes and wherever the finger stops, that page is open. A form with typing not saved waits
+  // for the finger to lift instead (it asks once, not at every icon).
+  let steerT = 0, steering = false, steeredAt = 0;
+  const mark = () => {
+    items.forEach((it, i) => { it.on = it.href === location.hash.split('?')[0] || location.hash.startsWith(`${it.href}/`); });
+    [...list.children].forEach((a, i) => { if (items[i].on) a.setAttribute('aria-selected', 'true'); else a.removeAttribute('aria-selected'); });
+  };
+  const steer = () => {
+    clearTimeout(steerT);
+    steerT = setTimeout(() => {
+      const it = items[focus];
+      if (!open || !it || it.href === location.hash || hasUnsaved()) return;
+      steering = true;
+      steeredAt = Date.now();
+      location.hash = it.href;
+      label.classList.add('m-here');
+    }, 340);
   };
   list.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(wheel); } }, { passive: true });
 
@@ -120,6 +143,8 @@ function edgeNav() {
     if (!open) return;
     open = false;
     clearTimeout(idle);
+    clearTimeout(steerT);
+    label.classList.remove('m-here');
     root.classList.remove('open');
     handle.setAttribute('aria-expanded', 'false');
   };
@@ -136,7 +161,11 @@ function edgeNav() {
   $('.m-edge-scrim', root).addEventListener('click', () => { if (Date.now() - lastTouch > 450) hide(); });
   label.addEventListener('click', goFocus);
   list.addEventListener('click', (e) => { if (e.target.closest('a')) hide(); });
-  addEventListener('hashchange', hide);
+  // A page the panel itself opened keeps the panel out (marked as the page now open); any other change of page puts it away.
+  addEventListener('hashchange', () => {
+    if (steering) { steering = false; mark(); if (!holding) rest(1400); return; }
+    hide();
+  });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   addEventListener('resize', () => { if (open) shape(); });
 
@@ -145,7 +174,8 @@ function edgeNav() {
   // Nothing opens while the page is being scrolled: a finger that moves up or down first is scrolling the page, and a
   // touch that only stops a page still gliding is not a tap. Only a still tap on the handle or a slide to the right does.
   let start = null, pageMoved = 0;
-  document.addEventListener('scroll', (e) => { if (root.contains(e.target)) return; pageMoved = Date.now(); if (open && !holding) hide(); }, { capture: true, passive: true });
+  // (A new page drawn by the panel resets its own scroll: that is not the user scrolling, so the panel stays.)
+  document.addEventListener('scroll', (e) => { if (root.contains(e.target) || Date.now() - steeredAt < 900) return; pageMoved = Date.now(); if (open && !holding) hide(); }, { capture: true, passive: true });
   addEventListener('touchstart', (e) => {
     if (!SMALL.matches || e.touches.length !== 1 || $('#nav').classList.contains('open') || document.documentElement.classList.contains('scan-only')) return;
     lastTouch = Date.now();

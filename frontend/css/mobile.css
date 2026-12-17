@@ -241,6 +241,10 @@
   .m-edge-label::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--c); vertical-align: middle; }
   .m-edge.open .m-edge-label { opacity: 1; transform: none; pointer-events: auto; transition-delay: .12s; }
   .m-edge-label.m-pop { animation: m-pop .32s var(--m-spring); }
+  /* The page the finger rested on is open now: the label turns green and its dot rings once. */
+  .m-edge-label.m-here { background: #12855c; color: #fff; box-shadow: 0 8px 22px -10px rgb(18 133 92 / 60%); transition: background .25s, color .25s; }
+  .m-edge-label.m-here::before { background: #fff; animation: m-ring .6s ease-out; }
+  @keyframes m-ring { from { box-shadow: 0 0 0 0 rgb(255 255 255 / 70%); } to { box-shadow: 0 0 0 8px rgb(255 255 255 / 0%); } }
 }
 @keyframes m-breathe { 50% { box-shadow: 0 0 0 5px rgb(31 163 119 / 0%), 3px 4px 12px -4px rgb(18 133 92 / 55%); filter: brightness(1.15); } }
 @keyframes m-edge-in { from { opacity: 0; transform: translateX(-26px) scale(.5); } }
