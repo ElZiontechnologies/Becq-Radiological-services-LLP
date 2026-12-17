@@ -17,6 +17,18 @@ const RULES = [
   [/^(name|requesterName|siteName|rsoName|companyName|designation|city|district|make|model|room|bankName|bankBranch|qualification|paidTo)$/i, /[<>]/g, false, null]
 ];
 
+/**
+ * A field marked data-chars="name" (a client's name, city, district) or "address" takes letters of any script, numbers,
+ * spaces and a few marks only. Other fields keep the rules above, so a machine model can still hold a "+".
+ */
+const CHARS = {
+  name: /[^\p{L}\p{M}\p{N} .,&'’()/-]/gu,
+  address: /[^\p{L}\p{M}\p{N} .,&'’()/#:;\n-]/gu
+};
+
+/** The text a data-chars field may hold, given what was typed. Pure, so Node tests it. */
+export const cleanChars = (kind, value) => String(value == null ? '' : value).replace(CHARS[kind], '').replace(/^\s+/, '');
+
 /** The key a field goes by: its name, or the column it sits in inside a table or a contact row. */
 export const keyOf = (el) => el.name || el.dataset.k || el.dataset.col || '';
 
@@ -46,17 +58,25 @@ export function inputRules(root = document) {
   });
   root.addEventListener('input', (e) => {
     const el = e.target;
+    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && CHARS[el.dataset.chars]) {
+      setValue(el, cleanChars(el.dataset.chars, el.value));
+      return;
+    }
     if (!(el instanceof HTMLInputElement) || el.type === 'password' || el.type === 'number' || el.type === 'file') {
       if (el instanceof HTMLInputElement && el.type === 'number' && el.min !== '' && Number(el.min) >= 0 && Number(el.value) < 0) el.value = '';
       return;
     }
     const key = keyOf(el);
     if (!key) return;
-    const before = el.value;
-    const after = clean(key, before);
-    if (after === before) return;
-    const caret = el.selectionStart;
-    el.value = after;
-    try { if (caret != null) el.setSelectionRange(Math.max(0, caret - (before.length - after.length)), Math.max(0, caret - (before.length - after.length))); } catch { /* some input types have no caret */ }
+    setValue(el, clean(key, el.value));
   });
+}
+
+/** Puts the cleaned text in the field, keeping the caret where it was. */
+function setValue(el, after) {
+  const before = el.value;
+  if (after === before) return;
+  const caret = el.selectionStart;
+  el.value = after;
+  try { if (caret != null) el.setSelectionRange(Math.max(0, caret - (before.length - after.length)), Math.max(0, caret - (before.length - after.length))); } catch { /* some input types have no caret */ }
 }
