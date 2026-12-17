@@ -182,7 +182,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 			.satisfies(h -> assertThat(h).containsEntry("action", "SCHEDULED").containsEntry("by", "accounts"));
 		assertThat(calendar(0L)).hasSize(1);
 		assertThat(calendar(engineer.id())).isEmpty();
-		assertThat(scheduler.forRequest(request, viewer)).get()
+		assertThat(scheduler.visitsOf(request, viewer).stream().findFirst()).get()
 			.satisfies(v -> assertThat(v).containsEntry("visitDate", DAY.toString()));
 	}
 
@@ -465,7 +465,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assign(firstDay, other.id(), 1);
 		assertThat(requests.get(request)).containsEntry("visitDate", DAY.toString()).containsEntry("engineer", "viewer");
 		assertThat(scheduler.visitsOf(request, admin)).extracting(v -> v.get("id")).containsExactly(firstDay, secondDay);
-		assertThat(scheduler.forRequest(request, admin)).get().satisfies(v -> assertThat(v).containsEntry("id", firstDay));
+		assertThat(scheduler.visitsOf(request, admin).stream().findFirst()).get().satisfies(v -> assertThat(v).containsEntry("id", firstDay));
 
 		// Calling off the first day: Service moves to the second, and CF-1 waits for a visit again.
 		scheduler.cancel(firstDay, cancelling(2), accounts);
@@ -612,14 +612,14 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assertThat(history(id).getFirst()).containsEntry("action", "CANCELLED").containsEntry("by", "accounts");
 		assertThat(scheduler.get(id, admin)).containsEntry("canChange", false).containsEntry("canCancel", false)
 			.containsEntry("canAssign", false);
-		assertThat(scheduler.forRequest(request, admin)).isEmpty();
+		assertThat(scheduler.visitsOf(request, admin).stream().findFirst()).isEmpty();
 
 		// The request waits again and gets a new visit.
 		assertThat((List<?>) scheduler.options(null, accounts).get("requests")).hasSize(1);
 		long again = book();
 		assertThat(again).isNotEqualTo(id);
 		assertThat(calendar()).singleElement().satisfies(v -> assertThat(v).containsEntry("id", again));
-		assertThat(scheduler.forRequest(request, admin)).get().satisfies(v -> assertThat(v).containsEntry("id", again));
+		assertThat(scheduler.visitsOf(request, admin).stream().findFirst()).get().satisfies(v -> assertThat(v).containsEntry("id", again));
 	}
 
 	@Test
@@ -676,7 +676,7 @@ class SchedulerModuleTest extends CrmIntegrationTest {
 		assertThat(items(scheduler.calendar(TODAY, DAY, engineer.id(), second))).isEmpty();
 		assertThat(items(scheduler.all(null, second))).isEmpty();
 		assertThat(refused(() -> scheduler.get(id, second)).status().value()).isEqualTo(404);
-		assertThat(scheduler.forRequest(request, second)).isEmpty();
+		assertThat(scheduler.visitsOf(request, second).stream().findFirst()).isEmpty();
 		assertThat(scheduler.calendar(TODAY, DAY, null, second)).doesNotContainKey("engineers");
 
 		assign(id, second.id(), 2);

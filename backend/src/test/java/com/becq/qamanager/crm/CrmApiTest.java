@@ -68,7 +68,7 @@ class CrmApiTest extends CrmIntegrationTest {
 
 	@Test
 	void everythingNeedsASession() throws Exception {
-		for (String path : List.of("/api/clients", "/api/equipment/due", "/api/requests", "/api/crm/summary",
+		for (String path : List.of("/api/clients", "/api/equipment/due", "/api/requests",
 				"/api/search?q=kg", "/api/pincodes/641004", "/api/clients/export.csv")) {
 			assertThat(new Browser().get(path).statusCode()).as(path).isEqualTo(401);
 		}
@@ -126,7 +126,7 @@ class CrmApiTest extends CrmIntegrationTest {
 	void badInputIsRefusedWithoutInternals() throws Exception {
 		Browser browser = new Browser().signIn("admin");
 		for (HttpResponse<String> response : List.of(browser.get("/api/clients/abc"),
-				browser.get("/api/requests?from=yesterday"), browser.post("/api/requests", "{\"requestDate\": \"soon\"}"),
+				browser.get("/api/requests?from=yesterday"), browser.post("/api/clients", "{\"nabhValidUntil\": \"soon\"}"),
 				browser.post("/api/equipment", "{not json"))) {
 			assertThat(response.statusCode()).isEqualTo(400);
 			assertThat(response.body()).contains("\"error\"").doesNotContain("Exception", "java.");
@@ -162,9 +162,9 @@ class CrmApiTest extends CrmIntegrationTest {
 		long machine = machine(client, "P2", null);
 		assertThat(browser.post("/api/equipment/" + machine + "/decommission",
 				"{\"reason\": \"Sold to dealer\", \"date\": \"-99999-01-01\"}").statusCode()).isEqualTo(400);
-		// A request is made only by approving a signed SRF, so a hand-made one is refused whatever it says.
+		// A request is made only by approving a signed SRF, so there is no address that takes a hand-made one.
 		assertThat(browser.post("/api/requests", "{\"clientId\": " + client + ", \"requestDate\": \"0026-01-01\", \"items\": "
-				+ "[{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}").statusCode()).isEqualTo(409);
+				+ "[{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}").statusCode()).isEqualTo(405);
 		assertThat(count("service_request")).isZero();
 		assertThat(count("equipment")).isEqualTo(1);
 	}
@@ -179,15 +179,11 @@ class CrmApiTest extends CrmIntegrationTest {
 			.isEqualTo(200);
 		long machine = jdbc.sql("SELECT id FROM equipment").query(Long.class).single();
 		assertThat(browser.get("/api/equipment/" + machine).body()).contains("\"nextDueDate\":\"2028-11-21\"");
-		HttpResponse<String> direct = browser.post("/api/requests", "{\"clientId\": " + client
-				+ ", \"items\": [{\"equipmentId\": " + machine + ", \"serviceType\": \"QA_TEST\"}]}");
-		assertThat(direct.statusCode()).isEqualTo(409);
-		assertThat(direct.body()).contains("signed SRF is approved");
-		assertThat(browser.post("/api/requests/bulk", "{\"equipmentIds\": [" + machine + "]}").statusCode()).isEqualTo(409);
+		// No request can be raised over the API: it comes only from an approved SRF.
+		assertThat(browser.post("/api/requests", "{}").statusCode()).isEqualTo(405);
 		// The pending work as an approved SRF makes it (see SrfModuleTest).
 		request(client, machine);
 		assertThat(browser.get("/api/requests?status=NEW").body()).contains("KG Hospital");
-		assertThat(browser.get("/api/crm/summary").body()).contains("\"openRequests\":1");
 		assertThat(browser.get("/api/equipment?clientId=" + client).body()).contains("QA_TEST=BRS/26/RN/0001");
 		HttpResponse<String> csv = browser.get("/api/clients/export.csv");
 		assertThat(csv.headers().firstValue("content-type").orElse("")).startsWith("text/csv");

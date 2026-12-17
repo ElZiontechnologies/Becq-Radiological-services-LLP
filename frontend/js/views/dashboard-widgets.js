@@ -243,14 +243,6 @@ export function requests(period, range) {
   });
 }
 
-export function qaPerformance(period, range) {
-  const series = [{ key: 'PASS', label: 'Passed', tone: 'green' }, { key: 'FAIL', label: 'Failed', tone: 'red' }];
-  const items = groupByPeriod(period.qa, range, series.map((s) => s.key), 'result', 'count');
-  const caption = period.qa.length ? ' · ' + plural(period.qa.reduce((sum, row) => sum + row.count, 0), 'recorded result') : '';
-  return panel('QA performance', period.qa.length ? plot(items, series, { kind: 'bar', label: 'Passed and failed QA tests by test date' }) :
-    EMPTY('No pass or fail outcomes match this period.'), { span: 'large', sub: periodLabel(range) + caption });
-}
-
 export function workload(period, range, personal) {
   const row = period.workload[0];
   const items = period.workload.map((w) => ({

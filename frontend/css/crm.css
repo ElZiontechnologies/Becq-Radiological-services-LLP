@@ -295,10 +295,6 @@
 .dt-pop button:hover, .dt-pop button:focus-visible { background: var(--bg); outline: none; }
 
 /* Editing a cell in place: a pen on hover, the field right in the cell. */
-.dt-editable { position: relative; padding-right: 36px !important; }
-.dt-pen { position: absolute; right: 7px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1px solid var(--hair); border-radius: 7px; background: #fff; color: var(--mut); cursor: pointer; opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s var(--ease), color .15s, border-color .15s; }
-.dt-pen .ic { width: 14px; height: 14px; margin: 0; }
-.dt-editable:hover .dt-pen, .dt-pen:focus-visible { opacity: 1; transform: scale(1); }
 
 /* ---------- Client Dashboard list ---------- */
 /* The client: its name and type. */
@@ -329,7 +325,6 @@
 .cd-copy .ic { width: 13px; height: 13px; margin: 0; }
 .cd-list tr:hover .cd-copy, .cd-copy:focus-visible { opacity: 1; transform: none; }
 .cd-copy:hover { color: var(--pri); background: var(--blue-bg); }
-.cd-over { color: var(--red) !important; font-weight: 500; }
 /* One line for each machine that needs QA: what it is, and how it stands. */
 .cd-due-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
 .cd-due-row b { display: block; font-size: 12.5px; font-weight: 500; }
@@ -359,20 +354,7 @@
 .row-act.open .ra-btn:nth-child(3) { animation-delay: .12s; }
 .row-act.open .ra-btn:nth-child(4) { animation-delay: .18s; }
 @keyframes ra-pop { 0% { opacity: 0; transform: translateY(6px) scale(.3) rotate(-30deg); } 60% { opacity: 1; transform: translateY(-2px) scale(1.12) rotate(4deg); } 100% { opacity: 1; transform: none; } }
-.dt-pen:hover { color: var(--blue); border-color: var(--blue-soft); }
-@media (hover: none) { .dt-pen { opacity: .75; transform: none; } }
 .tbl td.editing { background: var(--blue-bg) !important; white-space: normal; padding-right: 10px !important; }
-.dt-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; min-width: 200px; animation: fade .15s; }
-.dt-inputs { display: grid; gap: 6px; }
-.dt-inputs :is(input, select) { width: 100%; min-width: 0; font: inherit; font-size: 13px; color: inherit; padding: 6px 9px; border: 1px solid var(--blue-soft); border-radius: 7px; background: #fff; }
-.dt-inputs :is(input, select):focus { outline: 2px solid var(--blue-soft); outline-offset: 0; border-color: var(--blue); }
-.dt-btns { display: flex; gap: 4px; }
-.dt-btns button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid var(--hair); border-radius: 7px; background: #fff; color: var(--fg2); cursor: pointer; }
-.dt-btns .dt-ok { background: var(--brand-blue); border-color: var(--brand-blue); color: #fff; }
-.dt-btns button:disabled { opacity: .5; cursor: wait; }
-.dt-btns .ic { width: 14px; height: 14px; margin: 0; }
-.dt-err { grid-column: 1 / -1; color: var(--red); font-size: 12px; line-height: 1.4; }
-.dt-err:empty { display: none; }
 .empty { display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--mut); padding: 38px 18px; border: 1px dashed var(--line); border-radius: 14px; background: var(--bg); }
 .empty p { margin: 0; }
 .skeleton { padding: 4px 0; }
@@ -543,11 +525,6 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 
 
 /* ---------- Hover card ---------- */
-.hv-foot { margin: 12px 0 0; color: var(--grey); font-size: 12.5px; }
-.hv-due { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 7px; }
-.hv-due em { font-style: normal; font-size: 12px; white-space: nowrap; color: var(--mut); }
-.hv-due + .hv-foot { margin: -4px 0 12px; }
-.hv-due li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 
 /* ---------- Full-page form ---------- */
 /* The form fills the page beside the sidebar, so the sidebar stays in sight (on a phone the sidebar is a drawer). */
@@ -605,23 +582,7 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 /* ---------- Scan view ---------- */
 .scan { max-width: 520px; margin: 0 auto; }
 .scan h2 { margin: 20px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -.03em; overflow-wrap: anywhere; }
-.scan-hero { display: flex; align-items: center; gap: 16px; border-radius: 20px; padding: 20px 22px; background: var(--grey-bg); color: var(--grey); }
-.scan-hero > .ic { width: 34px; height: 34px; }
-.scan-hero div { display: grid; gap: 2px; }
-.scan-hero b { font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
-.scan-hero.red { background: var(--red-bg); color: var(--red); }
-.scan-hero.amber { background: var(--amber-bg); color: var(--amber); }
-.scan-hero.green { background: var(--green-bg); color: var(--green); }
-#view .scan-client { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 12px; border: 1px solid var(--hair); border-radius: 14px; padding: 12px 15px; margin-top: 9px; min-height: 56px; color: var(--fg); transition: border-color .2s, box-shadow .25s; }
-#view .scan-client:hover { border-color: var(--blue-soft); box-shadow: var(--lift); }
-.scan-client b { font-weight: 500; }
-.scan-client span:not(.badge) { grid-column: 1; color: var(--grey); font-size: 12.5px; }
-.scan-client > :is(.ic, .badge) { grid-column: 2; grid-row: 1 / span 2; }
 .scan .facts { grid-template-columns: 1fr 1fr; gap: 14px 18px; }
-.scan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 14px; }
-.scan-live { display: flex; align-items: center; gap: 7px; color: var(--grey); font-size: 12.5px; }
-.scan-live i { width: 7px; height: 7px; border-radius: 50%; background: #5fae8a; }
-.scan-live button { border: 0; background: none; padding: 8px 0; color: var(--blue); cursor: pointer; }
 #view .qr-box .warn { color: var(--amber); }
 #view .qr-box small { line-height: 1.45; margin-top: 6px; }
 
@@ -701,8 +662,6 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
   .st-top h2 { font-size: 18px; }
   .st-nav button { min-height: 44px; white-space: nowrap; }
   .studio.crm-form fieldset { padding: 12px 16px 20px; }
-  .scan-actions .btn { flex: 1; }
-  .scan-live button { min-height: 44px; }
   .tbl-wrap { border: 0; overflow: visible; background: none; }
   .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; }
   .tbl thead { display: none; }
@@ -809,31 +768,8 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 @media print { .sky-toggle, .sky-foot { display: none; } }
 
 /* Client Dashboard: the types as folder cards (the shared .hcard); a folder's clients are listed after opening it. */
-.cd-folders { margin-top: 16px; }
-#view.vx .hcards .hcard.cd-new { display: flex; flex-direction: column; padding: 0; border: 2px dashed #a1a1aa; background: transparent; box-shadow: none; }
-#view.vx .hcards .hcard.cd-new > a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--t-ink); text-decoration: none; }
-.cd-plus { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 4px; border-radius: 50%; background: #12855c; color: #fff; transition: transform .2s; }
-.cd-plus .ic { width: 38px; height: 38px; margin: 0; }
-.cd-new b { font-size: 15px; }
-.cd-new small { color: var(--t-mute); font-size: 12.5px; }
-#view.vx .hcards .hcard.cd-new:hover { border-color: #12855c; }
-.cd-new:hover .cd-plus { transform: scale(1.08); }
-.cd-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.cd-due span { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: rgb(127 127 127 / 10%); font-size: 12px; white-space: nowrap; color: var(--t-mute); }
-.cd-due b { font-size: 22px; line-height: 1.1; }
-.cd-due .red:not(.none) { background: rgb(220 38 38 / 13%); color: var(--red); }
-.cd-due .amber:not(.none) { background: rgb(217 119 6 / 15%); color: #b45309; }
-html[data-theme="dark"] .cd-due .red:not(.none) { color: #fca5a5; }
-html[data-theme="dark"] .cd-due .amber:not(.none) { color: #fcd34d; }
-.cd-folders .hchip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-open { display: flex; gap: 12px; align-items: baseline; margin: 12px 0 0; }
 .cd-open a { color: var(--t-mute); text-decoration: none; }
-.cd-folders .hcard { position: relative; }
-.cd-del { position: absolute; top: 12px; right: 12px; z-index: 3; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--t-line); border-radius: 9px; background: var(--t-card); color: var(--t-mute); cursor: pointer; }
-.cd-del .ic { width: 15px; height: 15px; }
-.cd-del:hover { color: #b42318; border-color: #b42318; }
-.cd-rename { right: 48px; }
-.cd-del.cd-rename:hover { color: var(--t-ink); border-color: var(--t-ink); }
 
 /* Client Feedback: the form's answers can be long, so they wrap inside a readable width. */
 .fb-when { margin-left: auto; }

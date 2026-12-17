@@ -4,7 +4,7 @@
  */
 import {
   $, $$, ApiError, PAGE_SIZE, badge, csrfToken, busy, debounce, empty, esc, field, fmtDate, formValues, get, input, modal, onClick, options, pageHead, pager, post, put, query, searchBox,
-  table, textarea, toast, warning, MODALITIES, icon
+  table, textarea, toast, warning, MODALITIES
 } from '../core.js';
 import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
