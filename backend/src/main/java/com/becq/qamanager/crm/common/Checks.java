@@ -3,6 +3,7 @@ package com.becq.qamanager.crm.common;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Small input checks shared by the CRM forms. */
 public final class Checks {
@@ -23,6 +24,29 @@ public final class Checks {
 			throw ApiException.invalid(field, label + " can have at most " + max + " characters");
 		}
 		return clean;
+	}
+
+	private static final Pattern NAME_CHARS = Pattern.compile("[\\p{L}\\p{M}\\p{N} .,&'’()/-]*");
+
+	private static final Pattern ADDRESS_CHARS = Pattern.compile("[\\p{L}\\p{M}\\p{N} .,&'’()/#:;\\n-]*");
+
+	/**
+	 * A name of a client or a place holds letters (any script, so Tamil too), numbers, spaces and . , &amp; ' ( ) / -.
+	 * Anything else, such as "++__**", is a typing mistake. Null stays null.
+	 */
+	public static String nameChars(String value, String field, String label) {
+		if (value != null && !NAME_CHARS.matcher(value).matches()) {
+			throw ApiException.invalid(field, label + " can have letters, numbers, spaces and . , & ' ( ) / - only");
+		}
+		return value;
+	}
+
+	/** An address holds what a name holds, and also # : ; and line breaks. */
+	public static String addressChars(String value, String field, String label) {
+		if (value != null && !ADDRESS_CHARS.matcher(value).matches()) {
+			throw ApiException.invalid(field, label + " can have letters, numbers, spaces and . , & ' ( ) / # : ; - only");
+		}
+		return value;
 	}
 
 	public static String required(String value, int max, String field, String label) {
