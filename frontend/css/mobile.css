@@ -306,20 +306,30 @@
   #view.vx a.hcard-go .ic { width: 16px; height: 16px; }
 
   .gfolders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 8px 0 6px; }
-  .gf-body { aspect-ratio: 5 / 6; --gf-gh: 72%; }
-  /* The taller phone folder gets an outline drawn for its own 5 : 6 box (the desktop one is 3 : 2 and would stretch:
-     a tall thin tab, squeezed corners), and its painted art is cropped to fill rather than squeezed sideways. */
-  .gf-back { --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 600' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H150C166 0 173 6 181 17L192 33C199 41 205 44 218 44H480A20 20 0 0 1 500 64V580A20 20 0 0 1 480 600H20A20 20 0 0 1 0 580Z'/%3E%3C/svg%3E"); }
+  /* A compact, flat folder on a phone: a low 5 : 4 tile, its outline drawn for that box (the desktop's 3 : 2 one would
+     stretch), the art cropped not squeezed, and the glass holding only the name, the count and the due pills. */
+  .gf-body { aspect-ratio: 5 / 4; --gf-gh: 70%; }
+  .gf-back { --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 400' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H140C156 0 163 5 171 15L182 29C189 36 195 38 208 38H480A20 20 0 0 1 500 58V380A20 20 0 0 1 480 400H20A20 20 0 0 1 0 380Z'/%3E%3C/svg%3E"); }
   .gf-back canvas { object-fit: cover; }
-  .gf-glass { border-radius: 14px 14px 4cqw 4cqw; }
-  .gf-glass { grid-template: 'mark keys' auto 'title title' auto 'foot foot' 1fr / auto 1fr; row-gap: 6px; padding: 9px 9px 8px; }
-  .gf-keys { justify-self: end; }
-  .gf-mark, .gf-key { width: 26px; height: 26px; }
+  .gf-glass { grid-template: 'title keys' auto 'foot foot' 1fr / minmax(0, 1fr) auto; column-gap: 6px; row-gap: 4px; padding: 8px 8px 7px 10px; border-radius: 12px 12px 4cqw 4cqw; }
+  .gf-top .gf-mark, .gf-sub, .gf-brand { display: none; }
+  .gf-key { width: 24px; height: 24px; }
+  .gf-key svg { width: 13px; height: 13px; }
   .gf-name { font-size: 13px; }
-  .gf-sub { font-size: 10.5px; }
-  .gf-foot { flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 5px; font-size: 10.5px; }
-  .gf-count b { font-size: 14px; }
+  .gf-foot { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; padding-top: 4px; font-size: 10.5px; }
+  .gf-count { overflow: hidden; max-width: 100%; text-overflow: ellipsis; }
+  .gf-count b { font-size: 13.5px; }
+  .gf-pills { flex-wrap: nowrap; max-width: 100%; overflow: hidden; }
   .gf-pill { padding: 1px 6px; font-size: 10px; gap: 4px; }
+  @media (max-width: 380px) {
+    .gf-pills { gap: 3px; }
+    .gf-pill { padding: 1px 5px; gap: 3px; font-size: 9.5px; letter-spacing: -.01em; }
+    .gf-pill i { width: 5px; height: 5px; }
+  }
+  .gf-new .gf-plus { width: 34px; height: 34px; margin-bottom: 2px; }
+  .gf-new .gf-plus svg { width: 18px; height: 18px; }
+  .gf-new b { font-size: 13px; }
+  .gf-new small { font-size: 11px; }
   /* A folder's menu opens toward the middle of the screen, so on the left-hand folder it never runs off the edge. */
   .gfolders > .gf:nth-child(odd) .gf-menu { right: auto; left: 6px; transform-origin: top left; }
   .gf-menu { min-width: 184px; width: max-content; max-width: calc(100vw - 48px); }
@@ -377,4 +387,13 @@
   #view .qa-mod .rs-imgs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   #view .qa-mod .rs-img { padding: 10px; }
   #view .qa-mod .rs-img-box { height: 72px; }
+}
+
+/* Touch screens: a tap leaves :hover stuck on, which tipped the folder's glass forward and swapped its face for the quick
+   look, so a tapped folder looked bent. Folders stay flat here and a tap simply opens them. */
+@media (max-width: 900px) and (hover: none) {
+  .gf-body, .gf:hover .gf-glass, .gf:focus-visible .gf-glass, .gf.menu .gf-glass { transform: none !important; }
+  .gf-peek { display: none; }
+  .gf:hover:not(.menu) .gf-glass > :is(.gf-title, .gf-foot), .gf:hover:not(.menu) .gf-top .gf-mark { opacity: 1; transform: none; }
+  .gf:hover:not(.menu) .gf-glass { background: var(--gf-glass); }
 }
