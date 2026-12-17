@@ -17,6 +17,7 @@ import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.Today;
+import com.becq.qamanager.crm.equipment.DueCalculator;
 import com.becq.qamanager.crm.service.ClientSrf;
 import com.becq.qamanager.settings.AppModule;
 import com.becq.qamanager.settings.PermissionAction;
@@ -288,6 +289,15 @@ public class SrfService {
 		}
 	}
 
+	/** The frequency is what the due date of the machine's report follows, so it must be a number of months (1 to 60). */
+	private static String qaFrequency(String value) {
+		String text = Checks.required(value, 40, "equipment", "QA frequency");
+		if (DueCalculator.monthsOf(text).isEmpty()) {
+			throw ApiException.invalid("equipment", "QA frequency must be a number of months from 1 to 60, such as 24 Months");
+		}
+		return text;
+	}
+
 	private static Checked check(SrfForm f) {
 		if (f.srfDate() == null) {
 			throw ApiException.invalid("srfDate", "SRF date is required");
@@ -313,7 +323,7 @@ public class SrfService {
 			return new SrfForm.Equipment(Checks.required(e.type(), 80, "equipment", "Type of equipment"),
 					Checks.required(e.make(), 120, "equipment", "Make"),
 					Checks.required(e.model(), 120, "equipment", "Model"), serial,
-					Checks.required(e.qaFrequency(), 40, "equipment", "QA frequency"),
+					qaFrequency(e.qaFrequency()),
 					remarks == null ? "NIL" : remarks);
 		}).toList();
 		Set<String> items = new HashSet<>();

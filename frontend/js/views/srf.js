@@ -18,7 +18,8 @@ const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statemen
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
 const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with QA-DXE'], ['NABL_SCOPE', 'Accreditation for the scope from NABL'],
   ['COMPETENT_PERSON', 'Competent person for testing'], ['SUITABLE_EQUIPMENT', 'Availability of suitable equipment'], ['ONSITE_TESTING', 'Testing at location requested by customer']];
-const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '5 Years'];
+/** QA frequency in months: the next QA of a machine falls due this many months after its test (server: DueCalculator). */
+const FREQUENCIES = ['6 Months', '12 Months', '18 Months', '24 Months', '36 Months', '48 Months', '60 Months'];
 const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Model'], ['serialNo', 'Serial no.'], ['qaFrequency', 'QA frequency'], ['remarks', 'Any other remarks']];
 
 /* What can be done with a saved SRF, as one card in the side column: the mail to the client on top (it is the only way
@@ -285,7 +286,7 @@ async function sendDialog(id, sent, unconfirmed = []) {
 }
 
 const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make, model: m.model, serialNo: m.serialNo,
-  qaFrequency: FREQUENCIES.find((f) => parseInt(f, 10) * 12 === m.qaFrequencyMonths) });
+  qaFrequency: m.qaFrequencyMonths ? `${m.qaFrequencyMonths} Months` : '' });
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 

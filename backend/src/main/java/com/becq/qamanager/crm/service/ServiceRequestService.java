@@ -9,13 +9,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.ClientService;
-import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
@@ -24,6 +24,7 @@ import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.crm.common.Paging;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.common.SharedSql;
+import com.becq.qamanager.crm.equipment.DueCalculator;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -51,7 +52,6 @@ public class ServiceRequestService {
 			AS "stuck",
 			""";
 
-	private final Settings settings;
 	private final JdbcClient jdbc;
 	private final ClientSrf srf;
 	private final CrmAudit audit;
@@ -59,8 +59,7 @@ public class ServiceRequestService {
 	private final ClientService clients;
 
 	public ServiceRequestService(JdbcClient jdbc, ClientSrf srf, CrmAudit audit, QaDates dates,
-			ClientService clients, Settings settings) {
-		this.settings = settings;
+			ClientService clients) {
 		this.jdbc = jdbc;
 		this.srf = srf;
 		this.audit = audit;
@@ -538,10 +537,31 @@ public class ServiceRequestService {
 	}
 
 	/**
+	 * The months the approved SRF chose for this machine's QA ("24 Months" on the form), when the request came from an
+	 * SRF and its frequency can be read. Empty otherwise, and the QA frequency in Settings applies.
+	 */
+	OptionalInt srfFrequencyMonths(long requestId, long equipmentId) {
+		return jdbc.sql("""
+				SELECT se.qa_frequency
+				FROM srf s
+				JOIN srf_equipment se ON se.srf_id = s.id
+				JOIN equipment e ON e.id = :equipmentId AND e.client_id = s.client_id
+				WHERE s.request_id = :requestId
+				  AND upper(regexp_replace(se.serial_no, '[\\s\\-/]', '', 'g')) = e.serial_norm""")
+			.param("requestId", requestId)
+			.param("equipmentId", equipmentId)
+			.query(String.class)
+			.optional()
+			.map(DueCalculator::monthsOf)
+			.orElse(OptionalInt.empty());
+	}
+
+	/**
 	 * After markItemReportIssued and the machine's QA result: keeps on the item its test date, result and the
 	 * recalibration date this test set (the machine's due date rule; none when it failed). For QaReportHook.
 	 */
-	void recordItemQaResult(long requestId, long equipmentId, String ulrNo, LocalDate testDate, String result) {
+	void recordItemQaResult(long requestId, long equipmentId, String ulrNo, LocalDate testDate, String result,
+			int months) {
 		jdbc.sql("""
 				UPDATE service_request_item i
 				SET test_date = :testDate, qa_result = :result,
@@ -552,7 +572,7 @@ public class ServiceRequestService {
 				  AND i.ulr_no = :ulr""")
 			.param("testDate", testDate)
 			.param("result", result)
-			.param("months", settings.qaFrequencyMonths())
+			.param("months", months)
 			.param("requestId", requestId)
 			.param("equipmentId", equipmentId)
 			.param("ulr", Checks.required(ulrNo, 60, "ulrNo", "ULR number"))
