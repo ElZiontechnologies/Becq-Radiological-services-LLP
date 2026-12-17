@@ -67,6 +67,8 @@ async function call(path, options) {
     throw new ApiError(0, { error: "Can't reach the server. Check your connection and try again." });
   }
   if (r.status === 401) sessionEnded();
+  // Anything saved under /api/clients (a folder, a client, an import) may change the folder list: ask again next time.
+  if (options && options.method && options.method !== 'GET' && path.startsWith('/api/clients')) forgetFolders();
   if (!r.ok) throw new ApiError(r.status, r.data);
   return r.data;
 }
@@ -87,7 +89,7 @@ export function query(params) {
 
 /* ---------- Who may do what (the server checks again) ---------- */
 let user = null;
-export const setUser = (u) => { user = u; };
+export const setUser = (u) => { user = u; forgetFolders(); };
 /** The signed-in user's permissions (module → actions), from /api/settings/me. */
 let permissions = {};
 export const setPermissions = (p) => { permissions = p || {}; };
@@ -114,12 +116,31 @@ export const can = {
 
 /* ---------- Words ---------- */
 export const CLIENT_TYPES = { HOSPITAL: 'Hospital', DIAGNOSTIC_CENTRE: 'Diagnostic centre', DENTAL_CLINIC: 'Dental clinic', LAB: 'Lab', OTHER: 'Other' };
-/** Adds the office's own folders to the client types, so their names show everywhere; answers the folders. */
-export async function loadFolders() {
-  const folders = await get('/api/clients/folders').catch(() => []);
+/** The folders asked for lately: pages that only need their names (the Folder filters, the client form) reuse them. */
+let folderCache = null;
+const FOLDERS_KEPT_MS = 5 * 60 * 1000;
+let folderChanges = 0;
+function forgetFolders() { folderCache = null; folderChanges += 1; }
+
+/**
+ * Adds the office's own folders to the client types, so their names show everywhere; answers the folders.
+ * The answer is kept for five minutes, and dropped when anything under /api/clients is saved or someone signs in or out.
+ * The Client Dashboard asks `fresh`, because it shows how many clients each folder holds.
+ */
+export async function loadFolders({ fresh = false } = {}) {
+  if (!fresh && folderCache && Date.now() - folderCache.at < FOLDERS_KEPT_MS) return folderCache.folders;
+  const asked = folderChanges;
+  let folders;
+  try {
+    folders = await get('/api/clients/folders');
+  } catch (_) {
+    return []; // not kept: the next page asks again
+  }
   // A deleted folder is no longer offered as a type.
   if (folders.length) Object.keys(CLIENT_TYPES).filter((code) => !folders.some((f) => f.code === code)).forEach((code) => delete CLIENT_TYPES[code]);
   folders.forEach((f) => { CLIENT_TYPES[f.code] = f.name; });
+  // Kept only if nothing was saved while the answer was on its way.
+  if (asked === folderChanges) folderCache = { folders, at: Date.now() };
   return folders;
 }
 export const HEALTH = { RED: 'Overdue', AMBER: 'Needs attention', GREEN: 'All valid', NONE: 'No machines' };
