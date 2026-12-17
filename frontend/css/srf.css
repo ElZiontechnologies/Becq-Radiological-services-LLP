@@ -1,5 +1,5 @@
 /* Service Request. Lists and forms use the shared styles (crm.css); only the machine table and the capability grid are its own. */
-.srf-eq input { width: 100%; min-width: 120px; }
+.srf-eq input, .srf-eq select { width: 100%; min-width: 120px; }
 /* The tick that says whether a machine is on this SRF; a machine left unticked is dimmed and is not saved. */
 .srf-eq .srf-pick { width: 44px; text-align: center; }
 .srf-eq .srf-pick input { width: auto; min-width: 0; }
