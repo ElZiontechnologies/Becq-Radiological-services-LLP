@@ -5,6 +5,7 @@ import { $, $$, esc, resultBadge, statusBadge, badge, toast, confirmDialog, prom
 import { modality } from './modalities.js';
 import { BODIES, cells } from './tests.js';
 import { NODE, paintPipeline, wirePipeline } from './pipeline.js';
+import { renderReportDocument } from './document.js';
 
 // Test details card, field for field as in the reference: [key, label, type, css class, placeholder, required].
 const DETAIL_FIELDS = [
@@ -33,7 +34,11 @@ export async function renderReportForm(view, me, id) {
   const r = await api('/api/reports/' + id);
   if (!r.ok) { view.innerHTML = `<div class="banner">${esc(errorText(r, 'Report not found'))}</div>`; return; }
   const report = r.data;
-  if (!report.actions.edit && !report.actions.review && ['ISSUED', 'SUPERSEDED'].includes(report.status)) { location.hash = `#report/${id}/print`; return; }
+  // Nothing left to fill in: the printed report takes this page's place, so Back leaves it, and it is not read twice.
+  if (!report.actions.edit && !report.actions.review && ['ISSUED', 'SUPERSEDED'].includes(report.status)) {
+    history.replaceState(history.state, '', `#report/${id}/print`);
+    return renderReportDocument(view, me, id, report);
+  }
   const mod = await modality(report.modality);
   const editable = report.actions.edit;
   // The registers behind the drop-downs. Without them (offline, no rights) every field is still typed by hand.
