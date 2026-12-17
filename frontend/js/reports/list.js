@@ -19,8 +19,9 @@ export async function renderReports(view, me, tabName) {
   if (tabName === 'settings') { location.hash = admin ? '#settings/report' : '#reports'; return; }
   const tab = TABS.find((t) => t[0] === tabName) && (tester || READER_TABS.includes(tabName)) ? tabName : tester ? 'review' : 'issued';
   const mods = await modalities();
+  MODALITY_NAMES = Object.fromEntries(mods.map((m) => [m.key, m.name]));
 
-  view.innerHTML = `<div class="ph"><div><h2>Reports</h2></div></div>
+  view.innerHTML = `<div class="ph crm-ph"><div><h2>Reports</h2></div></div>
     <div class="tabs">${TABS.filter((t) => tester || READER_TABS.includes(t[0])).map(([k, , l]) => `<a href="#reports/${k}" class="${k === tab ? 'on' : ''}" data-tab="${k}">${esc(l)} <span class="n" data-count="${k}"></span></a>`).join('')}
 </div>
     <div id="tabBody"></div>`;
@@ -85,4 +86,3 @@ function table(tab, items, tester) {
 let MODALITY_NAMES = {};
 const modalityName = (key) => MODALITY_NAMES[key] || key;
 
-modalities().then((mods) => { MODALITY_NAMES = Object.fromEntries(mods.map((m) => [m.key, m.name])); }).catch(() => {});

@@ -356,7 +356,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		byte[] pdf = controller.pdf(id, viewer).getBody();
 		PdfReader reader = new PdfReader(pdf);
 		assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BRS/26/RN/0001", "MH4326P0037",
-				"Sushrutha Hospital", "TN-101377");
+				"SUSHRUTHA HOSPITAL", "TN-101377");
 		Files.write(Path.of("target", "srf-sample.pdf"), pdf);
 	}
 

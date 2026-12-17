@@ -143,13 +143,14 @@ public class SrfController {
 		return srfs.get(id, user);
 	}
 
+	// The preview is the Word form that is mailed, shown as PDF, so the two cannot differ.
 	@GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
 	public ResponseEntity<byte[]> pdf(@PathVariable long id, @AuthenticationPrincipal SessionUser user) {
 		Map<String, Object> srf = srfs.get(id, user);
 		String name = srf.get("srfNo").toString().replaceAll("[^A-Za-z0-9-]", "-") + ".pdf";
 		return ResponseEntity.ok()
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(name).build().toString())
-			.body(SrfPdf.write(srf));
+			.body(wordPdf.convert(SrfWord.write(srf)));
 	}
 
 	@GetMapping(value = "/{id}/word", produces = SrfWord.TYPE)

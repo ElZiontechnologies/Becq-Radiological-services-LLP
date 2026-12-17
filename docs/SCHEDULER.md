@@ -7,7 +7,7 @@ For developers of the other BECQ QA Manager modules: how the Scheduler works and
 1. The office (ACCOUNTS role; also ADMIN, TECHNICAL_MANAGER) calls the hospital, agrees a date and books the visit in
    **Scheduler → + Schedule visit**, which opens the booking form in a popup card over the calendar. Everything happens there:
    - **New visit:** choose the client and machines and the date. The service request is made with the Service module's own
-     rules (the same checks as `POST /api/requests`), in the same transaction as the visit.
+     rules, in the same transaction as the visit.
    - **Waiting request:** book a request someone already raised in Service.
 2. Admin or the Technical Manager assign the engineer from **Staff Management**. Only then does the Scheduler tell the
    Service module, through its documented hooks (`markScheduled`, `markRescheduled`), that the request is Scheduled

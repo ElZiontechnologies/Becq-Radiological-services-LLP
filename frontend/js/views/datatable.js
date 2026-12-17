@@ -1,14 +1,12 @@
 /*
- * What the list tables share: an Export menu, columns that can be dragged wider, and editing a cell in place.
- * Export fetches every page, and an edit saves through the same API and checks as the full form, then reloads the
- * list, so what is shown is always what is saved.
+ * What the list tables share: an Export menu, columns that can be dragged wider, row actions and deleting with a
+ * typed name. Export fetches every page.
  */
-import { $, $$, esc, field, get, input, modal, post, put, query, refuse, toast, warning } from '../core.js';
+import { $, $$, esc, field, get, input, modal, post, query, refuse, toast, warning } from '../core.js';
 
 const SVG = (path) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const DOWNLOAD_ICON = SVG('<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/>');
 const CHEVRON = SVG('<path d="m4 6 4 4 4-4"/>');
-const PEN = SVG('<path d="M11 2.5 13.5 5 6 12.5 3 13l.5-3z"/><path d="m9.5 4 2.5 2.5"/>');
 
 /* ---------- Export menu ---------- */
 
@@ -174,32 +172,6 @@ export function resizableColumns(list, key) {
 
 /* ---------- Saving one field ---------- */
 
-const CLIENT_FIELDS = ['name', 'type', 'phone', 'email', 'address', 'city', 'district', 'state', 'pin', 'gstin', 'eloraInstituteId',
-  'rsoName', 'rsoApprovalNo', 'nabhStatus', 'nabhNo', 'nabhValidUntil', 'nabhNextAssessment'];
-const MACHINE_FIELDS = ['clientId', 'siteId', 'modality', 'make', 'model', 'serialNo', 'aerbEquipmentId', 'aerbStatus', 'licenceRegNo',
-  'tubeSerial', 'maxKvp', 'maxMa', 'maxMas', 'ratedContinuousMa', 'room', 'installationDate', 'lastQaDate', 'qaFrequencyMonths', 'status'];
-const pick = (from, keys) => Object.fromEntries(keys.map((k) => [k, from[k] ?? null]));
-
-/**
- * Changes some fields of a client. It reads the client as saved now, so nothing typed elsewhere is lost, lets
- * `change(body)` alter only what was edited, and saves it through the same PUT and checks as the client form.
- * Contacts keep their ids.
- */
-export async function saveClient(id, change) {
-  const c = await get(`/api/clients/${encodeURIComponent(id)}`);
-  const body = { ...pick(c, CLIENT_FIELDS), contacts: c.contacts.map((k) => pick(k, ['id', 'name', 'designation', 'phone', 'email', 'isPrimary'])) };
-  change(body);
-  await put(`/api/clients/${encodeURIComponent(id)}`, body);
-}
-
-/** The same for a machine, through the machine form's PUT. */
-export async function saveMachine(id, change) {
-  const m = await get(`/api/equipment/${encodeURIComponent(id)}`);
-  const body = pick(m, MACHINE_FIELDS);
-  change(body);
-  await put(`/api/equipment/${encodeURIComponent(id)}`, body);
-}
-
 /* ---------- Row actions ("⋯") and deleting with a typed name ---------- */
 
 const ACTION_ICONS = {
@@ -281,62 +253,4 @@ export function confirmDelete({ title, note, word, what, url, remove, done }) {
   const sync = () => { go.disabled = typed.value !== word; };
   typed.addEventListener('input', sync);
   sync();
-}
-
-/* ---------- Editing a cell in place ---------- */
-
-/**
- * Cells with data-edit="field" data-row="index" get a pen that shows on hover. Clicking it opens the field right
- * there. fields[field] = { label, inputs: [{ name, label, type?, options?, value(row) }], save(row, values) }.
- * Enter saves, Esc cancels. A refused save keeps the editor open with the reason, and nothing is changed.
- */
-export function inlineEdit(list, rows, fields, refresh) {
-  $$('td[data-edit]', list).forEach((td) => {
-    const field = fields[td.dataset.edit];
-    if (!field) return;
-    td.classList.add('dt-editable');
-    td.insertAdjacentHTML('beforeend', `<button type="button" class="dt-pen" aria-label="Edit ${esc(field.label)}">${PEN}</button>`);
-    $('.dt-pen', td).addEventListener('click', (e) => { e.stopPropagation(); open(td, field); });
-  });
-
-  function open(td, field) {
-    const row = rows[Number(td.dataset.row)];
-    const before = td.innerHTML;
-    const control = (input) => {
-      const value = input.value(row) ?? '';
-      const attrs = `name="${esc(input.name)}" aria-label="${esc(input.label)}" placeholder="${esc(input.label)}"`;
-      return input.options
-        ? `<select ${attrs}>${Object.entries(input.options).map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-        : `<input ${attrs} type="${input.type || 'text'}" value="${esc(value)}">`;
-    };
-    td.classList.add('editing');
-    td.innerHTML = `<form class="dt-form" novalidate><div class="dt-inputs">${field.inputs.map(control).join('')}</div>
-      <div class="dt-btns"><button class="dt-ok" aria-label="Save">${SVG('<path d="m3 8.5 3 3 7-7"/>')}</button><button type="button" class="dt-no" aria-label="Cancel">${SVG('<path d="m4 4 8 8M12 4l-8 8"/>')}</button></div>
-      <span class="dt-err" role="alert"></span></form>`;
-    const form = $('form', td);
-    const first = $('input, select', form);
-    first.focus();
-    if (first.select) first.select();
-    const cancel = () => {
-      td.classList.remove('editing');
-      td.innerHTML = before;
-      $('.dt-pen', td).addEventListener('click', (e) => { e.stopPropagation(); open(td, field); });
-    };
-    $('.dt-no', form).addEventListener('click', cancel);
-    form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } });
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const values = Object.fromEntries(field.inputs.map((i) => [i.name, form.elements[i.name].value.trim()]));
-      const ok = $('.dt-ok', form);
-      ok.disabled = true;
-      try {
-        await field.save(row, values);
-        toast(`${field.label} saved`);
-        await refresh();
-      } catch (error) {
-        ok.disabled = false;
-        $('.dt-err', form).textContent = error.message;
-      }
-    });
-  }
 }

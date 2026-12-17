@@ -2,7 +2,7 @@
 // progress with completion photos, and certificate expiry.
 
 import { $, $$, ApiError, badge, busy, csrfToken, daysBetween, empty, esc, field, fmtDate, fmtTime, get, input, modal,
-  options, pageHead, post, put, del, REQUEST_STATUS, select, skeleton, table, textarea, toast, today } from '../core.js';
+  options, pageHead, patch, post, put, del, REQUEST_STATUS, select, skeleton, table, textarea, toast, today } from '../core.js';
 import { clientPicker } from '../views/shared.js';
 import '../../css/staff.css';
 
@@ -199,8 +199,10 @@ async function staffDialog(s, me, reload) {
   const canCreateLogin = !s && me.role === 'ADMIN';
   const [logins, opts] = await Promise.all([get('/api/staff/logins' + (s ? `?staffId=${s.id}` : '')),
     canCreateLogin ? get('/api/settings/options') : null]);
+  // Only an administrator may disable sign-ins, and there is one to disable only when it is linked and active.
+  const canDisable = me.role === 'ADMIN' && !!s && s.userId !== me.id && logins.some((u) => u.id === s.userId && u.active);
   const v = (k) => (s ? s[k] ?? '' : '');
-  const loginOptions = `<option value="">No sign-in</option>` + (canCreateLogin ? '<option value="new">Create a new sign-in…</option>' : '') + logins.map((u) => `<option value="${u.id}"${s && s.userId === u.id ? ' selected' : ''}>${esc(u.name)} (${esc(u.username)})</option>`).join('');
+  const loginOptions = `<option value="">No sign-in</option>` + (canCreateLogin ? '<option value="new">Create a new sign-in…</option>' : '') + logins.map((u) => `<option value="${u.id}"${s && s.userId === u.id ? ' selected' : ''}>${esc(u.name)} (${esc(u.username)}${u.active ? '' : ', disabled'})</option>`).join('');
   modal({
     title: s ? `Edit ${s.name}` : 'Add staff member', submit: 'Save',
     body: field('name', 'Full name', input('name', v('name'), 'maxlength="120"'), { required: true }) +
@@ -216,6 +218,7 @@ async function staffDialog(s, me, reload) {
       field('tldBadge', 'TLD badge no.', input('tldBadge', v('tldBadge'), 'maxlength="60"')) +
       field('tldNextExchange', 'Next TLD exchange', input('tldNextExchange', v('tldNextExchange'), 'type="date"')) +
       field('userId', 'Sign-in', select('userId', loginOptions), { hint: 'Without a sign-in, work can\'t be given to this person: only they can complete it.', wide: true }) +
+      (canDisable ? '<label class="wide" data-stop hidden><input type="checkbox" name="disableLogin" checked> Also disable their sign-in, so they can no longer log in</label>' : '') +
       (canCreateLogin ? `<div class="new-login wide" hidden>
         ${field('loginUsername', 'Username', input('loginUsername', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { hint: 'Lowercase letters, digits, dot, dash or underscore', required: true })}
         ${field('loginPassword', 'Password', input('loginPassword', '', 'type="password" autocomplete="new-password" maxlength="128"'), { hint: 'At least 12 characters', required: true })}
@@ -223,15 +226,24 @@ async function staffDialog(s, me, reload) {
     onSubmit: async (f) => {
       const creating = f.userId === 'new';
       const staff = { ...f, active: f.active === 'true', userId: f.userId && !creating ? Number(f.userId) : null };
+      const stop = canDisable && !staff.active && staff.userId === s.userId && $('#modal [name="disableLogin"]').checked;
       if (s) await put(`/api/staff/people/${s.id}`, staff);
       else await post('/api/staff/people', { staff, login: creating ? { username: f.loginUsername, password: $('#modal #f-loginPassword').value,
         roleId: Number(f.loginRole) } : null });
+      if (stop) await patch(`/api/settings/users/${s.userId}/active`, { active: false });
       toast('Staff member saved');
       reload();
     }
   });
   const pick = $('#modal #f-userId');
   const extra = $('#modal .new-login');
+  const stopRow = $('#modal [data-stop]');
+  const status = $('#modal #f-active');
+  if (stopRow) {
+    const show = () => { stopRow.hidden = status.value !== 'false'; };
+    status.addEventListener('change', show);
+    show();
+  }
   if (extra) pick.addEventListener('change', () => { extra.hidden = pick.value !== 'new'; });
 }
 

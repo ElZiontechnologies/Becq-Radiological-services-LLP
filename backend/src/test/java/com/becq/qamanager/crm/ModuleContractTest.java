@@ -75,7 +75,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		long first = machine(client, "A1", "2024-11-22");
 		long second = machine(client, "A2", null);
 		assertThat(lookups.summary()).containsEntry("overdue", 1L).containsEntry("noQa", 1L);
-		long id = (long) requests.createBulk(List.of(first, second), "Due", accounts).getFirst().get("id");
+		long id = (long) requests.create(requestForm(client, first, second), accounts).get("id");
 
 		// Scheduler
 		assertThat(items(requests.list("NEW", null, null, null, null, null, false))).extracting(row -> row.get("id")).containsExactly(id);

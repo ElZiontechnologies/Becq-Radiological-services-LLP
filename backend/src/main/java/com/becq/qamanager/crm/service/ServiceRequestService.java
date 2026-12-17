@@ -332,30 +332,6 @@ public class ServiceRequestService {
 		return (long) created.get("id");
 	}
 
-	/**
-	 * One NEW request per client for the chosen machines. If one machine is refused, nothing is saved. Not reachable
-	 * from the API: there pending work comes only from an approved SRF.
-	 */
-	@Transactional
-	public List<Map<String, Object>> createBulk(List<Long> equipmentIds, String rawNotes, SessionUser user) {
-		Access.require(user, Access.REQUEST_EDIT);
-		if (equipmentIds == null || equipmentIds.isEmpty() || equipmentIds.stream().anyMatch(Objects::isNull)) {
-			throw ApiException.invalid("equipmentIds", "Choose at least one machine");
-		}
-		if (equipmentIds.size() > MAX_MACHINES) {
-			throw ApiException.invalid("equipmentIds", "Choose at most " + MAX_MACHINES + " machines");
-		}
-		String notes = Checks.text(rawNotes, 2000, "notes", "Notes");
-		Map<Long, Machine> machines = lockMachines(equipmentIds);
-		Map<Long, List<ServiceRequestForm.Item>> byClient = new TreeMap<>();
-		machines.forEach((id, machine) -> byClient.computeIfAbsent(machine.clientId(), key -> new ArrayList<>())
-			.add(new ServiceRequestForm.Item(id, QA_TEST)));
-		List<Map<String, Object>> created = new ArrayList<>();
-		byClient.forEach((clientId, items) -> created
-			.add(insert(clientId, dates.today(), "NORMAL", notes, items, machines, user)));
-		return created;
-	}
-
 	@Transactional
 	public void cancel(long id, String rawReason, SessionUser user) {
 		Access.require(user, Access.REQUEST_EDIT);

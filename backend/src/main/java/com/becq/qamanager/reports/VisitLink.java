@@ -23,7 +23,7 @@ class VisitLink {
 			LocalDate requestDate) {
 	}
 
-	/** A machine to test on one of the engineer's visits. */
+	/** A machine to test on a booked visit. */
 	record Assigned(long visitId, LocalDate visitDate, String requestNo, long equipmentId, Modality modality,
 			String clientName, String clientCity, String make, String model, String serialNo, String room) {
 	}
@@ -77,17 +77,16 @@ class VisitLink {
 			.optional();
 	}
 
-	/** The machines of a type the engineer is to test on their visits, earliest visit first. */
-	List<Assigned> assignedTo(long engineerId, Modality modality) {
+	/** The machines of a type waiting on booked visits, earliest visit first: the queue every tester shares. */
+	List<Assigned> waiting(Modality modality) {
 		List<String> types = ReportMachine.BY_EQUIPMENT_MODALITY.entrySet().stream()
 			.filter(e -> modality == null || e.getValue() == modality).map(Map.Entry::getKey).toList();
 		return jdbc.sql("""
 				SELECT v.id AS visit_id, v.visit_date, r.request_no, e.id AS equipment_id, e.modality, c.name AS client_name,
 				       c.city, e.make, e.model, e.serial_no, e.room
 				""" + OPEN_QA_VISITS + """
-				  AND v.engineer_id = :engineerId AND e.modality IN (:types) AND e.status <> 'DECOMMISSIONED'
+				  AND e.modality IN (:types) AND e.status <> 'DECOMMISSIONED'
 				ORDER BY v.visit_date, c.name, e.serial_no, e.id""")
-			.param("engineerId", engineerId)
 			.param("types", types)
 			.query((rs, n) -> new Assigned(rs.getLong("visit_id"), rs.getObject("visit_date", LocalDate.class),
 					rs.getString("request_no"), rs.getLong("equipment_id"),

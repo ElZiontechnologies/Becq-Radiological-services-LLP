@@ -50,9 +50,8 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		ServiceRequestForm anotherYear = new ServiceRequestForm(kg, LocalDate.of(2025, 6, 1), "NORMAL", null,
 				List.of(new ServiceRequestForm.Item(machine(kg, "A2", null), "QA_TEST")));
 		assertThat(requests.create(anotherYear, admin)).containsEntry("requestNo", "BRS/26/RN/0001");
-		assertThat(requests.createBulk(List.of(machine(kg, "A3", null), machine(other, "B2", null)), null, admin))
-			.extracting(r -> r.get("requestNo"))
-			.containsExactlyInAnyOrder("BRS/26/RN/0001", "BRS/25/RN/0002");
+		assertThat(requests.create(requestForm(kg, machine(kg, "A3", null)), admin)).containsEntry("requestNo", "BRS/26/RN/0001");
+		assertThat(requests.create(requestForm(other, machine(other, "B2", null)), admin)).containsEntry("requestNo", "BRS/25/RN/0002");
 		assertThat(jdbc.sql("SELECT srf_no FROM client WHERE id = :id").param("id", kg).query(String.class).single())
 			.isEqualTo("BRS/26/RN/0001");
 	}
@@ -504,29 +503,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void bulkMakesOneRequestPerClient() {
-		long kg = client("KG Hospital");
-		long other = client("Other Hospital");
-		List<Map<String, Object>> created = requests.createBulk(
-				List.of(machine(kg, "A1", null), machine(other, "B1", null), machine(kg, "A2", null)), "Due soon", admin);
-		assertThat(created).hasSize(2);
-		assertThat(items(requests.get((long) created.getFirst().get("id")))).hasSize(2);
-	}
-
-	@Test
-	void bulkIsAllOrNothing() {
-		long kg = client("KG Hospital");
-		long other = client("Other Hospital");
-		long taken = machine(other, "B1", null);
-		request(other, taken);
-		long free = machine(kg, "A1", null);
-		assertThat(refused(() -> requests.createBulk(List.of(free, taken), null, admin)).status())
-			.isEqualTo(HttpStatus.CONFLICT);
-		assertThat(count("service_request")).isEqualTo(1);
-		assertThat(requests.create(requestForm(kg, free), admin)).containsEntry("requestNo", "BRS/26/RN/0002");
-	}
-
-	@Test
 	void stuckAfterSevenDaysOrAMissedVisit() {
 		long client = client("KG Hospital");
 		long week = dated(client, "A1", TODAY.minusDays(7));
@@ -572,8 +548,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		long id = request(client, machine);
 		for (var user : List.of(engineer, viewer)) {
 			assertThat(refused(() -> requests.create(requestForm(client, machine), user)).status())
-				.isEqualTo(HttpStatus.FORBIDDEN);
-			assertThat(refused(() -> requests.createBulk(List.of(machine), null, user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);
 			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);

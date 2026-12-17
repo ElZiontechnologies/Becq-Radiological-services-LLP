@@ -14,7 +14,7 @@ export async function renderQaTesting(view, me, modKey) {
   const total = counts.data.reduce((a, c) => a + c.total, 0);
   const tab = mods.some((m) => m.key === modKey) ? modKey : 'all';
 
-  view.innerHTML = `<div class="ph"><div><h2>QA Testing</h2></div></div>
+  view.innerHTML = `<div class="ph crm-ph"><div><h2>QA Testing</h2></div></div>
     <div class="tabs"><a href="#qa" class="${tab === 'all' ? 'on' : ''}">Overview <span class="n">${total}</span></a>
       ${mods.map((m) => `<a href="#qa/${m.key}" class="${m.key === tab ? 'on' : ''}">${esc(m.name)} <span class="n">${byMod[m.key]?.total ?? 0}</span></a>`).join('')}</div>
     <div id="qaBody"></div>`;
@@ -91,7 +91,7 @@ function table(m, items) {
   return `<div class="tw"><table class="dt"><thead><tr><th>Test</th><th>Client &amp; equipment</th><th>Engineer</th><th>Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-/** A test is started only for a machine on one of the engineer's own visits. */
+/** A test is started from a machine on a booked visit; every tester shares that queue, whoever the visit is assigned to. */
 async function newTest(button, key) {
   button.disabled = true;
   const r = await api('/api/reports/my-visits?modality=' + encodeURIComponent(key));
@@ -100,6 +100,6 @@ async function newTest(button, key) {
   const label = (v) => `<b>${esc(v.clientName)}</b>${v.clientCity ? ' · ' + esc(v.clientCity) : ''}
     <div class="xs muted">${esc([[v.make, v.model].filter(Boolean).join(' '), v.serialNo, v.room].filter(Boolean).join(' · '))}</div>
     <div class="xs muted">${esc(v.requestNo || '')} · ${fmtDate(v.visitDate)}</div>`;
-  const visit = await pickDialog('Choose the machine to test', r.data, label, 'No visit is assigned to you for this test type.');
+  const visit = await pickDialog('Choose the machine to test', r.data, label, 'No visit is booked for this test type.');
   if (visit) location.hash = '#qa-reports/new?equipment=' + visit.equipmentId;
 }
