@@ -10,6 +10,7 @@ import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
 import { markSaved, previewLines, studio } from './studio.js';
 import { act, svg as SVG } from './srf-ui.js';
+import { indianDay } from '../dmy.js';
 
 const TONES = { SENT: 'amber', RECEIVED: 'amber', UNDER_REVIEW: 'blue', APPROVED: 'green', RETURNED: 'red' };
 const STATUS = { DRAFT: 'Draft', SENT: 'Sent', RECEIVED: 'Signed received', UNDER_REVIEW: 'Under review', APPROVED: 'Approved', RETURNED: 'Returned', CANCELLED: 'Cancelled' };
@@ -41,6 +42,16 @@ const dispatchCard = (id, srf) => {
   if (!mail && !docs && !quiet) return '';
   return `<div class="srf-actions srf-dock">${mail}${docs}${quiet ? `<div class="srf-quiet-row">${quiet}</div>` : ''}</div>`;
 };
+
+/** Days back an SRF date may go: the same as the server's rule. A saved SRF keeps its own date, however old. */
+const SRF_DAYS_BACK = 30;
+
+/** The min and max of the SRF date box: from 30 days ago (or the saved date, if older) to today in India. */
+function srfDateRange(saved) {
+  const today = indianDay(new Date().toISOString());
+  const earliest = new Date(Date.parse(today + 'T00:00:00Z') - SRF_DAYS_BACK * 86400000).toISOString().slice(0, 10);
+  return `min="${saved && saved < earliest ? saved : earliest}" max="${today}"`;
+}
 
 export function srfPage(box, { params, query: q }) {
   const [page] = params;
@@ -309,7 +320,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
       <fieldset><legend>Request</legend>
         ${editable ? '<div class="f wide"><label>Hospital</label><div data-pick></div><div class="hint">Fills the details, email and machines from the client record. Or type them below.</div></div>' : ''}
         ${field('srfNo', 'SRF No.', input('srfNo', srf.srfNo, id || !srf.canNumber ? 'disabled' : 'maxlength="30"'))}
-        ${field('srfDate', 'SRF date', input('srfDate', srf.srfDate, 'type="date"'), { required: true })}
+        ${field('srfDate', 'SRF date', input('srfDate', srf.srfDate, 'type="date" ' + srfDateRange(srf.srfDate)), { required: true })}
         ${field('emails', 'Client email', input('emails', srf.emails || '', 'maxlength="600" list="srf-emails"'), { required: true, hint: 'Separate more than one with a comma' })}<datalist id="srf-emails"></datalist>
       </fieldset>
       ${party('requester', 'Requester name and address')}${party('site', 'QA test to be conducted at')}

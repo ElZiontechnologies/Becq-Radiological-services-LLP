@@ -213,6 +213,7 @@ public class SrfService {
 	public Map<String, Object> create(SrfForm form, SessionUser user) {
 		require(user, EDIT);
 		Checked c = check(form);
+		requireRecentDate(c.date(), null);
 		// Two forms saved at once must not take the same number.
 		jdbc.sql("LOCK TABLE srf IN EXCLUSIVE MODE").update();
 		String number;
@@ -244,6 +245,8 @@ public class SrfService {
 	public Map<String, Object> update(long id, SrfForm form, SessionUser user) {
 		require(user, EDIT);
 		Checked c = check(form);
+		requireRecentDate(c.date(), jdbc.sql("SELECT srf_date FROM srf WHERE id = :id").param("id", id)
+			.query(LocalDate.class).optional().orElse(null));
 		int changed = c.bind(jdbc.sql("""
 				UPDATE srf SET srf_date = :date, requester_name = :requesterName,
 				       requester_address = :requesterAddress, site_name = :siteName, site_address = :siteAddress,
@@ -285,6 +288,26 @@ public class SrfService {
 				.param("emails", emails)
 				.param("conformity", conformity)
 				.param("rule", rule);
+		}
+	}
+
+	/** The SRF date is the day the request came in: today, or a few days back when it is written up late. */
+	private static final int LATEST_DAYS_BACK = 30;
+
+	/**
+	 * Refuses a date in the future or more than {@link #LATEST_DAYS_BACK} days back. A saved SRF keeps its own date
+	 * when it is edited, however old it has become.
+	 */
+	private void requireRecentDate(LocalDate date, LocalDate saved) {
+		if (date.equals(saved)) {
+			return;
+		}
+		LocalDate now = today.date();
+		if (date.isAfter(now)) {
+			throw ApiException.invalid("srfDate", "SRF date can't be after today");
+		}
+		if (date.isBefore(now.minusDays(LATEST_DAYS_BACK))) {
+			throw ApiException.invalid("srfDate", "SRF date can't be more than " + LATEST_DAYS_BACK + " days ago");
 		}
 	}
 
