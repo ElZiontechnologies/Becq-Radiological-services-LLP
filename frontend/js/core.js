@@ -239,7 +239,7 @@ const ICONS = {
 };
 export const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 export const badge = (text, tone = 'grey', iconName = '') => `<span class="badge ${tone}">${iconName ? icon(iconName) : ''}${esc(text)}</span>`;
-export const stuckBadge = () => badge('Stuck', 'red', 'clock');
+export const stuckBadge = () => badge('Delayed', 'red', 'clock');
 export const searchBox = (placeholder, value = '') => `<div class="grow">${icon('search')}<input type="search" data-search placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(value)}"></div>`;
 
 export function dueBadge(row) {

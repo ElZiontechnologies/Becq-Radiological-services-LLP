@@ -209,7 +209,7 @@ schedule or authorise** before calling.
   address the page was opened from, and the QR panel warns when that is an IP address, localhost or plain http (BECQ to confirm, D5). Older
   `#equipment-register/{id}` links still work.
 - "Today" is the date in India, whatever the server's time zone.
-- A request is stuck after 7 days in NEW, when its visit date has passed while SCHEDULED, or after 14 days IN_PROGRESS with no change.
+- A request is delayed after 7 days in NEW, when its visit date has passed while SCHEDULED, or after 14 days IN_PROGRESS with no change.
 - Machines of inactive clients leave the due lists and the summary.
 - A machine can't be moved to another client. A decommissioned machine must be put back in service before editing.
 - When every machine of a request is done, it is COMPLETED if at least one report was issued. If every machine is "Not tested"
