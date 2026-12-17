@@ -276,8 +276,10 @@
   html[data-theme="dark"] .m-edge-theme { background: rgb(31 163 119 / 16%); color: #7fe0b4; }
   html[data-theme="dark"] .m-edge-list a.m-focus { color: var(--c); }
 }
-/* Phones and tablets: the menu button gives way to the edge handle; the avatar on the right still opens the full drawer. */
+/* Phones and tablets: the menu button gives way to the edge handle; the edge panel's avatar circle opens the full drawer. */
 @media (max-width: 900px) { #menuBtn { display: none !important; } }
+/* Light / dark and the avatar live in the edge panel's circles, so the app bar keeps only the logo and the page name. */
+@media (max-width: 900px) { .top .m-theme, .top .m-me { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .m-edge-handle i, .m-edge-list a, .m-edge-label { animation: none !important; } .m-edge-panel { transition: opacity .2s !important; } }
 
 /* ================= Neater pages on a phone ================= */
