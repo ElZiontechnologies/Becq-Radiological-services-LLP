@@ -9,6 +9,7 @@ import {
 import { drawPdf } from '../compliance/pdf.js';
 import { clientPicker, go, load } from './shared.js';
 import { markSaved, previewLines, studio } from './studio.js';
+import { act, svg as SVG } from './srf-ui.js';
 
 const TONES = { SENT: 'amber', RECEIVED: 'amber', UNDER_REVIEW: 'blue', APPROVED: 'green', RETURNED: 'red' };
 const STATUS = { DRAFT: 'Draft', SENT: 'Sent', RECEIVED: 'Signed received', UNDER_REVIEW: 'Under review', APPROVED: 'Approved', RETURNED: 'Returned', CANCELLED: 'Cancelled' };
@@ -19,8 +20,6 @@ const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with 
   ['COMPETENT_PERSON', 'Competent person for testing'], ['SUITABLE_EQUIPMENT', 'Availability of suitable equipment'], ['ONSITE_TESTING', 'Testing at location requested by customer']];
 const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '5 Years'];
 const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Model'], ['serialNo', 'Serial no.'], ['qaFrequency', 'QA frequency'], ['remarks', 'Any other remarks']];
-
-const SVG = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 
 /* What can be done with a saved SRF, as one card in the side column: the mail to the client on top (it is the only way
    the SRF goes out), the PDF and Word copies as two file tiles, and Cancel / Delete as a quiet line at the foot. */
@@ -64,17 +63,37 @@ const REPLIED = ['RECEIVED', 'UNDER_REVIEW', 'APPROVED'];
 function replyPage(box, id, srf) {
   const files = srf.replies || [];
   const shown = files.find((r) => r.current && !r.rejected) || files[0];
-  box.innerHTML = pageHead(`${esc(srf.srfNo)} · Client reply`, `<a class="btn" href="#srf">Back</a> <a class="btn" href="#srf/${Number(id)}/form">Open the SRF form</a>`) +
-    `<p>${badge(STATUS[srf.status] || srf.status, TONES[srf.status] || 'grey')} ${esc(srf.requesterName)} · ${esc(srf.siteName)} · ${(srf.equipment || []).length} machine(s)</p>` +
-    repliesCard(id, srf) + (shown ? '<div data-file>Opening…</div>' : '');
+  const machines = (srf.equipment || []).length;
+  const url = shown ? replyUrl(id, shown) : '';
+  // After a review or approval the same file stays on screen: it is not fetched and converted again.
+  const drawn = url ? $(`[data-file][data-url="${url}"].co-pdf`, box) : null;
+  box.innerHTML = `<div class="sr-reply">${pageHead(`${esc(srf.srfNo)} · Client reply`,
+    act({ art: 'form', title: 'Open the SRF form', href: `#srf/${Number(id)}/form` }))}
+    <section class="sr-card sr-strip"><div class="sr-who">${badge(STATUS[srf.status] || srf.status, TONES[srf.status] || 'grey')}
+      <b>${esc(srf.requesterName)}</b><span>${esc(srf.siteName)} · ${machines} machine${machines === 1 ? '' : 's'}</span></div>${steps(srf.status)}</section>
+    <div class="sr-grid">
+      <section class="sr-card sr-view">${shown ? `<div data-file data-url="${url}" class="sx-loading">${PREPARING}</div>` : '<p class="sub">No file has been received yet.</p>'}</section>
+      <aside class="sr-dock">${repliesCard(id, srf)}</aside>
+    </div></div>`;
   wireReply(box, id, srf, () => load(box, async () => replyPage(box, id, await get(`/api/srf/${id}`))));
-  if (shown) showFile($('[data-file]', box), replyUrl(id, shown), shown.fileName);
+  if (drawn) $('[data-file]', box).replaceWith(drawn);
+  else if (shown) showFile($('[data-file]', box), url, shown.fileName);
 }
+
+const PREPARING = '<span class="sx-sheet" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span role="status">Preparing the document…</span>';
+
+/** Where the SRF stands on the way from sent to approved. */
+const steps = (status) => {
+  const at = { RECEIVED: 1, UNDER_REVIEW: 2, APPROVED: 3 }[status] ?? 0;
+  return `<ol class="sr-steps">${['Sent', 'Signed copy in', 'Review', 'Approved'].map((label, i) =>
+    `<li class="${i < at || status === 'APPROVED' ? 'done' : i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}><i>${i + 1}</i><span>${label}</span></li>`).join('')}</ol>`;
+};
 
 /** Draws a received file into the element: a photo as it is, a PDF or Word file page by page. */
 async function showFile(viewer, url, name, dialog = null) {
   try {
     if (/\.(png|jpe?g)$/i.test(name)) {
+      viewer.className = '';
       viewer.innerHTML = `<img class="co-image" src="${url}" alt="${esc(name)}">`;
       return;
     }
@@ -84,6 +103,7 @@ async function showFile(viewer, url, name, dialog = null) {
     else if (dialog) dialog.addEventListener('close', free);
     else window.addEventListener('hashchange', free, { once: true });
   } catch {
+    viewer.className = 'sub';
     viewer.textContent = 'This file cannot be shown here. Use the download button.';
   }
 }
@@ -95,7 +115,7 @@ function whileShown(element, run) {
 
 async function listPage(box) {
   const first = await get('/api/srf');
-  const add = first.canEdit ? '<button type="button" class="btn" data-check>Check replies</button> <a class="btn pri" href="#srf/new">+ New SRF</a>' : '';
+  const add = first.canEdit ? act({ art: 'check', title: 'Check replies', attrs: 'data-check' }) + act({ art: 'add', title: 'New SRF', tone: 'green', href: '#srf/new' }) : '';
   box.innerHTML = pageHead('Service Request', add) +
     `<div class="filters">${searchBox('Search SRF no., requester or test site  ( / )')}
       <select data-status aria-label="Status">${options(STATUS, '', 'All statuses')}</select></div><div data-left></div><div data-list></div>`;
@@ -126,7 +146,7 @@ async function listPage(box) {
   if (check) check.addEventListener('click', () => busy(check, async () => {
     const r = await post('/api/srf/check-replies');
     toast(r.found ? `${r.found} reply file(s) received` : 'No new reply');
-    $('[data-left]', box).innerHTML = r.left.map((why) => warning(esc(why))).join('');
+    $('[data-left]', box).innerHTML = r.left.map((why) => warning(why)).join('');
     await refresh();
   }));
   whileShown(list, refresh);
@@ -139,24 +159,26 @@ const replyUrl = (id, reply) => `/api/srf/${Number(id)}/replies/${Number(reply.i
 
 const repliesCard = (id, srf) => {
   const files = srf.replies || [];
-  const approved = srf.status === 'APPROVED' ? `<p>${badge('Approved', 'green')} ${esc(srf.approvedBy || '')} · ${fmtDate(srf.approvedAt)}${srf.requestId ? ` · Request <a href="#service/${Number(srf.requestId)}"><b>${esc(srf.requestNo)}</b></a>` : ''}</p>` : '';
-  const returned = srf.status === 'RETURNED' && srf.returnReason ? warning('Returned: ' + esc(srf.returnReason)) : '';
+  const approved = srf.status === 'APPROVED' ? `<div class="sr-done">${badge('Approved', 'green')}<span>${esc(srf.approvedBy || '')} · ${fmtDate(srf.approvedAt)}</span></div>` +
+    (srf.requestId ? act({ art: 'form', title: `Request ${srf.requestNo}`, sub: 'Open the pending work', tone: 'green', big: true, href: `#service/${Number(srf.requestId)}` }) : '') : '';
+  const returned = srf.status === 'RETURNED' && srf.returnReason ? warning('Returned: ' + srf.returnReason) : '';
   const actions = [
-    srf.canReview ? '<button type="button" class="btn pri" data-review>Start review</button>' : '',
-    srf.canApprove ? '<button type="button" class="btn pri" data-approve>Approve</button>' : '',
-    srf.canReturn ? '<button type="button" class="btn" data-return>Return</button>' : '',
-    srf.canUpload ? '<button type="button" class="btn" data-upload>Upload signed copy</button><input type="file" data-upload-file accept=".pdf,.docx,.png,.jpg,.jpeg" hidden>' : ''
-  ].filter(Boolean).join(' ');
+    srf.canApprove ? act({ art: 'approve', title: 'Approve', sub: 'Creates the pending work', tone: 'green', big: true, attrs: 'data-approve' }) : '',
+    srf.canReview ? act({ art: 'review', title: 'Start review', sub: 'Mark it as being checked', tone: 'blue', big: true, attrs: 'data-review' }) : '',
+    srf.canUpload ? act({ art: 'upload', title: 'Upload signed copy', sub: 'PDF, Word or photo', big: true, attrs: 'data-upload' }) + '<input type="file" data-upload-file accept=".pdf,.docx,.png,.jpg,.jpeg" hidden>' : '',
+    srf.canReturn ? act({ art: 'back', title: 'Return', sub: 'Send it back with a reason', tone: 'red', big: true, attrs: 'data-return' }) : ''
+  ].join('');
   if (!files.length && !approved && !returned && !actions) return '';
-  return `<div class="form crm-form"><fieldset><legend>Signed copy from the client</legend><div class="wide">${approved}${returned}
-  ${files.map((r) => `<div class="srf-reply"><button type="button" class="srf-file" data-preview="${Number(r.id)}">${icon('file')}<b>${esc(r.fileName)}</b></button>
-    <span class="sub">${esc(r.from)} · ${fmtDate(r.receivedAt)}</span>${r.rejected ? badge('Rejected', 'red') : r.current ? '' : badge('Earlier version', 'grey')}</div>`).join('')}
-  ${actions ? `<p>${actions}</p>` : ''}</div></fieldset></div>`;
+  return `<section class="sr-card sr-signed"><h3>Signed copy from the client</h3>${returned}
+    ${files.map((r) => `<button type="button" class="sr-file" data-preview="${Number(r.id)}"><span class="sr-ext">${esc((/\.([a-z0-9]+)$/i.exec(r.fileName) || [0, 'file'])[1])}</span>
+      <span class="sr-file-t"><b>${esc(r.fileName)}</b><small>${esc(r.from)} · ${fmtDate(r.receivedAt)}</small></span>${r.rejected ? badge('Rejected', 'red') : r.current ? '' : badge('Earlier', 'grey')}</button>`).join('')}
+    ${approved}${actions ? `<div class="sr-acts">${actions}</div>` : ''}</section>`;
 };
 
-const historyCard = (srf) => (srf.history || []).length ? `<div class="form crm-form"><fieldset><legend>History</legend><div class="wide">
-  ${srf.history.map((h) => `<div class="srf-reply"><b>${esc(ACTIONS[h.action] || h.action)}</b><span class="sub">${esc(h.by || '')} · ${fmtDate(h.at)}${h.requestNo ? ' · ' + esc(h.requestNo) : ''}</span>${h.reason ? `<span>${esc(h.reason)}</span>` : ''}</div>`).join('')}
-  </div></fieldset></div>` : '';
+// Inside the form, so it takes the same column and width as the sections above it.
+const historyCard = (srf) => (srf.history || []).length ? `<fieldset class="sr-history"><legend>History</legend><ol class="sr-trail wide">
+  ${srf.history.map((h) => `<li class="h-${esc(h.action.toLowerCase())}"><b>${esc(ACTIONS[h.action] || h.action)}</b><span class="sub">${esc(h.by || '')} · ${fmtDate(h.at)}${h.requestNo ? ' · ' + esc(h.requestNo) : ''}</span>${h.reason ? `<p>${esc(h.reason)}</p>` : ''}</li>`).join('')}
+  </ol></fieldset>` : '';
 
 /** Sends the signed copy as a multipart form with the CSRF token. */
 async function uploadSigned(id, file) {
@@ -173,10 +195,10 @@ async function uploadSigned(id, file) {
 /** Opens a received file in a popup: a photo as it is, a PDF or Word file drawn page by page. */
 async function showReply(url, name) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'co-dialog co-viewer';
+  dialog.className = 'co-dialog co-viewer srf-viewer';
   dialog.innerHTML = `<div class="co-preview"><div class="co-card-head"><h3>${esc(name)}</h3>
-    <div class="co-actions"><a class="btn sm pri" href="${url}" download="${esc(name)}">Download</a><button type="button" class="btn sm" data-close autofocus>Close</button></div></div>
-    <div data-file>Opening…</div></div>`;
+    <div class="co-actions">${act({ art: 'download', title: 'Download', tone: 'green', href: url, attrs: `download="${esc(name)}"` })}${act({ art: 'close', title: 'Close', attrs: 'data-close autofocus' })}</div></div>
+    <div data-file class="sx-loading">${PREPARING}</div></div>`;
   document.body.append(dialog);
   dialog.addEventListener('close', () => dialog.remove());
   $('[data-close]', dialog).addEventListener('click', () => dialog.close());
@@ -185,6 +207,12 @@ async function showReply(url, name) {
   dialog.showModal();
   await showFile($('[data-file]', dialog), url, name, dialog);
 }
+
+/** This module's dialogs carry its button styles. */
+const srfModal = (options) => {
+  modal(options);
+  $('#modal').classList.add('srf-modal');
+};
 
 /** The buttons of the signed-copy card: open a file, review, approve, return, upload. */
 function wireReply(box, id, srf, reload) {
@@ -201,7 +229,7 @@ function wireReply(box, id, srf, reload) {
   }));
 
   const approve = $('[data-approve]', box);
-  if (approve) approve.addEventListener('click', () => modal({
+  if (approve) approve.addEventListener('click', () => srfModal({
     title: 'Approve SRF', submit: 'Approve',
     body: `<p class="sub">A request is created for the ${(srf.equipment || []).length} machine(s) on this form.</p>`,
     onSubmit: async () => {
@@ -212,7 +240,7 @@ function wireReply(box, id, srf, reload) {
   }));
 
   const giveBack = $('[data-return]', box);
-  if (giveBack) giveBack.addEventListener('click', () => modal({
+  if (giveBack) giveBack.addEventListener('click', () => srfModal({
     title: 'Return SRF', submit: 'Return', danger: true,
     body: field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="500"'), { required: true }),
     onSubmit: async (v) => {
@@ -241,7 +269,7 @@ function wireReply(box, id, srf, reload) {
 // The saved SRF is what gets attached; changes still on the screen are not.
 async function sendDialog(id, sent) {
   const draft = await get(`/api/srf/${id}/email`);
-  modal({
+  srfModal({
     title: 'Send to client', submit: 'Send mail',
     body: (draft.configured ? '' : warning('Email is not set up on the server yet.')) +
       field('to', 'To', input('to', draft.to, 'maxlength="600"'), { required: true }) +
@@ -286,7 +314,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
       ${party('requester', 'Requester name and address')}${party('site', 'QA test to be conducted at')}
       <fieldset><legend>Equipment</legend><div class="f wide" data-field="equipment">
         <div class="tbl-wrap"><table class="tbl srf-eq no-ticks"><thead><tr>${editable ? '<th class="srf-pick"><input type="checkbox" data-eq-all aria-label="Include every machine"></th>' : ''}${COLUMNS.map(([, label]) => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody data-rows></tbody></table></div>
-        <div class="err" role="alert"></div>${editable ? '<div class="hint">Tick the machines this SRF is for. Only the ticked ones are saved and printed.</div><button type="button" class="btn sm" data-add>+ Add machine</button>' : ''}
+        <div class="err" role="alert"></div>${editable ? '<div class="hint">Tick the machines this SRF is for. Only the ticked ones are saved and printed.</div>' + act({ art: 'add', title: 'Add machine', attrs: 'data-add' }) : ''}
         <datalist id="srf-type">${Object.values(MODALITIES).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
         <datalist id="srf-qaFrequency">${FREQUENCIES.map((f) => `<option value="${f}">`).join('')}</datalist>
         <datalist id="srf-make"></datalist><datalist id="srf-model"></datalist><datalist id="srf-serialNo"></datalist></div></fieldset>
@@ -296,8 +324,8 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
       <fieldset><legend>Evaluation of capability and resources</legend><div class="srf-cap wide">
         ${CAPABILITY.map(([key, label]) => `<div data-cap="${key}"><label class="tick"><input type="checkbox" ${(saved[key] ? saved[key].yes : !id) ? 'checked' : ''}> ${label}</label>
           <input type="text" maxlength="120" aria-label="Remark for ${label}" placeholder="Remark" value="${esc((saved[key] && saved[key].remark) || '')}"></div>`).join('')}</div></fieldset>
-      <div class="form-actions"><a class="btn" href="#srf">${editable ? 'Cancel' : 'Close'}</a>${editable ? '<button class="btn pri">Save draft</button>' : ''}</div></form>` +
-    (id ? historyCard(srf) : '');
+      ${id ? historyCard(srf) : ''}
+      <div class="form-actions">${act({ art: 'close', title: editable ? 'Cancel' : 'Close', href: '#srf' })}${editable ? act({ art: 'save', title: 'Save draft', tone: 'green', attrs: 'type="submit" data-save' }) : ''}</div></form>`;
 
   // A sent form is watched for the client's reply.
   const watched = $('form', box);
@@ -329,7 +357,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
   });
 
   // Both are asked about first, as neither can be undone.
-  const confirmThen = (button, title, text, path, done, after = () => load(box, () => formPage(box, id))) => button && button.addEventListener('click', () => modal({
+  const confirmThen = (button, title, text, path, done, after = () => load(box, () => formPage(box, id))) => button && button.addEventListener('click', () => srfModal({
     title, submit: title, danger: true, body: `<p class="sub">${text}</p>`,
     onSubmit: async () => {
       await post(`/api/srf/${id}/${path}`);
@@ -443,7 +471,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
       equipment: $$('tr', rows).filter((tr) => $('[data-eq-pick]', tr).checked).map((tr) => Object.fromEntries(COLUMNS.map(([k]) => [k, $(`[data-col="${k}"]`, tr).value.trim()]))),
       capability: $$('[data-cap]', form).map((d) => ({ item: d.dataset.cap, yes: $('[type=checkbox]', d).checked, remark: $('[type=text]', d).value.trim() }))
     };
-    busy($('.btn.pri', form), async () => {
+    busy($('[data-save]', form), async () => {
       const r = id ? await put(`/api/srf/${id}`, body) : await post('/api/srf', body);
       markSaved(form);
       toast(`${r.srfNo} saved as draft`);
