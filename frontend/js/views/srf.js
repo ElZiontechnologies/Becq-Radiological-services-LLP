@@ -18,7 +18,7 @@ const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statemen
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
 const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with QA-DXE'], ['NABL_SCOPE', 'Accreditation for the scope from NABL'],
   ['COMPETENT_PERSON', 'Competent person for testing'], ['SUITABLE_EQUIPMENT', 'Availability of suitable equipment'], ['ONSITE_TESTING', 'Testing at location requested by customer']];
-const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '5 Years'];
+const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '4 Years', '5 Years'];
 const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Model'], ['serialNo', 'Serial no.'], ['qaFrequency', 'QA frequency'], ['remarks', 'Any other remarks']];
 
 /* What can be done with a saved SRF, as one card in the side column: the mail to the client on top (it is the only way
