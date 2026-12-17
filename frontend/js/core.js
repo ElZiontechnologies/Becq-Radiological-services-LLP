@@ -104,6 +104,7 @@ export const can = {
   editEquipment: (action = 'UPDATE') => hasRole('ADMIN', 'ENGINEER') && may(MACHINES, action),
   editRequests: (action = 'UPDATE') => hasRole('ADMIN', 'ACCOUNTS') && may(REQUESTS, action),
   newSrf: () => hasRole('ADMIN', 'ACCOUNTS') && may(['srf'], 'CREATE'),
+  openReports: () => may(['qa', 'reports'], 'VIEW'),
   // Notes and "Not tested", which the engineers on site do too.
   workRequests: () => hasRole('ADMIN', 'ACCOUNTS', 'ENGINEER') && may(REQUESTS, 'UPDATE'),
   exportClients: () => hasRole('ADMIN', 'ACCOUNTS') && may(CLIENTS, 'EXPORT'),
