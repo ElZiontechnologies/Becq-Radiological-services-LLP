@@ -238,11 +238,10 @@
 @media (min-width: 641px) {
   .wide-list .tbl td { white-space: nowrap; }
   .wide-list .tbl td.addr { white-space: normal; min-width: 220px; }
-  /* Separate borders: a hovered or ticked row's background then never paints over the column lines. */
+  /* Row lines only, no column lines, as on every list. Separate borders keep a hovered or ticked row's background
+     from painting over the row lines. */
   .wide-list .tbl { border-collapse: separate; border-spacing: 0; }
-  .wide-list .tbl :is(th, td) { border-right: 1px solid var(--hair); }
   .wide-list .tbl th:has([data-all]), .wide-list .tbl td.pick { width: 52px; padding: 0 17px; }
-  .wide-list .tbl :is(th, td):last-child { border-right: 0; }
   .wide-list .tbl tbody tr td { border-top-color: var(--hair); }
   .wide-list .tbl th { position: relative; font-size: 12px; letter-spacing: .01em; }
   .wide-list .tbl tbody tr:has(.pick input:checked) td { background: var(--blue-bg); }
@@ -258,8 +257,9 @@
 .tbl th:has([data-all]), .tbl td.pick { width: 44px; padding-right: 0; }
 .tbl th input, .tbl td.pick input { display: block; }
 /* ULR Reminder column: WhatsApp and mail (the status words stay in the CSV only). Greyed out when the client has no number / mail. */
-.ulr-remind { display: inline-flex; gap: 6px; vertical-align: middle; }
-.ulr-rm { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--mut); transition: background .15s, color .15s, border-color .15s; }
+.ulr-remind { display: inline-flex; gap: 8px; vertical-align: middle; }
+.ulr-rm svg { width: 18px; height: 18px; }
+.ulr-rm { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--mut); transition: background .15s, color .15s, border-color .15s; }
 /* The table's link colour (#view.vx .tbl td a) would otherwise paint both icons black. */
 #view .tbl td .ulr-remind .ulr-rm.wa { color: #1da851; }
 #view .tbl td .ulr-remind .ulr-rm.mail { color: var(--blue); }

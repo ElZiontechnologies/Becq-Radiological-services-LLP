@@ -1,6 +1,6 @@
 /* Reminders: send dialog, progress panel, the WhatsApp link in Settings and module templates. */
-.ulr-remind button.ulr-rm { border: 0; background: none; padding: 2px; cursor: pointer; color: inherit; }
-.ulr-remind button.ulr-rm:hover { opacity: .75; }
+/* The WhatsApp and mail buttons keep the tile look from crm.css (.ulr-rm), the same as their greyed-out versions. */
+.ulr-remind button.ulr-rm { padding: 0; font: inherit; cursor: pointer; }
 #modal .rm-channels { display: flex; gap: 18px; }
 #modal .tick { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; cursor: pointer; }
 .rm-preview { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-height: 260px; overflow: auto; font-size: 13px; background: #fafafa; }
