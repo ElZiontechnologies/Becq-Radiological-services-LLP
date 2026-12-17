@@ -315,4 +315,36 @@
   html #view .tbl td.m-head, html #view .tbl td.m-head * { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
   #view .tbl tr { gap: 12px 14px; }
   #view .tbl td::before { margin-bottom: 1px; }
+
+  /* ----- Page by page (phone) ----- */
+  /* A page's buttons row scrolls sideways: its right edge fades so the hidden buttons are clearly there. */
+  #view .crm-ph .actions { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+  /* A record's title with a status badge (machine, client): the badge sits under the title, not squeezing it. */
+  #view .crm-ph h2:has(> .back-btn):has(> .badge) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 6px; font-size: 22px; line-height: 1.2; }
+  #view .crm-ph h2:has(> .back-btn):has(> .badge) > .badge { grid-column: 2; justify-self: start; }
+  /* Every page title in the brand green (QA Testing's plain header too). */
+  #view.theme .ph h2 { color: var(--t-green, #12855c); }
+  /* Header straight into its tabs (Settings, Staff): no big empty band between them. */
+  #view .crm-ph + .tabs { margin-top: 0; }
+  #view .crm-ph:has(+ .tabs) { margin-bottom: 12px; }
+  #view .crm-ph .actions:empty { display: none; }
+  /* Stat tiles two to a row: an odd last one takes the whole row instead of sitting alone. */
+  #view .strip.cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Label-and-value details (machine, client): two to a row, not one long column; the QR card full width. */
+  #view .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+  #view .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #view .qr-box { max-width: none; }
+  /* Equipment Register cards: a long name ends in "…" inside the card; two rows of chips clear the corner cut-out. */
+  #view.vx .hcard { height: 214px; }
+  #view.vx .hcard-title { align-self: stretch; min-width: 0; max-width: 100%; }
+  /* Table cards with two button cells (NABL's certificate and actions): one foot row, not two. */
+  #view .tbl td.m-act:has(+ td.m-act) { grid-column: 1; justify-content: flex-start; }
+  #view .tbl td.m-act + td.m-act { grid-column: 2; }
+  /* A cell holding several buttons (Roles' Permissions and Edit): side by side under its label. */
+  html #view .tbl td:not(.m-act):has(> .btn + .btn) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+  html #view .tbl td:not(.m-act):has(> .btn + .btn)::before { flex-basis: 100%; }
+  /* Report settings: image tiles two to a row. */
+  #view .qa-mod .rs-imgs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #view .qa-mod .rs-img { padding: 10px; }
+  #view .qa-mod .rs-img-box { height: 72px; }
 }
