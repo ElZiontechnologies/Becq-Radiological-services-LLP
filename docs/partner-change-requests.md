@@ -19,16 +19,9 @@ The Compliance module reads your `client` and `equipment` tables through your AP
 
 **Done when:** a test shows that `G-XR-110499` saves, blank saves, and `GXR110499` and `G-XR-11049` are rejected with `field = aerbEquipmentId`.
 
-## 2. Client documents: real file upload
+## 2. Client documents: dropped
 
-**Why:** `client_document.link_or_file` only stores text. AERB licences and NABH certificates should be uploaded and kept as files. Compliance has a shared file service that saves files in PostgreSQL (`stored_file`), so backups cover them. Please use the same service so both modules store files the same way.
-
-**Change:**
-- Add `file_id BIGINT REFERENCES stored_file(id)` to `client_document` and make `link_or_file` nullable. Add `CHECK (file_id IS NOT NULL OR link_or_file IS NOT NULL)`.
-- Upload: call `FileStorageService.store(multipartFile, "client_document", user)`, which returns the `StoredFile` (use its `id()`). Download: `GET /api/files/{id}`.
-- Rules (enforced by the service): PDF/JPG/PNG only, max 2 MB, content type checked from the bytes.
-
-**Done when:** you can upload a PDF on the client page, download it again, and a 3 MB file or an `.exe` is rejected.
+The `client_document` table was never used by any screen or endpoint and was removed in migration V59. Licences and certificates are kept by the Compliance module instead.
 
 ## 3. Migration numbers
 

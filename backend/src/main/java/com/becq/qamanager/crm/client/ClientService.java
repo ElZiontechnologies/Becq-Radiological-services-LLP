@@ -346,7 +346,7 @@ public class ClientService {
 			throw ApiException.conflict("confirm", name + " has " + machines + (machines == 1 ? " machine" : " machines") + " and "
 					+ requests + (requests == 1 ? " request" : " requests") + ", so it can't be deleted. Mark it inactive instead");
 		}
-		for (String table : List.of("client_activity", "client_document", "client_site", "client_contact", "client")) {
+		for (String table : List.of("client_activity", "client_site", "client_contact", "client")) {
 			jdbc.sql("DELETE FROM " + table + " WHERE " + (table.equals("client") ? "id" : "client_id") + " = :id").param("id", id).update();
 		}
 		audit.record(user, "DELETE", CrmAudit.CLIENT, id, Map.of("name", name, "clientCode", client.get("client_code")));

@@ -29,7 +29,7 @@ The PRD itself is not in this repository, so features are mapped to the PRD seri
 
 | PRD | Built | Not built |
 |---|---|---|
-| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` and `client_document` (tables exist; no endpoint was specified). Reports issued and Outstanding show "Coming soon" on the client page |
+| CL-01…09 | List, filters, export, form with GSTIN/PIN/duplicate help, client page with timeline, NABH countdown and bundling, inactive/reactivate | Editing of `client_site` (table exists; no endpoint was specified). Reports issued and Outstanding show "Coming soon" on the client page |
 | EQ-01…09 | Register, due tracking, bundles, import, QR stickers, tube history, decommission/recommission | Choosing a site on the form (the API accepts `siteId`) |
 | SV-01…04 | List, board, new/bulk request, request page, notes, activity, job card, cancel, not tested | – |
 
