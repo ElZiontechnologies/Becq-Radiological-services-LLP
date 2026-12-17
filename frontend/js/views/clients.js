@@ -456,7 +456,8 @@ async function clientPage(box, id) {
     can.newSrf() && c.active ? `<a class="btn" href="#srf/new?client=${c.id}">+ New request</a>` : '',
     can.editEquipment('CREATE') && c.active ? `<a class="btn" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
     k.equipment ? '<button type="button" class="btn" data-stickers>Print QR stickers</button>' : '',
-    can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : ''
+    can.editClients() ? `<a class="btn" href="#client-dashboard/${c.id}/edit">Edit</a>` : '',
+    can.editClients() ? `<button type="button" class="btn" data-active>${c.active ? 'Make inactive' : 'Make active again'}</button>` : ''
   ].join('');
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
@@ -476,7 +477,24 @@ async function clientPage(box, id) {
       '<div data-line></div></div>';
 
   onClick(box, '[data-stickers]', (b) => machineStickers(b, c));
+  onClick(box, '[data-active]', () => setActive(c, () => load(box, () => clientPage(box, id))));
   hospitalTimeline($('[data-line]', box), c);
+}
+
+/** An inactive client keeps all its history but takes no new requests or machines. */
+function setActive(c, done) {
+  modal({
+    title: c.active ? `Make ${c.name} inactive` : `Make ${c.name} active again`, submit: c.active ? 'Make inactive' : 'Make active', danger: c.active,
+    body: c.active
+      ? '<p class="sub">Its history is kept. No new requests or machines can be added until it is active again.</p>' +
+        field('reason', 'Reason', textarea('reason', '', 'rows="3" maxlength="300"'), { required: true })
+      : '<p class="sub">New requests and machines can be added for it again.</p>',
+    onSubmit: async (v) => {
+      await post(`/api/clients/${c.id}/${c.active ? 'deactivate' : 'reactivate'}`, c.active ? { reason: v.reason } : {});
+      toast(c.active ? `${c.name} is now inactive` : `${c.name} is active again`);
+      done();
+    }
+  });
 }
 
 /** QR stickers for every machine of the hospital that is still in use, on one sheet. */
