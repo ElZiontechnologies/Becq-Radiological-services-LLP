@@ -20,7 +20,7 @@ export function servicePage(box, { params, query: q }) {
   return listPage(box, q);
 }
 
-/** "open for 5 d": amber after 3 days, red when stuck. Closed requests show nothing. */
+/** "open for 5 d": amber after 3 days, red when delayed. Closed requests show nothing. */
 const age = (r) => isOpen(r) ? badge(`open for ${r.daysOpen} d`, r.stuck ? 'red' : r.daysOpen > 3 ? 'amber' : 'grey') : '';
 const stuck = (r) => r.stuck ? stuckBadge() : '';
 
