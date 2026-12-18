@@ -5,7 +5,7 @@
  * matching table only shows when a needed column is missing or the user asks for it. Check runs every row through the
  * server's own rules without saving, and rows that are already registered can be skipped, used to update the record, or (clients) used to fill only what it has empty.
  */
-import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
+import { $, $$, badge, busy, esc, field, icon, input, modal, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
 import { bestSheet, bodyRows, guess, headingRow, missingFields, newColumns, norm, ownField, related, toRecord } from '../import-match.js';
 import { readXlsx } from '../xlsx.js';
@@ -84,7 +84,7 @@ export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
   };
   // Esc closes the sheet, unless a menu or a dialog inside it is open (it closes that first).
   const onKey = (e) => {
-    if (e.key !== 'Escape' || !layer.isConnected || $('dialog[open]')) return;
+    if (e.key !== 'Escape' || !layer.isConnected || $('dialog[open], #modal')) return;
     if (e.target.closest?.('.ss-pop, select')) return;
     e.stopPropagation();
     close();
@@ -157,7 +157,9 @@ export function importWizard(box, config) {
   const mapBox = $('[data-map]', box);
   const result = $('[data-result]', box);
   const drop = $('[data-drop]', box);
-  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, fresh, manual }; fresh: the new columns
+  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, fresh, picks, edits, manual }; fresh: the new columns,
+                    // picks: row → id of the client chosen when several share its name;
+                    // edits: row → the values typed here for a row that could not be added as it was
   let runs = 0;     // counts checks, so only the latest one is drawn
   const folders = config.folders || null;
   // Inside a folder its new clients go there; the sheet's Type column decides only when the user says so.
@@ -194,6 +196,8 @@ export function importWizard(box, config) {
     const guessed = guess(state.headers.map((h, i) => h || `Column ${letter(i)}`), config.fields, remembered(config.kind));
     state.mapping = guessed.map((g) => g.field);
     state.how = guessed.map((g) => g.how);
+    state.picks = new Map();
+    state.edits = new Map();
     state.fresh = config.ownColumns ? newColumns(state.headers, state.rows, state.mapping) : [];
     drawSource();
     if (!related(state.headers, state.mapping, state.how, config.fields)) { drawUnrelated(); return; }
@@ -327,18 +331,25 @@ export function importWizard(box, config) {
     $('[data-check]', mapBox).addEventListener('click', (e) => busy(e.target, check));
   }
 
-  async function check() {
-    const records = state.rows.map((r) => toRecord(r.cells, state.mapping, config.fields));
+  /** Checks every row. `before` ({ rows, plan }) is the last check, whose choices are kept where the row is as it was. */
+  async function check(before) {
+    const records = state.rows.map((r, i) => {
+      const record = { ...toRecord(r.cells, state.mapping, config.fields), ...state.edits.get(i) };
+      return state.picks.has(i) ? { ...record, _client: String(state.picks.get(i)) } : record;
+    });
     if (!records.length) refuse(null, `There are no ${config.noun}s under the heading row`);
     remember(config.kind, state.headers, state.mapping, state.how);
     const mine = ++runs;
     const checked = await ask({ rows: records, dryRun: true });
     // Another file, sheet or heading row was chosen meanwhile.
-    if (mine !== runs) return;
+    if (mine !== runs) return null;
     // What to do with each row: add it, fill or update the registered one, or leave it out.
-    const plan = checked.rows.map((r) => (r.ok ? 'add' : r.duplicate && r.fills?.length ? 'fill' : r.duplicate && !r.updateError ? 'skip' : 'out'));
+    const kind = (r) => [r.ok, r.duplicate, r.repeatOf, r.canAdd, r.fills?.length, r.updateError].join('|');
+    const plan = checked.rows.map((r, i) => (before && kind(before.rows[i]) === kind(r) ? before.plan[i]
+      : r.ok ? 'add' : r.duplicate && r.fills?.length ? 'fill' : r.duplicate && !r.updateError ? 'skip' : 'out'));
     drawResult(checked, records, plan);
-    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!before) result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return checked;
   }
 
   function drawResult(checked, records, plan) {
@@ -349,7 +360,21 @@ export function importWizard(box, config) {
     const repeats = checked.rows.filter((r) => r.repeatOf).length;
     const addable = checked.rows.filter((r) => r.canAdd).length;
     const problems = checked.rows.filter((r) => !r.ok && !r.duplicate && !r.repeatOf).length;
+    // Rows whose client name several clients share. Copies of one client (same city and state) can be settled in one go.
+    const unsure = checked.rows.map((r, i) => i).filter((i) => checked.rows[i].clients && !state.picks.has(i));
+    const place = (c) => [c.city, c.state].map((v) => norm(v || '')).join('|');
+    const copies = unsure.filter((i) => checked.rows[i].clients.every((c) => c.city && place(c) === place(checked.rows[i].clients[0])));
     const what = (r, i) => {
+      if (r.clients) {
+        return `<select data-client="${i}" class="imp-plan ${state.picks.has(i) ? 'update' : ''}"><option value="">Leave out</option>${r.clients.map((c) =>
+          `<option value="${c.id}" ${state.picks.get(i) === c.id ? 'selected' : ''}>${esc(`Add to ${[c.code, c.city, c.phone].filter(Boolean).join(' · ')}`)}</option>`).join('')}</select>${state.picks.has(i) && !r.ok ? own(r, i) : ''}`;
+      }
+      return own(r, i);
+    };
+    // A row that can't be saved as it is: Add asks for the values it needs.
+    const addOrOut = (i, added) => `<select data-edit="${i}" class="imp-plan ${added ? 'update' : ''}"><option value="">Leave out</option><option value="add" ${added ? 'selected' : ''}>Add</option></select>`;
+    const own = (r, i) => {
+      if (r.ok && state.edits.has(i)) return addOrOut(i, true);
       if (r.ok) return `<span class="imp-do add">${icon('plus')}Add</span>`;
       if (r.duplicate && (r.fills?.length || !r.updateError)) {
         const opt = (v, label) => `<option value="${v}" ${plan[i] === v ? 'selected' : ''}>${esc(label)}</option>`;
@@ -366,7 +391,8 @@ export function importWizard(box, config) {
       if (r.canAdd) {
         return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'loose' ? 'update' : ''}"><option value="out">Leave out</option><option value="loose" ${plan[i] === 'loose' ? 'selected' : ''}>Add</option></select>`;
       }
-      return `<span class="imp-do">Left out</span>`;
+      if (r.duplicate) return `<span class="imp-do">Left out</span>`; // nothing is wrong with it: it is in the system
+      return addOrOut(i, false);
     };
     const status = (r) => {
       const notes = (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('');
@@ -393,6 +419,7 @@ export function importWizard(box, config) {
           <button class="btn sm" data-repeats="again">Add double entries</button><button class="btn sm ghost" data-repeats="out">Leave out</button>` : ''}
         ${problems ? `<span class="badge red">${icon('close')}${plural(problems, 'row')} with a problem</span>` : ''}
         ${addable ? `<button class="btn sm" data-loose="loose">Add ${addable === problems ? 'them' : `${addable} of them`} anyway</button><button class="btn sm ghost" data-loose="out">Leave out</button>` : ''}
+        ${copies.length ? `<button class="btn sm" data-copies>Add ${plural(copies.length, 'row')} to the client registered first</button>` : ''}
         ${canFill ? `<span class="badge blue">${icon('copy')}${plural(canFill, config.noun)} with empty details the file has</span>` : ''}
         ${canFill || canUpdate ? `<span class="sp"></span>${canFill ? `<button class="btn sm" data-all="fill">Fill all ${canFill}</button>` : ''}${
           canUpdate ? `<button class="btn sm" data-all="update">Update all ${canUpdate}</button>` : ''}<button class="btn sm ghost" data-all="skip">Skip all</button>` : ''}
@@ -404,6 +431,27 @@ export function importWizard(box, config) {
       plan[Number(sel.dataset.plan)] = sel.value;
       drawResult(checked, records, plan);
     }));
+    const recheck = () => busy(null, () => check({ rows: checked.rows, plan }));
+    $$('[data-client]', result).forEach((sel) => sel.addEventListener('change', () => {
+      const i = Number(sel.dataset.client);
+      // Rows of the same request (SRF no.) are the same hospital: one choice settles them all.
+      const same = (j) => j === i || (records[i].srf && records[j].srf === records[i].srf && records[j].client === records[i].client
+        && checked.rows[j].clients?.some((c) => c.id === Number(sel.value)) && !state.picks.has(j));
+      if (sel.value) checked.rows.forEach((r, j) => { if (same(j)) state.picks.set(j, Number(sel.value)); });
+      else state.picks.delete(i);
+      recheck();
+    }));
+    $$('[data-edit]', result).forEach((sel) => sel.addEventListener('change', () => {
+      const i = Number(sel.dataset.edit);
+      if (!sel.value) { state.edits.delete(i); recheck(); return; }
+      sel.value = '';
+      complete(i, checked, records, plan);
+    }));
+    const settle = $('[data-copies]', result);
+    if (settle) settle.addEventListener('click', () => {
+      copies.forEach((i) => state.picks.set(i, checked.rows[i].clients[0].id));
+      recheck();
+    });
     $$('[data-all]', result).forEach((b) => b.addEventListener('click', () => {
       const can = { fill: (r) => r.fills?.length, update: (r) => !r.updateError, skip: (r) => r.fills?.length || !r.updateError }[b.dataset.all];
       checked.rows.forEach((r, i) => { if (r.duplicate && can(r)) plan[i] = b.dataset.all; });
@@ -419,6 +467,25 @@ export function importWizard(box, config) {
     }));
     $('[data-import]', result).addEventListener('click', (e) => busy(e.target, () => save(records, plan)));
     if (folders) wireFolderNote();
+  }
+
+  /** Asks for what keeps row `i` from being added, and closes once the server accepts the row. */
+  function complete(i, checked, records, plan) {
+    const shown = config.fields.filter((f) => f.required || state.mapping.includes(f.key));
+    modal({
+      title: `Add row ${state.rows[i]?.n ?? i + 1}`, submit: 'Add',
+      body: `<p class="imp-why" role="alert" data-why>${esc(checked.rows[i].error)}</p>${shown.map((f) =>
+        field(f.key, f.label, input(f.key, records[i][f.key] ?? '', f.secret ? 'type="password" autocomplete="off"' : 'autocomplete="off"'), { required: f.required })).join('')}`,
+      onSubmit: async () => {
+        state.edits.set(i, Object.fromEntries(shown.map((f) => [f.key, $(`#modal [name="${CSS.escape(f.key)}"]`).value])));
+        const now = await check({ rows: checked.rows, plan });
+        const row = now?.rows[i];
+        // Another choice (which client, an existing record) is then made in the table.
+        if (!row || row.ok || row.clients || row.canAdd || row.duplicate || row.repeatOf) return;
+        $('#modal [data-why]').textContent = row.error;
+        refuse(null, row.error);
+      }
+    });
   }
 
   /* ---------- Folders (clients) ---------- */

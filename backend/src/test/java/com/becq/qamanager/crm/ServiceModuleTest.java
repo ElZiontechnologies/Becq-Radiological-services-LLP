@@ -129,6 +129,38 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		return row;
 	}
 
+	/** Two clients of one name: the row waits for the user's choice, unless one of them has the machine. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void aRowForANameTwoClientsShareAsksWhichOne() {
+		jdbc.sql("UPDATE client SET city = 'Salem' WHERE id = :id").param("id", client("Twin Hospital")).update();
+		jdbc.sql("UPDATE client SET city = 'Erode' WHERE id = :id").param("id", client("Twin Hospital")).update();
+		ulrImport.importRows(List.of(ulrRow("Twin Hospital", "Salem", "SN-T-1", Map.of())), false, admin);
+		Map<String, String> row = new java.util.HashMap<>(Map.of("requestDate", "02/10/2025", "client", "Twin Hospital", "modality", "OPG",
+				"serial", "SN-T-3"));
+		Map<String, Object> asked = ((List<Map<String, Object>>) ulrImport.importRows(List.of(row), true, admin).get("rows")).getFirst();
+		assertThat(asked).containsEntry("ok", false);
+		List<Map<String, Object>> choices = (List<Map<String, Object>>) asked.get("clients");
+		assertThat(choices).extracting(c -> c.get("city")).containsExactly("Salem", "Erode");
+
+		row.put("_client", "999999");
+		assertThat(ulrImport.importRows(List.of(row), false, admin)).containsEntry("imported", 0);
+		row.put("_client", choices.get(1).get("id").toString());
+		assertThat(ulrImport.importRows(List.of(row), true, admin)).containsEntry("valid", 1);
+		assertThat(ulrImport.importRows(List.of(row), false, admin)).containsEntry("imported", 1);
+		assertThat(cityOf("SN-T-3")).isEqualTo("Erode");
+
+		// The machine is already with one of them: nothing to ask.
+		Map<String, String> known = Map.of("requestDate", "03/10/2025", "client", "Twin Hospital", "serial", "SN-T-1", "ulrNo", "ULR-T-1");
+		assertThat(ulrImport.importRows(List.of(known), false, admin)).containsEntry("imported", 1);
+		assertThat(cityOf("SN-T-1")).isEqualTo("Salem");
+	}
+
+	private String cityOf(String serial) {
+		return jdbc.sql("SELECT c.city FROM equipment e JOIN client c ON c.id = e.client_id WHERE e.serial_no = :serial")
+			.param("serial", serial).query(String.class).single();
+	}
+
 	@Test
 	@SuppressWarnings("unchecked")
 	void aSheetsClientDetailsAreFilledIn() {

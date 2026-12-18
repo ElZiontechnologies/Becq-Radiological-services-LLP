@@ -23,6 +23,7 @@ import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
 import com.becq.qamanager.crm.common.LooseRow;
 import com.becq.qamanager.crm.common.QaDates;
+import com.becq.qamanager.crm.common.SameNameClient;
 import com.becq.qamanager.crm.equipment.DueCalculator;
 import com.becq.qamanager.crm.equipment.EquipmentForm;
 import com.becq.qamanager.crm.equipment.EquipmentService;
@@ -38,7 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Brings a ULR register in from Excel: one row per machine on a request, as BECQ's ULR sheet. Each row, in its own
  * transaction (a bad row never blocks or half-saves another; a dry run rolls back):
  * <ol>
- * <li>finds the client by name (and city), or registers it through {@link ClientService#create}, and fills what the
+ * <li>finds the client by name (and city; when several fit, the one that has the machine, else the one the user chose,
+ * see {@link SameNameClient}), or registers it through {@link ClientService#create}, and fills what the
  * client has empty (licensee, contact, email, eLORA ID) from the row;</li>
  * <li>finds the machine by serial number, or registers it through {@link EquipmentService#create};</li>
  * <li>finds the hospital's request of that date, or opens one (rows of one visit share one request); every request
@@ -335,15 +337,18 @@ public class ServiceImportService {
 				WHERE active AND name_norm = :name
 				  AND (CAST(:city AS text) IS NULL OR lower(city) = lower(:city)
 				       OR NOT EXISTS (SELECT 1 FROM client o WHERE o.active AND o.name_norm = :name AND lower(o.city) = lower(:city)))
-				ORDER BY id
-				LIMIT 2""")
+				ORDER BY id""")
 			.param("name", Checks.normName(f.get("client")))
 			.param("city", f.get("city"), java.sql.Types.VARCHAR)
 			.query(Long.class)
 			.list();
 		if (ids.size() > 1) {
-			throw new IllegalArgumentException("More than one client is called \"" + f.get("client")
-					+ "\". Add a City or District column");
+			List<Long> owners = jdbc.sql("SELECT DISTINCT client_id FROM equipment WHERE serial_norm = :serial AND client_id IN (:ids)")
+				.param("serial", Checks.normSerial(f.get("serial")))
+				.param("ids", ids)
+				.query(Long.class)
+				.list();
+			return owners.size() == 1 ? owners.getFirst() : SameNameClient.chosen(jdbc, ids, f.get("client"), f, result);
 		}
 		if (!ids.isEmpty()) {
 			return ids.getFirst();
