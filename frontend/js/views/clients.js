@@ -167,7 +167,7 @@ function listPage(box, q) {
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${placeCell(c)}</td>
-      <td>${esc(c.rsoName || '–')}${c.phone ? `<small class="nw" title="Registered mobile no.">${telLink(c.phone)}</small>` : ''}</td>
+      <td>${esc(c.rsoName || '–')}</td>
       <td class="nw">${c.contactName ? `${esc(c.contactName)}<small>${telLink(c.contactPhone || c.phone)}</small>` : telLink(c.contactPhone || c.phone)}</td>
       <td class="cd-mail"${mailOf(c) ? ` title="${esc(mailOf(c))}"` : ''}>${mailLink(mailOf(c))}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
