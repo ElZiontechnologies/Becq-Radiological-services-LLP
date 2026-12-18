@@ -1,10 +1,13 @@
 /*
- * One alignment rule for every table in the app, with each heading aligned like the data under it:
- *   - left:   text, names, addresses, codes, serial numbers and dates (and anything mixed);
- *   - right:  amounts and plain numbers (₹, digits, commas, decimals, %), so the digits line up;
- *   - centre: tick boxes, the "#" / S.No column, short status badges, switches and action buttons.
- * Each column is looked at once its rows are drawn, and drawn again when its rows change. Printed documents
- * (the QA report, the invoice) and grids that are typed into keep their own layout.
+ * One alignment rule for every table in the app: column names in the middle, the data under them at the left
+ * (css/lists.css, .al-on).
+ * Each column is also marked with what it holds, so that when long text has to wrap (js/table-fit.js) amounts, badges
+ * and buttons stay on one line:
+ *   - al-l: text, names, addresses, codes, serial numbers and dates (and anything mixed);
+ *   - al-r: amounts and plain numbers (₹, digits, commas, decimals, %);
+ *   - al-c: tick boxes, the "#" / S.No column, short status badges, switches and action buttons.
+ * Columns are looked at once their rows are drawn, and again when the rows change. Printed documents (the QA report,
+ * the invoice) and the readings grids of a QA test keep their own layout.
  */
 
 const SKIP = '.page, .tt, .sw-items, .no-align, [data-no-align]';
@@ -52,12 +55,13 @@ function align(table) {
   if (table.closest(SKIP)) return;
   const heads = table.tHead?.rows[0]?.cells;
   const body = table.tBodies[0];
-  if (!heads || !body || !body.rows.length) return;
-  // Grids that are typed into keep their own layout.
+  if (!heads) return;
+  table.classList.add('al-on');
+  if (!body || !body.rows.length) return;
+  // Nothing wraps in a grid that is typed into, so its columns need no mark.
   if (body.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea')) return;
   const rows = [...body.rows].filter((r) => r.cells.length === heads.length).slice(0, 40);
   if (!rows.length) return;
-  table.classList.add('al-on');
   [...heads].forEach((th, i) => {
     const kind = columnKind(rows.map((r) => kindOf(r.cells[i])), th);
     const cls = kind && CLASS[kind];

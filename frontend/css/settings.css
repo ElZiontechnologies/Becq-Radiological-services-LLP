@@ -92,9 +92,6 @@
 .set-page .set-audit .badge { white-space: nowrap; }
 .set-page .set-audit-bar { flex-wrap: wrap; }
 .set-page .set-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); }
-/* The Action column reads as a line of text (short "Signed in" and long "Assigned … to …" alike), so it always starts
-   at the left, whatever the alignment rule picks for the page of entries on show. */
-#view .set-page .set-audit :is(th, td):last-child { text-align: left !important; }
 /* A log reads left to right in one glance: When and User take only the room they need and Action follows right after,
    instead of three equal thirds of the page with wide gaps between them; the rows are slimmer too. */
 @media (min-width: 641px) {
