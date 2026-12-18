@@ -148,10 +148,8 @@
 .acc-invoices .acc-sw-amount { font-weight: 600; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .acc-invoices .acc-sw-cust { font-weight: 500; }
 .acc-invoices .acc-sw-more { width: 44px; }
-/* Every cell centred, with column lines between the cells like a ruled table. */
-.acc-list.acc-invoices :is(th, td) { text-align: center; }
-.acc-invoices :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
-.acc-invoices .acc-sort { justify-content: center; }
+/* Like every other list (ULR): row lines only, no column lines, and each column aligned by the app-wide rule
+   (table-align.js: text left, amounts right, statuses and actions centred). */
 /* Tick boxes on the left: several invoices printed to one PDF, or several drafts deleted. */
 .acc-invoices :is(th, td):first-child { width: 44px; padding-left: 0; padding-right: 0; }
 .acc-pick { width: 16px; height: 16px; margin: 0; accent-color: var(--brand-blue); cursor: pointer; vertical-align: middle; }

@@ -69,47 +69,43 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 .gf-back canvas[data-ready] { opacity: 1; }
 .gf-back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(255 255 255 / 18%), transparent 30%, rgb(0 0 0 / 18%)); pointer-events: none; }
 
-/* File sheets: stacked and peeking above the glass; a click spreads them into a readable staircase. */
-.gf-sheets { position: absolute; inset: 0; pointer-events: none; }
-.gf-sheet {
-  --n: 0;
-  position: absolute;
-  top: 15%;
-  left: 6%;
-  right: 6%;
-  height: 13%;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
-  padding: 4px 10px 0 8px;
-  border-radius: 8px;
-  background: var(--gf-paper);
-  box-shadow: 0 1px 0 var(--gf-paper-line), 0 6px 14px -8px rgb(24 24 27 / 50%);
-  color: var(--gf-ink);
-  font-size: 12px;
-  text-decoration: none;
-  opacity: 0;
-  transform: translate3d(0, calc(260% + var(--n) * 20%), 0) scale(.96);
-  transition: transform .5s cubic-bezier(.2, .9, .25, 1.15), opacity .3s ease;
-  transition-delay: calc((2 - var(--n)) * 40ms);
+/* Quick look: on hover the glass's own face turns into the folder's three most urgent clients, each a link to its page.
+   Everything stays inside the glass; nothing rises out of the folder. */
+.gf-peek {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 46px 10px 12px;
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity .25s ease, transform .35s cubic-bezier(.2, .9, .25, 1.1);
 }
-.gf-sheet::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: #a1a1aa; }
-.gf-sheet.red::before { background: #dc2626; }
-.gf-sheet.amber::before { background: #d97706; }
-.gf-sheet.green::before { background: #12855c; }
-.gf-sheet:nth-child(2) { --n: 1; }
-.gf-sheet:nth-child(3) { --n: 2; }
-.gf-sheet:nth-child(4) { --n: 3; }
-.gf-sheet:nth-child(5) { --n: 4; }
-.gf-sheet:nth-child(6) { --n: 5; }
-.gf-sheet-mark { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: #f4f4f5; color: var(--gf-mute); font-size: 9.5px; font-weight: 700; letter-spacing: .02em; }
-.gf-sheet-name { overflow: hidden; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.gf-sheet-name em { margin-left: 4px; color: #b42318; font-size: 10.5px; font-style: normal; font-weight: 500; }
-.gf-sheet-meta { overflow: hidden; line-height: 20px; max-width: 9.5em; color: var(--gf-mute); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.gf-sheet.gf-more { display: flex; gap: 6px; justify-content: center; background: #f4f4f5; color: var(--gf-mute); font-size: 11.5px; }
-.gf-sheet.gf-more::before { display: none; }
-
+.gf-peek-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 3px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gf-mute); }
+.gf-peek-row {
+  display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  margin-right: -34px; padding: 3px 6px; border-radius: 7px;
+  color: var(--gf-ink); font-size: 12px; text-decoration: none;
+  opacity: 0; transform: translateX(-6px);
+  transition: background .15s, opacity .25s ease, transform .3s ease;
+}
+.gf-peek-row:nth-of-type(2) { transition-delay: 0s, 50ms, 50ms; }
+.gf-peek-row:nth-of-type(3) { transition-delay: 0s, 100ms, 100ms; }
+.gf-peek-row:hover { background: rgb(255 255 255 / 70%); }
+.gf-peek-row i { width: 6px; height: 6px; border-radius: 50%; background: #a1a1aa; }
+.gf-peek-row.red i { background: #dc2626; }
+.gf-peek-row.amber i { background: #d97706; }
+.gf-peek-row.green i { background: #12855c; }
+.gf-peek-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.gf-peek-due { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--gf-mute); }
+.gf-peek-row.red .gf-peek-due { color: #b42318; }
+.gf-peek-row.amber .gf-peek-due { color: #b45309; }
+.gf-peek-row.green .gf-peek-due { color: #0f7a53; }
+.gf-peek-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 6px; padding: 5px 10px; border-radius: 99px; background: #12855c; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
+.gf-peek-add svg { width: 14px; height: 14px; }
+.gf-peek-add:hover { background: #0f7a53; }
+/* Hover: the glass's face (title, count, pills) gives way to the quick look. */
+.gf-glass > .gf-title, .gf-glass > .gf-foot, .gf-top .gf-mark { transition: opacity .2s ease, transform .3s ease; }
+.gf:hover:not(.menu) .gf-glass > :is(.gf-title, .gf-foot), .gf:hover:not(.menu) .gf-top .gf-mark { opacity: 0; transform: translateY(-6px); }
+.gf:hover:not(.menu) .gf-peek { opacity: 1; transform: none; pointer-events: auto; }
+.gf:hover:not(.menu) .gf-peek-row { opacity: 1; transform: none; }
 /* The glass: a frosted pane hinged at its bottom edge. */
 .gf-glass {
   position: absolute;
@@ -181,10 +177,10 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 .gf-pill.green { color: #0f7a53; }
 @keyframes gf-beat { 50% { box-shadow: 0 0 0 4px rgb(220 38 38 / 18%); } }
 
-/* Hover: the glass leans out and three sheets rise from behind it, fanned a little. */
-.gf:hover .gf-glass, .gf:focus-visible .gf-glass, .gf.menu .gf-glass { transform: rotateX(-16deg); box-shadow: 0 26px 40px -20px rgb(24 24 27 / 50%), inset 0 1px 0 rgb(255 255 255 / 80%); }
+/* Hover: the glass leans out a touch and frosts over, so the quick look on it reads clearly. */
+.gf:hover .gf-glass, .gf:focus-visible .gf-glass, .gf.menu .gf-glass { transform: rotateX(-8deg); box-shadow: 0 26px 40px -20px rgb(24 24 27 / 50%), inset 0 1px 0 rgb(255 255 255 / 80%); }
+.gf:hover:not(.menu) .gf-glass { background: var(--gf-glass-hi, rgb(255 255 255 / 86%)); }
 .gf:hover .gf-glass::after { transform: translateX(30%); }
-.gf:hover .gf-sheet, .gf:focus-visible .gf-sheet { opacity: 1; transform: translate3d(calc((var(--n) - 1) * 1.5%), calc(var(--n) * 78%), 0) rotate(calc((var(--n) - 1) * 1.4deg)); transition-delay: calc(var(--n) * 60ms); }
 
 /* A click opens the folder's clients: the table unfolds from the top like a file drawn out, its rows following. */
 .cd-open.gf-arrive { animation: gf-rise .45s cubic-bezier(.2, .9, .25, 1) backwards; }
@@ -224,6 +220,9 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
   cursor: default;
 }
 .gf-menu[hidden] { display: none; }
+/* Each folder is its own layer (perspective), so the one with its menu open comes to the front: otherwise the folder
+   after it in the grid draws over the menu. */
+.gf.menu { z-index: 20; }
 @keyframes gf-menu { from { opacity: 0; transform: translateY(-6px) scale(.92); } }
 .gf-item {
   position: relative;
@@ -259,7 +258,6 @@ html[data-theme="dark"] .gf-brand { opacity: .16; filter: brightness(0) invert(1
 
 /* Deleting: the sheets drift up and off, the glass fogs, the folder falls away. */
 .gf.gone { pointer-events: none; }
-.gf.gone .gf-sheet { transform: translate3d(calc((var(--n) - 2) * 18%), -160%, 0) rotate(calc((var(--n) - 2) * 9deg)); opacity: 0; transition: transform .55s cubic-bezier(.5, 0, .7, .4), opacity .5s; }
 .gf.gone .gf-body { transform: translateY(18px) scale(.86) rotateX(18deg); opacity: 0; filter: blur(6px); transition: transform .6s cubic-bezier(.5, 0, .7, .4) .1s, opacity .5s .15s, filter .5s .15s; }
 
 /* Renaming: the name and sub name become fields etched on the glass. */
@@ -314,12 +312,14 @@ html[data-theme="dark"] .gf-key { border-color: rgb(255 255 255 / 16%); backgrou
 html[data-theme="dark"] .gf-key:hover, html[data-theme="dark"] .gf-key:focus-visible, html[data-theme="dark"] .gf-key[aria-expanded="true"] { background: #f4f4f5; color: #18181b; border-color: #f4f4f5; }
 html[data-theme="dark"] .gf-foot { border-top-color: rgb(255 255 255 / 10%); }
 html[data-theme="dark"] .gf-pill { background: rgb(0 0 0 / 35%); }
-html[data-theme="dark"] .gf-pill.red, html[data-theme="dark"] .gf-sheet-name em { color: #fca5a5; }
+html[data-theme="dark"] .gf-pill.red { color: #fca5a5; }
 html[data-theme="dark"] .gf-pill.amber { color: #fcd34d; }
 html[data-theme="dark"] .gf-pill.green { color: #6ee7b7; }
-html[data-theme="dark"] .gf-sheet-mark { background: #3f3f46; color: #d4d4d8; }
-html[data-theme="dark"] .gf-sheet.gf-more { background: #18181b; }
-html[data-theme="dark"] .gf-menu { border-color: rgb(255 255 255 / 12%); background: rgb(24 24 27 / 86%); box-shadow: 0 24px 40px -16px rgb(0 0 0 / 80%); }
+html[data-theme="dark"] .gf:hover:not(.menu) .gf-glass { --gf-glass-hi: rgb(24 24 27 / 88%); }
+html[data-theme="dark"] .gf-peek-row:hover { background: rgb(255 255 255 / 8%); }
+html[data-theme="dark"] .gf-peek-row.red .gf-peek-due { color: #fca5a5; }
+html[data-theme="dark"] .gf-peek-row.amber .gf-peek-due { color: #fcd34d; }
+html[data-theme="dark"] .gf-peek-row.green .gf-peek-due, html[data-theme="dark"] html[data-theme="dark"] .gf-menu { border-color: rgb(255 255 255 / 12%); background: rgb(24 24 27 / 86%); box-shadow: 0 24px 40px -16px rgb(0 0 0 / 80%); }
 html[data-theme="dark"] .gf-item:hover, html[data-theme="dark"] .gf-item:focus-visible { background: rgb(255 255 255 / 8%); }
 html[data-theme="dark"] .gf-item.danger, html[data-theme="dark"] .gf-item.danger svg { color: #fca5a5; }
 html[data-theme="dark"] .gf-rename input { border-color: rgb(255 255 255 / 18%); background: rgb(0 0 0 / 35%); }
@@ -328,7 +328,7 @@ html[data-theme="dark"] .gf-new .gf-glass { border-color: #52525b; background: r
 
 @media (prefers-reduced-motion: reduce) {
   .gf, .gf.in { opacity: 1; transform: none; animation: none; }
-  .gf-body, .gf-glass, .gf-sheet, .gf-glass::after, .gf-menu, .gf-item { transition: none; animation: none; }
+  .gf-body, .gf-glass, .gf-peek, .gf-peek-row, .gf-glass::after, .gf-menu, .gf-item { transition: none; animation: none; }
   .gf-pill.red i, .gf-arrive, .gf-arrive + .filters, .wide-list.gf-arrive tbody tr { animation: none; }
 }
 

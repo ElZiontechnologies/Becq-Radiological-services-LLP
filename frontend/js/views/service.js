@@ -5,7 +5,7 @@ import {
   requireReason, searchBox, select, statusBadge, stuckBadge, table, textarea, timeline, toast
 } from '../core.js';
 import { addressOf, clientLink, isOpen, joined, makeModel, urgentBadge } from '../domain.js';
-import { PICK_ALL, allowed, exportPicks, filterList, go, load, pickCell, startQa } from './shared.js';
+import { PICK_ALL, allowed, exportPicks, filterList, go, load, pickCell } from './shared.js';
 import { download, fetchAll, listTools, resizableColumns, wireListTools } from './datatable.js';
 import { importOverlay, importWizard } from './importer.js';
 import { ULR_IMPORT_FIELDS } from '../import-fields.js';
@@ -196,12 +196,10 @@ async function requestPage(box, id) {
     `<a href="#client-dashboard/${r.clientId}">${esc(r.clientName)}</a> · requested ${fmtDate(r.requestDate)}${r.createdBy ? ` by ${esc(r.createdBy)}` : ''} ${age(r)}`) +
     stepper(r) +
     (r.status === 'CANCELLED' ? `<div class="note">Cancelled: ${esc(r.cancelReason)}</div>` : '') +
-    `<h3>Machines</h3>${table(['Modality', 'Serial no.', 'Location', 'Service', 'Status', 'ULR', ''], r.items.map((i) => {
-      const pending = open && ['PENDING', 'IN_PROGRESS'].includes(i.itemStatus);
-      return `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
-        <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td>
-        <td class="right">${pending ? startQa(i) : ''}${pending && work ? ` <button class="btn sm quiet grey" data-not-tested="${i.id}">Not tested</button>` : ''}</td></tr>`;
-    }))}
+    // No Start QA / Not tested buttons on this page (asked for): a test is started from QA Testing.
+    `<h3>Machines</h3>${table(['Modality', 'Serial no.', 'Location', 'Service', 'Status', 'ULR'], r.items.map((i) =>
+      `<tr><td>${modality(i.modality)}</td><td><a href="#equipment-register/${i.equipmentId}"><b>${esc(i.serialNo)}</b></a><small>${esc(makeModel(i))}</small></td><td>${esc(i.room || '–')}</td><td>${esc(SERVICE_TYPES[i.serviceType])}</td>
+        <td>${itemBadge(i.itemStatus)}${i.notTestedReason ? `<small>${esc(i.notTestedReason)}</small>` : ''}</td><td>${esc(i.ulrNo || '–')}${i.reportDate ? `<small>${fmtDate(i.reportDate)}</small>` : ''}</td></tr>`))}
     <div class="split even"><div><h3>Visit</h3>${visitFacts(r, booked, open)}<p class="sub">Booked in the Scheduler</p>
       ${r.notes ? `<h3>Request notes</h3><p class="pre">${esc(r.notes)}</p>` : ''}
       <h3>Notes</h3><div class="notes">${notes.items.map((n) => `<div><b>${esc(n.authorName)}</b> <time>${fmtTime(n.createdAt)}</time><p class="pre">${esc(n.body)}</p></div>`).join('') || '<p class="sub">No notes yet</p>'}</div>
@@ -217,14 +215,6 @@ async function requestPage(box, id) {
       requireReason(reason, 10);
       await post(path + '/cancel', { reason });
       toast(`${r.requestNo} cancelled`);
-      reload();
-    }
-  }));
-  onClick(box, '[data-not-tested]', (button) => modal({
-    title: 'Mark as not tested', submit: 'Mark not tested',
-    body: reasonField(500),
-    onSubmit: async ({ reason }) => {
-      await post(`${path}/items/${button.dataset.notTested}/not-tested`, { reason });
       reload();
     }
   }));

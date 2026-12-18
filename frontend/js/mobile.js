@@ -5,13 +5,17 @@
    built from the sidebar's links (so a user sees only the modules their role may open), and the filter fold only
    hides and shows the page's own controls. */
 import '../css/mobile.css';
+import { currentTheme, toggleTheme } from './theme-mode.js';
+import { hasUnsaved } from './views/studio.js';
 
 const PHONE = matchMedia('(max-width: 640px)');
 const SMALL = matchMedia('(max-width: 900px)');
 const $ = (s, r = document) => r.querySelector(s);
 
 const UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
-const FILTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const FILTER ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
 
 const openMenu = () => { $('#nav').classList.add('open'); $('#scrim').classList.add('on'); document.body.classList.add('m-drawer'); };
 const closeMenu = () => { $('#nav').classList.remove('open'); $('#scrim').classList.remove('on'); document.body.classList.remove('m-drawer'); };
@@ -21,8 +25,21 @@ function appBar(view) {
   const top = $('.top');
   if (!top || top.dataset.m) return;
   top.dataset.m = '1';
-  top.insertAdjacentHTML('beforeend', '<img class="m-mark" src="/images/logo-mark.png" alt=""><b class="m-title" aria-live="polite"></b><span class="sp"></span><button type="button" class="m-me" aria-label="Open menu"></button>');
+  // Left: the logo with the app's name, which gives way to the page's name once its heading scrolls off.
+  // Right: light / dark mode and the user's avatar (which opens the full menu).
+  top.insertAdjacentHTML('beforeend', '<img class="m-mark" src="/images/logo-mark.png" alt="">' +
+    '<span class="m-name"><span class="m-brand" aria-hidden="true"><b>BECQ</b><small>QA Manager</small></span><b class="m-title" aria-live="polite"></b></span>' +
+    '<span class="sp"></span><button type="button" class="m-theme"></button><button type="button" class="m-me" aria-label="Open menu"></button>');
   $('.m-me', top).addEventListener('click', openMenu);
+  const themeBtn = $('.m-theme', top);
+  const paintTheme = () => {
+    const dark = currentTheme() === 'dark';
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    themeBtn.innerHTML = dark ? SUN : MOON;
+  };
+  themeBtn.addEventListener('click', () => { toggleTheme(); themeBtn.classList.remove('m-spin'); void themeBtn.offsetWidth; themeBtn.classList.add('m-spin'); });
+  document.addEventListener('themechange', paintTheme);
+  paintTheme();
   const title = $('.m-title', top);
   let heading = null;
   const seen = new IntersectionObserver(([e]) => top.classList.toggle('m-titled', !e.isIntersecting), { root: view });
@@ -51,16 +68,35 @@ function edgeNav() {
   root.innerHTML = `<button type="button" class="m-edge-handle" aria-label="Quick navigation" aria-expanded="false"><i></i></button>
     <div class="m-edge-scrim"></div>
     <div class="m-edge-panel" role="dialog" aria-label="Quick navigation"><div class="m-edge-list" role="listbox"></div></div>
+    <button type="button" class="m-edge-orb m-edge-theme"></button>
+    <button type="button" class="m-edge-orb m-edge-me" aria-label="Open menu"></button>
     <button type="button" class="m-edge-label" tabindex="-1"></button>`;
   ($('#app') || document.body).append(root);
   const handle = $('.m-edge-handle', root), panel = $('.m-edge-panel', root), list = $('.m-edge-list', root), label = $('.m-edge-label', root);
+  const themeOrb = $('.m-edge-theme', root), meOrb = $('.m-edge-me', root);
   let items = [], focus = 0, open = false, queued = false;
 
   const shape = () => {
-    // The panel's outline: it leaves the edge in a smooth curve at the top, runs down, and curves back in at the foot.
-    const w = panel.offsetWidth, h = panel.offsetHeight, c = 46;
-    panel.style.setProperty('clip-path', `path('M0 0 C0 ${c * 0.5} ${w} ${c * 0.38} ${w} ${c} L${w} ${h - c} C${w} ${h - c * 0.38} 0 ${h - c * 0.5} 0 ${h} Z')`);
+    // The panel's outline: it ends level with the middle of each circle (see .m-edge-orb, 54px in from each end), so
+    // nothing of it shows above the top circle or below the foot one; each circle sits alone in the round notch cut there.
+    const w = panel.offsetWidth, h = panel.offsetHeight, t = 54, k = 14;
+    panel.style.setProperty('clip-path', `path('M0 ${t} H${w - k} Q${w} ${t} ${w} ${t + k} V${h - t - k} Q${w} ${h - t} ${w - k} ${h - t} H0 Z')`);
   };
+  // The circles: light / dark mode at the top, the signed-in user at the foot (opens the full menu).
+  const paintOrbs = () => {
+    const dark = currentTheme() === 'dark';
+    themeOrb.innerHTML = dark ? SUN : MOON;
+    themeOrb.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const me = $('#nav .foot .av');
+    meOrb.textContent = me ? me.textContent.trim() : '';
+  };
+  document.addEventListener('themechange', paintOrbs);
+  themeOrb.addEventListener('click', () => {
+    toggleTheme();
+    themeOrb.classList.remove('m-spin'); void themeOrb.offsetWidth; themeOrb.classList.add('m-spin');
+    if (open) rest(1800);
+  });
+  meOrb.addEventListener('click', () => { hide(); openMenu(); });
   const build = () => {
     const links = [...document.querySelectorAll('#nav a[href^="#"]')];
     items = links.map((a, i) => ({ href: a.getAttribute('href'), name: (a.querySelector('.lbl') || a).textContent.trim(), svg: a.querySelector('svg')?.outerHTML || '', on: a.classList.contains('on') }));
@@ -79,11 +115,33 @@ function edgeNav() {
       a.style.setProperty('--o', Math.max(0.3, 1 - d / 150).toFixed(3));
     });
     if (best !== focus || !label.textContent) {
+      const moved = best !== focus;
       focus = best;
       [...list.children].forEach((a, i) => a.classList.toggle('m-focus', i === best));
       label.textContent = items[best]?.name || '';
       label.classList.remove('m-pop'); void label.offsetWidth; label.classList.add('m-pop');
+      if (moved) label.classList.remove('m-here');
+      if (moved && open) { if (holding && navigator.vibrate) navigator.vibrate(6); steer(); }
     }
+  };
+  // Live: the icon the finger rests on for a moment opens behind the panel, which stays out, so running up and down
+  // changes the page as it goes and wherever the finger stops, that page is open. A form with typing not saved waits
+  // for the finger to lift instead (it asks once, not at every icon).
+  let steerT = 0, steering = false, steeredAt = 0;
+  const mark = () => {
+    items.forEach((it, i) => { it.on = it.href === location.hash.split('?')[0] || location.hash.startsWith(`${it.href}/`); });
+    [...list.children].forEach((a, i) => { if (items[i].on) a.setAttribute('aria-selected', 'true'); else a.removeAttribute('aria-selected'); });
+  };
+  const steer = () => {
+    clearTimeout(steerT);
+    steerT = setTimeout(() => {
+      const it = items[focus];
+      if (!open || !it || it.href === location.hash || hasUnsaved()) return;
+      steering = true;
+      steeredAt = Date.now();
+      location.hash = it.href;
+      label.classList.add('m-here');
+    }, 340);
   };
   list.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(wheel); } }, { passive: true });
 
@@ -91,6 +149,7 @@ function edgeNav() {
     if (open) return;
     open = true;
     build();
+    paintOrbs();
     root.classList.add('open');
     handle.setAttribute('aria-expanded', 'true');
     shape();
@@ -104,6 +163,8 @@ function edgeNav() {
     if (!open) return;
     open = false;
     clearTimeout(idle);
+    clearTimeout(steerT);
+    label.classList.remove('m-here');
     root.classList.remove('open');
     handle.setAttribute('aria-expanded', 'false');
   };
@@ -120,7 +181,11 @@ function edgeNav() {
   $('.m-edge-scrim', root).addEventListener('click', () => { if (Date.now() - lastTouch > 450) hide(); });
   label.addEventListener('click', goFocus);
   list.addEventListener('click', (e) => { if (e.target.closest('a')) hide(); });
-  addEventListener('hashchange', hide);
+  // A page the panel itself opened keeps the panel out (marked as the page now open); any other change of page puts it away.
+  addEventListener('hashchange', () => {
+    if (steering) { steering = false; mark(); if (!holding) rest(1400); return; }
+    hide();
+  });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   addEventListener('resize', () => { if (open) shape(); });
 
@@ -129,7 +194,8 @@ function edgeNav() {
   // Nothing opens while the page is being scrolled: a finger that moves up or down first is scrolling the page, and a
   // touch that only stops a page still gliding is not a tap. Only a still tap on the handle or a slide to the right does.
   let start = null, pageMoved = 0;
-  document.addEventListener('scroll', (e) => { if (root.contains(e.target)) return; pageMoved = Date.now(); if (open && !holding) hide(); }, { capture: true, passive: true });
+  // (A new page drawn by the panel resets its own scroll: that is not the user scrolling, so the panel stays.)
+  document.addEventListener('scroll', (e) => { if (root.contains(e.target) || Date.now() - steeredAt < 900) return; pageMoved = Date.now(); if (open && !holding) hide(); }, { capture: true, passive: true });
   addEventListener('touchstart', (e) => {
     if (!SMALL.matches || e.touches.length !== 1 || $('#nav').classList.contains('open') || document.documentElement.classList.contains('scan-only')) return;
     lastTouch = Date.now();
@@ -287,10 +353,39 @@ function cardCells(view) {
   mark();
 }
 
+/* ---------- Back arrow (phones): every page below a menu page has one in front of its title. Most pages draw their own
+   (core.js pageHead); the rest get one here, pointing one level out the same way (a record or form to its list, an edit
+   page to its record). A full-page form's close cross shows as the arrow: the same link, so its unsaved-changes check
+   still runs. Nothing here shows on a tablet or a desktop. ---------- */
+const BACK = '<svg class="ic m-back-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+function backTarget(hash = location.hash) {
+  const [key = 'dashboard', ...params] = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
+  if (!params.length || key === 'compliance') return '';
+  if (params.length > 1 && ['edit', 'scan'].includes(params[1])) return `#${key}/${params[0]}`;
+  return `#${key}`;
+}
+function backArrows(view) {
+  let queued = false;
+  const shown = (e) => e.getClientRects().length > 0;
+  const fix = () => {
+    queued = false;
+    for (const x of view.querySelectorAll('.st-top > a[aria-label="Close"]:not(.m-back-x)')) { x.classList.add('m-back-x'); x.insertAdjacentHTML('beforeend', BACK); }
+    if (!PHONE.matches) return;
+    const href = backTarget();
+    if (!href || [...view.querySelectorAll('.back-btn, .m-back, .st-top > a')].some(shown)) return;
+    const h = view.querySelector('h1, h2');
+    if (h) h.insertAdjacentHTML('afterbegin', `<a class="back-btn m-back" href="${escText(href)}" aria-label="Back" title="Back">${BACK}</a>`);
+  };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(fix); } }).observe(view, { childList: true, subtree: true });
+  PHONE.addEventListener('change', fix);
+  fix();
+}
+
 /** Wire once, after the shell is on the page. */export function mobileLayer() {
   const view = $('#view');
   if (!view) return;
   appBar(view);
+  backArrows(view);
   // The drawer's rows get their place in line, so they can slide in one after another.
   const stagger = () => [...$('#nav').children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 24)));
   new MutationObserver(stagger).observe($('#nav'), { childList: true });

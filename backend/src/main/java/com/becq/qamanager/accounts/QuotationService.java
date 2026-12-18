@@ -72,8 +72,7 @@ public class QuotationService {
 				LEFT JOIN invoice i ON i.id = qt.invoice_id
 				WHERE (CAST(:status AS text) IS NULL OR qt.status = :status)
 				  AND (CAST(:q AS text) IS NULL OR lower(qt.quote_no) LIKE :q OR c.name_norm LIKE :q)
-				ORDER BY qt.quote_date DESC, qt.id DESC
-				LIMIT 500""")
+				ORDER BY qt.quote_date DESC, qt.id DESC""")
 			.param("status", Checks.text(status, 10, "status", "Status"), Types.VARCHAR)
 			.param("q", Checks.like(q), Types.VARCHAR)
 			.query(JsonRow.MAPPER)

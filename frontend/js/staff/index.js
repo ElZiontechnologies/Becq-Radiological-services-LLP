@@ -205,7 +205,7 @@ async function staffDialog(s, me, reload) {
   const loginOptions = `<option value="">No sign-in</option>` + (canCreateLogin ? '<option value="new">Create a new sign-in…</option>' : '') + logins.map((u) => `<option value="${u.id}"${s && s.userId === u.id ? ' selected' : ''}>${esc(u.name)} (${esc(u.username)}${u.active ? '' : ', disabled'})</option>`).join('');
   modal({
     title: s ? `Edit ${s.name}` : 'Add staff member', submit: 'Save',
-    body: field('name', 'Full name', input('name', v('name'), 'maxlength="120"'), { required: true }) +
+    body: field('name', 'Full name', input('name', v('name'), 'maxlength="120" data-rule="person"'), { required: true }) +
       field('designation', 'Designation', input('designation', v('designation'), 'maxlength="120"')) +
       field('category', 'Category', select('category', options(CATEGORY, s ? s.category : 'QA_ENGINEER'))) +
       field('qualification', 'Qualification', input('qualification', v('qualification'), 'maxlength="160"')) +

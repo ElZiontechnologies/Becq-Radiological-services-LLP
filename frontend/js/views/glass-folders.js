@@ -1,7 +1,6 @@
 /*
- * Client Dashboard folders as glass folders: a painted back panel, the folder's clients as file sheets behind a pane of
- * frosted glass hinged at the bottom. The sheets stay hidden behind the glass; hovering leans the glass and three of them
- * rise into view. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, import clients into it from Excel, rename right on the glass,
+ * Client Dashboard folders as glass folders: a painted back panel behind a pane of frosted glass. Hovering turns the glass into a quick look: the folder's three most urgent clients, each with its QA due
+ * ("Overdue 12d", "Due in 9d") and a click away from its page; nothing pops out of the folder. A click opens the folder (its clients' table) with the glass falling open. The ··· key holds the folder's other actions: add a client, import clients into it from Excel, rename right on the glass,
  * and delete by holding the key down (a folder with clients still asks where they go).
  */
 import '../../css/folders.css';
@@ -27,25 +26,52 @@ const UPLOAD = svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2
 const PEN = svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>');
 const BIN = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
 
-/** Worst QA health first, so the clients that need a visit are the ones on show. */
+/** Worst QA health first, then the earliest due (most overdue) first, so the clients that need a visit are on show. */
 const RANK = { RED: 0, AMBER: 1, GREEN: 2, NONE: 3 };
-export const bySheetOrder = (a, b) => (RANK[a.health] ?? 4) - (RANK[b.health] ?? 4) || a.name.localeCompare(b.name);
+export const bySheetOrder = (a, b) => (RANK[a.health] ?? 4) - (RANK[b.health] ?? 4) ||
+  (a.earliestDue || '9999').localeCompare(b.earliestDue || '9999') || a.name.localeCompare(b.name);
 
 const TONE = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: 'grey' };
 const HEALTH_WORD = { RED: 'QA overdue', AMBER: 'QA due soon', GREEN: 'All QA valid', NONE: 'No machines' };
 
-function sheet(c) {
-  return `<span class="gf-sheet ${TONE[c.health] || 'grey'}" title="${esc(joined([c.name, c.city, HEALTH_WORD[c.health]]))}">
-    <span class="gf-sheet-mark" aria-hidden="true">${esc(initials(c.name))}</span>
-    <span class="gf-sheet-name">${esc(c.name)}${c.active === false ? ' <em>inactive</em>' : ''}</span>
-    <span class="gf-sheet-meta">${esc(joined([c.city, c.machines ? plural(c.machines, 'machine') : '']))}</span>
-  </span>`;
+const DAY = 864e5;
+/** What a sheet says about its client's QA, in a few characters: "Overdue 12d", "Due in 9d", "Due Jan 2028". */
+export function dueWord(c, today = new Date()) {
+  if (!c.machines) return 'No machines';
+  if (!c.earliestDue) return HEALTH_WORD[c.health] || '';
+  const due = new Date(`${c.earliestDue}T00:00:00`);
+  const days = Math.round((due - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / DAY);
+  if (days < 0) return `Overdue ${-days}d`;
+  if (days === 0) return 'Due today';
+  if (c.health !== 'GREEN' || days <= 60) return `Due in ${days}d`;
+  return `Due ${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`;
 }
 
-/** One folder. `sheets` are its first clients (already sorted); `open` is the folder's client list. */
-export function glassFolder(f, sheets, open) {
+/** One line of the quick look: a link straight to that client, with its QA due. */
+function peekRow(c) {
+  const due = dueWord(c);
+  return `<a class="gf-peek-row ${TONE[c.health] || 'grey'}" href="#client-dashboard/${encodeURIComponent(c.id)}" tabindex="-1"
+      title="${esc(joined([c.name, c.city, c.machines ? plural(c.machines, 'machine') : '', due]))}">
+    <i aria-hidden="true"></i><span class="gf-peek-name">${esc(c.name)}</span><span class="gf-peek-due">${esc(due)}</span>
+  </a>`;
+}
+
+/** The quick look the glass turns into on hover: the folder's most urgent clients, each a click from its page. */
+function peek(f, firsts) {
+  if (!firsts.length) {
+    return `<div class="gf-peek" aria-hidden="true"><span class="gf-peek-head">No clients yet</span>${can.editClients()
+      ? `<a class="gf-peek-add" href="#client-dashboard/new?type=${encodeURIComponent(f.code)}" tabindex="-1">${PLUS}<span>Add the first client</span></a>` : ''}</div>`;
+  }
+  const urgent = firsts.some((c) => c.health === 'RED' || c.health === 'AMBER');
+  return `<div class="gf-peek" aria-hidden="true">
+    <span class="gf-peek-head">${urgent ? 'Needs a visit' : 'Next due'}</span>
+    ${firsts.map(peekRow).join('')}
+  </div>`;
+}
+
+/** One folder. `firsts` are its most urgent clients (already sorted); `open` is the folder's client list. */
+export function glassFolder(f, firsts, open) {
   const { name: art, seed } = artFor(f.code);
-  const files = sheets.map(sheet).join('') || '<span class="gf-sheet gf-more">No clients yet</span>';
   const pills = [['red', f.overdue, 'overdue'], ['amber', f.dueSoon, 'due soon']]
     .filter(([, n]) => n).map(([tone, n, word]) => `<span class="gf-pill ${tone}"><i></i>${n} ${word}</span>`).join('') ||
     (f.machines ? '<span class="gf-pill green"><i></i>All QA on time</span>' : '');
@@ -60,7 +86,6 @@ export function glassFolder(f, sheets, open) {
       aria-label="${esc(`${f.name} folder, ${plural(f.clients, 'client')}. Press Enter to open it`)}">
     <div class="gf-body">
       <div class="gf-back"><canvas data-art="${art}" data-seed="${seed}" width="360" height="240" aria-hidden="true"></canvas></div>
-      <div class="gf-sheets">${files}</div>
       <div class="gf-glass">
         <img class="gf-brand" src="/images/logo-mark.svg" alt="" width="20" height="20" aria-hidden="true">
         <div class="gf-top">
@@ -77,6 +102,7 @@ export function glassFolder(f, sheets, open) {
           <span class="gf-count"><b data-roll="${f.clients}">${f.clients}</b>${f.clients === 1 ? 'client' : 'clients'}${f.machines ? ` · ${esc(plural(f.machines, 'machine'))}` : ''}</span>
           <span class="gf-pills">${pills}</span>
         </div>
+        ${peek(f, firsts)}
       </div>
       ${items.length ? `<div class="gf-menu" role="menu" hidden>` : ''}${items.map(([act, ic, label, tone]) =>
         `<button type="button" role="menuitem" class="gf-item${tone ? ` ${tone}` : ''}" data-gf-act="${act}">${ic}<span>${label}</span>${act === 'delete' ? '<i class="gf-hold" aria-hidden="true"></i>' : ''}</button>`).join('')}${items.length ? '</div>' : ''}
@@ -185,6 +211,7 @@ export function wireGlassFolders(grid, folders, on) {
       return;
     }
     if (e.target.closest('.gf-menu')) return;
+    if (e.target.closest('.gf-peek a')) return; // a quick-look line opens its own client
     e.preventDefault();
     enter(card);
   });
