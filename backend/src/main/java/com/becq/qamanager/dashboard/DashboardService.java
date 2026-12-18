@@ -35,7 +35,7 @@ public class DashboardService {
 	private static final Set<String> COMPLIANCE = Set.of("ADMIN", "QUALITY_MANAGER");
 	/** FR-DB-01's default window, for staff certificates; instruments and licences keep their module's own. */
 	private static final int STAFF_ALERT_DAYS = 30;
-	private static final Set<String> QA_BUCKETS = Set.of("VALID", "DUE_SOON", "OVERDUE", "NO_QA");
+	private static final Set<String> QA_BUCKETS = Set.of("VALID", "DUE_SOON", "OVERDUE", "NO_QA", "FAILED");
 	private static final int DETAIL_SIZE = 12;
 	private static final String EQUIPMENT = """
 			WITH machines AS (
@@ -298,7 +298,7 @@ public class DashboardService {
 			"count", jdbc.sql("SELECT count(*) " + mine).param("own", own).query(Long.class).single(),
 			"items", jdbc.sql("""
 					SELECT q.id, q.qa_no AS "qaNo", q.customer_name AS "clientName", q.serial_no AS "serialNo",
-					       q.review_note AS note, CAST(q.updated_at AS date) AS day
+					       q.review_note AS note, CAST(timezone('Asia/Kolkata', q.updated_at) AS date) AS day
 					""" + mine + " ORDER BY q.updated_at DESC, q.id DESC LIMIT 8").param("own", own)
 				.query(JsonRow.MAPPER).list());
 	}
@@ -310,7 +310,7 @@ public class DashboardService {
 			"returned", count("SELECT count(*) FROM qa_report WHERE status = 'RETURNED'"),
 			"items", jdbc.sql("""
 					SELECT id, qa_no AS "qaNo", modality, customer_name AS "clientName", serial_no AS "serialNo",
-					       CAST(submitted_at AS date) AS day
+					       CAST(timezone('Asia/Kolkata', submitted_at) AS date) AS day
 					FROM qa_report WHERE status = 'SUBMITTED'
 					ORDER BY submitted_at NULLS FIRST, id LIMIT 8
 					""").query(JsonRow.MAPPER).list());

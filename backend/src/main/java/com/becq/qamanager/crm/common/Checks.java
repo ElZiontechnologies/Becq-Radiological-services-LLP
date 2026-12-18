@@ -109,6 +109,26 @@ public final class Checks {
 		return value;
 	}
 
+	/** The two ends of a date filter, either of which may be empty. */
+	public static void range(LocalDate from, LocalDate to) {
+		date(from, "from", "From");
+		date(to, "to", "To");
+		if (from != null && to != null && to.isBefore(from)) {
+			throw ApiException.invalid("to", "The From date is after the To date");
+		}
+	}
+
+	private static final Pattern EMAIL = Pattern.compile("[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+");
+
+	/** One email address; null when empty. */
+	public static String email(String value, int max, String field, String label) {
+		String clean = text(value, max, field, label);
+		if (clean != null && !EMAIL.matcher(clean).matches()) {
+			throw ApiException.invalid(field, "Enter an email address like name@example.com");
+		}
+		return clean;
+	}
+
 	/** Numbers are written in many ways; a phone number only has to contain enough digits. */
 	public static String phone(String value, String field, String label) {
 		String clean = text(value, 20, field, label);

@@ -44,6 +44,8 @@ public class Books {
 
 	private static final int MAX_LINES = 50;
 	private static final BigDecimal MAX_QUANTITY = BigDecimal.valueOf(9999);
+	/** No single amount reaches ₹100 crore; more is a typing mistake, and the columns could not hold it with tax. */
+	private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999.99");
 
 	private final JdbcClient jdbc;
 
@@ -89,6 +91,13 @@ public class Books {
 		}
 	}
 
+	/** Refuses an amount no bill of BECQ can have. Null passes; whether it is required is the caller's check. */
+	static void requireSensible(BigDecimal amount, String field, String label) {
+		if (amount != null && amount.compareTo(MAX_AMOUNT) > 0) {
+			throw ApiException.invalid(field, label + " must be less than ₹100 crore");
+		}
+	}
+
 	/** Checked and cleaned items of an invoice or quotation; an empty SAC code takes the company's. */
 	List<InvoiceForm.Line> cleanLines(List<InvoiceForm.Line> given, long clientId, String defaultSac, String document) {
 		return cleanLines(given, clientId, defaultSac, document, false);
@@ -130,6 +139,7 @@ public class Books {
 			if (line.unitPrice() == null || line.unitPrice().signum() < 0 || line.unitPrice().scale() > 2) {
 				throw ApiException.invalid("lines", at + "enter a price in rupees, at most 2 decimals");
 			}
+			requireSensible(line.unitPrice(), "lines", at + "price");
 			BigDecimal discount = line.discountPct() == null ? BigDecimal.ZERO : line.discountPct();
 			if (discount.signum() < 0 || discount.compareTo(BigDecimal.valueOf(100)) > 0 || discount.scale() > 2) {
 				throw ApiException.invalid("lines", at + "discount must be between 0 and 100%");
@@ -147,6 +157,9 @@ public class Books {
 			clean.add(new InvoiceForm.Line(description, sac == null ? defaultSac : sac, line.equipmentId(), qty,
 					line.unitPrice(), discount));
 		}
+		requireSensible(clean.stream()
+			.map(line -> InvoiceMath.amount(new InvoiceMath.Line(line.quantity(), line.unitPrice(), line.discountPct())))
+			.reduce(BigDecimal.ZERO, BigDecimal::add), "lines", "The total");
 		return clean;
 	}
 

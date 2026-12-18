@@ -150,6 +150,12 @@ public class ReportController {
 		return service.returnToEngineer(user, id, body.text());
 	}
 
+	/** Passes the technical review; signing and issuing is a separate step. */
+	@PostMapping("/{id}/review")
+	public ReportView review(@AuthenticationPrincipal SessionUser user, @PathVariable long id) {
+		return service.pass(user, id);
+	}
+
 	@PostMapping("/{id}/authorise")
 	public ReportView authorise(@AuthenticationPrincipal SessionUser user, @PathVariable long id) {
 		return service.authorise(user, id);

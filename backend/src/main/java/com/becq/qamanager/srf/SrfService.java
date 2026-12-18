@@ -42,6 +42,9 @@ public class SrfService {
 	private static final Set<String> SENDABLE = Set.of("DRAFT", "SENT", "RECEIVED", "RETURNED");
 	private static final List<String> CAPABILITIES = List.of("AERB_APPROVAL", "QA_DXE", "NABL_SCOPE",
 			"COMPETENT_PERSON", "SUITABLE_EQUIPMENT", "ONSITE_TESTING");
+	private static final Map<String, String> CAPABILITY_NAMES = Map.of("AERB_APPROVAL", "AERB approval", "QA_DXE",
+			"Person with QA-DXE", "NABL_SCOPE", "NABL scope", "COMPETENT_PERSON", "Competent person", "SUITABLE_EQUIPMENT",
+			"Suitable equipment", "ONSITE_TESTING", "Testing at the customer's location");
 
 	private final JdbcClient jdbc;
 	private final CrmAudit audit;
@@ -88,7 +91,7 @@ public class SrfService {
 			.query((rs, n) -> {
 				result.put("conformityText", rs.getString("conformity_text"));
 				result.put("decisionRule", rs.getString("decision_rule"));
-				result.put("capability", capabilities(rs.getLong("id")));
+				// Capability is confirmed afresh on every SRF, so nothing is carried over.
 				return true;
 			})
 			.optional();
@@ -207,7 +210,25 @@ public class SrfService {
 		if (!SENDABLE.contains(srf.get("status"))) {
 			throw ApiException.conflict(null, "This SRF can no longer be sent");
 		}
+		requireCapability(id);
 		return srf;
+	}
+
+	/**
+	 * Every line of the capability checklist is confirmed on purpose: ticked, or left unticked with a remark saying
+	 * why. Nothing is taken as confirmed by default.
+	 */
+	void requireCapability(long id) {
+		Set<Object> confirmed = new HashSet<>();
+		for (Map<String, Object> c : capabilities(id)) {
+			if (Boolean.TRUE.equals(c.get("yes")) || Checks.blankToNull((String) c.get("remark")) != null) {
+				confirmed.add(c.get("item"));
+			}
+		}
+		List<String> open = CAPABILITIES.stream().filter(item -> !confirmed.contains(item)).map(CAPABILITY_NAMES::get).toList();
+		if (!open.isEmpty()) {
+			throw ApiException.invalid("capability", "Tick these capabilities or give a remark: " + String.join(", ", open));
+		}
 	}
 
 	@Transactional

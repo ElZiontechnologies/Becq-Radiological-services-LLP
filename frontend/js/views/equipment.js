@@ -192,7 +192,7 @@ function hospitalCard(h) {
   const label = (m) => SHORT_MODALITY[m.modality] || MODALITIES[m.modality];
   const kinds = new Map();
   h.machines.forEach((m) => { const k = label(m); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(m); });
-  const line = (m) => joined([`S/N ${m.serialNo}`, m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · ');
+  const line = (m) => joined([`S/N ${m.serialNo}`, m.dueStatus === 'FAILED' ? 'QA failed' : m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · ');
   const chip = ([k, ms]) => {
     const one = ms.length === 1;
     const title = one ? joined([MODALITIES[ms[0].modality], line(ms[0])], ' · ') : `${MODALITIES[ms[0].modality]} · ${ms.length} machines\n${ms.map(line).join('\n')}`;
@@ -274,7 +274,7 @@ function deleteMachine(m, done) {
 
 /* ---------- Due tracking ---------- */
 
-const TABS = { OVERDUE: 'Overdue', DUE_SOON: 'Due soon', NO_QA: 'No QA' };
+const TABS = { OVERDUE: 'Overdue', DUE_SOON: 'Due soon', NO_QA: 'No QA', FAILED: 'Failed' };
 
 function duePage(box, q) {
   const month = q.get('month') || '';
@@ -289,7 +289,7 @@ function duePage(box, q) {
   // The tab counts follow the modality filter, like the list under them.
   const tabs = () => load(bar, async () => {
     const d = await get('/api/equipment/due-months' + query({ modality: state.modality }));
-    const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa };
+    const counts = { OVERDUE: d.overdue, DUE_SOON: d.dueSoon, NO_QA: d.noQa, FAILED: d.failed };
     bar.innerHTML = Object.entries(TABS).map(([k, l]) => `<a role="tab" class="${state.bucket === k ? 'on' : ''}" aria-selected="${state.bucket === k}" href="#equipment-register/due${query({ tab: k, modality: state.modality })}">${l} <span class="count">${counts[k]}</span></a>`).join('') +
       (month ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">${esc(fmtMonth(month))} ${icon('close')}</a>` : '') +
       (day ? `<a role="tab" class="on" aria-selected="true" href="#equipment-register/due?tab=${tab}">Due ${esc(dayLabel(day))} ${icon('close')}</a>` : '');
@@ -391,7 +391,7 @@ function formPage(box, machine, client, months) {
   if (machine && machine.status === 'DECOMMISSIONED') { box.innerHTML = empty('This machine is decommissioned. Put it back in service first.', `<a class="btn" href="#equipment-register/${machine.id}">Back</a>`); return; }
   const m = machine || { aerbStatus: 'NOT_YET_APPLIED', status: 'IN_SERVICE', qaFrequencyMonths: months };
   const back = machine ? `#equipment-register/${machine.id}` : client ? `#client-dashboard/${client.id}` : '#equipment-register';
-  const num = (name, label) => field(name, label, input(name, m[name], 'type="number" min="0.01" step="any" inputmode="decimal"'));
+  const num = (name, label, max = 99999.99) => field(name, label, input(name, m[name], `type="number" min="0.01" max="${max}" step="any" inputmode="decimal"`));
   box.innerHTML = studioForm(`
     <fieldset><legend>Machine</legend>
       ${field('clientId', 'Client', '<div data-client></div>', { wide: true, required: true })}
@@ -402,7 +402,7 @@ function formPage(box, machine, client, months) {
       ${field('room', 'Location', input('room', m.room, 'maxlength="80"'))}
       ${field('installationDate', 'Installation date', input('installationDate', m.installationDate, `type="date" max="${today()}"`))}
       ${field('tubeSerial', 'Tube serial', input('tubeSerial', m.tubeSerial, 'maxlength="60"'))}
-      ${num('maxKvp', 'Max kVp')}${num('maxMa', 'Max mA')}${num('maxMas', 'Max mAs')}${num('ratedContinuousMa', 'Rated continuous mA')}
+      ${num('maxKvp', 'Max kVp', 200)}${num('maxMa', 'Max mA')}${num('maxMas', 'Max mAs')}${num('ratedContinuousMa', 'Rated continuous mA')}
       ${field('status', 'Status', select('status', options({ IN_SERVICE: 'In service', UNDER_REPAIR: 'Under repair' }, m.status)))}
     </fieldset>
     <fieldset><legend>AERB</legend>
@@ -557,7 +557,7 @@ async function machinePage(box, id) {
     `<div class="split"><div>${facts([['Make', m.make], ['Model', m.model], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Location', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],
       ['AERB status', AERB[m.aerbStatus]], ['Licence / registration no.', m.licenceRegNo], ['AERB equipment ID', m.aerbEquipmentId], ['Client eLORA ID', m.eloraInstituteId],
-      ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>
+      ['Last QA', fmtDate(m.lastQaDate)], ['QA every', plural(m.qaFrequencyMonths, 'month')], ['Next due', m.nextDueDate ? fmtDate(m.nextDueDate) : m.dueStatus === 'FAILED' ? 'QA failed' : 'No QA on record'], ['Status', EQUIPMENT_STATUS[m.status]]])}</div>
     ${qrBox(machineScan(m.id), `#equipment-register/${m.id}/scan`, `<button class="btn" data-sticker>${icon('print')}Print sticker</button>`)}</div>
     <h3>QA history</h3>${history.tests.length ? timeline(history.tests, (t) => fmtDate(t.reportDate || t.requestDate), testText) : empty('No QA report or visit recorded in the app yet')}
     <h3>Tube changes</h3>${history.tubes.length ? timeline(history.tubes, (t) => fmtDate(t.changedOn), tubeText) : empty('No tube changes recorded')}`;

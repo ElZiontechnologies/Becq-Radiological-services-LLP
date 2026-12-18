@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * QA report workflow: draft → submitted → (returned →) issued → superseded by an amendment. A report that will not be
+ * QA report workflow: draft → submitted → (returned →) reviewed → issued → superseded by an amendment. A report that will not be
  * issued is withdrawn, never deleted. A PASS or a FAIL is issued with a ULR, by a reviewer who did not test it.
  */
 @Service
@@ -250,21 +250,61 @@ public class QaReportService {
 		return get(user, id);
 	}
 
+	/** Passes the technical review of a submitted report; it is then signed and issued by {@link #authorise}. */
+	@Transactional
+	public ReportView pass(SessionUser user, long id) {
+		ReportRecord report = reviewable(user, id);
+		if (report.reviewed()) {
+			throw new ReportExceptions.Conflict("This report is already reviewed");
+		}
+		requireOther(user, report, "review");
+		requireReady(report, instruments.fromRegister(report.details()));
+		reports.pass(id, user.id(), user.name());
+		return get(user, id);
+	}
+
+	/** Neither the review nor the signature is by someone who tested or prepared the report. */
+	private static void requireOther(SessionUser user, ReportRecord report, String action) {
+		if (!ReportAccess.submitterKnown(report)) {
+			throw new ReportExceptions.Conflict("Who submitted this report is not recorded. Return it so it is submitted again");
+		}
+		if (ReportAccess.isTester(user, report)) {
+			throw new ReportExceptions.Forbidden("You tested or prepared this report. Another administrator or technical manager must "
+					+ action + " it");
+		}
+		if (report.visitCancelled()) {
+			throw new ReportExceptions.Conflict("The visit of this test was cancelled in the Scheduler. Return it to the engineer.");
+		}
+	}
+
+	/** The settings an issued report keeps: the signatory printed on it is who signed it. */
+	private static ReportSettings signedBy(SessionUser user, ReportSettings s) {
+		if (letters(user.name()).equals(letters(s.signatoryName()))) {
+			return s;
+		}
+		// Another signatory's qualification, designation and signature image are not this person's.
+		return new ReportSettings(s.companyName(), s.companyTagline(), s.companyAddress(), s.companyPhone(),
+				s.companyEmail(), s.companyWebsite(), s.ulrPrefix(), s.ulrNext(), s.ulrDigits(), s.qaPrefix(),
+				s.qaFrequencyMonths(), s.testStandard(), s.reportNotes(), user.name(), "",
+				"ADMIN".equals(user.role()) ? "Administrator" : "Technical Manager", s.qrImageId(), null, s.sealImageId(),
+				s.nablImageId(), s.companyGstin(), s.nablCertificate());
+	}
+
+	/** A name without case, spaces and full stops, to compare two spellings of it. */
+	private static String letters(String name) {
+		return name == null ? "" : name.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s.]+", "");
+	}
+
 	/**
-	 * Authorises a submitted report, passed or failed: assigns the ULR (or the next version of the amended ULR), locks
+	 * Signs and issues a reviewed report, passed or failed: assigns the ULR (or the next version of the amended ULR), locks
 	 * it and records it in the ULR register (a pass also moves the machine's due date). Whoever tested it may not.
 	 */
 	@Transactional
 	public ReportView authorise(SessionUser user, long id) {
 		ReportRecord report = reviewable(user, id);
-		if (!ReportAccess.submitterKnown(report)) {
-			throw new ReportExceptions.Conflict("Who submitted this report is not recorded. Return it so it is submitted again");
-		}
-		if (!ReportAccess.canIssue(user, report)) {
-			throw new ReportExceptions.Forbidden("You tested this report. Another administrator or technical manager must authorise it");
-		}
-		if (report.visitCancelled()) {
-			throw new ReportExceptions.Conflict("The visit of this test was cancelled in the Scheduler. Return it to the engineer.");
+		requireOther(user, report, "sign");
+		if (!report.reviewed()) {
+			throw new ReportExceptions.Conflict("This report has not passed its technical review yet");
 		}
 		// Issued with the instruments as checked now, so the printed validity is the one the issue relied on.
 		ReportDetails details = instruments.fromRegister(report.details());
@@ -292,7 +332,7 @@ public class QaReportService {
 		}
 		LocalDate issuedOn = LocalDate.now(INDIA);
 		reports.issue(id, ulr, version, issuedOn, evaluation.overall(), mapper.valueToTree(evaluation),
-				current, user.id(), user.name());
+				signedBy(user, current), user.id(), user.name());
 		if (report.isAmendment()) {
 			register.amended(report, report.amendOf(), ulr, evaluation.overall(), user);
 		}
@@ -352,6 +392,9 @@ public class QaReportService {
 		else if (d.testDate().isAfter(today)) {
 			problems.add("The QA test date cannot be in the future");
 		}
+		else if (d.testDate().getYear() < 1950) {
+			problems.add("Check the year of the QA test date");
+		}
 		if (blank(d.engineerName())) {
 			problems.add("Enter who tested the equipment");
 		}
@@ -371,6 +414,10 @@ public class QaReportService {
 			else if (d.testDate() != null && instrument.validUntil().isBefore(d.testDate())) {
 				problems.add(name + " was out of calibration on the test date");
 			}
+			if (instrument.calibratedOn() != null && (instrument.calibratedOn().isAfter(today)
+					|| instrument.validUntil() != null && instrument.calibratedOn().isAfter(instrument.validUntil()))) {
+				problems.add("Check the calibrated-on date of " + name);
+			}
 		}
 		if (evaluation.overall() == Overall.INCOMPLETE) {
 			boolean pending = evaluation.tests().stream().flatMap(t -> t.results().stream())
@@ -382,6 +429,10 @@ public class QaReportService {
 	}
 
 	private Evaluation requireReady(ReportRecord report, ReportDetails details) {
+		List<String> wrong = evaluator.invalid(report.modality(), report.readings());
+		if (!wrong.isEmpty()) {
+			throw new ReportExceptions.NotReady(wrong);
+		}
 		Evaluation evaluation = evaluator.evaluate(report.modality(), report.readings());
 		List<String> problems = problems(details, evaluation, LocalDate.now(INDIA));
 		if (!problems.isEmpty()) {
@@ -443,7 +494,7 @@ public class QaReportService {
 		LocalDate nextDue = r.details().testDate() == null || evaluation.overall() == Overall.FAIL ? null
 				: register.nextDue(r, issued, shownSettings.qaFrequencyMonths());
 		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canWithdraw(user, r),
-				ReportAccess.canSubmit(user, r), ReportAccess.canReview(user, r), ReportAccess.canIssue(user, r),
+				ReportAccess.canSubmit(user, r), ReportAccess.canReview(user, r), ReportAccess.canPass(user, r), ReportAccess.canIssue(user, r),
 				ReportAccess.canAmend(user, r), ReportAccess.canRecordElora(user, r));
 		List<ReportRepository.Retest> retests = r.ulr() == null ? List.of()
 				: reports.retestsOf(r.ulr()).stream().filter(t -> ReportAccess.canView(user, t.status())).toList();
@@ -452,7 +503,7 @@ public class QaReportService {
 				r.ulr(), r.version(), r.amendOf(), r.amendOfUlr(), r.amendReason(), r.reviewNote(), r.issuedOn(),
 				nextDue, r.authorisedByName(), r.eloraUploadedOn(), r.createdByName(), r.createdAt(), r.updatedAt(),
 				r.rowVersion(), shownSettings, actions, r.equipmentId(), r.visitId(), r.retestOf(), r.retestOfUlr(),
-				retests, r.withdrawnReason(), r.withdrawnByName());
+				retests, r.withdrawnReason(), r.withdrawnByName(), r.reviewedByName(), r.reviewedOn());
 	}
 
 	/**

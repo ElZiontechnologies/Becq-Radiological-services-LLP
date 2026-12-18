@@ -1,5 +1,6 @@
 package com.becq.qamanager.settings;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -9,14 +10,18 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Settings;
 import com.becq.qamanager.vault.VaultAccessService;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Size;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -160,9 +165,23 @@ class SettingsController {
 
 	@GetMapping("/audit")
 	Map<String, Object> audit(@AuthenticationPrincipal SessionUser me,
-			@RequestParam(required = false) @Size(max = 100) String q,
+			@Valid @ModelAttribute AuditLogService.Filter filter,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
-		return audit.list(me, q, page, size);
+		return audit.list(me, filter, page, size);
+	}
+
+	@GetMapping("/audit/options")
+	Map<String, Object> auditOptions(@AuthenticationPrincipal SessionUser me) {
+		return audit.options(me);
+	}
+
+	@GetMapping("/audit/export")
+	ResponseEntity<byte[]> exportAudit(@AuthenticationPrincipal SessionUser me,
+			@Valid @ModelAttribute AuditLogService.Filter filter) {
+		return ResponseEntity.ok()
+			.contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+			.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"becq-audit-log.csv\"")
+			.body(audit.export(me, filter).getBytes(StandardCharsets.UTF_8));
 	}
 }

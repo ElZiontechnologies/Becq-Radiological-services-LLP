@@ -1,9 +1,10 @@
 // QA test entry: details, instruments and readings for each test, with live results and autosave.
 import { api, errorText } from './api.js';
 import { indianDay } from '../dmy.js';
-import { $, $$, esc, resultBadge, statusBadge, badge, toast, confirmDialog, promptDialog, debounce } from './ui.js';
+import { $, $$, esc, fmtDate, resultBadge, statusBadge, badge, toast, confirmDialog, promptDialog, debounce } from './ui.js';
 import { modality } from './modalities.js';
 import { BODIES, cells } from './tests.js';
+import { threeDecimals } from './decimals.js';
 import { NODE, paintPipeline, wirePipeline } from './pipeline.js';
 import { renderReportDocument } from './document.js';
 
@@ -80,6 +81,10 @@ export async function renderReportForm(view, me, id) {
       };
       root.addEventListener('input', (e) => {
         const el = e.target;
+        if (el.dataset.path && el.inputMode === 'decimal') {
+          const kept = threeDecimals(el.value, e.inputType === 'insertFromPaste');
+          if (kept !== el.value) { const at = el.selectionStart; el.value = kept; el.setSelectionRange(at, at); }
+        }
         if (el.dataset.path) { const [key, path] = el.dataset.path.split('|'); setPath(state.readings[key], path, el.value); recalc(); save(); }
         else if (el.dataset.detail) { state.details[el.dataset.detail] = el.value; save(); paintPipeline(view, state, detailsDone); }
         else if (el.dataset.inst) { const [i, k] = el.dataset.inst.split('|'); state.details.instruments[+i][k] = el.value; save(); paintPipeline(view, state, detailsDone); }
@@ -128,10 +133,14 @@ export async function renderReportForm(view, me, id) {
       const res = await api(`/api/reports/${id}/return`, { method: 'POST', body: { text: note } });
       if (res.ok) { toast('Returned to the engineer'); renderReportForm(view, me, id); } else toast(errorText(res), false);
     });
+    on('[data-pass]', async () => {
+      const res = await api(`/api/reports/${id}/review`, { method: 'POST' });
+      if (res.ok) { toast('Review approved'); renderReportForm(view, me, id); } else toast(errorText(res), false);
+    });
     on('[data-authorise]', async () => {
       const what = report.amendOf ? `as an amendment of ${report.amendOfUlr}` : 'with the next ULR';
       const result = state.evaluation.overall === 'FAIL' ? ' as FAIL' : '';
-      if (!(await confirmDialog('Authorise and issue report?', `The report will be issued${result} ${what}. Issued reports are locked.`, 'Authorise & issue'))) return;
+      if (!(await confirmDialog('Sign and issue report?', `The report will be signed by ${me.name} and issued${result} ${what}. Issued reports are locked.`, 'Sign & issue'))) return;
       const res = await api(`/api/reports/${id}/authorise`, { method: 'POST' });
       if (res.ok) { toast('Report issued: ' + res.data.ulr); location.hash = `#report/${id}/print`; } else toast(errorText(res), false);
     });
@@ -152,12 +161,13 @@ function page(report, mod, state, editable) {
   let n = 0;
   return `<div class="ph"><div><a href="${editable ? '#qa/' + report.modality : '#reports/review'}" class="btn ghost sm back">‹ ${esc(editable ? mod.name + ' tests' : 'Pending review')}</a>
       <h2>${esc(mod.name)} QA test <span class="mono muted">${esc(report.qaNo)}</span></h2>
-      <p>${statusBadge(report.status)} <span id="overallChip"></span> ${report.amendOf ? badge('info', 'Amendment of ' + report.amendOfUlr) : ''} <span class="xs muted" id="saveState"></span></p></div>
+      <p>${statusBadge(report.status)} <span id="overallChip"></span> ${report.amendOf ? badge('info', 'Amendment of ' + report.amendOfUlr) : ''} <span class="xs muted" id="saveState"></span></p>
+      <p class="xs muted">${esc([`Entered by ${report.createdByName}`, report.reviewedOn && `Reviewed by ${report.reviewedByName} on ${fmtDate(report.reviewedOn)}`].filter(Boolean).join(' · '))}</p></div>
       <span class="sp"></span>
       ${a.withdraw ? '<button class="btn danger" data-withdraw>Withdraw</button>' : ''}
       <button class="btn" data-preview>Preview report</button>
       ${a.submit ? '<button class="btn pri" data-submit>Submit for review</button>' : ''}
-      ${a.review ? '<button class="btn" data-return>Return</button>' : ''}${a.authorise && report.evaluation.overall !== 'INCOMPLETE' ? '<button class="btn brand" data-authorise>Authorise &amp; issue</button>' : ''}</div>
+      ${a.review ? '<button class="btn" data-return>Return</button>' : ''}${a.pass && report.evaluation.overall !== 'INCOMPLETE' ? '<button class="btn pri" data-pass>Approve review</button>' : ''}${a.authorise && report.evaluation.overall !== 'INCOMPLETE' ? '<button class="btn pri" data-authorise>Sign &amp; issue</button>' : ''}</div>
     ${report.status === 'RETURNED' && report.reviewNote ? `<div class="banner">Returned by reviewer: ${esc(report.reviewNote)}</div>` : ''}
     ${report.amendReason ? `<div class="banner info">Amendment reason: ${esc(report.amendReason)}</div>` : ''}
     ${report.status === 'WITHDRAWN' ? `<div class="banner">Withdrawn${report.withdrawnByName ? ' by ' + esc(report.withdrawnByName) : ''}: ${esc(report.withdrawnReason || '')}</div>` : ''}
@@ -364,7 +374,10 @@ function showEvaluation(view, ev) {
     const statuses = t.results.map((x) => x.status);
     const st = statuses.includes('FAIL') ? 'FAIL' : statuses.includes('PENDING') ? 'PENDING' : statuses.every((s) => s === 'NA') ? 'NA' : 'PASS';
     const chip = $(`[data-chip="${t.key}"]`, view);
-    if (chip) chip.innerHTML = resultBadge(st);
+    if (chip) {
+      const wrong = st === 'PENDING' && t.results.find((x) => x.status === 'PENDING' && x.measured !== 'Readings not entered');
+      chip.innerHTML = resultBadge(st) + (wrong ? ` <span class="reading-wrong" role="alert">${esc(wrong.measured)}</span>` : '');
+    }
     const dot = $(`[data-dot="${t.key}"]`, view);
     if (dot) dot.className = 'dot ' + st.toLowerCase();
   });

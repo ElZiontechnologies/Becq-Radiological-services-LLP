@@ -32,7 +32,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 (function () {
   'use strict';
 
-  const ROLE_LABELS = { ADMIN: 'Administrator', ENGINEER: 'QA Engineer', ACCOUNTS: 'Accounts', VIEWER: 'Viewer' };
+  const ROLE_LABELS = { ADMIN: 'Administrator', ENGINEER: 'QA Engineer', REPORT_STAFF: 'Office / Report Staff', ACCOUNTS: 'Accounts', VIEWER: 'Viewer' };
 
   const ICON = {
     'dashboard': '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',

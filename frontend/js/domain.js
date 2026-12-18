@@ -5,7 +5,7 @@ const OPEN_STATUSES = ['NEW', 'SCHEDULED', 'IN_PROGRESS'];
 export const HEALTH_TONE = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: 'grey' };
 
 export const isOpen = (request) => OPEN_STATUSES.includes(request.status);
-export const needsQa = (machine) => ['OVERDUE', 'DUE_SOON', 'NO_QA'].includes(machine.dueStatus);
+export const needsQa = (machine) => ['FAILED', 'OVERDUE', 'DUE_SOON', 'NO_QA'].includes(machine.dueStatus);
 export const joined = (parts, separator = ' · ') => parts.filter(Boolean).join(separator);
 /** A phone number that dials and a mail address that opens the mail app; a dash when there is none. */
 export const telLink = (phone) => phone ? `<a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>` : '–';
@@ -24,15 +24,15 @@ export const clientLink = (row) => `<a href="#client-dashboard/${row.clientId}" 
 /** The same hospital, opened inside the Equipment Register (its details and machines). */
 export const hospitalLink = (row) => `<a href="#equipment-register/hospital/${row.clientId}">${esc(row.clientName)}</a>`;
 
-/** RED any overdue, AMBER any due soon or untested: the same rule as the client list's SQL. */
-export function healthOf({ equipment, overdue, dueSoon, noQa }) {
+/** RED any overdue or failed, AMBER any due soon or untested: the same rule as the client list's SQL. */
+export function healthOf({ equipment, failed, overdue, dueSoon, noQa }) {
   if (!equipment) return 'NONE';
-  if (overdue) return 'RED';
+  if (failed || overdue) return 'RED';
   return dueSoon || noQa ? 'AMBER' : 'GREEN';
 }
 
 /** "5 machines · 1 overdue · 2 due soon". */
-export const countsOf = (k, word) => joined([word, k.overdue && `${k.overdue} overdue`, k.dueSoon && `${k.dueSoon} due soon`, k.noQa && `${k.noQa} without QA`]);
+export const countsOf = (k, word) => joined([word, k.failed && `${k.failed} failed`, k.overdue && `${k.overdue} overdue`, k.dueSoon && `${k.dueSoon} due soon`, k.noQa && `${k.noQa} without QA`]);
 
 /* ---------- Requests ---------- */
 export const urgentBadge = (r) => r.priority === 'URGENT' ? badge('Urgent', 'red') : '';

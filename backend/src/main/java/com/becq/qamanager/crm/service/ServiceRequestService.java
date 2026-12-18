@@ -2,17 +2,14 @@ package com.becq.qamanager.crm.service;
 
 import java.sql.Types;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.client.ClientService;
@@ -41,8 +38,6 @@ public class ServiceRequestService {
 	private static final int MAX_ROWS = 500;
 	private static final int MAX_MACHINES = 200;
 	private static final String QA_TEST = "QA_TEST";
-	private static final Set<String> TYPES = Set.of(QA_TEST, "RADIATION_SURVEY", "OTHER");
-	private static final Set<String> PRIORITIES = Set.of("NORMAL", "URGENT");
 
 	private static final String SUMMARY_COLUMNS = """
 			r.id, r.request_no AS "requestNo", r.request_date AS "requestDate", r.client_id AS "clientId",
@@ -72,8 +67,7 @@ public class ServiceRequestService {
 	/** {@code board}: open requests and those completed in the last 30 days, for the board. */
 	public Map<String, Object> list(String status, Long clientId, LocalDate from, LocalDate to, String q, Integer page,
 			boolean board) {
-		Checks.date(from, "from", "From");
-		Checks.date(to, "to", "To");
+		Checks.range(from, to);
 		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
 				       c.name AS "clientName", c.city AS "clientCity",
 				       i.machines AS "machines", i.done AS "machinesDone", i.ulrs AS "ulrNos", i.next_due AS "nextDueDate",
@@ -123,8 +117,7 @@ public class ServiceRequestService {
 	 */
 	public Map<String, Object> listItems(String status, Long clientId, LocalDate from, LocalDate to, String q,
 			Integer page) {
-		Checks.date(from, "from", "From");
-		Checks.date(to, "to", "To");
+		Checks.range(from, to);
 		return Paging.of(page, MAX_ROWS).run(p -> dates.bind(jdbc.sql("""
 				WITH machine_row AS (
 				    SELECT r.id AS request_id, r.request_no, r.request_date, r.status AS request_status, r.client_id,
@@ -258,45 +251,6 @@ public class ServiceRequestService {
 
 	/* ---------- Writing ---------- */
 
-	/** Not reachable from the API: there pending work comes only from an approved SRF ({@link #createForApprovedSrf}). */
-	@Transactional
-	public Map<String, Object> create(ServiceRequestForm form, SessionUser user) {
-		Access.require(user, Access.REQUEST_EDIT);
-		if (form.clientId() == null) {
-			throw ApiException.invalid("clientId", "Choose a client");
-		}
-		if (form.items() == null || form.items().isEmpty()) {
-			throw ApiException.invalid("items", "Choose at least one machine");
-		}
-		if (form.items().size() > MAX_MACHINES) {
-			throw ApiException.invalid("items", "A request can have at most " + MAX_MACHINES + " machines");
-		}
-		LocalDate date = form.requestDate() == null ? dates.today()
-				: Checks.date(form.requestDate(), "requestDate", "Request date");
-		if (date.isAfter(dates.today())) {
-			throw ApiException.invalid("requestDate", "Request date can't be in the future");
-		}
-		String priority = form.priority() == null ? "NORMAL"
-				: Checks.oneOf(PRIORITIES, form.priority(), "priority", "Priority");
-		String notes = Checks.text(form.notes(), 2000, "notes", "Notes");
-		Set<ServiceRequestForm.Item> unique = new HashSet<>();
-		for (ServiceRequestForm.Item item : form.items()) {
-			if (item == null || item.equipmentId() == null) {
-				throw ApiException.invalid("items", "Choose at least one machine");
-			}
-			Checks.oneOf(TYPES, item.serviceType(), "items", "Service type");
-			if (!unique.add(item)) {
-				throw ApiException.invalid("items", "The same machine and service is listed twice");
-			}
-		}
-		Map<Long, Machine> machines = lockMachines(
-				form.items().stream().map(ServiceRequestForm.Item::equipmentId).toList());
-		if (machines.values().stream().anyMatch(machine -> machine.clientId() != form.clientId())) {
-			throw ApiException.invalid("items", "All machines must belong to the chosen client");
-		}
-		return insert(form.clientId(), date, priority, notes, form.items(), machines, user);
-	}
-
 	/**
 	 * For the SRF module, when a signed SRF is approved: the pending work, one QA test line per machine. The caller
 	 * checks who may approve and runs this in its own transaction.
@@ -312,11 +266,7 @@ public class ServiceRequestService {
 			throw ApiException.invalid("items", "All machines must belong to the SRF's hospital");
 		}
 		LocalDate date = requestDate.isAfter(dates.today()) ? dates.today() : requestDate;
-		List<ServiceRequestForm.Item> items = equipmentIds.stream()
-			.distinct()
-			.map(id -> new ServiceRequestForm.Item(id, QA_TEST))
-			.toList();
-		return insert(clientId, date, "NORMAL", Checks.text(notes, 2000, "notes", "Notes"), items, machines, user);
+		return insert(clientId, date, Checks.text(notes, 2000, "notes", "Notes"), machines, user);
 	}
 
 	/**
@@ -325,9 +275,8 @@ public class ServiceRequestService {
 	 */
 	long createForQaReport(long equipmentId, LocalDate requestDate, SessionUser user) {
 		Map<Long, Machine> machines = lockMachines(List.of(equipmentId));
-		Map<String, Object> created = insert(machines.get(equipmentId).clientId(), requestDate, "NORMAL",
-				"Made when the QA report was issued", List.of(new ServiceRequestForm.Item(equipmentId, QA_TEST)), machines,
-				user);
+		Map<String, Object> created = insert(machines.get(equipmentId).clientId(), requestDate,
+				"Made when the QA report was issued", machines, user);
 		return (long) created.get("id");
 	}
 
@@ -618,58 +567,56 @@ public class ServiceRequestService {
 		return machines;
 	}
 
-	/** The machines must already be locked. */
-	private Map<String, Object> insert(long clientId, LocalDate date, String priority, String notes,
-			List<ServiceRequestForm.Item> items, Map<Long, Machine> machines, SessionUser user) {
+	/** A request with one QA test per machine. The machines must already be locked. */
+	private Map<String, Object> insert(long clientId, LocalDate date, String notes, Map<Long, Machine> machines,
+			SessionUser user) {
 		// The hospital's one SRF number: every request of the same hospital carries it. Taken before the client's
 		// share lock below, as giving a first SRF locks the client row for update.
 		String number = srf.forClient(clientId, date);
 		clients.requireActive(clientId);
-		refuseOpenElsewhere(items, machines);
+		refuseOpenElsewhere(machines);
 		long id = jdbc.sql("""
 				INSERT INTO service_request (request_no, request_date, client_id, priority, notes, created_by)
-				VALUES (:number, :date, :clientId, :priority, :notes, :userId)
+				VALUES (:number, :date, :clientId, 'NORMAL', :notes, :userId)
 				RETURNING id""")
 			.param("number", number)
 			.param("date", date)
 			.param("clientId", clientId)
-			.param("priority", priority)
 			.param("notes", notes, Types.VARCHAR)
 			.param("userId", user.id())
 			.query(Long.class)
 			.single();
-		for (ServiceRequestForm.Item item : items) {
+		for (long equipmentId : machines.keySet()) {
 			jdbc.sql("""
 					INSERT INTO service_request_item (request_id, equipment_id, service_type)
 					VALUES (:id, :equipmentId, :type)""")
 				.param("id", id)
-				.param("equipmentId", item.equipmentId())
-				.param("type", item.serviceType())
+				.param("equipmentId", equipmentId)
+				.param("type", QA_TEST)
 				.update();
 		}
-		audit.record(user, "CREATE", CrmAudit.REQUEST, id, Map.of("requestNo", number, "machines", items.size()));
+		audit.record(user, "CREATE", CrmAudit.REQUEST, id, Map.of("requestNo", number, "machines", machines.size()));
 		return Map.of("id", id, "requestNo", number);
 	}
 
-	private void refuseOpenElsewhere(List<ServiceRequestForm.Item> items, Map<Long, Machine> machines) {
-		Map<ServiceRequestForm.Item, String> open = new HashMap<>();
+	private void refuseOpenElsewhere(Map<Long, Machine> machines) {
+		Map<Long, String> open = new HashMap<>();
 		jdbc.sql("""
-				SELECT i.equipment_id, i.service_type, r.request_no
+				SELECT i.equipment_id, r.request_no
 				FROM service_request_item i
 				JOIN service_request r ON r.id = i.request_id
-				WHERE i.equipment_id IN (:ids) AND r.status IN
+				WHERE i.equipment_id IN (:ids) AND i.service_type = :type AND r.status IN
 				""" + SharedSql.OPEN_STATUSES + " AND " + SharedSql.UNFINISHED_ITEM)
-			.param("ids", items.stream().map(ServiceRequestForm.Item::equipmentId).collect(Collectors.toSet()))
+			.param("ids", machines.keySet())
+			.param("type", QA_TEST)
 			.query(rs -> {
-				open.put(new ServiceRequestForm.Item(rs.getLong("equipment_id"), rs.getString("service_type")),
-						rs.getString("request_no"));
+				open.put(rs.getLong("equipment_id"), rs.getString("request_no"));
 			});
-		for (ServiceRequestForm.Item item : items) {
-			if (open.containsKey(item)) {
-				throw ApiException.conflict("items", "Machine " + machines.get(item.equipmentId()).serialNo()
-						+ " is already in " + open.get(item));
+		machines.forEach((id, machine) -> {
+			if (open.containsKey(id)) {
+				throw ApiException.conflict("items", "Machine " + machine.serialNo() + " is already in " + open.get(id));
 			}
-		}
+		});
 	}
 
 	private Item find(long requestId, long equipmentId, String serviceType) {

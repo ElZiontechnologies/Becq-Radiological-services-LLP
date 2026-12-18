@@ -78,10 +78,14 @@ public class SrfApproval {
 		catch (IOException ex) {
 			throw ApiException.invalid("file", "The file could not be read");
 		}
+		if (!SrfInbox.holds(type, content)) {
+			throw ApiException.invalid("file", "The file is not a real PDF, Word document or photo");
+		}
 		Current srf = lock(id);
 		if (!AWAITING_SIGNATURE.contains(srf.status())) {
 			throw ApiException.conflict(null, "This SRF is " + label(srf.status()) + "; no signed copy can be added");
 		}
+		srfs.requireCapability(id);
 		long fileId = jdbc.sql("""
 				INSERT INTO srf_reply_file (srf_id, message_id, from_email, file_name, content_type, content, received_at,
 				                            revision, uploaded_by)
@@ -144,6 +148,7 @@ public class SrfApproval {
 					+ label(srf.status()));
 		}
 		requireCurrentSignedCopy(id, srf.revision());
+		srfs.requireCapability(id);
 		if (srf.clientId() == null) {
 			throw ApiException.invalid("clientId", "Choose the hospital on the SRF before approving it");
 		}

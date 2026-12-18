@@ -53,10 +53,15 @@ public record ReportView(
 		String retestOfUlr,
 		List<ReportRepository.Retest> retests,
 		String withdrawnReason,
-		String withdrawnByName) {
+		String withdrawnByName,
+		String reviewedByName,
+		LocalDate reviewedOn) {
 
-	/** {@code review}: return it; {@code authorise}: issue it (not by whoever tested it). */
-	public record Actions(boolean edit, boolean withdraw, boolean submit, boolean review, boolean authorise,
+	/**
+	 * {@code review}: return it; {@code pass}: pass its technical review; {@code authorise}: sign and issue it (neither
+	 * by whoever tested or prepared it).
+	 */
+	public record Actions(boolean edit, boolean withdraw, boolean submit, boolean review, boolean pass, boolean authorise,
 			boolean amend, boolean elora) {
 	}
 }

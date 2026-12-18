@@ -12,7 +12,9 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.compliance.files.FileStorageService;
 import com.becq.qamanager.compliance.files.StoredFile;
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.JsonRow;
+import com.becq.qamanager.crm.common.Today;
 import com.becq.qamanager.settings.ActivityLog;
 
 import org.springframework.http.HttpStatus;
@@ -62,12 +64,14 @@ public class WorkService {
 	private final StaffService staff;
 	private final FileStorageService files;
 	private final ActivityLog activity;
+	private final Today today;
 
-	public WorkService(JdbcClient jdbc, StaffService staff, FileStorageService files, ActivityLog activity) {
+	public WorkService(JdbcClient jdbc, StaffService staff, FileStorageService files, ActivityLog activity, Today today) {
 		this.jdbc = jdbc;
 		this.staff = staff;
 		this.files = files;
 		this.activity = activity;
+		this.today = today;
 	}
 
 	/** All work, for managers. */
@@ -124,6 +128,7 @@ public class WorkService {
 	@Transactional
 	public Map<String, Object> create(TaskForm f, SessionUser me) {
 		StaffService.requireManager(me);
+		refusePast(f.dueDate());
 		long id = bind(jdbc.sql("""
 				INSERT INTO work_task (title, type, priority, client_id, request_id, assignee_id, due_date, notes, created_by)
 				VALUES (:title, :type, :priority, :clientId, :requestId, :assigneeId, :dueDate, :notes, :me) RETURNING id"""), f)
@@ -143,6 +148,9 @@ public class WorkService {
 				|| !Objects.equals(f.dueDate() == null ? null : f.dueDate().toString(), t.get("dueDate")))) {
 			throw ApiException.conflict(null,
 					"This work comes from a Scheduler visit. Change its engineer or date in the Scheduler");
+		}
+		if (f.dueDate() != null && !f.dueDate().toString().equals(t.get("dueDate"))) {
+			refusePast(f.dueDate());
 		}
 		int changed = bind(jdbc.sql("""
 				UPDATE work_task SET title = :title, type = :type, priority = :priority, client_id = :clientId,
@@ -349,6 +357,13 @@ public class WorkService {
 		return jdbc.sql("SELECT name FROM staff WHERE id = :id").param("id", staffId).query(String.class).optional().orElse("staff");
 	}
 
+	/** New work, or a new due date, is for today or later; work that is already late keeps its date. */
+	private void refusePast(LocalDate dueDate) {
+		if (Checks.date(dueDate, "dueDate", "Due date") != null && dueDate.isBefore(today.date())) {
+			throw ApiException.invalid("dueDate", "Due date can't be in the past");
+		}
+	}
+
 	private JdbcClient.StatementSpec bind(JdbcClient.StatementSpec sql, TaskForm f) {
 		String title = StaffService.text(f.title(), 200, "title");
 		if (title.isEmpty()) {
@@ -384,7 +399,7 @@ public class WorkService {
 			.param("clientId", f.clientId())
 			.param("requestId", f.requestId())
 			.param("assigneeId", f.assigneeId())
-			.param("dueDate", f.dueDate())
+			.param("dueDate", Checks.date(f.dueDate(), "dueDate", "Due date"))
 			.param("notes", StaffService.text(f.notes(), 2000, "notes"));
 	}
 }

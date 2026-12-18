@@ -185,6 +185,33 @@ class CrmApiTest extends CrmIntegrationTest {
 		assertThat(browser.post("/api/staff/people", "{\"staff\": {\"name\": \"a\\u0000b\"}}").statusCode()).isEqualTo(400);
 	}
 
+	/** Amounts the columns can't hold and years that are typing mistakes are explained, not a server error or saved. */
+	@Test
+	void impossibleAmountsAndDatesAreRefused() throws Exception {
+		Browser browser = new Browser().signIn("admin");
+		browser.post("/api/clients", CLIENT_JSON);
+		long client = jdbc.sql("SELECT id FROM client").query(Long.class).single();
+		String line = ", \"lines\": [{\"description\": \"QA\", \"sacCode\": \"998346\", \"quantity\": 9999, \"unitPrice\": %s}]}";
+		for (String price : List.of("99999999999", "1e999999999", "999999999")) {
+			HttpResponse<String> quote = browser.post("/api/accounts/quotations", "{\"clientId\": " + client + line.formatted(price));
+			assertThat(quote.statusCode()).as(price).isEqualTo(400);
+			assertThat(quote.body()).as(price).contains("100 crore");
+		}
+		for (String amount : List.of("9999999999999999", "1e999999999")) {
+			assertThat(browser.post("/api/accounts/expenses", "{\"category\": \"TRAVEL\", \"description\": \"Bus\", \"mode\": \"CASH\", \"amount\": "
+					+ amount + "}").body()).as(amount).contains("100 crore");
+		}
+		for (String wrong : List.of("\"joinedOn\": \"0026-01-01\"", "\"rsoValidUntil\": \"9999-01-01\"",
+				"\"tldNextExchange\": \"0026-01-01\"", "\"email\": \"abc\"", "\"phone\": \"abc\"")) {
+			assertThat(browser.post("/api/staff/people", "{\"staff\": {\"name\": \"Arun\", " + wrong + "}}").statusCode()).as(wrong)
+				.isEqualTo(400);
+		}
+		assertThat(browser.post("/api/equipment", "{\"clientId\": " + client + ", \"modality\": \"C_ARM\", \"serialNo\": \"K1\", \"maxKvp\": 201}").body())
+			.contains("between 0.01 and 200");
+		assertThat(browser.get("/api/requests?from=2026-12-31&to=2026-12-01").statusCode()).isEqualTo(400);
+		assertThat(browser.get("/api/requests/items?from=2026-12-31&to=2026-12-01").statusCode()).isEqualTo(400);
+	}
+
 	@Test
 	void mainFlowOverHttp() throws Exception {
 		Browser browser = new Browser().signIn("admin");

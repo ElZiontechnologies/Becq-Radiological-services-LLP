@@ -41,9 +41,11 @@ public class EquipmentService {
 			"CATH_LAB", "MAMMOGRAPHY", "IOPA", "OPG", "CBCT", "BMD");
 	private static final Set<String> AERB = Set.of("REGISTRATION", "LICENCE", "APPLIED", "NOT_YET_APPLIED");
 	private static final Set<String> WORKING = Set.of("IN_SERVICE", "UNDER_REPAIR");
-	private static final Set<String> BUCKETS = Set.of("OVERDUE", "DUE_SOON", "NO_QA");
+	private static final Set<String> BUCKETS = Set.of("OVERDUE", "DUE_SOON", "NO_QA", "FAILED");
 	private static final BigDecimal MIN_RATING = new BigDecimal("0.01");
 	private static final BigDecimal MAX_RATING = new BigDecimal("99999.99");
+	/** No diagnostic X-ray tube goes past this; the same ceiling as a kVp reading in a report. */
+	private static final BigDecimal MAX_KVP = BigDecimal.valueOf(200);
 
 	/**
 	 * The machine's open request (only items still to be done count), its QA request first, and every open service of it as "QA_TEST=BRS/26/RN/0001,…".
@@ -183,18 +185,24 @@ public class EquipmentService {
 	public Map<String, Object> due(String rawBucket, String modality, String rawMonth, LocalDate day, Integer page) {
 		String bucket = Checks.blankToNull(rawBucket);
 		if (bucket != null && !BUCKETS.contains(bucket)) {
-			throw ApiException.invalid("bucket", "Choose overdue, due soon or no QA");
+			throw ApiException.invalid("bucket", "Choose overdue, due soon, no QA or failed");
 		}
 		YearMonth month = month(rawMonth);
 		Checks.date(day, "day", "Day");
 		return page(jdbc.sql(ROW_SQL + "WHERE " + SharedSql.VISITED + """
 				  AND (CAST(:modality AS text) IS NULL OR e.modality = :modality)
+				  AND (CAST(:bucket AS text) IS NULL OR (CAST(:bucket AS text) = 'FAILED') =
+				""" + SharedSql.FAILED + """
+				  )
 				  AND CASE WHEN CAST(:bucket AS text) = 'OVERDUE' THEN e.next_due_date < :today
 				           WHEN CAST(:bucket AS text) = 'DUE_SOON' THEN e.next_due_date BETWEEN :today AND :soon
 				           WHEN CAST(:bucket AS text) = 'NO_QA' THEN e.next_due_date IS NULL
+				           WHEN CAST(:bucket AS text) = 'FAILED' THEN TRUE
 				           WHEN CAST(:day AS date) IS NOT NULL THEN e.next_due_date = :day
 				           WHEN CAST(:monthStart AS date) IS NOT NULL THEN TRUE
-				           ELSE e.next_due_date IS NULL OR e.next_due_date <= :soon END
+				           ELSE e.next_due_date IS NULL OR e.next_due_date <= :soon OR
+				""" + SharedSql.FAILED + """
+				           END
 				  AND (CAST(:monthStart AS date) IS NULL
 				       OR (e.next_due_date BETWEEN :monthStart AND :monthEnd AND e.next_due_date >= :today))
 				ORDER BY (e.next_due_date IS NOT NULL), e.next_due_date, e.id
@@ -636,9 +644,9 @@ public class EquipmentService {
 		return new Valid(form.siteId(), modality, Checks.text(form.make(), 80, "make", "Make"),
 				Checks.text(form.model(), 80, "model", "Model"), serial, serialNorm,
 				Checks.text(form.aerbEquipmentId(), 60, "aerbEquipmentId", "AERB equipment ID"), aerbStatus, licence,
-				Checks.text(form.tubeSerial(), 60, "tubeSerial", "Tube serial"), rating(form.maxKvp(), "maxKvp", "Max kVp"),
-				rating(form.maxMa(), "maxMa", "Max mA"), rating(form.maxMas(), "maxMas", "Max mAs"),
-				rating(form.ratedContinuousMa(), "ratedContinuousMa", "Rated continuous mA"),
+				Checks.text(form.tubeSerial(), 60, "tubeSerial", "Tube serial"), rating(form.maxKvp(), MAX_KVP, "maxKvp", "Max kVp"),
+				rating(form.maxMa(), MAX_RATING, "maxMa", "Max mA"), rating(form.maxMas(), MAX_RATING, "maxMas", "Max mAs"),
+				rating(form.ratedContinuousMa(), MAX_RATING, "ratedContinuousMa", "Rated continuous mA"),
 				Checks.text(form.room(), 80, "room", "Room"), form.installationDate(), frequency, status);
 	}
 
@@ -648,9 +656,9 @@ public class EquipmentService {
 		}
 	}
 
-	private static BigDecimal rating(BigDecimal value, String field, String label) {
-		if (value != null && (value.compareTo(MIN_RATING) < 0 || value.compareTo(MAX_RATING) > 0)) {
-			throw ApiException.invalid(field, label + " must be a number above 0");
+	private static BigDecimal rating(BigDecimal value, BigDecimal max, String field, String label) {
+		if (value != null && (value.compareTo(MIN_RATING) < 0 || value.compareTo(max) > 0)) {
+			throw ApiException.invalid(field, label + " must be between 0.01 and " + max.toPlainString());
 		}
 		return value;
 	}

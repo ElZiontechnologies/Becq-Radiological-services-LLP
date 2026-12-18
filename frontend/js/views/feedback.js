@@ -32,7 +32,7 @@ function draw(box, data) {
     const rows = words ? current.rows.filter((r) => r.join(' ').toLowerCase().includes(words)) : current.rows;
     $('[data-count]', box).textContent = `${rows.length} of ${current.rows.length}`;
     $('[data-when]', box).textContent = current.fetchedAt
-      ? `Updated ${new Date(current.fetchedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+      ? `Updated ${new Date(current.fetchedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
     list.innerHTML = current.error ? empty(current.error)
       : !current.rows.length ? empty('No answers yet')
       : !rows.length ? empty('Nothing matches the search')

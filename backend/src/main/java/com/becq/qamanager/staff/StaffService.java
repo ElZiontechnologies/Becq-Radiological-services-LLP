@@ -3,10 +3,12 @@ package com.becq.qamanager.staff;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
+import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.JsonRow;
 import com.becq.qamanager.settings.ActivityLog;
 import com.becq.qamanager.settings.UserAdminService;
@@ -149,14 +151,14 @@ public class StaffService {
 			.param("designation", text(f.designation(), 120, "designation"))
 			.param("category", category)
 			.param("qualification", text(f.qualification(), 160, "qualification"))
-			.param("phone", text(f.phone(), 40, "phone"))
-			.param("email", text(f.email(), 120, "email"))
-			.param("joinedOn", f.joinedOn())
+			.param("phone", Objects.requireNonNullElse(Checks.phone(f.phone(), "phone", "Phone"), ""))
+			.param("email", Objects.requireNonNullElse(Checks.email(f.email(), 120, "email", "Email"), ""))
+			.param("joinedOn", Checks.date(f.joinedOn(), "joinedOn", "Joined on"))
 			.param("active", !Boolean.FALSE.equals(f.active()))
 			.param("rsoCertificate", text(f.rsoCertificate(), 60, "rsoCertificate"))
-			.param("rsoValidUntil", f.rsoValidUntil())
+			.param("rsoValidUntil", Checks.date(f.rsoValidUntil(), "rsoValidUntil", "Certificate valid until"))
 			.param("tldBadge", text(f.tldBadge(), 60, "tldBadge"))
-			.param("tldNextExchange", f.tldNextExchange())
+			.param("tldNextExchange", Checks.date(f.tldNextExchange(), "tldNextExchange", "Next TLD exchange"))
 			.param("userId", f.userId());
 	}
 

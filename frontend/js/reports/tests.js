@@ -69,7 +69,7 @@ export const BODIES = {
   linearity: (c, o) => {
     const timer = o.unit === 'Timer';
     return params(c, [['ffd', 'FFD (cm)'], ['kvp', 'kVp'], ['time', timer ? 'mA' : 'Time (s)']]) +
-      `<table class="tt"><thead><tr><th>${timer ? 'Time (s)' : esc(o.unit) + ' applied'}</th><th>Reading 1</th><th>Reading 2</th><th>Reading 3</th><th>Average (${esc(o.readingUnit)})</th><th>Output per ${timer ? 's' : esc(o.unit)}</th></tr></thead><tbody>
+      `<table class="tt"><thead><tr><th>${timer ? 'Time (s)' : esc(o.unit) + ' applied'}</th><th>Reading 1</th><th>Reading 2</th><th>Reading 3</th><th>Average (${esc(o.readingUnit)})</th><th>Output (${esc(o.readingUnit)}/${timer ? 's' : esc(o.unit)})</th></tr></thead><tbody>
       ${c.data.rows.map((_, r) => `<tr><td>${c.input(`rows.${r}.x`)}</td>${range(3).map((k) => `<td>${c.input(`rows.${r}.r.${k}`)}</td>`).join('')}<td class="calc">${c.calc('m' + r)}</td><td class="calc">${c.calc('q' + r)}</td></tr>`).join('')}
       <tr><td colspan="5" class="r">CoL = (X<sub>max</sub> − X<sub>min</sub>) ÷ (X<sub>max</sub> + X<sub>min</sub>)</td><td class="calc">${c.calc('col')}</td></tr></tbody></table>`;
   },

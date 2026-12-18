@@ -10,7 +10,8 @@ import com.becq.qamanager.auth.SessionUser;
  * <ul>
  * <li>Administrators and Technical Managers: everything, including review, issue and amendments, but never authorise
  * a report they tested themselves.</li>
- * <li>QA Engineers: start, edit and submit tests, see every report, record eLORA uploads.</li>
+ * <li>QA Engineers and Office / Report Staff: start, edit and submit tests, see every report, record eLORA uploads;
+ * never review or sign.</li>
  * <li>Anyone who may test works on the shared queue (PRD section 9): being assigned to the visit is not needed. A
  * test is not edited or submitted once its visit is cancelled; an amendment has no visit and is edited and submitted
  * by an administrator or technical manager.</li>
@@ -25,9 +26,10 @@ final class ReportAccess {
 	private static final String ADMIN = "ADMIN";
 	private static final String TECHNICAL_MANAGER = "TECHNICAL_MANAGER";
 	private static final String ENGINEER = "ENGINEER";
+	private static final String REPORT_STAFF = "REPORT_STAFF";
 
 	private static final Set<String> AUTHORISERS = Set.of(ADMIN, TECHNICAL_MANAGER);
-	private static final Set<String> TESTERS = Set.of(ADMIN, TECHNICAL_MANAGER, ENGINEER);
+	private static final Set<String> TESTERS = Set.of(ADMIN, TECHNICAL_MANAGER, ENGINEER, REPORT_STAFF);
 
 	private ReportAccess() {
 	}
@@ -96,12 +98,17 @@ final class ReportAccess {
 		return report.status() == ReportStatus.SUBMITTED && canAuthorise(user);
 	}
 
+	/** Pass the technical review of a submitted report: a reviewer who neither tested nor prepared it. */
+	static boolean canPass(SessionUser user, ReportRecord report) {
+		return canReview(user, report) && !report.reviewed() && submitterKnown(report) && !isTester(user, report);
+	}
+
 	/**
-	 * Authorise a submitted report: a reviewer who did not test it. A report submitted before submitters were recorded
-	 * is not authorised by anyone: it is returned and submitted again.
+	 * Sign and issue a report that passed its review: an authoriser who did not test or prepare it. A report submitted
+	 * before submitters were recorded is not authorised by anyone: it is returned and submitted again.
 	 */
 	static boolean canIssue(SessionUser user, ReportRecord report) {
-		return canReview(user, report) && submitterKnown(report) && !isTester(user, report);
+		return canReview(user, report) && report.reviewed() && submitterKnown(report) && !isTester(user, report);
 	}
 
 	static boolean submitterKnown(ReportRecord report) {
