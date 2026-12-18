@@ -4,7 +4,7 @@ import { rupees } from '../money.js';
 import { bars, donut, groupByPeriod, number, percent, plot, validDay } from './dashboard-charts.js';
 
 export const QA_BUCKETS = {
-  VALID: ['Valid', 'green'], DUE_SOON: ['Due soon', 'amber'], OVERDUE: ['Overdue', 'red'], NO_QA: ['No QA record', 'grey']
+  VALID: ['Valid', 'green'], DUE_SOON: ['Due soon', 'amber'], OVERDUE: ['Overdue', 'red'], FAILED: ['Failed', 'red'], NO_QA: ['No QA record', 'grey']
 };
 const REQUEST_TONES = { NEW: 'amber', SCHEDULED: 'blue', IN_PROGRESS: 'purple', COMPLETED: 'green', CANCELLED: 'grey' };
 export const SCHEDULE = '#scheduler';

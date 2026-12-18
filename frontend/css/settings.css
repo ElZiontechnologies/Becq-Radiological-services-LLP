@@ -90,6 +90,8 @@
 .set-page .set-users .set-num { width: 48px; color: var(--mut); }
 .set-page .set-when { color: var(--mut); }
 .set-page .set-audit .badge { white-space: nowrap; }
+.set-page .set-audit-bar { flex-wrap: wrap; }
+.set-page .set-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); }
 /* The Action column reads as a line of text (short "Signed in" and long "Assigned … to …" alike), so it always starts
    at the left, whatever the alignment rule picks for the page of entries on show. */
 #view .set-page .set-audit :is(th, td):last-child { text-align: left !important; }

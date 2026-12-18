@@ -370,12 +370,8 @@ public class AuthorisationService {
 		if (no.length() > maxNumberLength) {
 			throw ComplianceException.invalid("certificateNo", "Use at most " + maxNumberLength + " characters");
 		}
-		if (f.validFrom() == null) {
-			throw ComplianceException.invalid("validFrom", "Enter the valid-from date");
-		}
-		if (f.validUntil() == null) {
-			throw ComplianceException.invalid("validUntil", "Enter the valid-until date");
-		}
+		ComplianceException.requireDate(f.validFrom(), "validFrom", "Enter the valid-from date");
+		ComplianceException.requireDate(f.validUntil(), "validUntil", "Enter the valid-until date");
 		if (f.validUntil().isBefore(f.validFrom())) {
 			throw ComplianceException.invalid("validUntil", "Valid until must be on or after valid from");
 		}

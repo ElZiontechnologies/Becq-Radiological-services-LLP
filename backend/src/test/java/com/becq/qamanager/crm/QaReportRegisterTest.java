@@ -111,6 +111,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ReportView draft = start(machine);
 		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), readings);
 		reports.submit(engineer, saved.id());
+		reports.pass(admin, saved.id());
 		ReportView issued = reports.authorise(admin, saved.id());
 
 		assertThat(issued.ulr()).isEqualTo("TST0001");
@@ -119,6 +120,12 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 			.containsEntry("ulrNo", "TST0001");
 		assertThat(equipment.get(machine)).containsEntry("lastQaDate", "2024-11-22");
 		assertThat(issued.nextDueDate()).isNull();
+
+		// The machine is failed, neither valid nor without QA.
+		assertThat(equipment.get(machine)).containsEntry("dueStatus", "FAILED");
+		assertThat(items(equipment.due("FAILED", null, null, null, null))).hasSize(1);
+		assertThat(items(equipment.due("OVERDUE", null, null, null, null))).isEmpty();
+		assertThat(equipment.dueMonths(null)).containsEntry("failed", 1L).containsEntry("overdue", 0L).containsEntry("noQa", 0L);
 
 		// The retest, on a new request, names the report that failed.
 		request(client, machine);
@@ -168,6 +175,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ReportView saved = reports.save(engineer, draft.id(), draft.rowVersion(), details(TESTED), measured());
 		reports.submit(engineer, saved.id());
 
+		reports.pass(admin, saved.id());
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).extracting("problems").asString()
 			.contains("more than 4 digits");
 		assertThat(reports.get(admin, saved.id()).ulr()).isNull();
@@ -197,6 +205,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		reports.returnToEngineer(admin, saved.id(), "Submit again");
 		reports.submit(manager, saved.id());
 		assertThatThrownBy(() -> reports.authorise(manager, saved.id())).hasMessageContaining("You tested");
+		reports.pass(admin, saved.id());
 		assertThat(reports.authorise(admin, saved.id()).ulr()).isEqualTo("TST0001");
 	}
 
@@ -237,6 +246,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		ReportView saved = reports.save(engineer, report.id(), report.rowVersion(), details(TESTED), measured());
 		reports.submit(engineer, saved.id());
 
+		reports.pass(admin, saved.id());
 		assertThatThrownBy(() -> reports.authorise(admin, saved.id())).hasMessageContaining("already used");
 		assertThat(reports.get(admin, saved.id()).ulr()).isNull();
 		assertThat(jdbc.sql("SELECT ulr_next FROM report_settings").query(Long.class).single()).isEqualTo(1L);
@@ -330,6 +340,7 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 		jdbc.sql("UPDATE instrument SET serial_no = 'D2', make = 'Fluke', valid_until = DATE '2028-01-31' WHERE id = :id")
 			.param("id", dosimeter).update();
 
+		reports.pass(admin, saved.id());
 		ReportView issued = reports.authorise(admin, saved.id());
 
 		assertThat(issued.details().instruments().getFirst())
@@ -382,7 +393,9 @@ class QaReportRegisterTest extends CrmIntegrationTest {
 	private ReportView submitAndAuthorise(SessionUser tester, ReportView draft, ReportDetails details) {
 		ReportView saved = reports.save(tester, draft.id(), draft.rowVersion(), details, measured());
 		reports.submit(tester, saved.id());
-		return reports.authorise(tester.id() == admin.id() ? manager() : admin, saved.id());
+		SessionUser reviewer = tester.id() == admin.id() ? manager() : admin;
+		reports.pass(reviewer, saved.id());
+		return reports.authorise(reviewer, saved.id());
 	}
 
 	private SessionUser manager() {

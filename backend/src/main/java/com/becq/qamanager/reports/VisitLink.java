@@ -23,9 +23,10 @@ class VisitLink {
 			LocalDate requestDate) {
 	}
 
-	/** A machine to test on a booked visit. */
+	/** A machine to test on a booked visit, with the report already open for it, if any. */
 	record Assigned(long visitId, LocalDate visitDate, String requestNo, long equipmentId, Modality modality,
-			String clientName, String clientCity, String make, String model, String serialNo, String room) {
+			String clientName, String clientCity, String make, String model, String serialNo, String room,
+			String engineerName, Long reportId, String qaNo) {
 	}
 
 	private static final String OPEN_QA_VISITS = """
@@ -83,8 +84,14 @@ class VisitLink {
 			.filter(e -> modality == null || e.getValue() == modality).map(Map.Entry::getKey).toList();
 		return jdbc.sql("""
 				SELECT v.id AS visit_id, v.visit_date, r.request_no, e.id AS equipment_id, e.modality, c.name AS client_name,
-				       c.city, e.make, e.model, e.serial_no, e.room
-				""" + OPEN_QA_VISITS + """
+				       c.city, e.make, e.model, e.serial_no, e.room, u.full_name, q.id AS report_id, q.qa_no
+				""" + OPEN_QA_VISITS.replace("LEFT JOIN app_user u", """
+				LEFT JOIN LATERAL (
+				    SELECT o.id, o.qa_no FROM qa_report o
+				    WHERE o.visit_id = v.id AND o.equipment_id = e.id AND o.amend_of IS NULL
+				      AND o.status IN ('DRAFT', 'SUBMITTED', 'RETURNED')
+				    ORDER BY o.id DESC LIMIT 1) q ON TRUE
+				LEFT JOIN app_user u""") + """
 				  AND e.modality IN (:types) AND e.status <> 'DECOMMISSIONED'
 				ORDER BY v.visit_date, c.name, e.serial_no, e.id""")
 			.param("types", types)
@@ -92,7 +99,8 @@ class VisitLink {
 					rs.getString("request_no"), rs.getLong("equipment_id"),
 					ReportMachine.BY_EQUIPMENT_MODALITY.get(rs.getString("modality")), rs.getString("client_name"),
 					rs.getString("city"), rs.getString("make"), rs.getString("model"), rs.getString("serial_no"),
-					rs.getString("room")))
+					rs.getString("room"), rs.getString("full_name"), rs.getObject("report_id", Long.class),
+					rs.getString("qa_no")))
 			.list();
 	}
 }

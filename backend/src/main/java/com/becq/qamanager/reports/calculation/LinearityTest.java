@@ -75,10 +75,10 @@ public record LinearityTest(String unit, String kvp, String readingUnit) impleme
 		Map<String, String> out = new HashMap<>();
 		for (int i = 0; i < r.rows().size(); i++) {
 			BigDecimal[] output = r.rows().get(i).output();
-			out.put("m" + i, output == null ? DASH : fmt(output[0], 4));
-			out.put("q" + i, output == null ? DASH : fmt(output[1], 5));
+			out.put("m" + i, output == null ? DASH : fmt(output[0], 3));
+			out.put("q" + i, output == null ? DASH : fmt(output[1], 3));
 		}
-		out.put("col", fmt(col(r), 4));
+		out.put("col", fmt(col(r), 3));
 		return out;
 	}
 
@@ -89,7 +89,7 @@ public record LinearityTest(String unit, String kvp, String readingUnit) impleme
 			return List.of(TestResult.pending(title(), tolerance(), spec));
 		}
 		BigDecimal col = col(r);
-		return List.of(TestResult.of(title(), col != null && lt(col, LIMIT), "CoL " + fmt(col, 4), tolerance(), spec));
+		return List.of(TestResult.of(title(), col != null && lt(col, LIMIT), "CoL " + fmt(col, 3), tolerance(), spec));
 	}
 
 	/** {@code null} with fewer than two complete rows, or when every output is zero. */

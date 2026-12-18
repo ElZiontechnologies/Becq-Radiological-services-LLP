@@ -95,6 +95,7 @@ public class ExpenseService {
 		if (form.amount() == null || form.amount().signum() <= 0 || form.amount().scale() > 2) {
 			throw ApiException.invalid("amount", "Enter the amount in rupees, at most 2 decimals");
 		}
+		Books.requireSensible(form.amount(), "amount", "Amount");
 		String mode = Checks.oneOf(MODES, form.mode(), "mode", "Payment mode");
 		if (form.requestId() != null) {
 			boolean exists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM service_request WHERE id = :id)")

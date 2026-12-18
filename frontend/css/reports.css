@@ -375,3 +375,4 @@ html[data-theme="dark"] .qa-mod .rs-save { background: linear-gradient(180deg, t
 }
 
 /* Row lines only, no column lines, as in the other modules' lists. */
+.qa-mod .reading-wrong { color: #b42318; font-size: 12px; font-weight: 600; }

@@ -73,10 +73,10 @@ class ModuleAccessInterceptor implements HandlerInterceptor {
 	private static final Pattern ALWAYS_OPEN = Pattern
 		.compile("/api/staff/(me|my-work|my-work/count|tasks/\\d+/(start|complete|photo|history))");
 
-	/** Sign-offs: authorising or returning a report, opening an issued one for amendment, accepting a client's
+	/** Sign-offs: reviewing, authorising or returning a report, opening an issued one for amendment, accepting a client's
 	 * signed SRF (review, approve or return it), reopening a finished task. */
 	private static final Pattern APPROVE = Pattern
-		.compile("/api/(reports/\\d+/(authorise|return|amend)|srf/\\d+/(review|approve|return)|staff/tasks/\\d+/reopen)");
+		.compile("/api/(reports/\\d+/(review|authorise|return|amend)|srf/\\d+/(review|approve|return)|staff/tasks/\\d+/reopen)");
 
 	/** POSTs that only read: a report's calculation, a reminder preview, opening the vault and revealing a password. */
 	private static final Pattern READS = Pattern

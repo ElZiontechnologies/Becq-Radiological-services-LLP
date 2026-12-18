@@ -649,7 +649,7 @@ public class InvoiceService {
 			}
 			clientId = client;
 		}
-		if (reference != null && !"CASH".equals(mode)) {
+		if (reference != null) {
 			refuseRepeatedReference(parts.getFirst().invoiceId(), mode, reference);
 		}
 		List<BigDecimal[]> amounts = new ArrayList<>();
@@ -663,6 +663,8 @@ public class InvoiceService {
 			if (tds.signum() < 0 || tds.scale() > 2) {
 				throw ApiException.invalid("tds" + suffix, "Enter the TDS in rupees");
 			}
+			Books.requireSensible(amount, "amount" + suffix, "Amount");
+			Books.requireSensible(tds, "tds" + suffix, "TDS");
 			if (amount.add(tds).signum() <= 0) {
 				throw ApiException.invalid("amount" + suffix, "Enter the amount received");
 			}
@@ -876,21 +878,24 @@ public class InvoiceService {
 			.query(Integer.class)
 			.single();
 		boolean cheque = "CHEQUE".equals(mode);
+		boolean cash = "CASH".equals(mode);
+		// A UTR is unique everywhere; a cheque or cash voucher number only within one client.
 		jdbc.sql("""
 				SELECT rc.receipt_no AS "receiptNo", i.invoice_no AS "invoiceNo"
 				FROM receipt rc JOIN invoice i ON i.id = rc.invoice_id
-				WHERE rc.mode <> 'CASH' AND rc.reversed_at IS NULL
+				WHERE rc.reversed_at IS NULL
 				  AND upper(regexp_replace(rc.reference, '\\s', '', 'g')) = :key
-				  AND (rc.mode = 'CHEQUE') = :cheque
-				  AND (NOT :cheque OR i.client_id = (SELECT client_id FROM invoice WHERE id = :invoiceId))
+				  AND (rc.mode = 'CHEQUE') = :cheque AND (rc.mode = 'CASH') = :cash
+				  AND (NOT (:cheque OR :cash) OR i.client_id = (SELECT client_id FROM invoice WHERE id = :invoiceId))
 				ORDER BY rc.id LIMIT 1""")
 			.param("key", key)
 			.param("cheque", cheque)
+			.param("cash", cash)
 			.param("invoiceId", invoiceId)
 			.query(JsonRow.MAPPER)
 			.optional()
 			.ifPresent(found -> {
-				throw ApiException.invalid("reference", (cheque ? "This cheque number" : "This UTR")
+				throw ApiException.invalid("reference", (cheque ? "This cheque number" : cash ? "This cash reference" : "This UTR")
 						+ " is already recorded on " + found.get("receiptNo") + " (" + found.get("invoiceNo") + ")");
 			});
 	}

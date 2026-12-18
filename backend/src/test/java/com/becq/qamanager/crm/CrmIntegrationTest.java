@@ -19,7 +19,6 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Today;
 import com.becq.qamanager.crm.equipment.EquipmentForm;
 import com.becq.qamanager.crm.equipment.EquipmentService;
-import com.becq.qamanager.crm.service.ServiceRequestForm;
 import com.becq.qamanager.crm.service.ServiceRequestService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +33,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Runs the real application against a real PostgreSQL. Today is fixed at 29 Nov 2026, as in the PRD examples. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -93,6 +93,9 @@ abstract class CrmIntegrationTest {
 
 	@Autowired
 	ServiceRequestService requests;
+
+	@Autowired
+	TransactionTemplate transactions;
 
 	SessionUser admin;
 	SessionUser engineer;
@@ -161,13 +164,13 @@ abstract class CrmIntegrationTest {
 	}
 
 	long request(long clientId, long... machineIds) {
-		return (long) requests.create(requestForm(clientId, machineIds), admin).get("id");
+		return (long) raise(clientId, TODAY, machineIds).get("id");
 	}
 
-	static ServiceRequestForm requestForm(long clientId, long... machineIds) {
-		return new ServiceRequestForm(clientId, TODAY, "NORMAL", null, Arrays.stream(machineIds)
-			.mapToObj(id -> new ServiceRequestForm.Item(id, "QA_TEST"))
-			.toList());
+	/** Pending work as the app makes it: from an approved SRF. */
+	Map<String, Object> raise(long clientId, LocalDate date, long... machineIds) {
+		return transactions.execute(status -> requests.createForApprovedSrf(clientId, date,
+				Arrays.stream(machineIds).boxed().toList(), null, admin));
 	}
 
 	/* ---------- Reading back ---------- */

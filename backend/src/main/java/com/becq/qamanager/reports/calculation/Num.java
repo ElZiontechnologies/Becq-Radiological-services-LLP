@@ -14,6 +14,9 @@ final class Num {
 	static final BigDecimal SIXTY = BigDecimal.valueOf(60);
 	static final String DASH = "—";
 
+	/** More digits or decimals than this is not a reading; a number like 1e-99999999 would keep the server busy for hours. */
+	private static final int MAX_DIGITS = 40;
+
 	private Num() {
 	}
 
@@ -22,7 +25,8 @@ final class Num {
 			return null;
 		}
 		try {
-			return new BigDecimal(text.replace(",", "").trim());
+			BigDecimal value = new BigDecimal(text.replace(",", "").trim());
+			return value.precision() > MAX_DIGITS || value.scale() > MAX_DIGITS || value.scale() < -MAX_DIGITS ? null : value;
 		}
 		catch (NumberFormatException e) {
 			return null;

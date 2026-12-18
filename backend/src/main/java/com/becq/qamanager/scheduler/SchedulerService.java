@@ -527,6 +527,7 @@ public class SchedulerService {
 		if (date == null) {
 			throw ApiException.invalid("visitDate", "Visit date is required");
 		}
+		Checks.date(date, "visitDate", "Visit date");
 		if (date.isBefore(today.date())) {
 			throw ApiException.invalid("visitDate", "Visit date can't be in the past");
 		}

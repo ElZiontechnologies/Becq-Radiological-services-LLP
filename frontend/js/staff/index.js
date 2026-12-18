@@ -209,7 +209,7 @@ async function staffDialog(s, me, reload) {
       field('designation', 'Designation', input('designation', v('designation'), 'maxlength="120"')) +
       field('category', 'Category', select('category', options(CATEGORY, s ? s.category : 'QA_ENGINEER'))) +
       field('qualification', 'Qualification', input('qualification', v('qualification'), 'maxlength="160"')) +
-      field('phone', 'Phone', input('phone', v('phone'), 'maxlength="40"')) +
+      field('phone', 'Phone', input('phone', v('phone'), 'maxlength="20"')) +
       field('email', 'Email', input('email', v('email'), 'type="email" maxlength="120"')) +
       field('joinedOn', 'Joined on', input('joinedOn', v('joinedOn'), 'type="date"')) +
       field('active', 'Status', select('active', options({ true: 'Active', false: 'Inactive' }, String(s ? s.active : true)))) +
@@ -303,7 +303,7 @@ function taskDialog(t, staff, reload) {
       field('type', 'Type', select('type', options(TYPE, t ? t.type : 'QA_VISIT'))) +
       field('priority', 'Priority', select('priority', options(PRIORITY, t ? t.priority : 'NORMAL'))) +
       field('assigneeId', 'Assign to', select('assigneeId', staff.map((s) => `<option value="${s.id}"${t && t.assigneeId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')), { required: true }) +
-      field('dueDate', 'Due date', input('dueDate', v('dueDate'), 'type="date"')) +
+      field('dueDate', 'Due date', input('dueDate', v('dueDate'), `type="date" min="${t && t.dueDate < today() ? t.dueDate : today()}"`)) +
       `<div class="f wide" data-field="clientId"><label>Client (optional)</label><div data-client></div><div class="err" role="alert"></div></div>` +
       field('requestId', 'Service request (optional)', select('requestId', '<option value="">Choose a client first</option>', 'disabled'), { wide: true }) +
       field('notes', 'Notes', textarea('notes', v('notes'), 'rows="3" maxlength="2000"'), { wide: true }),

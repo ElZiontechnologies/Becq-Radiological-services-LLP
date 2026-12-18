@@ -60,10 +60,6 @@
 #view.theme .btn.pri:focus-visible { outline-color: var(--t-green); }
 #view.theme .btn:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; box-shadow: none; }
 /* The Dashboard's dark hero keeps its own buttons: one white, the rest outlined. */
-#view.theme .dash .dash-quick a.btn { box-shadow: none; }
-#view.theme .dash .dash-quick a.btn:not(.pri) { background: transparent; border-color: rgb(255 255 255 / 22%); color: #e8edf5; }
-#view.theme .dash .dash-quick a.btn:not(.pri):hover { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 40%); }
-#view.theme .dash .dash-quick a.btn.pri { background: #fff; border-color: #fff; color: var(--t-ink); }
 
 /* The Dashboard's filters sit in the same white bar as every other page's filters, with the same white fields. */
 #view.theme .dash .dash-filters {

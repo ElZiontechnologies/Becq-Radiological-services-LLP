@@ -63,7 +63,7 @@ public class ExportService {
 						ORDER BY i.invoice_date, i.invoice_no""", from, to),
 				sheet("Receipts", List.of("Receipt No", "Date", "Invoice No", "Client Name", "Amount", "TDS", "Mode", "Reference", "Notes", "Reversed on", "Reversal reason"), """
 						SELECT rc.receipt_no, rc.receipt_date, i.invoice_no, i.bill_name, rc.amount, rc.tds, rc.mode, rc.reference, rc.notes,
-						       CAST(rc.reversed_at AS date), rc.reverse_reason
+						       CAST(timezone('Asia/Kolkata', rc.reversed_at) AS date), rc.reverse_reason
 						FROM receipt rc JOIN invoice i ON i.id = rc.invoice_id
 						WHERE rc.receipt_date BETWEEN :from AND :to
 						ORDER BY rc.receipt_date, rc.receipt_no""", from, to),
@@ -82,7 +82,7 @@ public class ExportService {
 						ORDER BY e.expense_date, e.id""", from, to),
 				sheet("Advance Adjustments", List.of("Date", "Client Name", "From invoice", "To invoice", "Amount", "Reversed on",
 						"Reversal reason"), """
-						SELECT a.adjust_date, c.name, f.invoice_no, t.invoice_no, a.amount, CAST(a.reversed_at AS date), a.reverse_reason
+						SELECT a.adjust_date, c.name, f.invoice_no, t.invoice_no, a.amount, CAST(timezone('Asia/Kolkata', a.reversed_at) AS date), a.reverse_reason
 						FROM advance_adjustment a JOIN client c ON c.id = a.client_id
 						JOIN invoice f ON f.id = a.from_invoice_id JOIN invoice t ON t.id = a.to_invoice_id
 						WHERE a.adjust_date BETWEEN :from AND :to

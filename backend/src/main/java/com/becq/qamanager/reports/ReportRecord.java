@@ -13,7 +13,8 @@ import tools.jackson.databind.JsonNode;
  * is assigned to now (both null for an amendment and for tests started before tests needed a visit; the engineer is
  * also null once the visit is cancelled). {@code visitCancelled}: the visit was cancelled in the Scheduler.
  * {@code submittedBy}: who last submitted it for review. {@code retestOf}: the failed issued report of the same machine
- * this test repeats. {@code withdrawnReason}: set once it is withdrawn.
+ * this test repeats. {@code withdrawnReason}: set once it is withdrawn. {@code reviewedByName} and
+ * {@code reviewedOn}: the technical review it passed since it was last submitted.
  */
 record ReportRecord(
 		long id,
@@ -46,7 +47,14 @@ record ReportRecord(
 		Long retestOf,
 		String retestOfUlr,
 		String withdrawnReason,
-		String withdrawnByName) {
+		String withdrawnByName,
+		String reviewedByName,
+		LocalDate reviewedOn) {
+
+	/** Passed its technical review since it was last submitted. */
+	boolean reviewed() {
+		return reviewedOn != null;
+	}
 
 	boolean isAmendment() {
 		return amendOf != null;

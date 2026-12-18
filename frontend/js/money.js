@@ -29,14 +29,6 @@ function wholeInWords(n) {
   return parts.join(' ');
 }
 
-/** 18290.5 → "Rupees Eighteen Thousand Two Hundred Ninety and Fifty Paise Only". */
-export function amountInWords(value) {
-  const paiseTotal = Math.round(Math.abs(Number(value) || 0) * 100);
-  const rupees = Math.floor(paiseTotal / 100);
-  const paise = paiseTotal % 100;
-  return `Rupees ${wholeInWords(rupees)}${paise ? ` and ${twoDigits(paise)} Paise` : ''} Only`;
-}
-
 /** Swipe's wording on invoices: 25000 → "INR Twenty-Five Thousand Rupees Only." */
 export function amountInWordsInr(value) {
   const paiseTotal = Math.round(Math.abs(Number(value) || 0) * 100);
@@ -56,14 +48,27 @@ export function rupees(value) {
   return `${n < 0 ? '−' : ''}₹${grouped}.${fraction}`;
 }
 
-/** The same sums the server makes, for the live totals on the form. The server's figures are the ones saved. */
+/** A typed number in hundredths (paise, hundredths of a percent), as a whole number. */
+const hundredths = (value) => {
+  const n = Math.round(Number(value) * 100);
+  return Number.isSafeInteger(n) ? BigInt(n) : 0n;
+};
+
+/** a / b rounded to a whole number, halves away from zero, as the server's HALF_UP. */
+const divide = (a, b) => (a < 0n ? -((-a * 2n + b) / (b * 2n)) : (a * 2n + b) / (b * 2n));
+
+/**
+ * The same sums the server makes, for the live totals on the form. The server's figures are the ones saved. Counted in
+ * whole paise, because decimals such as 871330.125 are not exact in JavaScript and can round to the wrong paisa.
+ */
 export function invoiceTotals(lines, gstRate, intraState) {
-  const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
-  const taxable = r2(lines.reduce((sum, l) => sum + r2((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * (100 - (Number(l.discountPct) || 0)) / 100), 0));
-  const rate = Number(gstRate) || 0;
-  const half = intraState ? r2(taxable * rate / 200) : 0;
-  const igst = intraState ? 0 : r2(taxable * rate / 100);
-  const exact = r2(taxable + half + half + igst);
-  const total = Math.round(exact);
-  return { taxable, cgst: half, sgst: half, igst, roundOff: r2(total - exact), total };
+  const taxable = lines.reduce((sum, l) => sum
+    + divide(hundredths(l.quantity) * hundredths(l.unitPrice) * (10000n - hundredths(l.discountPct)), 1000000n), 0n);
+  const rate = hundredths(gstRate);
+  const half = intraState ? divide(taxable * rate, 20000n) : 0n;
+  const igst = intraState ? 0n : divide(taxable * rate, 10000n);
+  const exact = taxable + half + half + igst;
+  const total = divide(exact, 100n);
+  const money = (paise) => Number(paise) / 100;
+  return { taxable: money(taxable), cgst: money(half), sgst: money(half), igst: money(igst), roundOff: money(total * 100n - exact), total: Number(total) };
 }

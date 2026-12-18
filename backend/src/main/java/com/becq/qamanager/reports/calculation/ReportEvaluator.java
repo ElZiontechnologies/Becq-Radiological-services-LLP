@@ -51,12 +51,32 @@ public class ReportEvaluator {
 		return new Evaluation(overall, sections);
 	}
 
+	/** Readings that cannot be right (see {@link ReadingLimits}), one message each, of the tests that were measured. */
+	public List<String> invalid(Modality modality, JsonNode readings) {
+		return modality.tests().stream().flatMap(test -> invalid(read(test, readings)).stream()
+			.map(problem -> test.title() + ": " + problem)).toList();
+	}
+
+	private List<String> invalid(QaTest.ReadingSet readings) {
+		return readings.na() != null && !readings.na().isBlank() ? List.of()
+				: ReadingLimits.problems(mapper.valueToTree(readings));
+	}
+
 	private <R extends QaTest.ReadingSet> Evaluation.Section section(QaTest<R> test, JsonNode all) {
 		R readings = read(test, all);
 		String reason = readings.na();
 		if (reason != null && !reason.isBlank()) {
 			List<TestResult> results = test.evaluate(test.defaults()).stream().map(r -> r.notApplicable(reason)).toList();
 			return new Evaluation.Section(test.key(), test.title(), test.tolerance(), test instanceof SurveyTest, results, Map.of());
+		}
+		// An impossible reading is never rated.
+		List<String> wrong = invalid(readings);
+		if (!wrong.isEmpty()) {
+			List<TestResult> results = test.evaluate(test.defaults()).stream()
+				.map(r -> new TestResult(r.name(), TestStatus.PENDING, wrong.getFirst(), r.tolerance(), r.specified()))
+				.toList();
+			return new Evaluation.Section(test.key(), test.title(), test.tolerance(), test instanceof SurveyTest, results,
+					Map.of());
 		}
 		return new Evaluation.Section(test.key(), test.title(), test.tolerance(), test instanceof SurveyTest,
 				test.evaluate(readings), test.calcs(readings));

@@ -228,6 +228,7 @@ export function dueBadge(row) {
     case 'DUE_SOON': return badge(days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber');
     case 'VALID': return badge('Valid', 'green');
     case 'NO_QA': return badge('No QA on record');
+    case 'FAILED': return badge('QA failed', 'red');
     default: return badge('Decommissioned');
   }
 }

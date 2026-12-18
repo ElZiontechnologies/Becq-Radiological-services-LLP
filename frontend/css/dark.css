@@ -322,7 +322,6 @@ html[data-theme="dark"] .dash .dash-becq > .dash-kpi { --becq-bg: #141416; --bec
 html[data-theme="dark"] #view .dash .dash-becq > .dash-kpi:is(:hover, :focus-visible, :active) { --becq-bg: #fafafa; --becq-ink: #0a0a0a; --becq-soft: rgb(10 10 10 / 65%); --becq-chip: rgb(0 0 0 / 7%); }
 
 /* Hero buttons: the white one gets dark text */
-html[data-theme="dark"] #view .dash .dash-quick a.pri, html[data-theme="dark"] #view.theme .dash .dash-quick a.btn.pri { background: #fff; border-color: #fff; color: #0a0a0a; }
 
 /* Cards and boxes that were fixed white */
 html[data-theme="dark"] .dash :is(.dtl-detail, a.att-card, .att-card, .dash-kpi, .dash-stack-card, .rq, .rq-dialog) { background: var(--t-card); }
