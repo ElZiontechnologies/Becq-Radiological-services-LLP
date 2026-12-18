@@ -70,11 +70,13 @@ public class ClientImportService {
 	static final String MOVE = "_move";
 
 	private final ClientService clients;
+	private final ClientPlaces places;
 	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
 
-	public ClientImportService(ClientService clients, JdbcClient jdbc, PlatformTransactionManager transactions) {
+	public ClientImportService(ClientService clients, ClientPlaces places, JdbcClient jdbc, PlatformTransactionManager transactions) {
 		this.clients = clients;
+		this.places = places;
 		this.jdbc = jdbc;
 		this.perRow = new TransactionTemplate(transactions);
 	}
@@ -120,8 +122,8 @@ public class ClientImportService {
 		return new Folders(byWord, names);
 	}
 
-	/** Which folder a row goes into. */
-	record Target(Folders folders, String into, boolean sheetType) {
+	/** Which folder a row goes into, and what finds its city and state. */
+	record Target(Folders folders, String into, boolean sheetType, ClientPlaces.Finder places) {
 
 		/** The folder's code, or null when the row's Type names no folder. */
 		String code(Map<String, String> f) {
@@ -158,7 +160,7 @@ public class ClientImportService {
 		if (into != null && !folders.names().containsKey(into)) {
 			throw ApiException.invalid("folder", "This folder no longer exists. Open the Client Dashboard again");
 		}
-		Target target = new Target(folders, into, into == null || sheetType);
+		Target target = new Target(folders, into, into == null || sheetType, places.open());
 		Set<String> seen = new HashSet<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
@@ -322,14 +324,14 @@ public class ClientImportService {
 				String moveTo = move && folder != null ? folder : null;
 				if (!update) {
 					if (dryRun) {
-						String updateError = attempt(() -> save(existing, f, null, true, user));
+						String updateError = attempt(() -> save(existing, f, null, target.places(), true, user, result));
 						if (updateError != null) {
 							result.put("updateError", updateError);
 						}
 					}
 					return "This client is already registered as " + existing.code();
 				}
-				save(existing, f, moveTo, dryRun, user);
+				save(existing, f, moveTo, target.places(), dryRun, user, result);
 				result.put("action", "update");
 				if (moveTo != null && !moveTo.equals(existing.type())) {
 					result.put("moved", true);
@@ -344,9 +346,10 @@ public class ClientImportService {
 				return "\"" + f.get("type") + "\" is not a client type or folder. Create a folder with this name, or import inside a folder";
 			}
 			result.put("folder", target.folders().name(folder));
-			ClientForm form = form(f, folder);
+			ClientForm form = target.places().fill(form(f, folder));
+			place(form, result);
 			perRow.executeWithoutResult(status -> {
-				Map<String, Object> saved = clients.create(form, true, user);
+				Map<String, Object> saved = clients.create(form, user);
 				result.put("clientCode", saved.get("clientCode"));
 				if (dryRun) {
 					status.setRollbackOnly();
@@ -406,11 +409,20 @@ public class ClientImportService {
 		return found.isEmpty() ? null : found.getFirst();
 	}
 
+	/** The city and state the row is saved with, for the page to show before importing. */
+	private static void place(ClientForm form, Map<String, Object> result) {
+		result.put("city", Checks.blankToNull(form.city()));
+		result.put("state", Checks.blankToNull(form.state()));
+	}
+
 	/** Updates a registered client with the file's details, keeping what the file leaves blank, and its folder unless moveTo. */
-	private void save(Existing existing, Map<String, String> f, String moveTo, boolean dryRun, SessionUser user) {
+	private void save(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places, boolean dryRun,
+			SessionUser user, Map<String, Object> result) {
 		perRow.executeWithoutResult(status -> {
 			Map<String, Object> now = clients.get(existing.id(), user);
-			clients.update(existing.id(), merged(now, f, moveTo), true, user);
+			ClientForm form = places.fill(merged(now, f, moveTo));
+			place(form, result);
+			clients.update(existing.id(), form, user);
 			if (dryRun) {
 				status.setRollbackOnly();
 			}

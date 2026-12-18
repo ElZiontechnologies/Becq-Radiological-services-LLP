@@ -160,10 +160,10 @@ function listPage(box, q) {
       ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
-      <td>${esc(joined([c.city, c.state], ', ') || '–')}</td>
+      <td>${placeCell(c)}</td>
       <td>${esc(c.rsoName || '–')}</td>
-      <td class="nw">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
-      <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
+      <td class="nw">${c.contactName ? `${esc(c.contactName)}<small>${telLink(c.contactPhone || c.phone)}</small>` : telLink(c.contactPhone || c.phone)}</td>
+      <td class="cd-mail"${mailOf(c) ? ` title="${esc(mailOf(c))}"` : ''}>${mailLink(mailOf(c))}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       ${own.map((label) => `<td>${esc(c.extra[label] || '–')}</td>`).join('')}<td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
@@ -217,6 +217,14 @@ function listPage(box, q) {
   });
 }
 
+/** The address, with city and state under it; whichever of the two the client has. */
+const placeCell = (c) => {
+  const place = joined([c.city, c.state], ', ');
+  return c.address ? `<span class="cd-addr" title="${esc(c.address)}">${esc(c.address)}</span>${place ? `<small>${esc(place)}</small>` : ''}` : esc(place || '–');
+};
+/** The contact person's email, else the registered one. */
+const mailOf = (c) => c.contactEmail || c.email;
+
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');
 /** Which machines need QA, each with how it stands; the most urgent three, the rest counted. */
@@ -268,7 +276,7 @@ const IMPORT = {
   kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
   fields: CLIENT_IMPORT_FIELDS, ownColumns: true, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
   hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
-  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')],
+  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')], ['State', (r) => esc(r.state || '–')],
     // A registered client shows the folder it is in; it stays there unless "Update and move" is chosen.
     ['Folder', (r) => esc((r.duplicate ? r.currentFolder : r.folder) || '–')]],
   folders: { create: (name) => post('/api/clients/folders', { name }) }
@@ -319,7 +327,7 @@ function formPage(box, client, folder, columns) {
   if (!allowed(box, can.editClients(client ? 'UPDATE' : 'CREATE'), 'change clients')) return;
   const c = client || { type: folder || Object.keys(CLIENT_TYPES)[0] || '', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [], extra: {} };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
-  const stateOptions = (c.state ? '' : '<option value="">Choose a state</option>') + Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  const stateOptions = '<option value="">Choose a state</option>' + Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
@@ -331,9 +339,9 @@ function formPage(box, client, folder, columns) {
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
       ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500" data-chars="address"'), { two: true })}
       ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
-      ${field('city', 'City', input('city', c.city, 'maxlength="80" data-chars="name"'), { required: true })}
+      ${field('city', 'City', input('city', c.city, 'maxlength="80" data-chars="name"'))}
       ${field('district', 'District', input('district', c.district, 'maxlength="80" data-chars="name"'))}
-      ${field('state', 'State', select('state', stateOptions), { required: true })}
+      ${field('state', 'State', select('state', stateOptions))}
     </fieldset>
     <fieldset><legend>Regulatory</legend>
       ${field('eloraInstituteId', 'eLORA institute ID', input('eloraInstituteId', c.eloraInstituteId, 'maxlength="40"'))}

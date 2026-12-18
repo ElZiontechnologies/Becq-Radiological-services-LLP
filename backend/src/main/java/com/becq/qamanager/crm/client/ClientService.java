@@ -40,7 +40,7 @@ public class ClientService {
 	/** One row per client with its machine counts; health: RED any overdue or failed, AMBER any due soon or untested. */
 	private static final String LIST_SQL = """
 			WITH listed AS (
-			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.city, c.district, c.state, c.pin,
+			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.address, c.city, c.district, c.state, c.pin,
 			           c.phone, c.email, c.gstin, c.elora_institute_id AS "eloraInstituteId", c.rso_name AS "rsoName",
 			           c.nabh_status AS "nabhStatus", c.active, k.name AS "contactName", k.phone AS "contactPhone",
 			           k.email AS "contactEmail", COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
@@ -295,14 +295,8 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
-		return create(raw, false, user);
-	}
-
-	/** @param placeOptional an imported client may come without a city or state; the form always asks for them */
-	@Transactional
-	public Map<String, Object> create(ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
-		Valid form = validate(raw, placeOptional);
+		Valid form = validate(raw);
 		requireFolder(form.type());
 		refuseDuplicate(form, 0);
 		String code = numbers.next("CLIENT", dates.today());
@@ -325,15 +319,9 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> update(long id, ClientForm raw, SessionUser user) {
-		return update(id, raw, false, user);
-	}
-
-	/** @param placeOptional as for {@link #create(ClientForm, boolean, SessionUser)} */
-	@Transactional
-	public Map<String, Object> update(long id, ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		lock(id);
-		Valid form = validate(raw, placeOptional);
+		Valid form = validate(raw);
 		requireFolder(form.type());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
@@ -538,9 +526,9 @@ public class ClientService {
 	/** No city or state is kept as empty text. */
 	private static final IndianStates.State NO_STATE = new IndianStates.State("", "");
 
-	/** The client's state; when it may be left out, the GSTIN's first two digits tell it. */
-	private static IndianStates.State state(ClientForm form, boolean optional) {
-		if (optional && Checks.blankToNull(form.state()) == null) {
+	/** The client's state; when it is left out, the GSTIN's first two digits tell it. */
+	private static IndianStates.State state(ClientForm form) {
+		if (Checks.blankToNull(form.state()) == null) {
 			String gstin = GstinValidator.normalise(form.gstin());
 			String code = gstin == null || gstin.length() < 2 ? "" : gstin.substring(0, 2);
 			return IndianStates.nameOf(code).map(name -> new IndianStates.State(code, name)).orElse(NO_STATE);
@@ -549,15 +537,15 @@ public class ClientService {
 			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
 	}
 
-	private static Valid validate(ClientForm form, boolean placeOptional) {
+	private static Valid validate(ClientForm form) {
 		String name = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name")), "name", "Name");
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
 		String type = Checks.required(form.type(), 20, "type", "Type");
-		String city = placeOptional && Checks.blankToNull(form.city()) == null ? ""
+		String city = Checks.blankToNull(form.city()) == null ? ""
 				: Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
-		IndianStates.State state = state(form, placeOptional);
+		IndianStates.State state = state(form);
 		String pin = Checks.text(form.pin(), 6, "pin", "PIN");
 		if (pin != null && !pin.matches("[1-9][0-9]{5}")) {
 			throw ApiException.invalid("pin", "PIN must be 6 digits and can't start with 0");
