@@ -129,6 +129,8 @@ html[data-theme="dark"] .sx.green .sx-go { background: #0a0a0a; color: #fafafa; 
 
 /* In a page's header the buttons are the same size as every other page's header buttons (36px, as .btn). */
 @media (min-width: 641px) {
+  /* Each one as wide as its own label, not stretched to match the widest (that left an empty strip on the right). */
+  #view .crm-ph .actions.actions:has(> .sx) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   #view .crm-ph .actions > .sx { min-height: 36px; padding: 3px 14px 3px 4px; gap: 8px; border-radius: 10px; }
   #view .crm-ph .actions > .sx .sx-art { width: 28px; height: 28px; border-radius: 8px; }
   #view .crm-ph .actions > .sx .sx-art svg { width: 16px; height: 16px; }
