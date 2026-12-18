@@ -347,6 +347,7 @@ export function importWizard(box, config) {
     const canUpdate = checked.rows.filter((r) => r.duplicate && !r.updateError).length;
     const canFill = checked.rows.filter((r) => r.duplicate && r.fills?.length).length;
     const repeats = checked.rows.filter((r) => r.repeatOf).length;
+    const addable = checked.rows.filter((r) => r.canAdd).length;
     const problems = checked.rows.filter((r) => !r.ok && !r.duplicate && !r.repeatOf).length;
     const what = (r, i) => {
       if (r.ok) return `<span class="imp-do add">${icon('plus')}Add</span>`;
@@ -361,6 +362,10 @@ export function importWizard(box, config) {
       if (r.repeatOf) {
         return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'again' ? 'update' : ''}"><option value="out">Leave out</option><option value="again" ${plan[i] === 'again' ? 'selected' : ''}>Add</option></select>`;
       }
+      // One wrong value (an email): the user says whether the row is added without it.
+      if (r.canAdd) {
+        return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'loose' ? 'update' : ''}"><option value="out">Leave out</option><option value="loose" ${plan[i] === 'loose' ? 'selected' : ''}>Add</option></select>`;
+      }
       return `<span class="imp-do">Left out</span>`;
     };
     const status = (r) => {
@@ -372,11 +377,12 @@ export function importWizard(box, config) {
           (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('') +
           (r.updateError && !r.fills?.length ? `<small class="imp-why">Can't update: ${esc(r.updateError)}</small>` : '');
       }
-      if (r.repeatOf) return `${badge('Double entry', 'amber', 'copy')}<small class="imp-dupe">Same as row ${sheetRow(r.repeatOf - 1)}</small>`;
-      return badge(r.error, 'red long', 'close');
+      const notes = (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('');
+      if (r.repeatOf) return `${badge('Double entry', 'amber', 'copy')}<small class="imp-dupe">Same as row ${sheetRow(r.repeatOf - 1)}</small>${notes}`;
+      return badge(r.error, 'red long', 'close') + (r.canAdd ? notes || '<small class="imp-dupe">Can be added as a new one</small>' : '');
     };
     const sheetRow = (i) => state.rows[i]?.n ?? i + 1;
-    const adding = count('add') + count('again');
+    const adding = count('add') + count('again') + count('loose');
     const filling = count('fill');
     const updating = count('update') + count('move');
     result.innerHTML = `<h3 class="imp-h">Check</h3>${folders ? folderNote(checked) : ''}
@@ -386,6 +392,7 @@ export function importWizard(box, config) {
         ${repeats ? `<span class="badge amber">${icon('copy')}${repeats} double ${repeats === 1 ? 'entry' : 'entries'}</span>
           <button class="btn sm" data-repeats="again">Add double entries</button><button class="btn sm ghost" data-repeats="out">Leave out</button>` : ''}
         ${problems ? `<span class="badge red">${icon('close')}${plural(problems, 'row')} with a problem</span>` : ''}
+        ${addable ? `<button class="btn sm" data-loose="loose">Add ${addable === problems ? 'them' : `${addable} of them`} anyway</button><button class="btn sm ghost" data-loose="out">Leave out</button>` : ''}
         ${canFill ? `<span class="badge blue">${icon('copy')}${plural(canFill, config.noun)} with empty details the file has</span>` : ''}
         ${canFill || canUpdate ? `<span class="sp"></span>${canFill ? `<button class="btn sm" data-all="fill">Fill all ${canFill}</button>` : ''}${
           canUpdate ? `<button class="btn sm" data-all="update">Update all ${canUpdate}</button>` : ''}<button class="btn sm ghost" data-all="skip">Skip all</button>` : ''}
@@ -404,6 +411,10 @@ export function importWizard(box, config) {
     }));
     $$('[data-repeats]', result).forEach((b) => b.addEventListener('click', () => {
       checked.rows.forEach((r, i) => { if (r.repeatOf) plan[i] = b.dataset.repeats; });
+      drawResult(checked, records, plan);
+    }));
+    $$('[data-loose]', result).forEach((b) => b.addEventListener('click', () => {
+      checked.rows.forEach((r, i) => { if (r.canAdd) plan[i] = b.dataset.loose; });
       drawResult(checked, records, plan);
     }));
     $('[data-import]', result).addEventListener('click', (e) => busy(e.target, () => save(records, plan)));
@@ -455,6 +466,7 @@ export function importWizard(box, config) {
     plan.forEach((p, i) => {
       if (p === 'add') send.push({ ...records[i] });
       if (p === 'again') send.push({ ...records[i], _mode: 'again' });
+      if (p === 'loose') send.push({ ...records[i], _mode: 'loose' });
       if (p === 'fill') send.push({ ...records[i], _mode: 'fill' });
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
