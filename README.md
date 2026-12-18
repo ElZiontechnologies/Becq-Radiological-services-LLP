@@ -58,22 +58,6 @@ Requirements: Java 21, Node.js 22.12 or newer, and Docker.
 6. Open http://localhost:5173 and sign in.
 7. Delete the two `BOOTSTRAP_ADMIN_*` values from `.env`. The account stays in the database.
 
-Optional: load sample clients, machines and requests (development only, into an empty CRM):
-
-```bash
-docker compose exec -T db psql -U becq -d becq -v ON_ERROR_STOP=1 -1 < docs/crm-dev-seed.sql
-```
-
-Optional: demo data made by running the whole flow through the API (development or demo copy only, into a fresh
-database, with the backend running). Six hospitals and 17 machines go through SRF → signed copy → approval → visit →
-QA report → ULR → invoice → receipt, so every machine has an issued QA report and ULR, every request carries the
-hospital's SRF number and every receipt its UTR:
-
-```bash
-BECQ_URL=http://127.0.0.1:8080 BECQ_ADMIN_USER=<admin username> BECQ_ADMIN_PASSWORD=<admin password> \
-DEMO_USER_PASSWORD=<password for the demo staff logins> node docs/demo-flow-seed.mjs
-```
-
 The CRM modules are described in [docs/CRM_MODULES.md](docs/CRM_MODULES.md), including how to run the tests.
 
 Ports are set in `.env` with `FRONTEND_PORT` and `BACKEND_PORT`. Frontend edits show up immediately in the browser.
@@ -160,7 +144,7 @@ On this Windows machine set `JAVA_HOME` to the JDK 21 folder first if `./mvnw` s
 
 ### Rules
 
-- Real data only: do not add sample, seed or demo data when running the app (the seed SQL is for an empty dev DB).
+- Real data only: do not add sample, seed or demo data when running the app.
 - Keep the user's wording simple and Indian-English (₹, lakh/crore, DD Mon YYYY dates, GSTIN, SAC).
 - Git: work on the branch `feature/xavier`, never on `main`. Commit or push only when asked.
 - No AI attribution anywhere: no `Co-Authored-By` lines, no "Generated with ..." text in commits, PRs, code or docs.

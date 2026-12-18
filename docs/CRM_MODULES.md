@@ -18,8 +18,6 @@ and code keep the name Service. The sidebar lists Client Dashboard under Operati
 | `frontend/js/cells.js`, `scanurl.js` | Pasted cells / CSV reader and QR link builder; no `document`, so `frontend/test/*.test.js` tests them with Node |
 | `frontend/js/vendor/qrcode.js` | qrcode-generator 2.0.4, MIT, Kazuhiko Arase |
 | `frontend/css/crm.css` | Styles, phone cards, print layouts |
-| `frontend/e2e/crm-flow.js` | Browser test of the main flow |
-| `docs/crm-dev-seed.sql` | Development sample data, never for production |
 
 The shell files `frontend/js/app.js` and `frontend/index.html` were changed for routing, the search button and `crm.css`.
 
@@ -80,11 +78,10 @@ schedule or authorise** before calling.
 
 ## Run and test
 
-1. Follow "Run it locally" in the README, including the seed step.
+1. Follow "Run it locally" in the README.
 2. Backend tests need a PostgreSQL database whose name ends in `_test`. **It is wiped on every run.** Create it once with
    `docker compose exec db createdb -U becq becq_test`, set `TEST_DB_PASSWORD` (or `DB_PASSWORD`), then run `./mvnw test`.
 3. Frontend unit tests: `node --test "frontend/test/*.test.js"` and `node --test frontend/e2e/skyline.test.js` (Node 22 or later).
-4. Browser test: see the comment at the top of `frontend/e2e/crm-flow.js`. It needs a freshly seeded database.
 
 `V5` creates `pg_trgm`. The database user must own the database or have CREATE on it.
 

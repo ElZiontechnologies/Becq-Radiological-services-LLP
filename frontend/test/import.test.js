@@ -8,10 +8,10 @@ import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIE
 
 const field = (key) => CLIENT.find((f) => f.key === key);
 
-const demo = (name) => readFile(new URL(`../../docs/demo-import/${name}`, import.meta.url));
+const fixture = (name) => readFile(new URL(`./fixtures/${name}`, import.meta.url));
 
-test('reads the demo clients workbook: title row skipped, headings found, numbers as text', async () => {
-  const [sheet] = await readXlsx(await demo('BECQ-demo-clients.xlsx'));
+test('reads a clients workbook: title row skipped, headings found, numbers as text', async () => {
+  const [sheet] = await readXlsx(await fixture('import-clients.xlsx'));
   assert.equal(sheet.name, 'Hospital list');
   const at = headingRow(sheet.rows);
   assert.equal(at, 2, 'headings are in row 3, under the title');
@@ -23,8 +23,8 @@ test('reads the demo clients workbook: title row skipped, headings found, number
   assert.equal(rows[0].cells[11], '9000010001');
 });
 
-test('matches the demo clients headings to our fields', async () => {
-  const [sheet] = await readXlsx(await demo('BECQ-demo-clients.xlsx'));
+test('matches the clients workbook headings to our fields', async () => {
+  const [sheet] = await readXlsx(await fixture('import-clients.xlsx'));
   const headers = sheet.rows[headingRow(sheet.rows)];
   const got = Object.fromEntries(headers.map((h, i) => [h, guess(headers, CLIENT)[i].field]));
   assert.deepEqual(got, {
@@ -35,7 +35,7 @@ test('matches the demo clients headings to our fields', async () => {
 });
 
 test('reads real Excel dates and text dates in the machines workbook', async () => {
-  const [sheet] = await readXlsx(await demo('BECQ-demo-machines.xlsx'));
+  const [sheet] = await readXlsx(await fixture('import-machines.xlsx'));
   const at = headingRow(sheet.rows);
   const [first, second] = bodyRows(sheet.rows, at);
   assert.equal(first.cells[9], '2021-06-14');
@@ -43,8 +43,8 @@ test('reads real Excel dates and text dates in the machines workbook', async () 
   assert.equal(second.cells[10], '22.11.2025');
 });
 
-test('matches the demo machines headings to our fields', async () => {
-  const [sheet] = await readXlsx(await demo('BECQ-demo-machines.xlsx'));
+test('matches the machines workbook headings to our fields', async () => {
+  const [sheet] = await readXlsx(await fixture('import-machines.xlsx'));
   const headers = sheet.rows[headingRow(sheet.rows)];
   const got = Object.fromEntries(headers.map((h, i) => [h, guess(headers, EQUIPMENT_IMPORT_FIELDS)[i].field]));
   assert.deepEqual(got, {
