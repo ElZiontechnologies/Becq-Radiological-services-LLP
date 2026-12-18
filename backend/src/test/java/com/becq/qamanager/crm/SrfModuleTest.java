@@ -48,6 +48,9 @@ class SrfModuleTest extends CrmIntegrationTest {
 	@Autowired
 	SrfController controller;
 
+	@Autowired
+	com.becq.qamanager.crm.service.QaReportHook hook;
+
 	@MockitoBean
 	JavaMailSender sender;
 
@@ -231,6 +234,28 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(controller.approve(id, accounts)).containsEntry("requestId", request)
 			.containsEntry("alreadyApproved", true);
 		assertThat(count("service_request")).isEqualTo(1);
+	}
+
+	@Test
+	void theFrequencyMustBeMonthsAndSetsTheNextQaDate() {
+		SrfForm f = form("a@example.com", "S1");
+		assertThat(refused(() -> srfs.create(withFrequency(f, "soon"), accounts)).field()).isEqualTo("equipment");
+		assertThat(refused(() -> srfs.create(withFrequency(f, "61 Months"), accounts)).field()).isEqualTo("equipment");
+		long hospital = client("Sushrutha Hospital");
+		long machine = machine(hospital, "S1", null);
+		long id = (long) srfs.create(withFrequency(form(hospital, "a@example.com", "S1"), "36 Months"), accounts).get("id");
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		long request = ((Number) controller.approve(id, accounts).get("requestId")).longValue();
+		hook.recordQaReport(request, machine, "ULR-1", TODAY, TODAY.minusDays(2), "PASS", accounts);
+		assertThat(equipment.get(machine)).containsEntry("qaFrequencyMonths", 36)
+			.containsEntry("nextDueDate", TODAY.minusDays(2).plusMonths(36).minusDays(1).toString());
+	}
+
+	private static SrfForm withFrequency(SrfForm f, String frequency) {
+		return new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(), f.siteAddress(),
+				f.emails(), "c", "d", f.equipment().stream().map(e -> new SrfForm.Equipment(e.type(), e.make(), e.model(),
+						e.serialNo(), frequency, e.remarks())).toList(),
+				f.capability(), 1, f.clientId());
 	}
 
 	@Test

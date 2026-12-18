@@ -113,6 +113,26 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void aQaResultCanUseTheMonthsOfTheSrf() {
+		long client = client("KG Hospital");
+		long id = machine(client, "A1", "2025-01-01");
+		equipment.applyQaResult(id, LocalDate.parse("2025-06-01"), "PASS", admin, 36);
+		assertThat(equipment.get(id)).containsEntry("qaFrequencyMonths", 36).containsEntry("nextDueDate", "2028-05-31");
+	}
+
+	@Test
+	void aQaFrequencyIsReadInMonthsOrYears() {
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("24 Months")).hasValue(24);
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf(" 2 years ")).hasValue(24);
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("1 Year")).hasValue(12);
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("5 Years")).hasValue(60);
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("6 Years")).isEmpty();
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("0 Months")).isEmpty();
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf("soon")).isEmpty();
+		assertThat(com.becq.qamanager.crm.equipment.DueCalculator.monthsOf(null)).isEmpty();
+	}
+
+	@Test
 	void tubeChangeIsRemembered() {
 		long client = client("KG Hospital");
 		long id = equipment.create(machineForm(client, "C_ARM", "A1", null, "T-1", "IN_SERVICE"), admin);

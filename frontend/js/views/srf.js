@@ -19,7 +19,8 @@ const CONFORMITY = 'As per AERB Protocol, laboratory always specify the statemen
 const RULE = 'Decision rule will be provided as per the tolerances given in AERB Test protocol.';
 const CAPABILITY = [['AERB_APPROVAL', 'AERB approval'], ['QA_DXE', 'Person with QA-DXE'], ['NABL_SCOPE', 'Accreditation for the scope from NABL'],
   ['COMPETENT_PERSON', 'Competent person for testing'], ['SUITABLE_EQUIPMENT', 'Availability of suitable equipment'], ['ONSITE_TESTING', 'Testing at location requested by customer']];
-const FREQUENCIES = ['1 Year', '2 Years', '3 Years', '4 Years', '5 Years'];
+/** QA frequency in months: the next QA of a machine falls due this many months after its test (server: DueCalculator). */
+const FREQUENCIES = ['6 Months', '12 Months', '18 Months', '24 Months', '36 Months', '48 Months', '60 Months'];
 const COLUMNS = [['type', 'Type of equipment'], ['make', 'Make'], ['model', 'Model'], ['serialNo', 'Serial no.'], ['qaFrequency', 'QA frequency'], ['remarks', 'Any other remarks']];
 
 /* What can be done with a saved SRF, as one card in the side column: the mail to the client on top (it is the only way
@@ -295,8 +296,18 @@ async function sendDialog(id, sent, unconfirmed = []) {
   });
 }
 
+/** The QA frequency as a dropdown like the others in the app; a saved value that is not in the list (such as "2 Years") stays chosen. */
+const frequencySelect = (value) => `<select data-col="qaFrequency" aria-label="QA frequency"><option value="">Choose</option>${
+  [...new Set([...FREQUENCIES, ...(value ? [value] : [])])].map((f) => `<option${f === value ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>`;
+
+/** Puts a value in a cell of a machine row; a dropdown gets the option first if it does not have it. */
+function setCell(cell, value) {
+  if (cell.tagName === 'SELECT' && ![...cell.options].some((o) => o.value === value)) cell.add(new Option(value, value));
+  cell.value = value;
+}
+
 const rowOf = (m) => ({ type: MODALITIES[m.modality] || m.modality, make: m.make, model: m.model, serialNo: m.serialNo,
-  qaFrequency: FREQUENCIES.find((f) => parseInt(f, 10) * 12 === m.qaFrequencyMonths) });
+  qaFrequency: m.qaFrequencyMonths ? `${m.qaFrequencyMonths} Months` : '' });
 
 const addressOf = (c) => [c.address, c.city, c.district, [c.state, c.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 
@@ -328,7 +339,6 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
         <div class="tbl-wrap"><table class="tbl srf-eq no-ticks"><thead><tr>${editable ? '<th class="srf-pick"><input type="checkbox" data-eq-all aria-label="Include every machine"></th>' : ''}${COLUMNS.map(([, label]) => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody data-rows></tbody></table></div>
         <div class="err" role="alert"></div>${editable ? '<div class="hint">Tick the machines this SRF is for. Only the ticked ones are saved and printed.</div>' + act({ art: 'add', title: 'Add machine', attrs: 'data-add' }) : ''}
         <datalist id="srf-type">${Object.values(MODALITIES).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-        <datalist id="srf-qaFrequency">${FREQUENCIES.map((f) => `<option value="${f}">`).join('')}</datalist>
         <datalist id="srf-make"></datalist><datalist id="srf-model"></datalist><datalist id="srf-serialNo"></datalist></div></fieldset>
       <fieldset><legend>Statements</legend>
         ${field('conformityText', 'Statement of conformity', textarea('conformityText', srf.conformityText ?? (id ? '' : CONFORMITY), 'rows="2" maxlength="1000"'), { wide: true })}
@@ -395,7 +405,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
   };
   const addRow = (e = {}, ticked = true) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = (editable ? `<td class="srf-pick"><input type="checkbox" data-eq-pick aria-label="Include this machine"${ticked ? ' checked' : ''}></td>` : '') + COLUMNS.map(([key, label]) => `<td><input data-col="${key}" list="srf-${key}" aria-label="${label}" value="${esc(e[key] || '')}"></td>`).join('') +
+    tr.innerHTML = (editable ? `<td class="srf-pick"><input type="checkbox" data-eq-pick aria-label="Include this machine"${ticked ? ' checked' : ''}></td>` : '') + COLUMNS.map(([key, label]) => `<td>${key === 'qaFrequency' ? frequencySelect(e[key] || '') : `<input data-col="${key}" list="srf-${key}" aria-label="${label}" value="${esc(e[key] || '')}">`}</td>`).join('') +
       `<td>${editable ? '<button type="button" class="btn sm quiet" data-remove aria-label="Remove machine">✕</button>' : ''}</td>`;
     rows.append(tr);
     tr.classList.toggle('srf-off', !ticked);
@@ -407,7 +417,7 @@ async function formPage(box, id, presetClient = null, presetMachines = null, loa
       // The list leaves some details out, so the machine itself is read.
       let m;
       try { m = await get(`/api/equipment/${found.id}`); } catch (error) { toast(error.message, 'bad'); return; }
-      Object.entries(rowOf(m)).forEach(([k, v]) => { if (v) $(`[data-col="${k}"]`, tr).value = v; });
+      Object.entries(rowOf(m)).forEach(([k, v]) => { if (v) setCell($(`[data-col="${k}"]`, tr), v); });
     });
   };
   (srf.equipment || [{}]).forEach((machine) => addRow(machine, true));
