@@ -205,6 +205,8 @@ export function toRecord(row, mapping, fields = []) {
   mapping.forEach((key, i) => {
     const value = String(row[i] ?? '').replace(/\s+/g, ' ').trim();
     if (!key || BLANK.test(value)) return;
+    // A password is taken exactly as it is written, from one column.
+    if (fields.some((f) => f.key === key && f.secret)) { out[key] ??= String(row[i]); return; }
     out[key] = out[key] ? `${out[key]}, ${value}` : value;
   });
   for (const f of fields) {

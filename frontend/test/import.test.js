@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { readXlsx } from '../js/xlsx.js';
 import { bestSheet, bodyRows, guess, headingRow, missingFields, newColumns, ownField, related, score, toRecord } from '../js/import-match.js';
 import { parseGrid } from '../js/cells.js';
-import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIELDS as ULR } from '../js/import-fields.js';
+import { CLIENT_IMPORT_FIELDS as CLIENT, CREDENTIAL_IMPORT_FIELDS as LOGIN, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIELDS as ULR } from '../js/import-fields.js';
 
 const field = (key) => CLIENT.find((f) => f.key === key);
 
@@ -218,4 +218,12 @@ test('columns we have no field for are offered as new ones, and known next time'
   const again = guess(['Hospital Name', 'BEDS', 'Bed'], fields).map((g) => g.field);
   assert.deepEqual(again, ['name', 'x:Beds', '']);
   assert.deepEqual(toRecord(['KG Hospital', '40', ''], again, fields), { name: 'KG Hospital', 'x:Beds': '40' });
+});
+
+test('credentials: usual headings are matched and a password is taken exactly as written', () => {
+  const heads = ['S.No', 'Hospital Name', 'eLORA ID', 'Serial No', 'User ID', 'Password'];
+  const mapping = guess(heads, LOGIN).map((g) => g.field);
+  assert.deepEqual(mapping, ['', 'client', 'elora', 'serial', 'username', 'password']);
+  assert.equal(toRecord(['1', 'A  Hospital', '', '', 'u', 'a  b,c'], mapping, LOGIN).password, 'a  b,c');
+  assert.deepEqual(guess(['Institute', 'eLORA User Name', 'eLORA Password'], LOGIN).map((g) => g.field), ['client', 'username', 'password']);
 });

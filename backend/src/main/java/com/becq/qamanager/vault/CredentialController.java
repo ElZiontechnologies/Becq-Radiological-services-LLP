@@ -45,12 +45,23 @@ public class CredentialController {
 		}
 	}
 
+	/** Never lets the passwords reach a log through the record's text. */
+	public record ImportBody(List<Map<String, String>> rows, boolean dryRun) {
+
+		@Override
+		public String toString() {
+			return "ImportBody[]";
+		}
+	}
+
 	private final VaultSessionService vault;
 	private final CredentialService credentials;
+	private final CredentialImportService imports;
 
-	public CredentialController(VaultSessionService vault, CredentialService credentials) {
+	public CredentialController(VaultSessionService vault, CredentialService credentials, CredentialImportService imports) {
 		this.vault = vault;
 		this.credentials = credentials;
+		this.imports = imports;
 	}
 
 	@GetMapping("/clients")
@@ -88,6 +99,13 @@ public class CredentialController {
 			HttpSession session, HttpServletRequest request) {
 		vault.requireOpen(user, session);
 		return Map.of("id", credentials.create(user, form, ClientInfo.from(request)));
+	}
+
+	@PostMapping("/credentials/import")
+	public Map<String, Object> importRows(@RequestBody ImportBody body, @AuthenticationPrincipal SessionUser user,
+			HttpSession session, HttpServletRequest request) {
+		vault.requireOpen(user, session);
+		return imports.importRows(user, body.rows(), body.dryRun(), ClientInfo.from(request));
 	}
 
 	@PutMapping("/credentials/{id}/username")

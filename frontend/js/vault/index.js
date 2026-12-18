@@ -74,6 +74,7 @@ function drawOpen(host, state, me) {
     lockVault();
     if (!host.isConnected) return;
     closeModal();
+    document.querySelector('.imp-layer')?.remove(); // an import holds the file's passwords
     actions.innerHTML = '';
     drawLocked(host, state, me, message);
   };
