@@ -77,8 +77,8 @@ export function glassFolder(f, firsts, open) {
     (f.machines ? '<span class="gf-pill green"><i></i>All QA on time</span>' : '');
   // The folder itself opens on a click, so the menu holds only the other actions (none for a viewer: no ··· then).
   const items = [
-    can.editClients() && ['add', PLUS, 'Add a client here'],
-    can.editClients() && ['import', UPLOAD, 'Import into this folder'],
+    can.editClients('CREATE') && ['add', PLUS, 'Add a client here'],
+    can.editClients('CREATE') && ['import', UPLOAD, 'Import into this folder'],
     f.canDelete && ['rename', PEN, 'Rename on the glass'],
     f.canDelete && ['delete', BIN, 'Hold to delete', 'danger']
   ].filter(Boolean);

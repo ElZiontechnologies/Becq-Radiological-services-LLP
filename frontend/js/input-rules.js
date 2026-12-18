@@ -33,6 +33,19 @@ const RULES = [
 ];
 
 /**
+ * A field marked data-chars="name" (a client's name, city, district) or "address" takes letters of any script, numbers,
+ * spaces and a few marks only, on top of any rule its key has above (the stricter wins: a client's city is "name"
+ * characters and also a place, so no digits). Other fields keep the rules above, so a machine model can still hold a "+".
+ */
+const CHARS = {
+  name: /[^\p{L}\p{M}\p{N} .,&'’()/-]/gu,
+  address: /[^\p{L}\p{M}\p{N} .,&'’()/#:;\n-]/gu
+};
+
+/** The text a data-chars field may hold, given what was typed. Pure, so Node tests it. */
+export const cleanChars = (kind, value) => String(value == null ? '' : value).replace(CHARS[kind], '').replace(/^\s+/, '');
+
+/**
  * The key a field goes by: an explicit data-rule (a person's "name" is data-rule="person", a hospital's is not), else
  * its name or the column it sits in; a field with no rule of its own that asks for a numeric or phone keypad is digits
  * or a phone.
@@ -44,8 +57,11 @@ export function keyOf(el) {
   if (el.inputMode === 'tel') return 'phone';
   return key;
 }
-
 const ruleFor = (key) => RULES.find(([, match]) => match.test(key));
+/** The data-chars kind a field carries, when it is one this file knows. */
+const charsOf = (el) => (el.dataset && CHARS[el.dataset.chars] ? el.dataset.chars : '');
+/** A piece of typed text with what a data-chars field refuses taken out (a space typed mid-word stays). */
+const charsPart = (kind, text, atStart) => { const out = String(text).replace(CHARS[kind], ''); return atStart ? out.replace(/^\s+/, '') : out; };
 
 /** A piece of typed or pasted text with what the field refuses taken out. */
 export function cleanPart(key, text, atStart = false) {
@@ -89,12 +105,14 @@ export function inputRules(root = document) {
     const el = e.target;
     if (!guarded(el) || !hasCaret(el) || !/^insert/.test(e.inputType) || e.isComposing) return;
     const key = keyOf(el);
-    if (!ruleFor(key)) return;
+    const chars = charsOf(el);
+    if (!ruleFor(key) && !chars) return;
     const text = e.data ?? (e.dataTransfer ? e.dataTransfer.getData('text/plain') : null);
     if (text == null || text === '') return;
     const start = el.selectionStart;
     const end = el.selectionEnd;
     let fixed = cleanPart(key, text, start === 0);
+    if (chars) fixed = charsPart(chars, fixed, start === 0);
     if (fixed === text) return;
     e.preventDefault();
     const room = el.maxLength > 0 ? el.maxLength - (el.value.length - (end - start)) : Infinity;
@@ -107,14 +125,23 @@ export function inputRules(root = document) {
   root.addEventListener('input', (e) => {
     const el = e.target;
     if (el instanceof HTMLInputElement && el.type === 'number') {
-      if (el.min !== '' && Number(el.min) >= 0 && Number(el.value) < 0) el.value = '';
-      return;
+      if (el.min !== '' && Number(el.min) >= 0 && Number(el.value) < 0) el.value = '';      return;
     }
     // Fields with no caret (an email box) and autofill or IME text that came in without a cancellable beforeinput.
     if (!guarded(el) || e.isComposing || (hasCaret(el) && e.inputType && e.inputType !== 'insertReplacementText')) return;
     const key = keyOf(el);
-    if (!ruleFor(key)) return;
-    const after = clean(key, el.value);
-    if (after !== el.value) el.value = after;
-  });
+    const chars = charsOf(el);
+    if (!ruleFor(key) && !chars) return;
+    let after = clean(key, el.value);
+    if (chars) after = cleanChars(chars, after);
+    setValue(el, after);  });
+}
+
+/** Puts the cleaned text in the field, keeping the caret where it was. */
+function setValue(el, after) {
+  const before = el.value;
+  if (after === before) return;
+  const caret = el.selectionStart;
+  el.value = after;
+  try { if (caret != null) el.setSelectionRange(Math.max(0, caret - (before.length - after.length)), Math.max(0, caret - (before.length - after.length))); } catch { /* some input types have no caret */ }
 }

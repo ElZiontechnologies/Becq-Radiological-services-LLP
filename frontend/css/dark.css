@@ -79,10 +79,8 @@ html[data-theme="dark"] {
   --lift: 0 8px 22px -12px rgb(0 0 0 / 65%);
 }
 html[data-theme="dark"] :where(.main, .content) { background: var(--t-page); }
-html[data-theme="dark"] :is(.stat, .tbl-wrap, .hl, .hl-tip, .hcard, .dt-pop, .picker-list, .st-card, .dialog,
-  .palette-box, .sky, .sky-box, .vault-card, .sch-cal, .sch-bk-list, .sch-dialog-body, .imp-file, .imp-auto, .imp-fold, .imp-float, .imp-float .imp-inline-head, .crm-form fieldset, .co-dialog .co-form,
-  .dt-pen, .cd-copy, .dt-btns button, .imp-drop-ic):not(:where(#login *)),
-html[data-theme="dark"] #view .card, html[data-theme="dark"] .scrub-tip, html[data-theme="dark"] #view .toggle a.on,
+html[data-theme="dark"] :is(.stat, .tbl-wrap, .hl, .hl-tip, .hcard, .dt-pop, .picker-list, .st-card, .dialog, .palette-box, .sky, .sky-box, .vault-card, .sch-cal, .sch-bk-list, .sch-dialog-body, .imp-file, .imp-auto, .imp-fold, .imp-float, .imp-float .imp-inline-head, .crm-form fieldset, .co-dialog .co-form, .cd-copy, .imp-drop-ic):not(:where(#login *)),
+html[data-theme="dark"] #view .card, html[data-theme="dark"] #view .toggle a.on,
 html[data-theme="dark"] .seg button.on, html[data-theme="dark"] .st-nav button.on { background: var(--t-card); color: var(--t-ink); }
 /* Plain buttons: kept below .btn.pri / .btn.danger in weight, so coloured buttons keep their own fill */
 html[data-theme="dark"] :where(.btn):not(:where(#login *)) { background: var(--t-card); color: var(--t-ink); }
@@ -100,8 +98,7 @@ html[data-theme="dark"] .note.blue .badge { background: rgb(255 255 255 / 10%); 
 @media (max-width: 640px) { html[data-theme="dark"] .tbl tr { background: var(--t-card); } }
 
 /* Form fields everywhere (filters, forms, pickers, import, compliance, date fields) */
-html[data-theme="dark"] :is(.filters input, .filters select, .sch-tools select, .paste, .form input, .form select, .form textarea,
-  .dt-inputs input, .dt-inputs select, .imp select, .co-form select, .co-form input[type="file"]):not(:where(#login *)) {
+html[data-theme="dark"] :is(.filters input, .filters select, .sch-tools select, .paste, .form input, .form select, .form textarea, .imp select, .co-form select, .co-form input[type="file"]):not(:where(#login *)) {
   background-color: #0f0f10; color: var(--t-ink); border-color: #2e2e32;
 }
 html[data-theme="dark"] .f:has(.err:not(:empty)) :is(input, select, textarea) { background-color: #2a1a19; }
@@ -146,7 +143,7 @@ html[data-theme="dark"] .scrub-row.seen i { background: #d4d4d8; }
 html[data-theme="dark"] .scrub-row:focus-visible { outline-color: #fafafa; }
 
 /* Hover tip on the scrubber */
-html[data-theme="dark"] .scrub-tip, html[data-theme="dark"] [class*="scrub"][class*="tip"] { border-color: var(--t-line); }
+html[data-theme="dark"] [class*="scrub"][class*="tip"] { border-color: var(--t-line); }
 
 /* Full-page form steps */
 html[data-theme="dark"] .st-nav i { background: #202023; color: var(--t-mute); }
@@ -159,9 +156,6 @@ html[data-theme="dark"] :is(.acc-lines input, .filters input[type=month]) { back
 html[data-theme="dark"] :is(.acc-empty, .acc-sw-list, .acc-menu, .acc-dr-head, .acc-dr-tabs, .acc-dr-card, .acc-sw-no, .acc-sw-card, .acc-sw-items .acc-lines),
 html[data-theme="dark"] #view.theme :is(.acc-empty, .acc-sw-list) { background: var(--t-card); }
 html[data-theme="dark"] :is(.acc-sw-customer, .acc-sw-items) { background: #17171a; border-color: #2e2e32; }
-html[data-theme="dark"] .acc-sw-tools .acc-switch { border-left-color: #2e2e32; }
-html[data-theme="dark"] .acc-switch span { background: #3f3f46; }
-html[data-theme="dark"] .acc-switch span::after { background: #f4f4f5; }
 html[data-theme="dark"] :is(.acc-sw-totals, .acc-sw-pay) { background: #1a1a1c; border-color: #3f3f46; }
 html[data-theme="dark"] .acc-sw-totals .acc-total { border-top-color: #3f3f46; }
 html[data-theme="dark"] .acc-sw-bankbox { background: #1d1a2b; border-color: #3a3355; }
@@ -177,7 +171,7 @@ html[data-theme="dark"] .acc-sw-bar { background: rgb(20 20 22 / 96%); box-shado
 html[data-theme="dark"] .acc-tabs a.on .acc-count { border-color: #52525b; }
 html[data-theme="dark"] .acc-sw-status button.on { color: #fafafa; border-bottom-color: #fafafa; }
 /* Brand blue (#0254b7) is too dark to read on the dark card: tabs, sort arrows and links take the green */
-html[data-theme="dark"] .tabs > .on::after, html[data-theme="dark"] .acc-switch input:checked + span { background: #fafafa; }
+html[data-theme="dark"] .tabs > .on::after { background: #fafafa; }
 html[data-theme="dark"] .acc-dr-tabs button.on { border-bottom-color: #fafafa; }
 html[data-theme="dark"] :is(.acc-sort.on span, .acc-dr-link:hover, .acc-sw-cardhead a, .acc-sw-bankbox a, .note a, .acc-dr-rows a) { color: #fafafa; }
 html[data-theme="dark"] #view.theme .sch-tile.now { box-shadow: inset 0 0 0 2px #fafafa; }
@@ -372,14 +366,10 @@ html[data-theme="dark"] .dash .rq-dialog::backdrop { background: rgb(0 0 0 / 60%
 html[data-theme="dark"] .nav .foot { background: #141416; }
 
 /* Filter dropdowns */
-html[data-theme="dark"] #view.theme .dash .nsel-btn, html[data-theme="dark"] #view.theme .dash .nsel-list { border-color: #2e2e32; }
+html[data-theme="dark"] #view.theme .dash .nsel-btn { border-color: #2e2e32; }
 html[data-theme="dark"] #view.theme .dash .nsel-btn:hover { border-color: #3f3f46; }
 html[data-theme="dark"] #view.theme .dash :is(.nsel-btn:focus-visible, .nsel.open .nsel-btn) { border-color: #fafafa; box-shadow: 0 0 0 3px rgb(255 255 255 / 14%); }
 html[data-theme="dark"] #view.theme .dash .nsel-chev { background: #232326; color: #fafafa; }
-html[data-theme="dark"] #view.theme .dash .nsel-list { box-shadow: 0 14px 34px rgb(0 0 0 / 55%); }
-html[data-theme="dark"] #view.theme .dash .nsel-list li svg { color: #fafafa; }
-html[data-theme="dark"] #view.theme .dash .nsel-list li.on { background: #1c1c1f; }
-html[data-theme="dark"] #view.theme .dash .nsel-list li[aria-selected="true"] { background: #232326; color: #fafafa; }
 
 /* Reports / QA Testing (css/reports.css) had fixed light colours. */
 html[data-theme="dark"] .qa-mod :is(.card, .tw, .dlg, .toast, .qcard) { background: var(--t-card); color: var(--t-ink); }

@@ -66,6 +66,12 @@
 .set-page .set-studio .st-side .form-actions { margin: 0; padding: 0; border: 0; justify-content: stretch; }
 .set-page .set-studio .st-side .form-actions .btn { flex: 1; justify-content: center; }
 .set-page .set-studio .st-side > p.sub { margin: 0; font-size: 12.5px; line-height: 1.5; }
+/* A short window (small laptop, Windows scaling, zoom): the preview column scrolls on its own and Save changes stays
+   pinned at its foot, so it is always on screen instead of only at the very end of the page. */
+@media (min-width: 861px) {
+  .set-page .set-studio .st-side { max-height: calc(100vh - 56px); max-height: calc(100dvh - 56px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .set-page .set-studio .st-side .form-actions { position: sticky; bottom: 0; z-index: 1; padding-top: 12px; background: linear-gradient(transparent, var(--t-page, #f7f7f8) 12px); }
+}
 #view .set-page .set-studio .set-meter { margin: 0; padding: 0 4px; color: var(--mut); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 1180px) {
   .set-page .studio.set-studio { grid-template-columns: minmax(0, 1fr) 280px; }

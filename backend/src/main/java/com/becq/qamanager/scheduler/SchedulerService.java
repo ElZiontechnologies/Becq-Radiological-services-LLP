@@ -224,14 +224,9 @@ public class SchedulerService {
 	}
 
 	/**
-	 * The first visit booked for a request, for other modules (Service, Client Dashboard, QA & Reports) to show. Empty
-	 * when none is booked. Engineers may read only their own.
+	 * Every open visit of a request, earliest first: a request split over several days has a visit for each. Engineers
+	 * may read only their own.
 	 */
-	public Optional<Map<String, Object>> forRequest(long requestId, SessionUser user) {
-		return visitsOf(requestId, user).stream().findFirst();
-	}
-
-	/** Every open visit of a request, earliest first: a request split over several days has a visit for each. */
 	public List<Map<String, Object>> visitsOf(long requestId, SessionUser user) {
 		SchedulerAccess.requireRead(user);
 		List<Map<String, Object>> visits = jdbc.sql(ROW_SQL + """

@@ -51,7 +51,7 @@ public class WorkService {
 			       t.completed_at AS "completedAt", t.photo_taken_at AS "photoTakenAt", t.completion_note AS "completionNote",
 			       t.completion_photo_id IS NOT NULL AS "hasPhoto", t.created_at AS "createdAt",
 			       t.reopen_reason AS "reopenReason", t.reopen_count AS "reopenCount",
-			       (t.status <> 'DONE' AND t.due_date < CURRENT_DATE) AS overdue
+			       (t.status <> 'DONE' AND t.due_date < (now() AT TIME ZONE 'Asia/Kolkata')::date) AS overdue
 			FROM work_task t
 			JOIN staff s ON s.id = t.assignee_id
 			LEFT JOIN client c ON c.id = t.client_id
@@ -105,7 +105,7 @@ public class WorkService {
 				       c.name AS "clientName", c.city
 				FROM visit v JOIN service_request r ON r.id = v.request_id JOIN client c ON c.id = r.client_id
 				WHERE v.engineer_id = :me AND v.cancelled_at IS NULL AND r.status <> 'CANCELLED'
-				  AND v.visit_date >= CURRENT_DATE - 1
+				  AND v.visit_date >= (now() AT TIME ZONE 'Asia/Kolkata')::date - 1
 				ORDER BY v.visit_date, r.request_no LIMIT 50""")
 			.param("me", me.id())
 			.query(JsonRow.MAPPER)
@@ -301,7 +301,7 @@ public class WorkService {
 				       count(*) FILTER (WHERE t.status = 'OPEN') AS open,
 				       count(*) FILTER (WHERE t.status = 'IN_PROGRESS') AS "inProgress",
 				       count(*) FILTER (WHERE t.status = 'DONE' AND t.completed_at > now() - INTERVAL '30 days') AS "doneRecently",
-				       count(*) FILTER (WHERE t.status <> 'DONE' AND t.due_date < CURRENT_DATE) AS overdue,
+				       count(*) FILTER (WHERE t.status <> 'DONE' AND t.due_date < (now() AT TIME ZONE 'Asia/Kolkata')::date) AS overdue,
 				       count(*) FILTER (WHERE t.status = 'DONE' AND t.due_date IS NOT NULL) AS "doneWithDue",
 				       count(*) FILTER (WHERE t.status = 'DONE' AND t.due_date IS NOT NULL
 				                        AND (t.completed_at AT TIME ZONE 'Asia/Kolkata')::date <= t.due_date) AS "onTime"

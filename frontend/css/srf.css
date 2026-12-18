@@ -4,13 +4,9 @@
 .srf-eq .srf-pick { width: 44px; text-align: center; }
 .srf-eq .srf-pick input { width: auto; min-width: 0; }
 .srf-eq tr.srf-off td:not(.srf-pick) { opacity: .45; }
-.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.srf-cap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .srf-cap > div { display: grid; gap: 6px; align-content: start; }
 .crm-form .wide { grid-column: 1 / -1; min-width: 0; }
-/* The client's signed copy: the files, each opened in a popup. */
-.srf-reply { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
-.srf-file { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--pri); cursor: pointer; font: inherit; text-align: left; }
-.srf-file:hover b { text-decoration: underline; }
 /* An SRF number reads as a link wherever it is listed, the dashboard included. */
 #view .srf-no, .dash .rq-title b.srf-no { flex: none; color: #2563eb; }
 html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b.srf-no { color: #60a5fa; }
@@ -54,7 +50,7 @@ html[data-theme="dark"] #view .srf-no, html[data-theme="dark"] .dash .rq-title b
 
 .srf-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .srf-doc { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--hair, #e7e7ea); border-radius: 11px;
-  background: #fafaf9; color: inherit; text-decoration: none; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+  background: #fafaf9; color: inherit; text-decoration: none; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
 .srf-doc:hover { transform: translateY(-2px); background: #fff; }
 .srf-doc.pdf:hover { border-color: #fca5a5; }
 .srf-doc.word:hover { border-color: #93c5fd; }
@@ -86,3 +82,151 @@ html[data-theme="dark"] .srf-doc.pdf .srf-ext { color: #f87171; }
 html[data-theme="dark"] .srf-doc.word .srf-ext { color: #60a5fa; }
 html[data-theme="dark"] .srf-quiet-row { border-color: var(--t-line, #2e2e32); }
 html[data-theme="dark"] .srf-quiet:hover { background: rgb(220 38 38 / 14%); color: #fca5a5; }
+
+/* ---------- One button family for the SRF screens (js/views/srf-ui.js) ----------
+   Built like the mail tile: an icon chip that moves in its own way on hover, a label, and on the large tiles a second
+   line and an arrow. A solid green or blue one is the step to take; plain and red ones stay outlined. */
+.sx { --a: var(--t-ink, #18181b); position: relative; display: inline-flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 16px 6px 7px;
+  overflow: hidden; border: 1px solid var(--t-line, #e7e7ea); border-radius: 13px; background: var(--t-card, #fff); color: var(--t-ink, #18181b); font: inherit; font-size: 13.5px;
+  line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; box-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), box-shadow .25s, border-color .2s; }
+.sx::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--a) 9%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .7s ease; pointer-events: none; }
+.sx:hover:not(:disabled) { transform: translateY(-2px); border-color: color-mix(in srgb, var(--a) 45%, transparent); box-shadow: 0 12px 22px -14px color-mix(in srgb, var(--a) 75%, transparent); }
+.sx:hover:not(:disabled)::after { transform: translateX(120%); }
+.sx:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.sx:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+.sx:disabled { opacity: .7; cursor: progress; }
+.sx-art { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--a) 10%, transparent); color: var(--a); }
+.sx-art svg { width: 18px; height: 18px; overflow: visible; }
+.sx-t { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.sx-t b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sx-t small, #view .sx-t small { overflow: hidden; margin: 0; color: inherit; font-size: 11.5px; opacity: .78; text-overflow: ellipsis; white-space: nowrap; }
+.sx.big { width: 100%; min-height: 60px; padding: 10px 12px 10px 10px; gap: 12px; border-radius: 14px; }
+.sx.big .sx-art { width: 40px; height: 40px; border-radius: 11px; }
+.sx.big .sx-art svg { width: 22px; height: 22px; }
+.sx.big b { font-size: 14px; }
+.sx-go { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--a) 10%, transparent); color: var(--a);
+  transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.sx-go svg { width: 15px; height: 15px; }
+.sx:hover:not(:disabled) .sx-go { transform: translateX(3px); }
+
+/* Solid tones. The doubled class and the ids keep the theme's link colour from reaching links that look like buttons. */
+.sx.green, .sx.blue, #view a.sx.green, #view a.sx.blue { border-color: transparent; color: #fff; }
+.sx.green { --a: #12855c; background: linear-gradient(135deg, #12855c, #1fa377); }
+.sx.blue { --a: #2563eb; background: linear-gradient(135deg, #1d4ed8, #3b82f6); }
+.sx.green::after, .sx.blue::after { background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 24%) 50%, transparent 70%); }
+.sx:is(.green, .blue) .sx-art { background: rgb(255 255 255 / 18%); color: #fff; }
+.sx:is(.green, .blue) .sx-go { background: #fff; color: var(--a); }
+.sx.red { --a: #dc2626; }
+html[data-theme="dark"] .sx.red { --a: #f87171; }
+
+/* Each action's own movement. */
+.sx .draw { stroke-dasharray: 20; }
+.sx:hover:not(:disabled) .draw { animation: sx-draw .7s ease both; }
+.sx:hover:not(:disabled) .lens { animation: sx-look 1.1s ease-in-out infinite; }
+.sx.a-upload:hover:not(:disabled) .lift { animation: sx-up .9s ease-in-out infinite; }
+.sx.a-download:hover:not(:disabled) .lift { animation: sx-down .9s ease-in-out infinite; }
+.sx.a-back:hover:not(:disabled) .sx-art svg { animation: sx-back .7s cubic-bezier(.3, 1.4, .5, 1); }
+.sx .turn { transform-box: view-box; transform-origin: 50% 50%; transition: transform .45s cubic-bezier(.3, 1.4, .5, 1); }
+.sx.a-add:hover:not(:disabled) .turn, .sx.a-close:hover:not(:disabled) .turn { transform: rotate(90deg); }
+.sx.a-check:hover:not(:disabled) .turn { transform: rotate(180deg); }
+.sx.working .sx-art svg { animation: spin .9s linear infinite; }
+@keyframes sx-draw { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes sx-look { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(-3px, -2px); } 66% { transform: translate(-1px, 1px); } }
+@keyframes sx-up { 0% { transform: translateY(2px); } 55% { transform: translateY(-3px); } 100% { transform: translateY(2px); } }
+@keyframes sx-down { 0% { transform: translateY(-2px); } 55% { transform: translateY(3px); } 100% { transform: translateY(-2px); } }
+@keyframes sx-back { 40% { transform: translateX(-4px) rotate(-12deg); } }
+
+/* Buttons side by side take equal widths. */
+#view .crm-ph .actions:has(> .sx), .srf-viewer .co-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.crm-ph .actions > .sx { justify-content: flex-start; }
+#view .st-top .form-actions:has(> .sx) { display: flex; flex-flow: row-reverse nowrap; gap: 10px; margin: 0; }
+.st-top .form-actions > .sx { flex: 1 0 146px; }
+[data-add].sx { justify-self: start; margin-top: 4px; border-style: dashed; }
+.srf-eq [data-remove] { transition: transform .3s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
+.srf-eq [data-remove]:hover { color: #dc2626; transform: rotate(90deg); }
+
+/* This module's dialogs: two equal buttons across the foot, with the same sheen. */
+.srf-modal .dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#modal.srf-modal .dialog-actions .btn { position: relative; justify-content: center; min-height: 44px; overflow: hidden; border-radius: 13px; font-weight: 600;
+  transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), box-shadow .25s; }
+#modal.srf-modal .dialog-actions .btn::before { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgb(148 163 184 / 22%) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .7s ease; pointer-events: none; }
+#modal.srf-modal .dialog-actions .btn:hover:not(:disabled) { transform: translateY(-2px); }
+#modal.srf-modal .dialog-actions .btn:hover:not(:disabled)::before { transform: translateX(120%); }
+#modal.srf-modal .dialog-actions .btn.pri:not(.danger) { border-color: transparent; background: linear-gradient(135deg, #12855c, #1fa377); color: #fff; }
+
+/* ---------- Cards of the signed copy, the reply page and the history ---------- */
+.sr-card { min-width: 0; padding: 18px; border: 1px solid var(--t-line, #e7e7ea); border-radius: 16px; background: var(--t-card, #fff); box-shadow: var(--t-shadow, none); animation: rise .45s var(--ease, ease) backwards; }
+#view .sr-signed h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.sr-signed { display: grid; gap: 10px; align-content: start; }
+.sr-signed .note { margin: 0; }
+.sr-file { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 11px; border: 1px dashed var(--t-line, #e7e7ea); border-radius: 13px; background: none; color: var(--t-ink, #18181b);
+  font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1); }
+.sr-file:hover { border-style: solid; border-color: #93c5fd; transform: translateY(-2px); }
+.sr-file:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.sr-ext { display: grid; place-items: end center; flex: none; width: 32px; height: 38px; padding-bottom: 6px; border-radius: 5px 10px 5px 5px; box-shadow: inset 0 0 0 1.5px currentColor; color: #2563eb;
+  font-size: 8px; font-weight: 800; text-transform: uppercase; transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.sr-file:hover .sr-ext { transform: rotate(-6deg); }
+.sr-file-t { display: grid; flex: 1; min-width: 0; }
+.sr-file-t b, .sr-file-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-file-t b { font-size: 13px; font-weight: 600; }
+.sr-file-t small { color: var(--t-mute, #6b6b74); font-size: 11.5px; }
+.sr-acts { display: grid; gap: 10px; }
+.sr-done { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--t-mute, #6b6b74); font-size: 12.5px; }
+
+.sr-reply { display: grid; gap: 14px; max-width: 1440px; margin: 0 auto; }
+.sr-reply .crm-ph { margin-bottom: 0; }
+.sr-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; }
+.sr-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.sr-who > span:last-child { color: var(--t-mute, #6b6b74); }
+.sr-steps { display: flex; flex-wrap: wrap; gap: 8px 6px; margin: 0; padding: 0; list-style: none; }
+.sr-steps li { display: flex; align-items: center; gap: 7px; color: var(--t-mute, #6b6b74); font-size: 12.5px; }
+.sr-steps li:not(:last-child)::after { content: ''; width: 26px; height: 2px; border-radius: 2px; background: var(--t-line, #e7e7ea); }
+.sr-steps i { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--t-line, #e7e7ea); border-radius: 50%; font-size: 11px; font-style: normal; font-weight: 600; }
+.sr-steps .done { color: var(--t-ink, #18181b); }
+.sr-steps .done i { border-color: #12855c; background: #12855c; color: #fff; }
+.sr-steps .done::after { background: #12855c !important; }
+.sr-steps .on { color: var(--t-ink, #18181b); font-weight: 600; }
+.sr-steps .on i { border-color: #d97706; color: #d97706; animation: sr-pulse 2s ease-out infinite; }
+@keyframes sr-pulse { 0% { box-shadow: 0 0 0 0 rgb(217 119 6 / 40%); } 70%, 100% { box-shadow: 0 0 0 8px rgb(217 119 6 / 0%); } }
+.sr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.sr-dock { position: sticky; top: 0; display: grid; gap: 14px; }
+.sr-view .co-pdf { max-height: none; }
+.sr-view .co-image { max-height: none; }
+
+/* A page being written while the document is made ready. */
+.sx-loading { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 320px; color: var(--t-mute, #6b6b74); font-size: 13px; }
+.sx-sheet { display: grid; align-content: start; gap: 9px; width: 90px; height: 116px; padding: 16px 13px; border: 1.5px solid var(--t-line, #e7e7ea); border-radius: 8px 20px 8px 8px; }
+.sx-sheet i { display: block; height: 6px; border-radius: 3px; background: #1fa377; transform-origin: left; animation: sx-write 1.6s ease-in-out infinite; }
+.sx-sheet i:nth-child(2) { width: 80%; animation-delay: .18s; }
+.sx-sheet i:nth-child(3) { animation-delay: .36s; }
+.sx-sheet i:nth-child(4) { width: 55%; animation-delay: .54s; }
+@keyframes sx-write { 0% { transform: scaleX(0); opacity: .3; } 45%, 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+
+.sr-trail { margin: 0; padding: 0; list-style: none; }
+.sr-trail li { --a: #94a3b8; position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 0 0 16px 24px; }
+.sr-trail li:last-child { padding-bottom: 0; }
+.sr-trail li::before { content: ''; position: absolute; left: 0; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 18%, transparent); }
+.sr-trail li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 19px; bottom: 1px; width: 1px; background: var(--t-line, #e7e7ea); }
+.sr-trail p { flex-basis: 100%; margin: 0; color: var(--t-mute, #6b6b74); font-size: 12.5px; }
+.sr-trail .h-send { --a: #d97706; }
+.sr-trail .h-upload, .sr-trail .h-review { --a: #2563eb; }
+.sr-trail .h-approve { --a: #12855c; }
+.sr-trail .h-return, .sr-trail .h-cancel { --a: #dc2626; }
+
+@media (max-width: 960px) {
+  .sr-grid { grid-template-columns: minmax(0, 1fr); }
+  .sr-dock { position: static; order: -1; }
+}
+@media (max-width: 640px) {
+  #view .crm-ph .actions:has(> .sx) { grid-auto-flow: row; width: 100%; }
+  #view .st-top .form-actions:has(> .sx) { flex: 1 1 100%; }
+  .st-top .form-actions > .sx { flex: 1 1 0; }
+  .sr-steps li:not(:last-child)::after { width: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx, .sx::after, .sx-go, .sx .turn, .sr-file, .sr-ext { transition: none; }
+  .sx *, .sr-steps .on i, .sr-card, .sx-sheet i { animation: none !important; }
+}

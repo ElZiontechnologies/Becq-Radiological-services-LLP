@@ -7,7 +7,8 @@ public final class Like {
 	}
 
 	public static String containing(String text) {
-		String clean = text == null ? "" : text.strip();
+		// PostgreSQL has no null character, so one typed or pasted in is dropped rather than refused.
+		String clean = text == null ? "" : text.replace("\u0000", "").strip();
 		return "%" + clean.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 	}
 

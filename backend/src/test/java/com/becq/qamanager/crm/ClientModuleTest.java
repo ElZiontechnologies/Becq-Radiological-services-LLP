@@ -102,6 +102,30 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void namesAndAddressesRefuseSymbolsThatAreMistakes() {
+		assertThat(refused(() -> clients.create(clientForm("Testtt9427++__**/**/*", "Coimbatore", "Tamil Nadu", null), admin)).field())
+			.isEqualTo("name");
+		assertThat(refused(() -> clients.create(clientForm("KG Hospital", "cbe_)___", "Tamil Nadu", null), admin)).field())
+			.isEqualTo("city");
+		assertThat(refused(() -> clients.create(withPlace("KG Hospital", "No 4 **", "Annur"), admin)).field())
+			.isEqualTo("address");
+		assertThat(refused(() -> clients.create(withPlace("KG Hospital", "No 4, Main Rd", "An<nur>"), admin)).field())
+			.isEqualTo("district");
+	}
+
+	@Test
+	void realNamesAndAddressesAreAccepted() {
+		clients.create(withPlace("M/s. St. John's Hospital & Research (P) Ltd. - Unit 2", "No. 12/3, 2nd Street; Opp. Bus Stand\nGandhi Nagar #4: Block-B",
+				"Coimbatore (North)"), admin);
+		clients.create(withPlace("அன்னை கிளினிக்", "காந்தி நகர், 2வது தெரு", "கோயம்புத்தூர்"), admin);
+	}
+
+	private static ClientForm withPlace(String name, String address, String district) {
+		return new ClientForm(name, "HOSPITAL", null, null, address, "Coimbatore", district, "Tamil Nadu", null, null, null, null,
+				null, null, null, null, null, List.of());
+	}
+
+	@Test
 	void accreditedNeedsNumberAndDate() {
 		assertThat(refused(() -> clients.create(nabh(null, TODAY), admin)).field()).isEqualTo("nabhNo");
 		assertThat(refused(() -> clients.create(nabh("H-1", null), admin)).field()).isEqualTo("nabhValidUntil");
@@ -300,7 +324,9 @@ class ClientModuleTest extends CrmIntegrationTest {
 
 	@Test
 	void csvCannotCarryAFormula() {
-		client("=HYPERLINK(\"x\")");
+		// The form no longer accepts such a name, but a client saved before that rule can still carry one.
+		long id = client("KG Hospital");
+		jdbc.sql("UPDATE client SET name = '=HYPERLINK(\"x\")' WHERE id = :id").param("id", id).update();
 		String csv = clients.exportCsv(null, null, null, null, null, admin);
 		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}

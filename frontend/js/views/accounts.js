@@ -446,7 +446,8 @@ async function docForm(box, kind, id, q) {
         <div class="acc-sw-who" data-who></div>
         ${quote || withGst ? '' : `<div class="acc-sw-gstin">${field('noGstReason', 'Reason for no GST', input('noGstReason', existing ? existing.noGstReason || '' : '', 'maxlength="500"'), { required: true })}</div>`}
         ${quote || !withGst ? '' : `<div class="acc-sw-gstin">${field('clientGstin', 'Client GSTIN', input('clientGstin', existing ? existing.billGstin || '' : client ? client.gstin || '' : '', 'maxlength="15" autocapitalize="characters" placeholder="33AABCB1234F1Z5"'), { required: true })}</div>`}
-        ${quote ? '' : `<input type="hidden" name="requestId" value="${wantRequest ? esc(wantRequest) : ''}">`}
+        ${quote ? '' : `<input type="hidden" name="requestId" value="${wantRequest ? esc(wantRequest) : ''}">
+        <div class="acc-sw-wide" data-billable hidden>${field('billRequest', 'Completed request to bill', '<select name="billRequest" id="f-billRequest"></select>')}</div>`}
       </section>
       <section class="acc-sw-card acc-sw-dates">
         ${field(dateName, quote ? 'Quotation Date' : 'Invoice Date', input(dateName, existing ? existing[dateName] : today(), `type="date" max="${today()}"`), { required: true })}
@@ -556,11 +557,27 @@ async function docForm(box, kind, id, q) {
     $('[data-unpriced]', form).textContent = r.lines.length ? 'Enter the price for each item.' : '';
     toast(`Items filled from ${r.requestNo}`);
   };
+  // The client's completed requests that are not billed yet; choosing one fills the items from its reports.
+  const offerRequests = async () => {
+    const holder = $('[data-billable]', form);
+    if (!holder || existing) return;
+    const open = client ? await get('/api/accounts/billable' + query({ clientId: client.id })).catch(() => []) : [];
+    holder.hidden = !open.length;
+    const picker = $('[name="billRequest"]', holder);
+    picker.innerHTML = '<option value="">Not for a request</option>' +
+      open.map((r) => `<option value="${Number(r.id)}">${esc(r.requestNo)} · ${fmtDate(r.requestDate)}</option>`).join('');
+    picker.value = open.some((r) => r.id === Number(form.elements.requestId.value)) ? form.elements.requestId.value : '';
+    picker.onchange = async () => {
+      form.elements.requestId.value = picker.value;
+      if (picker.value) await fillFromRequest(Number(picker.value));
+    };
+  };
   const pickClient = async (c) => {
     client = c ? await get(`/api/clients/${c.id}`) : null;
     if (withGst && form.elements.clientGstin) form.elements.clientGstin.value = client && client.gstin ? client.gstin : '';
     // A request belongs to its client: another client means no request.
     if (requestSelect && !existing) requestSelect.value = '';
+    offerRequests();
     igst = decideIgst();
     showWho();
     recompute();
@@ -571,6 +588,7 @@ async function docForm(box, kind, id, q) {
   if (existing) setLines(existing.lines);
   else if (wantRequest && client) { setLines([]); await fillFromRequest(wantRequest); }
   else setLines([]);
+  offerRequests();
 
   rows.addEventListener('input', recompute);
   if (form.elements.gstRate) form.elements.gstRate.addEventListener('input', recompute);

@@ -42,3 +42,13 @@ export function parseDmy(text) {
   if (y < 1900 || date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
+
+/**
+ * The date in India of what the server sent, as YYYY-MM-DD. A plain date is kept; a point in time ("…Z" or "+00:00")
+ * is turned into the day it was in India, which until 05:30 is one day after its UTC date.
+ */
+export function indianDay(value) {
+  const text = String(value || '');
+  if (!/T\d\d:\d\d.*(Z|[+-]\d\d(:?\d\d)?)$/.test(text)) return text.slice(0, 10);
+  return new Date(new Date(text).getTime() + 19800000).toISOString().slice(0, 10);
+}

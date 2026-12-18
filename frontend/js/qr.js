@@ -1,14 +1,12 @@
 /* QR codes. A code holds a link, not the details, so a sticker printed once always opens the latest saved details. */
-import { MODALITIES, esc, fmtDate, get, icon, printHtml } from './core.js';
+import { MODALITIES, esc, fmtDate, icon, printHtml } from './core.js';
 import { scanUrl } from './scanurl.js';
 import { qrcode } from './vendor/qrcode.js';
 
 let base = '';
 
-/** Reads the public address once after sign-in (BECQ to confirm, D5). */
-export async function loadScanBase() {
-  try { base = (await get('/api/crm/settings')).publicBaseUrl || ''; } catch { base = ''; }
-}
+/** The public address, given once at sign-in (BECQ to confirm, D5). */
+export const setScanBase = (url) => { base = url || ''; };
 
 /** Only machines carry a QR code: it opens the machine's two latest QA reports, after sign in. */
 export const machineScan = (id) => scanUrl(base, 'equipment-register', id);

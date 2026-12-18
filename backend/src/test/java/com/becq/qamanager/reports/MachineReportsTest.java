@@ -189,54 +189,27 @@ class MachineReportsTest {
 		assertThatThrownBy(() -> service.create(admin, null, carm)).isInstanceOf(ReportExceptions.BadRequest.class);
 	}
 
+	/** PRD section 9: the queue is shared, so anyone who may test works on a report without being assigned. */
 	@Test
-	void onlyTheVisitsEngineerStartsAndSubmitsTheTest() {
-		assertThatThrownBy(() -> service.create(engineer, null, carm)).isInstanceOf(ReportExceptions.Forbidden.class);
-		assertThat(service.assignedVisits(engineer, Modality.CARM)).isEmpty();
-		assertThat(service.assignedVisits(admin, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
-			.containsExactlyInAnyOrder(carm, otherCarm);
-
-		ReportView r = service.create(admin, null, carm);
-		assertThat(service.get(engineer, r.id()).actions().edit()).isFalse();
-		assertThat(service.get(engineer, r.id()).actions().submit()).isFalse();
-		assertThatThrownBy(() -> service.submit(engineer, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
-
-		// Reassigned in the Scheduler: the test moves with the visit.
-		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
-		assertThat(service.get(engineer, r.id()).actions().submit()).isTrue();
-		assertThat(service.get(admin, r.id()).actions().submit()).isFalse();
-		assertThatThrownBy(() -> service.submit(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
-	}
-
-	/** A request split over two days in the Scheduler: each machine belongs to its own day's visit and engineer. */
-	@Test
-	void onASplitRequestEachEngineerTestsOnlyTheirOwnDaysMachines() {
-		long request = jdbc.sql("SELECT request_id FROM visit WHERE id = :id").param("id", visit).query(Long.class).single();
-		long secondDay = jdbc.sql("""
-				INSERT INTO visit (request_id, visit_date, engineer_id) VALUES (:request, CURRENT_DATE + 1, :engineer)
-				RETURNING id""").param("request", request).param("engineer", engineer.id()).query(Long.class).single();
-		jdbc.sql("""
-				UPDATE visit_machine SET visit_id = :second
-				WHERE visit_id = :first AND request_item_id IN (
-				    SELECT id FROM service_request_item WHERE request_id = :request AND equipment_id = :machine)""")
-			.param("second", secondDay).param("first", visit).param("request", request).param("machine", otherCarm).update();
-
-		assertThat(service.assignedVisits(admin, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
-			.containsExactly(carm);
+	void anyTesterStartsAndSubmitsWithoutBeingAssigned() {
 		assertThat(service.assignedVisits(engineer, Modality.CARM)).extracting(VisitLink.Assigned::equipmentId)
-			.containsExactly(otherCarm);
-		assertThatThrownBy(() -> service.create(admin, null, otherCarm)).isInstanceOf(ReportExceptions.Forbidden.class);
-		assertThat(service.create(engineer, null, otherCarm).visitId()).isEqualTo(secondDay);
+			.contains(carm, otherCarm);
+
+		ReportView r = ready(engineer, service.create(engineer, null, carm));
+		assertThat(service.get(engineer, r.id()).actions().submit()).isTrue();
+		assertThatThrownBy(() -> service.create(viewer, null, otherCarm)).isInstanceOf(ReportExceptions.Forbidden.class);
+		service.submit(engineer, r.id());
 	}
 
-	/** Reviewers return a test rather than change it: an unassigned administrator does not save it. */
+	/** Whoever started a report does not authorise it either, though someone else submitted it. */
 	@Test
-	void aReviewerNotOnTheVisitDoesNotChangeTheTest() {
-		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
-		ReportView r = service.create(engineer, null, carm);
-		assertThat(service.get(admin, r.id()).actions().edit()).isFalse();
-		assertThatThrownBy(() -> service.save(admin, r.id(), r.rowVersion(), r.details(), r.readings()))
-			.isInstanceOf(ReportExceptions.Forbidden.class);
+	void theCreatorDoesNotAuthoriseTheReport() {
+		SessionUser creator = another("TECHNICAL_MANAGER");
+		ReportView r = ready(engineer, service.create(creator, null, carm));
+		service.submit(engineer, r.id());
+
+		assertThat(service.get(creator, r.id()).actions().authorise()).isFalse();
+		assertThatThrownBy(() -> service.authorise(creator, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
 		assertThatThrownBy(() -> service.withdraw(viewer, r.id(), "Not needed")).isInstanceOf(ReportExceptions.NotFound.class);
 	}
 
@@ -386,16 +359,17 @@ class MachineReportsTest {
 
 	@Test
 	void theQrShowsOnlyThisMachinesCurrentIssuedReportsLatestFirstTwoAtMost() {
+		// One machine has one open test at a time, so each is issued before the next is started.
 		long oldest = service.create(admin, null, carm).id();
+		issue(oldest, "U1-" + tag, "2022-01-10", "ISSUED");
 		long middle = service.create(admin, null, carm).id();
+		issue(middle, "U2-" + tag, "2024-01-10", "ISSUED");
 		long latest = service.create(admin, null, carm).id();
+		issue(latest, "U3-" + tag, "2026-01-10", "ISSUED");
 		long superseded = service.create(admin, null, carm).id();
+		issue(superseded, "U4-" + tag, "2026-06-10", "SUPERSEDED");
 		long draft = service.create(admin, null, carm).id();
 		long other = service.create(admin, null, otherCarm).id();
-		issue(oldest, "U1-" + tag, "2022-01-10", "ISSUED");
-		issue(middle, "U2-" + tag, "2024-01-10", "ISSUED");
-		issue(latest, "U3-" + tag, "2026-01-10", "ISSUED");
-		issue(superseded, "U4-" + tag, "2026-06-10", "SUPERSEDED");
 		issue(other, "U5-" + tag, "2026-07-10", "ISSUED");
 
 		QaReportService.MachineReports shown = service.machineReports(viewer, carm, 2);

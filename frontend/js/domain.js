@@ -1,8 +1,7 @@
 /* How clients, machines and requests are described. Written once, so every page says the same thing. */
-import { MODALITIES, NABH, badge, dueBadge, esc, fmtDate, plural } from './core.js';
+import { NABH, badge, esc, fmtDate } from './core.js';
 
 const OPEN_STATUSES = ['NEW', 'SCHEDULED', 'IN_PROGRESS'];
-export const DUE_TONE = { OVERDUE: 'red', DUE_SOON: 'amber', VALID: 'green', NO_QA: 'grey', HIDDEN: 'grey' };
 export const HEALTH_TONE = { RED: 'red', AMBER: 'amber', GREEN: 'green', NONE: 'grey' };
 
 export const isOpen = (request) => OPEN_STATUSES.includes(request.status);
@@ -14,16 +13,6 @@ export const mailLink = (email) => email ? `<a href="mailto:${esc(email)}">${esc
 
 /* ---------- Machines ---------- */
 export const makeModel = (m) => joined([m.make, m.model], ' ');
-
-/** "8 days overdue", "due today", "47 days left". */
-export const dueIn = (m) => m.daysLeft < 0 ? `${plural(-m.daysLeft, 'day')} overdue` : m.daysLeft === 0 ? 'due today' : `${plural(m.daysLeft, 'day')} left`;
-
-/** A short list of machines with their due badges. */
-export function dueList(machines, max, more) {
-  if (!machines.length) return '';
-  return `<ul class="hv-due">${machines.slice(0, max).map((m) => `<li><span>${esc(MODALITIES[m.modality])} <em>${esc(m.serialNo)}</em></span>${dueBadge(m)}</li>`).join('')}</ul>` +
-    (machines.length > max ? `<p class="hv-foot">and ${machines.length - max} ${more}</p>` : '');
-}
 
 /* ---------- Clients ---------- */
 export const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';

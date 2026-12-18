@@ -83,7 +83,7 @@ public class SrfInbox {
 		this.password = password;
 	}
 
-	@Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
+	@Scheduled(initialDelay = 20, fixedDelay = 20, timeUnit = TimeUnit.SECONDS)
 	void checkRegularly() {
 		try {
 			check(new LinkedHashSet<>());

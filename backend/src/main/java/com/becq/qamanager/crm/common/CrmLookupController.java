@@ -25,11 +25,6 @@ public class CrmLookupController {
 		return lookups.search(q);
 	}
 
-	@GetMapping("/crm/summary")
-	public Map<String, Object> summary() {
-		return lookups.summary();
-	}
-
 	@GetMapping("/crm/settings")
 	public Map<String, Object> settings() {
 		return lookups.settings();

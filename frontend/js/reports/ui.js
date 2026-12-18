@@ -1,5 +1,6 @@
 // Small UI helpers shared by every page.
 
+import { indianDay } from '../dmy.js';
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
@@ -9,7 +10,7 @@ export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => 
 /** 2026-11-04 → 04 Nov 2026 */
 export function fmtDate(iso) {
   if (!iso) return '—';
-  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+  const d = new Date(indianDay(iso) + 'T00:00:00');
   return isNaN(d) ? '—' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 

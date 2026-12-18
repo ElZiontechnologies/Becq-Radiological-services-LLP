@@ -270,6 +270,24 @@ class ReportRepository {
 			.update();
 	}
 
+	/**
+	 * The test already started for a machine on a visit and not yet issued or withdrawn. Holds the machine until the
+	 * caller's transaction ends, so two people starting it at once get the same report.
+	 */
+	Optional<Long> openTest(long visitId, long equipmentId) {
+		jdbc.sql("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('qa-test:' || :equipmentId))) AS locked")
+			.param("equipmentId", equipmentId).query(Integer.class).single();
+		return jdbc.sql("""
+				SELECT id FROM qa_report
+				WHERE visit_id = :visitId AND equipment_id = :equipmentId AND amend_of IS NULL
+				  AND status IN ('DRAFT', 'SUBMITTED', 'RETURNED')
+				ORDER BY id DESC LIMIT 1""")
+			.param("visitId", visitId)
+			.param("equipmentId", equipmentId)
+			.query(Long.class)
+			.optional();
+	}
+
 	/** The machine's current issued report (latest test) when it failed: a new test of the machine is its retest. */
 	Optional<Long> failedIssue(long equipmentId) {
 		return jdbc.sql("""

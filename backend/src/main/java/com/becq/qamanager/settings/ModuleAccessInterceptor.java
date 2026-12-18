@@ -58,7 +58,6 @@ class ModuleAccessInterceptor implements HandlerInterceptor {
 			// Reminders are sent from the ULR register and from the Scheduler's renewal list.
 			new Rule("/api/reminders", false, EnumSet.of(ULR, SCHEDULER)),
 			new Rule("/api/files", false, EnumSet.of(COMPLIANCE)),
-			new Rule("/api/qa-reports", false, EnumSet.of(COMPLIANCE)),
 			new Rule("/api/vault", false, EnumSet.of(CREDENTIAL_MANAGER)),
 			// The ULR page plans visits from its rows.
 			new Rule("/api/scheduler", false, EnumSet.of(SCHEDULER, ULR)),

@@ -44,8 +44,7 @@
 }
 
 /* ---------- Cards: one white sheet for every panel ---------- */
-#view.theme :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty, .dash .dash-kpi:not(:first-child), .dash .dash-panel,
-  .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section, .hosp-card) {
+#view.theme :is(.tbl-wrap, .filters, .strip .stat, .facts, .qr-box, .hl, .empty, .dash .dash-kpi:not(:first-child), .dash .dash-panel, .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section, .hosp-card) {
   background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow);
 }
 #view.theme :is(.tbl-wrap, .strip .stat, .facts, .qr-box, .hl, .empty, .sch-bk-list, .acc-sw-list, .acc-empty, .vault-card, .board section) { border-radius: 14px; }
@@ -101,22 +100,7 @@
 #view.theme .dash .nsel-val { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #view.theme .dash .nsel-chev { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #edf8f3; color: #12855c; transition: transform .2s; }
 #view.theme .dash .nsel.open .nsel-chev { transform: rotate(180deg); }
-#view.theme .dash .nsel-list {
-  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0; max-height: 280px; overflow: auto;
-  margin: 0; padding: 5px; list-style: none; background: var(--t-card); border: 1px solid #e4e4e7; border-radius: 12px;
-  box-shadow: 0 14px 34px rgb(24 24 27 / 12%), 0 2px 6px rgb(24 24 27 / 6%); outline: none;
-  transform-origin: top; animation: nsel-in .16s ease-out;
-}
-#view.theme .dash .nsel-list li {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px;
-  color: var(--t-ink); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer;
-}
-#view.theme .dash .nsel-list li svg { color: #12855c; opacity: 0; }
-#view.theme .dash .nsel-list li.on { background: #f4f4f5; }
-#view.theme .dash .nsel-list li[aria-selected="true"] { background: #edf8f3; color: #12855c; font-weight: 600; }
-#view.theme .dash .nsel-list li[aria-selected="true"] svg { opacity: 1; }
-@keyframes nsel-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { #view.theme .dash .nsel-list { animation: none; } #view.theme .dash .nsel-chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #view.theme .dash .nsel-chev { transition: none; } }
 
 /* ---------- Search and filters ---------- */
 #view.theme .filters { padding: 8px; border-radius: 14px; }

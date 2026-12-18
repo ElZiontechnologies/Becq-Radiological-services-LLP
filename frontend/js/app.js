@@ -1,6 +1,6 @@
-import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser, loadFolders } from './core.js';
+import { $, addPages, api, closeModal, comingSoon, esc, get, labelTables, onSessionEnded, pageHead, setUser, setPermissions } from './core.js';
 import { closePalette, openPalette } from './palette.js';
-import { loadScanBase } from './qr.js';
+import { setScanBase } from './qr.js';
 import { flyMarkHome, startLoginScene } from './login-scene.js';
 import { clientsPage } from './views/clients.js';
 import { equipmentPage } from './views/equipment.js';
@@ -17,13 +17,14 @@ import { selectPop } from './select-pop.js';
 import { mobileLayer } from './mobile.js';
 import { comboLists } from './combo.js';
 import { alignTables } from './table-align.js';
+import { fitTables } from './table-fit.js';
 import { scrubber } from './scrubber.js';
 import { motion } from './motion.js';
 import '../css/nav.css';
 import { themeButton, toggleTheme } from './theme-mode.js';
 import { spotlightFilters } from './spotlight.js';
 import { renderCompliance } from './compliance/index.js';
-import { mayUseVault, passwordsPage } from './vault/index.js';
+import { passwordsPage } from './vault/index.js';
 import { settingsPage } from './settings/index.js';
 import { staffPage } from './staff/index.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
@@ -80,9 +81,19 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   let myModules = new Set();
   /** Work assigned to the signed-in user and not started yet. */
   let newWork = 0;
-  const refreshNewWork = () => get('/api/staff/my-work/count').then((r) => {
-    if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
-  }).catch(() => {});
+  let countedAt = 0;
+  let wasOnStaff = false;
+  // The sidebar's number is asked for at most once a minute, not on every page; on the way into and out of
+  // Staff Management, where work is started and finished, it is asked for again.
+  const refreshNewWork = () => {
+    const onStaff = route().key === 'staff-management';
+    if (!onStaff && !wasOnStaff && Date.now() - countedAt < 60_000) return;
+    wasOnStaff = onStaff;
+    countedAt = Date.now();
+    get('/api/staff/my-work/count').then((r) => {
+      if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
+    }).catch(() => {});
+  };
   const ALWAYS_OPEN = new Set(['dashboard', 'staff-management']);
   // Pages reached from a module rather than the sidebar.
   const PAGE_MODULES = { report: ['qa', 'reports'], 'qa-reports': ['reports'] };
@@ -137,6 +148,9 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     const scan = isScan(to.key, to.params);
     document.documentElement.classList.toggle('scan-only', scan);
     renderNav();
+    // On a short window the sidebar scrolls under the user's card: bring the current page's row into view.
+    const onRow = $('#nav a.on');
+    if (onRow && $('#nav').scrollHeight > $('#nav').clientHeight) onRow.scrollIntoView({ block: 'nearest' });
     document.title = (scan ? 'QA reports' : l) + ' · BECQ QA Manager';
     const v = $('#view');
     v.scrollTop = 0;
@@ -201,11 +215,13 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   selectPop();
   comboLists();
   alignTables();
+  fitTables();
   spotlightFilters($('#view'));
   mobileLayer();
 
   /* ---------- Auth ---------- */
-  const setMe = (u) => { ME = u; setUser(u); };
+  // Someone else signing in starts with their own number of new work, not the last person's.
+  const setMe = (u) => { ME = u; countedAt = 0; newWork = 0; setUser(u); };
   onSessionEnded(() => {
     if (!ME) return;
     setMe(null);
@@ -213,8 +229,10 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
   });
   /** What the pages need to know once someone is signed in. */
   async function loadForUser() {
-    const [vault, , mine] = await Promise.all([mayUseVault(), loadScanBase(), get('/api/settings/me').catch(() => ({ permissions: {} })), loadFolders()]);
-    vaultAllowed = vault;
+    const mine = await get('/api/settings/me').catch(() => ({ permissions: {} }));
+    vaultAllowed = Boolean(mine.vaultAllowed);
+    setScanBase(mine.publicBaseUrl);
+    setPermissions(mine.permissions);
     // A module shows when the role may view it.
     myModules = new Set(Object.entries(mine.permissions || {}).filter(([, actions]) => actions.includes('VIEW')).map(([key]) => key));
   }

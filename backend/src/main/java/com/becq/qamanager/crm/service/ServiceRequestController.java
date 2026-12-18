@@ -22,9 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/requests")
 public class ServiceRequestController {
 
-	record Bulk(List<Long> equipmentIds, String notes) {
-	}
-
 	record Note(String body) {
 	}
 
@@ -55,6 +52,14 @@ public class ServiceRequestController {
 		return requests.list(status, clientId, from, to, q, page, board);
 	}
 
+	/** The Dashboard's three tabs of open requests in one call, each as {@link #list} would answer it. */
+	@GetMapping("/queue")
+	public Map<String, Object> queue() {
+		return Map.of("NEW", requests.list("NEW", null, null, null, null, null, false),
+				"SCHEDULED", requests.list("SCHEDULED", null, null, null, null, null, false),
+				"IN_PROGRESS", requests.list("IN_PROGRESS", null, null, null, null, null, false));
+	}
+
 	/** The ULR register: one row per machine on a request. */
 	@GetMapping("/items")
 	public Map<String, Object> items(@RequestParam(required = false) String status,
@@ -68,18 +73,6 @@ public class ServiceRequestController {
 	@GetMapping("/{id}")
 	public Map<String, Object> get(@PathVariable long id) {
 		return requests.get(id);
-	}
-
-	/** Pending work is made only when a signed SRF is approved (PRD M04), so a request can't be raised here. */
-	@PostMapping
-	public Map<String, Object> create(@RequestBody(required = false) ServiceRequestForm form,
-			@AuthenticationPrincipal SessionUser user) {
-		throw ServiceRequestService.onlyFromApprovedSrf();
-	}
-
-	@PostMapping("/bulk")
-	public Map<String, Object> bulk(@RequestBody(required = false) Bulk body, @AuthenticationPrincipal SessionUser user) {
-		throw ServiceRequestService.onlyFromApprovedSrf();
 	}
 
 	@PostMapping("/{id}/cancel")

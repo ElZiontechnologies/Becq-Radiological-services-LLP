@@ -20,7 +20,7 @@ export function servicePage(box, { params, query: q }) {
   return listPage(box, q);
 }
 
-/** "open for 5 d": amber after 3 days, red when stuck. Closed requests show nothing. */
+/** "open for 5 d": amber after 3 days, red when delayed. Closed requests show nothing. */
 const age = (r) => isOpen(r) ? badge(`open for ${r.daysOpen} d`, r.stuck ? 'red' : r.daysOpen > 3 ? 'amber' : 'grey') : '';
 const stuck = (r) => r.stuck ? stuckBadge() : '';
 
@@ -88,7 +88,7 @@ function listPage(box, q) {
 /* ---------- Import ---------- */
 
 /** A ULR row can register its client and machine as well, so it takes all three rights (in practice an admin). */
-const canImportUlr = () => can.editRequests() && can.editClients() && can.editEquipment();
+const canImportUlr = () => can.editRequests('CREATE') && can.editClients('CREATE') && can.editEquipment('CREATE');
 
 const ULR_SAMPLE = 'SRF NO\tREQUEST DATE\tINSTITUTE NAME\tADRESS\tDISTRICT\tSTATE\tPIN CODE\tULR NO\tEQUIPMENT DETAILS\tMODEL\tSERIAL NUMBER\tQA TEST DONE DATE\tRECALIBRATION DATE\n' +
   'SRF-SAMPLE-01\t01/10/2025\tSample ULR Hospital\t5, Main Road\tSalem\tTamil Nadu\t636007\tTC0000-25-SAMPLE1\tMobile X-ray\tSample Model\tSN-SAMPLE-01\t05/10/2025\t04/10/2027\n' +
