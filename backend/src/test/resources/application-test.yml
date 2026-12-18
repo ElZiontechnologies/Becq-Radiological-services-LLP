@@ -12,6 +12,8 @@ spring:
       minimum-idle: 1
   flyway:
     clean-disabled: false
+    # The app has no built-in client folders; the tests add theirs (db/testdata).
+    locations: classpath:db/migration,classpath:db/testdata
 
 server:
   servlet:

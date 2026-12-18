@@ -66,8 +66,7 @@ let folderPageNo = 1;
 
 async function folderPage(box, header) {
   const folders = await loadFolders({ fresh: true });
-  // "Other" is offered only while it still holds clients; new groups get their own names.
-  const shown = folders.filter((f) => f.code !== 'OTHER' || f.clients);
+  const shown = folders;
   const tiles = shown.length + (can.editClients('CREATE') ? 1 : 0);
   const pages = Math.max(1, Math.ceil(tiles / FOLDERS_PER_PAGE));
   folderPageNo = Math.min(pages, Math.max(1, folderPageNo));
@@ -313,7 +312,7 @@ function profile(c, hasPrimary) {
 
 function formPage(box, client, folder) {
   if (!allowed(box, can.editClients(client ? 'UPDATE' : 'CREATE'), 'change clients')) return;
-  const c = client || { type: folder || 'HOSPITAL', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const c = client || { type: folder || Object.keys(CLIENT_TYPES)[0] || '', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
   const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`

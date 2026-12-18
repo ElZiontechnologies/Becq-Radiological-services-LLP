@@ -118,7 +118,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     const cur = route().key;
     // Labels sit in .lbl so the collapsed rail (css/nav.css) can fade them while the icons stay put.
     $('#nav').innerHTML =
-      '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div class="lbl">BECQ QA Manager<small>Becq Radiological Service</small></div>' +
+      '<div class="logo"><img class="mark" src="/images/logo-mark.png" alt=""><div class="lbl">BECQ Radiological Service Provider LLP</div>' +
       `<button type="button" class="nav-pin" aria-pressed="${navPinned}" title="${navPinned ? 'Let the sidebar fold away' : 'Keep the sidebar open'}" aria-label="Keep the sidebar open">` +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>' +
       // Modules this user may not open are left out, and so is a heading with nothing under it.
