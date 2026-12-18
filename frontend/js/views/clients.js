@@ -319,16 +319,16 @@ function formPage(box, client, folder) {
   box.innerHTML = studioForm(`
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
-      ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off"'), { two: true, required: true })}
+      ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off" data-chars="name"'), { two: true, required: true })}
       ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
       <div class="similar wide" data-similar></div>
       ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
       ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
-      ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500"'), { two: true })}
+      ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500" data-chars="address"'), { two: true })}
       ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
-      ${field('city', 'City', input('city', c.city, 'maxlength="80"'), { required: true })}
-      ${field('district', 'District', input('district', c.district, 'maxlength="80"'))}
+      ${field('city', 'City', input('city', c.city, 'maxlength="80" data-chars="name"'), { required: true })}
+      ${field('district', 'District', input('district', c.district, 'maxlength="80" data-chars="name"'))}
       ${field('state', 'State', select('state', stateOptions), { required: true })}
     </fieldset>
     <fieldset><legend>Regulatory</legend>
@@ -349,7 +349,7 @@ function formPage(box, client, folder) {
     const row = document.createElement('div');
     row.className = 'contact-row';
     if (k.id) row.dataset.id = k.id;
-    row.innerHTML = `<input data-k="name" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
+    row.innerHTML = `<input data-k="name" data-rule="person" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
       <input data-k="designation" placeholder="Designation" aria-label="Designation" maxlength="80" value="${esc(k.designation)}">
       <input data-k="phone" placeholder="Phone" aria-label="Contact phone" maxlength="20" inputmode="tel" value="${esc(k.phone)}">
       <input data-k="email" placeholder="Email" aria-label="Contact email" type="email" maxlength="150" value="${esc(k.email)}">

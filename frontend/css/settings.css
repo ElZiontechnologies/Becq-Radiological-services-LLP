@@ -90,3 +90,16 @@
 .set-page .set-users .set-num { width: 48px; color: var(--mut); }
 .set-page .set-when { color: var(--mut); }
 .set-page .set-audit .badge { white-space: nowrap; }
+/* The Action column reads as a line of text (short "Signed in" and long "Assigned … to …" alike), so it always starts
+   at the left, whatever the alignment rule picks for the page of entries on show. */
+#view .set-page .set-audit :is(th, td):last-child { text-align: left !important; }
+/* A log reads left to right in one glance: When and User take only the room they need and Action follows right after,
+   instead of three equal thirds of the page with wide gaps between them; the rows are slimmer too. */
+@media (min-width: 641px) {
+  #view .set-page .set-audit table { table-layout: auto; }
+  #view .set-page .set-audit :is(th, td):nth-last-child(3) { width: 190px; }
+  #view .set-page .set-audit :is(th, td):nth-last-child(2) { width: 280px; }
+  #view .set-page .set-audit :is(th, td):last-child { width: auto; }
+  #view .set-page .set-audit tbody td { padding-block: 8px; }
+  #view .set-page .set-audit .set-avatar { width: 28px; height: 28px; font-size: 11px; }
+}

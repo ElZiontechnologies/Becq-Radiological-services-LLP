@@ -7,6 +7,8 @@ import { go } from './shared.js';
 /** The studio form on screen: its address, and whether something was typed since it opened or was saved. */
 let guard = null;
 const unsaved = () => guard && guard.dirty && guard.form.isConnected;
+/** True while a full-page form holds typing not saved yet (the phone's edge menu then waits for the finger to lift). */
+export const hasUnsaved = () => Boolean(unsaved());
 
 // Registered before app.js renders on hashchange, so a "stay" can stop the new page from being drawn.
 window.addEventListener('hashchange', (e) => {

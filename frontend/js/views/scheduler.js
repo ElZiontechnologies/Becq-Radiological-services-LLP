@@ -605,19 +605,55 @@ async function renewalsPage(box, q) {
   const remind = (m) => `<button type="button" class="btn sm" data-remind>Remind</button><span class="sch-remind" hidden>${sendButtons({
     ...m, equipmentId: m.id, id: null
   }, { wa: WA_ICON, mail: MAIL_ICON })}</span><small data-last-reminded="${m.id}"></small>`;
-  box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" href="#scheduler/renewals?days=${d}">${d} days</a>`).join('')}</div>`) +
+  // One list of every machine due, the most urgent first (never tested, then overdue, then soonest due); the city is a
+  // filter above it, with a search, and the list runs in pages like the others.
+  const all = r.cities.flatMap((c) => c.machines.map((m) => ({ ...m, city: c.city })))
+    .sort((a, b) => (a.daysLeft ?? -Infinity) - (b.daysLeft ?? -Infinity) || a.city.localeCompare(b.city) || a.clientName.localeCompare(b.clientName));
+  const counts = all.reduce((n, m) => ({ ...n, [m.city]: (n[m.city] || 0) + 1 }), {});
+  const cityList = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  let city = cityList.includes(q.get('city')) ? q.get('city') : '';
+  const daysHref = (d) => `#scheduler/renewals?days=${d}${city ? '&city=' + encodeURIComponent(city) : ''}`;
+  box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" data-days="${d}" href="${esc(daysHref(d))}">${d} days</a>`).join('')}</div>`) +
     tabs('renewals', true) +
     (shown < r.total ? `<div class="note amber">Showing the first ${shown} of ${r.total} machines</div>` : '') +
-    (r.cities.map((c) => `<h3>${esc(c.city)} <span class="sub">${plural(c.machines.length, 'machine')}</span></h3>${table(['Client Name', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], c.machines.map((m) => `<tr>
-      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
+    (all.length ? `<div class="filters">${searchBox('Search client, serial or ULR no.')}<select data-city aria-label="City">${options(Object.fromEntries(cityList.map((c) => [c, `${c} (${counts[c]})`])), city, `All cities (${all.length})`)}</select></div><div data-list></div>`
+      : empty(`No machine is due in the next ${days} days`));
+  if (!all.length) return addTemplatesButton(box);
+  const list = $('[data-list]', box);
+  let page = 1;
+  const draw = () => {
+    const words = $('[data-search]', box).value.trim().toLowerCase();
+    const rows = all.filter((m) => (!city || m.city === city) &&
+      (!words || [m.clientName, m.serialNo, m.ulrNo, m.city, m.make, m.model].some((v) => String(v || '').toLowerCase().includes(words))));
+    if (!rows.length) { list.innerHTML = empty('No machine matches'); return; }
+    const pages = Math.ceil(rows.length / PAGE_SIZE);
+    page = Math.min(Math.max(1, page), pages);
+    list.innerHTML = `<div class="sub sch-ren-count">${plural(rows.length, 'machine')}${city ? ' in ' + esc(city) : ''}</div>` +
+      table(['Client Name', 'City', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((m) => `<tr>
+      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${esc(m.city)}</td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
       <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(m.ulrNo || '–')}</td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
-      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`))}`).join('') || empty(`No machine is due in the next ${days} days`));
-  box.querySelectorAll('[data-remind]').forEach((b) => b.addEventListener('click', () => {
-    b.hidden = true;
-    b.nextElementSibling.hidden = false;
-  }));
+      <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`)) +
+      pager({ total: rows.length, pageSize: PAGE_SIZE, page });
+    list.querySelectorAll('[data-remind]').forEach((b) => b.addEventListener('click', () => {
+      b.hidden = true;
+      b.nextElementSibling.hidden = false;
+    }));
+    onClick(list, '[data-go]', (button) => { page = Number(button.dataset.go); draw(); list.scrollIntoView({ block: 'nearest' }); });
+    showLastReminded(list);
+  };
+  $('[data-city]', box).addEventListener('change', (e) => {
+    city = e.target.value;
+    page = 1;
+    $$('[data-days]', box).forEach((a) => a.setAttribute('href', daysHref(Number(a.dataset.days))));
+    draw();
+  });
+  $('[data-search]', box).addEventListener('input', debounce(() => { page = 1; draw(); }, 200));
   wireSendButtons(box, 'RENEWAL');
-  showLastReminded(box);
+  draw();
+  addTemplatesButton(box);
+}
+
+function addTemplatesButton(box) {
   const templates = document.createElement('button');
   templates.type = 'button';
   templates.className = 'btn';
