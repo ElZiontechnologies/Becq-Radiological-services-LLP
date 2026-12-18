@@ -3,6 +3,7 @@ package com.becq.qamanager.crm.service;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -234,6 +235,7 @@ public class ServiceImportService {
 		LocalDate reportDate = past(reportDate(f.get("reportDate")), "QA report date");
 		LocalDate recalibration = ImportMapper.date(f.get("recalibration"), "Recalibration date");
 		LocalDate requestDate = past(ImportMapper.date(f.get("requestDate"), "Request date"), "Request date");
+		boolean undated = requestDate == null && testDate == null && reportDate == null;
 		if (requestDate == null) {
 			requestDate = Objects.requireNonNullElse(testDate, Objects.requireNonNullElse(reportDate, dates.today()));
 		}
@@ -249,7 +251,8 @@ public class ServiceImportService {
 			.query(Long.class)
 			.single() > 0;
 		if (onRequest) {
-			throw new IllegalArgumentException("Machine " + f.get("serial") + " is already on " + request.number());
+			throw new IllegalArgumentException("Machine " + f.get("serial") + " is already on " + request.number()
+					+ " of this request date. A later year's ULR needs its own request date");
 		}
 		if (ulr == null) {
 			refuseOpenElsewhere(machine.id(), f.get("serial"));
@@ -259,6 +262,10 @@ public class ServiceImportService {
 				.update();
 		}
 		else {
+			if (undated) {
+				// The newest date is the machine's current ULR, so an old one must not pass for today's unnoticed.
+				note(result, "No date in this row: the ULR is taken as issued today");
+			}
 			LocalDate issued = reportDate != null ? reportDate : testDate != null ? testDate : requestDate;
 			LocalDate due = recalibration != null ? recalibration
 					: "PASS".equals(qaResult) ? DueCalculator.nextDue(testDate, equipment.qaFrequencyMonths()) : null;
@@ -277,9 +284,18 @@ public class ServiceImportService {
 			if (testDate != null && !machine.decommissioned()) {
 				equipment.applyQaResult(machine.id(), testDate, qaResult, user);
 				if (recalibration != null && "PASS".equals(qaResult)) {
-					// The sheet's own recalibration date, when this test is the machine's newest.
-					jdbc.sql("UPDATE equipment SET next_due_date = :due WHERE id = :id AND last_qa_date = :test")
-						.param("due", recalibration)
+					// The sheet's own recalibration date, when this test is the machine's newest. A machine is due whole
+					// months after its test, so the date is kept as that many months, never later than the sheet's.
+					int months = months(testDate, recalibration);
+					LocalDate kept = DueCalculator.nextDue(testDate, months);
+					if (kept.isBefore(recalibration.minusDays(1))) {
+						note(result, "Due " + kept.format(DAY) + " (" + months + " months after the test), not " + recalibration.format(DAY));
+					}
+					jdbc.sql("""
+							UPDATE equipment SET next_due_date = :due, qa_frequency_months = :months
+							WHERE id = :id AND last_qa_date = :test""")
+						.param("due", kept)
+						.param("months", months)
 						.param("id", machine.id())
 						.param("test", testDate)
 						.update();
@@ -290,6 +306,27 @@ public class ServiceImportService {
 		settle(request, user);
 		audit.record(user, "IMPORT", CrmAudit.REQUEST, request.id(),
 				Map.of("serialNo", f.get("serial"), "ulrNo", Objects.requireNonNullElse(ulr, "")));
+	}
+
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+	private static void note(Map<String, Object> result, String text) {
+		List<Object> notes = new ArrayList<>(result.get("notes") instanceof List<?> more ? more : List.of());
+		notes.add(text);
+		result.put("notes", notes);
+	}
+
+	/** The most whole months after the test that are due no later than the recalibration date. */
+	private static int months(LocalDate testDate, LocalDate recalibration) {
+		int months = 0;
+		while (months < 60 && !DueCalculator.nextDue(testDate, months + 1).isAfter(recalibration)) {
+			months++;
+		}
+		if (months == 0 || recalibration.isAfter(testDate.plusMonths(61))) {
+			throw new IllegalArgumentException("Recalibration date " + recalibration.format(DAY)
+					+ " should be 1 to 60 months after the QA test done date");
+		}
+		return months;
 	}
 
 	/** "Done", "Yes", "Issued" in a report column are not dates: the report date then comes from the test date. */
