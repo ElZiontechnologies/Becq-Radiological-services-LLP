@@ -95,7 +95,7 @@ test('the eLORA client sheet: every heading in its place, login columns left out
 test('the ULR sheet: the institute and its address are taken, the QA columns are not', () => {
   assert.deepEqual(mapped(['SRF NO', 'REQUEST DATE', 'INSTITUTE NAME', 'ADRESS', 'DISTRICT', 'STATE', 'PIN CODE', 'ULR NO',
     'QA REPORT DONE', 'EQUIPMENT DETAILS', 'MODEL', 'SERIAL NUMBER', 'QA TEST DONE DATE', 'RECALIBRATION DATE', 'DAY LEFT', 'REMINDER']), {
-    'SRF NO': '', 'REQUEST DATE': '', 'INSTITUTE NAME': 'name', ADRESS: 'address', DISTRICT: 'district', STATE: 'state',
+    'SRF NO': 'srf', 'REQUEST DATE': '', 'INSTITUTE NAME': 'name', ADRESS: 'address', DISTRICT: 'district', STATE: 'state',
     'PIN CODE': 'pin', 'ULR NO': '', 'QA REPORT DONE': '', 'EQUIPMENT DETAILS': '', MODEL: '', 'SERIAL NUMBER': '',
     'QA TEST DONE DATE': '', 'RECALIBRATION DATE': '', 'DAY LEFT': '', REMINDER: ''
   });

@@ -355,7 +355,7 @@ public class ServiceImportService {
 		if (sheetSrf != null) {
 			Checks.text(sheetSrf, 30, "srf", "SRF number");
 		}
-		String number = srf.forImport(clientId, sheetSrf, date);
+		String number = srf.forImport(clientId, srf.inOurFormat(sheetSrf, date), date);
 		result.put("srf", number);
 		Request existing = jdbc.sql("""
 				SELECT id, request_no, client_id, status FROM service_request

@@ -3,13 +3,12 @@ package com.becq.qamanager.crm.client;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,6 +16,8 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
+import com.becq.qamanager.crm.common.QaDates;
+import com.becq.qamanager.crm.service.ClientSrf;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -33,6 +34,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * dry run also tries updating that client, so the page can offer "Update" only where it would work. A row sent with
  * {@code _mode = update} fills the client's details from the file and keeps whatever the file leaves blank. It keeps the
  * client's folder too, unless the row also carries {@code _move = 1}.
+ * <p>
+ * A row repeating an earlier row of the file is left out, unless it is sent with {@code _mode = again}: then it is added
+ * as a client of its own.
+ * <p>
+ * SRF: a number in the file becomes the client's SRF in our own format ("001" is BRS/26/RN/0001), unless it has one.
  * <p>
  * Folders: an import opened inside a folder puts its new clients there; a row's Type cell decides only when the user
  * says so, or when the import was opened from All clients. A Type is matched to the folders by name (the office's own
@@ -54,7 +60,7 @@ public class ClientImportService {
 			Map.entry("elora", "elora"), Map.entry("eloraid", "elora"), Map.entry("elorainstituteid", "elora"),
 			Map.entry("inselorano", "elora"), Map.entry("inseloraid", "elora"), Map.entry("licensee", "rso"),
 			Map.entry("rso", "rso"), Map.entry("rsoname", "rso"), Map.entry("rsoapprovalno", "rsoNo"), Map.entry("rsono", "rsoNo"),
-			Map.entry("contact", "contact"), Map.entry("contactperson", "contact"), Map.entry("designation", "designation"),
+			Map.entry("srf", "srf"), Map.entry("srfno", "srf"), Map.entry("srfnumber", "srf"), Map.entry("contact", "contact"), Map.entry("contactperson", "contact"), Map.entry("designation", "designation"),
 			Map.entry("contactphone", "contactPhone"), Map.entry("contactmobile", "contactPhone"),
 			Map.entry("conpermobileno", "contactPhone"), Map.entry("contactemail", "contactEmail"),
 			Map.entry("contactmail", "contactEmail"), Map.entry("conpermailid", "contactEmail"));
@@ -71,12 +77,17 @@ public class ClientImportService {
 
 	private final ClientService clients;
 	private final ClientPlaces places;
+	private final ClientSrf srf;
+	private final QaDates dates;
 	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
 
-	public ClientImportService(ClientService clients, ClientPlaces places, JdbcClient jdbc, PlatformTransactionManager transactions) {
+	public ClientImportService(ClientService clients, ClientPlaces places, ClientSrf srf, QaDates dates, JdbcClient jdbc,
+			PlatformTransactionManager transactions) {
 		this.clients = clients;
 		this.places = places;
+		this.srf = srf;
+		this.dates = dates;
 		this.jdbc = jdbc;
 		this.perRow = new TransactionTemplate(transactions);
 	}
@@ -161,7 +172,7 @@ public class ClientImportService {
 			throw ApiException.invalid("folder", "This folder no longer exists. Open the Client Dashboard again");
 		}
 		Target target = new Target(folders, into, into == null || sheetType, places.open());
-		Set<String> seen = new HashSet<>();
+		Map<String, Integer> seen = new HashMap<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
 		int created = 0;
@@ -172,7 +183,8 @@ public class ClientImportService {
 			result.put("row", i + 1);
 			boolean update = "update".equals(rows.get(i).get(MODE));
 			boolean move = update && "1".equals(rows.get(i).get(MOVE));
-			String error = importRow(fields(rows.get(i)), target, update, move, seen, dryRun, user, result);
+			boolean again = "again".equals(rows.get(i).get(MODE));
+			String error = importRow(fields(rows.get(i)), target, update, move, again, seen, dryRun, user, result);
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -293,9 +305,70 @@ public class ClientImportService {
 		return value;
 	}
 
+	/** The earlier row this one repeats, or null. Without a city the name alone tells the client, so it repeats any row with that name. */
+	private static Integer repeated(Map<String, Integer> seen, String name, String city) {
+		Integer row = seen.get(name + "|" + city);
+		if (row == null) {
+			row = seen.get(name + "|");
+		}
+		return row == null && city.isEmpty() ? seen.get(name) : row;
+	}
+
+	private static void remember(Map<String, Integer> seen, String name, String city, Map<String, Object> result) {
+		seen.putIfAbsent(name, (Integer) result.get("row"));
+		seen.putIfAbsent(name + "|" + city, (Integer) result.get("row"));
+	}
+
+	/** Gives the client the file's SRF number, in our format. One it already has stays. */
+	private void giveSrf(long clientId, Map<String, String> f, boolean again, Map<String, Integer> seen, Map<String, Object> result) {
+		String wanted = srf.inOurFormat(Checks.text(f.get("srf"), 30, "srf", "SRF number"), dates.today());
+		if (wanted == null) {
+			return;
+		}
+		String key = "srf|" + wanted.toUpperCase(Locale.ROOT);
+		boolean taken = seen.containsKey(key);
+		if (again && (taken || srf.heldByOther(clientId, wanted))) {
+			return; // a double entry repeats the SRF too; this client gets its own with its first request
+		}
+		String given = srf.forImport(clientId, wanted, dates.today());
+		result.put("srf", given);
+		if (!given.equalsIgnoreCase(wanted)) {
+			return;
+		}
+		if (taken) {
+			throw new IllegalArgumentException("SRF " + wanted + " is on another client in the file");
+		}
+		// The same number, where an earlier import kept it as a column of the office's own.
+		jdbc.sql("""
+				DELETE FROM client_extra
+				WHERE client_id = :id AND regexp_replace(lower(label), '[^a-z]', '', 'g') IN ('srf', 'srfno', 'srfnumber')""")
+			.param("id", clientId)
+			.update();
+		if (!again) {
+			seen.put(key, (Integer) result.get("row"));
+		}
+	}
+
+	/** Saves the row as a new client; a dry run rolls it back. */
+	private void add(Map<String, String> f, String folder, Target target, boolean again, Map<String, Integer> seen, boolean dryRun,
+			SessionUser user, Map<String, Object> result) {
+		result.put("folder", target.folders().name(folder));
+		ClientForm form = target.places().fill(form(f, folder));
+		place(form, result);
+		perRow.executeWithoutResult(status -> {
+			Map<String, Object> saved = clients.create(form, again, user);
+			giveSrf((long) saved.get("id"), f, again, seen, result);
+			result.put("clientCode", saved.get("clientCode"));
+			if (dryRun) {
+				status.setRollbackOnly();
+				result.remove("clientCode");
+			}
+		});
+	}
+
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> f, Target target, boolean update, boolean move, Set<String> seen,
-			boolean dryRun, SessionUser user, Map<String, Object> result) {
+	private String importRow(Map<String, String> f, Target target, boolean update, boolean move, boolean again,
+			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
 		try {
 			result.put("name", f.get("name"));
 			result.put("city", f.get("city"));
@@ -304,15 +377,18 @@ public class ClientImportService {
 			}
 			String name = Checks.normName(f.get("name"));
 			String city = Objects.requireNonNullElse(f.get("city"), "").toLowerCase(Locale.ROOT).strip();
-			// Without a city the name alone tells the client, so it repeats any row with that name.
-			if (seen.contains(name + "|" + city) || seen.contains(name + "|") || city.isEmpty() && seen.contains(name)) {
+			String folder = target.code(f);
+			Integer first = again ? null : repeated(seen, name, city);
+			if (first != null) {
+				// The page offers to add it all the same, where that would work.
+				if (dryRun && folder != null && attempt(() -> add(f, folder, target, true, seen, true, user, result)) == null) {
+					result.put("repeatOf", first);
+				}
 				return "This client" + (city.isEmpty() ? "" : " and city") + " appear" + (city.isEmpty() ? "s" : "") + " twice in the file";
 			}
-			String folder = target.code(f);
-			Existing existing = existing(f);
+			Existing existing = again ? null : existing(f);
 			if (existing != null) {
-				seen.add(name);
-				seen.add(name + "|" + city);
+				remember(seen, name, city, result);
 				result.put("duplicate", true);
 				result.put("existing", existing.code() + " · " + existing.name());
 				result.put("clientCode", existing.code());
@@ -324,14 +400,14 @@ public class ClientImportService {
 				String moveTo = move && folder != null ? folder : null;
 				if (!update) {
 					if (dryRun) {
-						String updateError = attempt(() -> save(existing, f, null, target.places(), true, user, result));
+						String updateError = attempt(() -> save(existing, f, null, target.places(), seen, true, user, result));
 						if (updateError != null) {
 							result.put("updateError", updateError);
 						}
 					}
 					return "This client is already registered as " + existing.code();
 				}
-				save(existing, f, moveTo, target.places(), dryRun, user, result);
+				save(existing, f, moveTo, target.places(), seen, dryRun, user, result);
 				result.put("action", "update");
 				if (moveTo != null && !moveTo.equals(existing.type())) {
 					result.put("moved", true);
@@ -345,21 +421,10 @@ public class ClientImportService {
 				result.put("unknownType", f.get("type"));
 				return "\"" + f.get("type") + "\" is not a client type or folder. Create a folder with this name, or import inside a folder";
 			}
-			result.put("folder", target.folders().name(folder));
-			ClientForm form = target.places().fill(form(f, folder));
-			place(form, result);
-			perRow.executeWithoutResult(status -> {
-				Map<String, Object> saved = clients.create(form, user);
-				result.put("clientCode", saved.get("clientCode"));
-				if (dryRun) {
-					status.setRollbackOnly();
-					result.remove("clientCode");
-				}
-			});
+			add(f, folder, target, again, seen, dryRun, user, result);
 			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same name look like a repeat.
-			seen.add(name);
-			seen.add(name + "|" + city);
+			remember(seen, name, city, result);
 			return null;
 		}
 		catch (IllegalArgumentException | ApiException ex) {
@@ -416,13 +481,14 @@ public class ClientImportService {
 	}
 
 	/** Updates a registered client with the file's details, keeping what the file leaves blank, and its folder unless moveTo. */
-	private void save(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places, boolean dryRun,
-			SessionUser user, Map<String, Object> result) {
+	private void save(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places,
+			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
 		perRow.executeWithoutResult(status -> {
 			Map<String, Object> now = clients.get(existing.id(), user);
 			ClientForm form = places.fill(merged(now, f, moveTo));
 			place(form, result);
 			clients.update(existing.id(), form, user);
+			giveSrf(existing.id(), f, false, seen, result);
 			if (dryRun) {
 				status.setRollbackOnly();
 			}

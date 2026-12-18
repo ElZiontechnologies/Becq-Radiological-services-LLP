@@ -340,13 +340,18 @@ export function importWizard(box, config) {
     const count = (what) => plan.filter((p) => p === what).length;
     const dupes = checked.rows.filter((r) => r.duplicate).length;
     const canUpdate = checked.rows.filter((r) => r.duplicate && !r.updateError).length;
-    const problems = checked.rows.filter((r) => !r.ok && !r.duplicate).length;
+    const repeats = checked.rows.filter((r) => r.repeatOf).length;
+    const problems = checked.rows.filter((r) => !r.ok && !r.duplicate && !r.repeatOf).length;
     const what = (r, i) => {
       if (r.ok) return `<span class="imp-do add">${icon('plus')}Add</span>`;
       if (r.duplicate && !r.updateError) {
         const opt = (v, label) => `<option value="${v}" ${plan[i] === v ? 'selected' : ''}>${esc(label)}</option>`;
         return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'move' ? 'update' : plan[i]}">${opt('skip', 'Skip')}${opt('update', r.currentFolder ? `Update, stay in ${r.currentFolder}` : 'Update it')}${
           folders && r.folder ? opt('move', `Update and move to ${r.folder}`) : ''}</select>`;
+      }
+      // The same client twice in the file: the user says whether it is one to add as well.
+      if (r.repeatOf) {
+        return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'again' ? 'update' : ''}"><option value="out">Leave out</option><option value="again" ${plan[i] === 'again' ? 'selected' : ''}>Add</option></select>`;
       }
       return `<span class="imp-do">Left out</span>`;
     };
@@ -356,15 +361,18 @@ export function importWizard(box, config) {
         return `${badge('Already registered', 'blue', 'copy')}<small class="imp-dupe">${esc(r.existing || '')}</small>` +
           (r.updateError ? `<small class="imp-why">Can't update: ${esc(r.updateError)}</small>` : '');
       }
+      if (r.repeatOf) return `${badge('Double entry', 'amber', 'copy')}<small class="imp-dupe">Same as row ${sheetRow(r.repeatOf - 1)}</small>`;
       return badge(r.error, 'red long', 'close');
     };
     const sheetRow = (i) => state.rows[i]?.n ?? i + 1;
-    const adding = count('add');
+    const adding = count('add') + count('again');
     const updating = count('update') + count('move');
     result.innerHTML = `<h3 class="imp-h">Check</h3>${folders ? folderNote(checked) : ''}
       <div class="imp-sum">
         <span class="badge green">${icon('plus')}${plural(checked.rows.filter((r) => r.ok).length, `new ${config.noun}`)}</span>
         ${dupes ? `<span class="badge blue">${icon('copy')}${dupes} already registered</span>` : ''}
+        ${repeats ? `<span class="badge amber">${icon('copy')}${repeats} double ${repeats === 1 ? 'entry' : 'entries'}</span>
+          <button class="btn sm" data-repeats="again">Add double entries</button><button class="btn sm ghost" data-repeats="out">Leave out</button>` : ''}
         ${problems ? `<span class="badge red">${icon('close')}${plural(problems, 'row')} with a problem</span>` : ''}
         ${canUpdate ? `<span class="sp"></span><button class="btn sm" data-all="update">Update all ${canUpdate}</button><button class="btn sm ghost" data-all="skip">Skip all</button>` : ''}
       </div>
@@ -377,6 +385,10 @@ export function importWizard(box, config) {
     }));
     $$('[data-all]', result).forEach((b) => b.addEventListener('click', () => {
       checked.rows.forEach((r, i) => { if (r.duplicate && !r.updateError) plan[i] = b.dataset.all; });
+      drawResult(checked, records, plan);
+    }));
+    $$('[data-repeats]', result).forEach((b) => b.addEventListener('click', () => {
+      checked.rows.forEach((r, i) => { if (r.repeatOf) plan[i] = b.dataset.repeats; });
       drawResult(checked, records, plan);
     }));
     $('[data-import]', result).addEventListener('click', (e) => busy(e.target, () => save(records, plan)));
@@ -427,6 +439,7 @@ export function importWizard(box, config) {
     const send = [];
     plan.forEach((p, i) => {
       if (p === 'add') send.push({ ...records[i] });
+      if (p === 'again') send.push({ ...records[i], _mode: 'again' });
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });

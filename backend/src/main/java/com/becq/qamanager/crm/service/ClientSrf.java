@@ -1,6 +1,8 @@
 package com.becq.qamanager.crm.service;
 
 import java.time.LocalDate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.becq.qamanager.crm.common.NumberSeriesService;
 
@@ -48,6 +50,38 @@ public class ClientSrf {
 		throw new IllegalStateException("No free SRF number");
 	}
 
+	/** "SRF", "SRF No.", "BRS", "BR" before a number, and the "RN" of our own numbers. */
+	private static final String WORD = "(?:(?:SRF|BRS?)(?:\\s*NO)?[\\W_]*)";
+	private static final String RN = "(?:RN[\\W_]*)?";
+
+	/** The ways a sheet writes an SRF number, its year and number in named groups. */
+	private static final Pattern[] SHEET_NUMBERS = {
+			Pattern.compile(WORD + "(?:20)?(?<year>\\d{2})[\\W_]+" + RN + "(?<number>\\d{1,8})"), // BRS/26/RN/1, BR/26/001
+			Pattern.compile("(?:20)?(?<year>\\d{2})[\\W_]+" + RN + "(?<number>\\d{3,8})"), // 26/001
+			Pattern.compile(WORD + "?(?<number>\\d{1,8})[\\W_]+20(?<year>\\d{2})"), // 1/2026
+			Pattern.compile(WORD + "?(?<number>\\d{3,8})[\\W_]+(?<year>\\d{2})"), // 001/26
+			Pattern.compile(WORD + "?" + RN + "(?<number>\\d{1,8})(?<year>)") }; // 1, 001, SRF 001
+
+	/**
+	 * A sheet's SRF number in our own format: "001", "SRF 1" and "BR/26/001" are all BRS/26/RN/0001. The year is the
+	 * sheet's, else that of {@code date}. A number written some other way ("OLD-77") stays as it is.
+	 */
+	public String inOurFormat(String sheetSrf, LocalDate date) {
+		if (sheetSrf == null) {
+			return null;
+		}
+		String text = sheetSrf.strip().toUpperCase(java.util.Locale.ROOT).replaceAll("^(\\d+)\\.0+$", "$1");
+		for (Pattern pattern : SHEET_NUMBERS) {
+			Matcher m = pattern.matcher(text);
+			if (m.matches() && Long.parseLong(m.group("number")) > 0) {
+				String year = m.group("year");
+				return numbers.written("REQUEST", Long.parseLong(m.group("number")),
+						year.isEmpty() ? date : LocalDate.of(2000 + Integer.parseInt(year), 1, 1));
+			}
+		}
+		return sheetSrf;
+	}
+
 	/**
 	 * The client's SRF for a row imported from a sheet: the one it already has, else the sheet's own number (when
 	 * no other hospital holds it), else the next one from the series.
@@ -91,7 +125,7 @@ public class ClientSrf {
 		return number;
 	}
 
-	private boolean heldByOther(long clientId, String number) {
+	public boolean heldByOther(long clientId, String number) {
 		return jdbc.sql("""
 				SELECT EXISTS (SELECT 1 FROM client WHERE upper(srf_no) = upper(:n) AND id <> :id)
 				    OR EXISTS (SELECT 1 FROM service_request WHERE upper(request_no) = upper(:n) AND client_id <> :id)
