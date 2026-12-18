@@ -241,8 +241,8 @@ function userDialog(user, opts, reload) {
   const defaultRole = (opts.roles.find((r) => r.builtIn && r.baseRole === 'ENGINEER') || opts.roles[0] || {}).id;
   modal({
     title: isNew ? 'Add user' : `Edit ${user.name}`, submit: isNew ? 'Add user' : 'Save',
-    body: field('name', 'Full name', input('name', user ? user.name : '', 'maxlength="120"'), { required: true }) +
-      (isNew ? field('username', 'Username', input('username', '', 'maxlength="64" autocapitalize="none" spellcheck="false"'), { required: true }) : '') +
+    body: field('name', 'Full name', input('name', user ? user.name : '', 'maxlength="120" data-rule="person"'), { required: true }) +
+      (isNew ? field('username', 'Username', input('username', '', 'maxlength="64" autocapitalize="none" spellcheck="false" data-rule="newUsername"'), { required: true }) : '') +
       field('roleId', 'Role', select('roleId', roleOptions(opts, user ? user.roleId : defaultRole))) +
       field('active', 'Status', select('active', options({ true: 'Active', false: 'Disabled' }, String(user ? user.active : true)))) +
       (isNew ? field('password', 'Password', input('password', '', 'type="password" autocomplete="new-password" maxlength="128"'), { required: true }) : ''),

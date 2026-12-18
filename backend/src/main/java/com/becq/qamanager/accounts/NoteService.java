@@ -56,8 +56,7 @@ public class NoteService {
 				       i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.client_id AS "clientId", i.bill_name AS "clientName"
 				FROM invoice_note n JOIN invoice i ON i.id = n.invoice_id
 				WHERE CAST(:kind AS text) IS NULL OR n.kind = :kind
-				ORDER BY n.note_date DESC, n.id DESC
-				LIMIT 500""")
+				ORDER BY n.note_date DESC, n.id DESC""")
 			.param("kind", Checks.text(kind, 6, "kind", "Kind"), Types.VARCHAR)
 			.query(JsonRow.MAPPER)
 			.list();

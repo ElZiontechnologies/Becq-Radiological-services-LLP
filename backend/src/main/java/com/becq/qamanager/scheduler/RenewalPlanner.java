@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 public class RenewalPlanner {
 
 	private static final Set<Integer> WINDOWS = Set.of(30, 60, 90);
-	private static final int MAX_ROWS = 1000;
 
 	private final JdbcClient jdbc;
 	private final Today today;
@@ -79,11 +78,9 @@ public class RenewalPlanner {
 				    LIMIT 1) lu ON TRUE
 				LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
 				WHERE e.status <> 'DECOMMISSIONED' AND c.active AND (e.next_due_date IS NULL OR e.next_due_date <= :until)
-				ORDER BY lower(btrim(c.city)), e.next_due_date NULLS FIRST, e.id
-				LIMIT :limit""")
+				ORDER BY lower(btrim(c.city)), e.next_due_date NULLS FIRST, e.id""")
 			.param("today", today.date())
 			.param("until", today.date().plusDays(days))
-			.param("limit", MAX_ROWS)
 			.query(JsonRow.MAPPER)
 			.list();
 		Object total = rows.isEmpty() ? 0 : rows.getFirst().get("total");

@@ -349,7 +349,7 @@ function formPage(box, client, folder) {
     const row = document.createElement('div');
     row.className = 'contact-row';
     if (k.id) row.dataset.id = k.id;
-    row.innerHTML = `<input data-k="name" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
+    row.innerHTML = `<input data-k="name" data-rule="person" placeholder="Name *" aria-label="Contact name" maxlength="120" value="${esc(k.name)}">
       <input data-k="designation" placeholder="Designation" aria-label="Designation" maxlength="80" value="${esc(k.designation)}">
       <input data-k="phone" placeholder="Phone" aria-label="Contact phone" maxlength="20" inputmode="tel" value="${esc(k.phone)}">
       <input data-k="email" placeholder="Email" aria-label="Contact email" type="email" maxlength="150" value="${esc(k.email)}">

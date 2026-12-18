@@ -185,10 +185,19 @@ function fitChips(list) {
  */
 function hospitalCard(h) {
   const place = joined([h.city, h.state], ', ');
-  const chip = (m) => `<a class="hchip" href="#equipment-register/${m.id}" title="${esc(joined([MODALITIES[m.modality], `S/N ${m.serialNo}`,
-    m.dueStatus === 'FAILED' ? 'QA failed' : m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · '))}">${esc(SHORT_MODALITY[m.modality] || MODALITIES[m.modality])}</a>`;
   // A notched card: everything sits on the cover; the open arrow nests in a notch cut from its bottom-right corner.
   const open = `#equipment-register/hospital/${h.id}`;
+  // One chip per kind of machine: two X-rays at one hospital show a single "X-ray" chip. A kind with one machine opens
+  // that machine; a kind with several opens the hospital's machines, and the chip's tooltip lists each serial number.
+  const label = (m) => SHORT_MODALITY[m.modality] || MODALITIES[m.modality];
+  const kinds = new Map();
+  h.machines.forEach((m) => { const k = label(m); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(m); });
+  const line = (m) => joined([`S/N ${m.serialNo}`, m.dueStatus === 'FAILED' ? 'QA failed' : m.nextDueDate ? `Next QA ${fmtDate(m.nextDueDate)}` : 'No QA on record'], ' · ');
+  const chip = ([k, ms]) => {
+    const one = ms.length === 1;
+    const title = one ? joined([MODALITIES[ms[0].modality], line(ms[0])], ' · ') : `${MODALITIES[ms[0].modality]} · ${ms.length} machines\n${ms.map(line).join('\n')}`;
+    return `<a class="hchip" href="${one ? `#equipment-register/${ms[0].id}` : open}" title="${esc(title)}">${esc(k)}</a>`;
+  };
   return `<article class="hcard${h.active ? '' : ' off'}">
     <div class="hcard-cover" data-wm="${esc(initials(h.name))}">
       <div class="hcard-head">
@@ -199,7 +208,7 @@ function hospitalCard(h) {
         </div>
       </div>
       <div class="hcard-body">
-        <div class="hchips">${h.machines.map(chip).join('')}<a class="hchip more" href="${open}" hidden></a></div>
+        <div class="hchips">${[...kinds].map(chip).join('')}<a class="hchip more" href="${open}" hidden></a></div>
         <div class="hcard-foot"><b data-count>${h.machines.length}</b><span>${h.machines.length === 1 ? 'machine' : 'machines'}</span></div>
       </div>
     </div>

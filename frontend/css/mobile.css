@@ -2,7 +2,7 @@
    any of it. It reshapes the pages' own pieces (app bar, drawer, tabs, filters, cards, dialogs); it adds no colours of
    its own beyond the app's green and keeps every control the page already has. */
 
-.m-edge, .m-up, .m-fold, .m-mark, .m-title, .m-me { display: none; }
+.m-edge, .m-up, .m-fold, .m-mark, .m-name, .m-title, .m-theme, .m-me { display: none; }
 
 /* ================= Tablet and phone (up to 900px) ================= */
 @media (max-width: 900px) {
@@ -16,10 +16,22 @@
   .top .menu-btn { width: 42px; height: 42px; justify-content: center; border-radius: 12px; }
   .top .menu-btn svg { width: 20px; height: 20px; }
   .m-mark { display: block; width: 28px; height: 28px; transition: transform .35s var(--m-spring), opacity .25s; }
+  /* The app's name and the page's name share one spot: the name rolls up and away as the page title rolls in. */
+  .m-name { position: relative; display: grid; flex: 0 1 auto; min-width: 0; height: 38px; overflow: hidden; }
+  .m-name > * { grid-area: 1 / 1; align-self: center; transition: opacity .25s, transform .35s var(--m-ease); }
+  .m-brand { display: flex; flex-direction: column; line-height: 1.05; }
+  .m-brand b { font-size: 15px; font-weight: 750; letter-spacing: .06em; color: #12855c; }
+  .m-brand small { margin-top: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8a94a3; }
+  .top.m-titled .m-brand { opacity: 0; transform: translateY(-14px); }
   .m-title { display: block; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 650; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap;
-    opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .35s var(--m-ease); }
+    opacity: 0; transform: translateY(14px); }
   .top.m-titled .m-title { opacity: 1; transform: none; }
   .top.m-titled .m-mark { transform: scale(.86); }
+  .m-theme { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid #ececef; border-radius: 50%; background: #fff;
+    color: #52525b; cursor: pointer; transition: transform .2s var(--m-spring), background .2s; -webkit-tap-highlight-color: transparent; }
+  .m-theme svg { width: 18px; height: 18px; }
+  .m-theme:active { transform: scale(.9); }
+  .m-theme.m-spin svg { animation: m-spin .5s var(--m-spring); }
   .m-me { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid #bfe6d4; border-radius: 50%; background: #edf8f3;
     color: #12855c; font: inherit; font-weight: 700; cursor: pointer; transition: transform .2s var(--m-spring); }
   .m-me:active { transform: scale(.92); }
@@ -175,6 +187,12 @@
   #view .tbl.m-wide td.m-act { grid-column: 1 / -1; order: 99; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px dashed #ececef; }
   html[data-theme="dark"] #view .tbl.m-wide tr { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); }
   html[data-theme="dark"] #view .tbl.m-wide td:is(.m-head, .m-act) { border-color: var(--t-line, #2e2e32); }
+  /* Five stat tiles (the client page): three then two, filling both rows, instead of four and one left alone. */
+  #view .strip.cards:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #view .strip.cards:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  #view .strip.cards:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+  /* Accounts' tab row scrolls sideways here: its right edge fades so the hidden tabs are clearly there. */
+  #view .acc-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
 }
 
 /* ================= Edge navigation (js/mobile.js edgeNav) ================= */
@@ -183,9 +201,13 @@
   /* The handle: a slim green sliver on the left edge, breathing softly so it is found. */
   .m-edge-handle { position: fixed; left: 0; top: 50%; z-index: 26; width: 26px; height: 92px; margin-top: -46px; padding: 0; border: 0; background: none; cursor: pointer;
     -webkit-tap-highlight-color: transparent; transition: opacity .25s, transform .35s var(--m-spring); }
-  .m-edge-handle i { position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 0 6px 6px 0; background: linear-gradient(180deg, #1fa377, #12855c);
-    box-shadow: 0 0 0 0 rgb(31 163 119 / 45%); animation: m-breathe 2.8s ease-in-out infinite; transition: width .3s var(--m-spring); }
-  .m-edge-handle:active i { width: 9px; }
+  /* A small green tab that stands out of the edge, with a chevron pointing in, so it is plain to see and to hit. */
+  .m-edge-handle { width: 32px; }
+  .m-edge-handle i { position: absolute; left: 0; top: 18px; bottom: 18px; width: 14px; border-radius: 0 12px 12px 0; background: linear-gradient(180deg, #1fa377, #12855c);
+    box-shadow: 0 0 0 0 rgb(31 163 119 / 45%), 3px 4px 12px -4px rgb(18 133 92 / 55%); animation: m-breathe 2.8s ease-in-out infinite; transition: width .3s var(--m-spring); }
+  .m-edge-handle i::after { content: ''; position: absolute; left: 3px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border: solid #fff; border-width: 2px 2px 0 0;
+    border-radius: 1px; transform: rotate(45deg); opacity: .95; }
+  .m-edge-handle:active i { width: 18px; }
   .m-edge.open .m-edge-handle { opacity: 0; transform: translateX(-10px); pointer-events: none; }
   #nav.open ~ * .m-edge-handle, body:has(#nav.open) .m-edge-handle, body:has(#modal) .m-edge-handle { opacity: 0; pointer-events: none; }
 
@@ -193,13 +215,20 @@
   .m-edge.open .m-edge-scrim { opacity: 1; pointer-events: auto; }
 
   /* The panel: dark glass that bulges out of the edge (its curved outline is set from js as a clip-path). */
-  .m-edge-panel { position: fixed; left: 0; top: 50%; z-index: 28; width: 52px; height: min(320px, 50vh); margin-top: calc(min(320px, 50vh) / -2);
+  .m-edge { --eh: min(380px, 58vh); }
+  .m-edge-panel { position: fixed; left: 0; top: 50%; z-index: 28; width: 52px; height: var(--eh); margin-top: calc(var(--eh) / -2);
     background: var(--t-card, #fff); box-shadow: inset -1px 0 0 var(--t-line, #e5e7eb);
     transform-origin: left center; transform: scaleX(0) scaleY(.55); opacity: 0; pointer-events: none;
     transition: transform .5s cubic-bezier(.34, 1.36, .5, 1), opacity .2s; }
   .m-edge.open .m-edge-panel { transform: none; opacity: 1; pointer-events: auto; }
-  .m-edge-list { height: 100%; overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory; overscroll-behavior: contain;
-    padding: calc(min(320px, 50vh) / 2 - 21px) 0; box-sizing: border-box;
+  /* A round hole near each end of the panel, in its full-width part and centred across it, a little wider than the circle
+     sitting in it (see .m-edge-orb): the panel goes all the way round each circle with the same thin gap, top and foot alike. */
+  .m-edge-panel { -webkit-mask-image: radial-gradient(circle at 26px 54px, transparent 18.5px, #000 19.1px), radial-gradient(circle at 26px calc(100% - 54px), transparent 18.5px, #000 19.1px);
+    -webkit-mask-composite: source-in; mask-image: radial-gradient(circle at 26px 54px, transparent 18.5px, #000 19.1px), radial-gradient(circle at 26px calc(100% - 54px), transparent 18.5px, #000 19.1px);
+    mask-composite: intersect; }
+  /* The icons run between the two small circles at the panel's ends. */
+  .m-edge-list { position: absolute; left: 0; right: 0; top: 76px; bottom: 76px; overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+    padding: calc((var(--eh) - 152px) / 2 - 21px) 0; box-sizing: border-box;
     -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 74%, transparent 96%); }
   .m-edge-list::-webkit-scrollbar { display: none; }
   .m-edge-list a { position: relative; display: grid; place-items: center; height: 42px; scroll-snap-align: center; color: #8a94a3; opacity: var(--o, 1);
@@ -219,8 +248,24 @@
   .m-edge-label::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--c); vertical-align: middle; }
   .m-edge.open .m-edge-label { opacity: 1; transform: none; pointer-events: auto; transition-delay: .12s; }
   .m-edge-label.m-pop { animation: m-pop .32s var(--m-spring); }
+  /* Two small circles at the panel's very ends, each in the round bite cut out of it: light / dark mode at the top, the
+     signed-in user at the foot. Flat, no ring or halo; they pop out with the panel, a little after it, and tuck back in. */
+  .m-edge-orb { position: fixed; left: 11px; z-index: 29; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+    font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    opacity: 0; transform: scale(.2); pointer-events: none; transition: opacity .2s, transform .45s var(--m-spring); }
+  .m-edge-orb svg { width: 15px; height: 15px; }
+  .m-edge-theme { top: calc(50% - var(--eh) / 2 + 39px); background: #edf8f3; color: #12855c; }
+  .m-edge-me { top: calc(50% + var(--eh) / 2 - 69px); background: linear-gradient(145deg, #1fa377, #12855c); color: #fff; }
+  .m-edge.open .m-edge-orb { opacity: 1; transform: none; pointer-events: auto; transition-delay: .14s; }
+  .m-edge.open .m-edge-me { transition-delay: .2s; }
+  .m-edge-orb:active { transform: scale(.88); }
+  .m-edge-theme.m-spin svg { animation: m-spin .5s var(--m-spring); }
+  /* The page the finger rested on is open now: the label turns green and its dot rings once. */
+  .m-edge-label.m-here { background: #12855c; color: #fff; box-shadow: 0 8px 22px -10px rgb(18 133 92 / 60%); transition: background .25s, color .25s; }
+  .m-edge-label.m-here::before { background: #fff; animation: m-ring .6s ease-out; }
+  @keyframes m-ring { from { box-shadow: 0 0 0 0 rgb(255 255 255 / 70%); } to { box-shadow: 0 0 0 8px rgb(255 255 255 / 0%); } }
 }
-@keyframes m-breathe { 50% { box-shadow: 0 0 0 5px rgb(31 163 119 / 0%); filter: brightness(1.15); } }
+@keyframes m-breathe { 50% { box-shadow: 0 0 0 5px rgb(31 163 119 / 0%), 3px 4px 12px -4px rgb(18 133 92 / 55%); filter: brightness(1.15); } }
 @keyframes m-edge-in { from { opacity: 0; transform: translateX(-26px) scale(.5); } }
 @keyframes m-pop { 40% { transform: scale(1.06); } }
 @media (max-width: 900px) {
@@ -229,11 +274,185 @@
   html[data-theme="dark"] .m-edge-panel { background: #1f2226; box-shadow: inset -1px 0 0 rgb(255 255 255 / 9%); }
   html[data-theme="dark"] .m-edge-scrim { background: rgb(0 0 0 / 45%); }
   html[data-theme="dark"] .m-edge-list a { color: #7d8794; }
+  html[data-theme="dark"] .m-edge-theme { background: #173a2f; color: #7fe0b4; }
   html[data-theme="dark"] .m-edge-list a.m-focus { color: var(--c); }
 }
-/* Phones and tablets: the menu button gives way to the edge handle; the avatar on the right still opens the full drawer. */
+/* Phones and tablets: the menu button gives way to the edge handle; the edge panel's avatar circle opens the full drawer. */
 @media (max-width: 900px) { #menuBtn { display: none !important; } }
+/* Light / dark and the avatar live in the edge panel's circles, so the app bar keeps only the logo and the page name. */
+@media (max-width: 900px) { .top .m-theme, .top .m-me { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .m-edge-handle i, .m-edge-list a, .m-edge-label { animation: none !important; } .m-edge-panel { transition: opacity .2s !important; } }
+
+/* ================= Neater pages on a phone ================= */
+@keyframes m-spin { from { transform: rotate(-90deg) scale(.6); opacity: 0; } }
+@media (max-width: 900px) {
+  html[data-theme="dark"] .m-brand b { color: #3fcf98; }
+  html[data-theme="dark"] .m-theme { background: var(--t-card, #18181b); border-color: var(--t-line, #2e2e32); color: #d4d4d8; }
+}
+@media (max-width: 640px) {
+  /* Equipment Register (hospital cards) and Client Dashboard (folders): two to a row, each one trimmed to fit. */
+  #view .hcards, #view.vx .hcards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #view.vx .hcard { --hc-disc: 40px; --hc-block: 50px; --hc-fillet: 16px; height: 196px; border-radius: 20px; }
+  #view.vx .hcard-cover { padding: 14px 12px 12px; border-radius: 20px; }
+  #view.vx .hcard-cover::before { font-size: 64px; right: -4px; top: 4px; }
+  #view.vx .hcard-head { flex-direction: column; gap: 8px; }
+  #view.vx .hcard-mark { width: 32px; height: 32px; border-radius: 10px; font-size: 12px; }
+  #view.vx a.hcard-name { font-size: 13.5px; -webkit-line-clamp: 1; line-clamp: 1; display: block; white-space: nowrap; text-overflow: ellipsis; }
+  #view.vx .hcard-place { font-size: 11.5px; }
+  #view.vx .hcard-body { margin-top: 8px; }
+  #view.vx .hchips { max-height: 52px; overflow: hidden; gap: 4px; }
+  #view.vx a.hchip { padding: 2px 8px; font-size: 11px; }
+  #view.vx .hcard-foot b { font-size: 20px; }
+  #view.vx .hcard-foot span { font-size: 11.5px; }
+  #view.vx a.hcard-go .ic { width: 16px; height: 16px; }
+
+  .gfolders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 8px 0 6px; }
+  /* A compact, flat folder on a phone: a low 5 : 4 tile, its outline drawn for that box (the desktop's 3 : 2 one would
+     stretch), the art cropped not squeezed, and the glass holding only the name, the count and the due pills. */
+  .gf-body { aspect-ratio: 5 / 4; --gf-gh: 70%; }
+  .gf-back { --gf-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 400' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0H140C156 0 163 5 171 15L182 29C189 36 195 38 208 38H480A20 20 0 0 1 500 58V380A20 20 0 0 1 480 400H20A20 20 0 0 1 0 380Z'/%3E%3C/svg%3E"); }
+  .gf-back canvas { object-fit: cover; }
+  .gf-glass { grid-template: 'title keys' auto 'foot foot' 1fr / minmax(0, 1fr) auto; column-gap: 6px; row-gap: 4px; padding: 8px 8px 7px 10px; border-radius: 12px 12px 4cqw 4cqw; }
+  .gf-top .gf-mark, .gf-sub, .gf-brand { display: none; }
+  .gf-key { width: 24px; height: 24px; }
+  .gf-key svg { width: 13px; height: 13px; }
+  .gf-name { font-size: 13px; }
+  .gf-foot { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; padding-top: 4px; font-size: 10.5px; }
+  .gf-count { overflow: hidden; max-width: 100%; text-overflow: ellipsis; }
+  .gf-count b { font-size: 13.5px; }
+  .gf-pills { flex-wrap: nowrap; max-width: 100%; overflow: hidden; }
+  .gf-pill { padding: 1px 6px; font-size: 10px; gap: 4px; }
+  @media (max-width: 380px) {
+    .gf-pills { gap: 3px; }
+    .gf-pill { padding: 1px 5px; gap: 3px; font-size: 9.5px; letter-spacing: -.01em; }
+    .gf-pill i { width: 5px; height: 5px; }
+  }
+  .gf-new .gf-plus { width: 34px; height: 34px; margin-bottom: 2px; }
+  .gf-new .gf-plus svg { width: 18px; height: 18px; }
+  .gf-new b { font-size: 13px; }
+  .gf-new small { font-size: 11px; }
+  /* A folder's menu opens toward the middle of the screen, so on the left-hand folder it never runs off the edge. */
+  .gfolders > .gf:nth-child(odd) .gf-menu { right: auto; left: 6px; transform-origin: top left; }
+  .gf-menu { min-width: 184px; width: max-content; max-width: calc(100vw - 48px); }
+  .gf-menu .gf-item { white-space: nowrap; }
+
+  /* A page's search and filter row: the search takes the full width, the pickers share the row under it. */
+  #view .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #view .toolbar > input[type="search"] { flex: 1 1 100%; min-width: 0; }
+  #view .toolbar > select { flex: 1 1 0; min-width: 0; }
+  #view .toolbar > .xs.muted { flex: none; margin-left: auto; }
+
+  /* Accounts: the create button on its own line above the status tabs, which scroll sideways. */
+  #view .acc-sw-listhead { flex-wrap: wrap; gap: 10px; }
+  #view .acc-sw-listhead .acc-action { order: -1; width: 100%; }
+  #view .acc-sw-listhead .acc-action .btn { width: 100%; justify-content: center; }
+  #view .acc-sw-status { width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  #view .acc-sw-status::-webkit-scrollbar { display: none; }
+  #view .acc-sw-status button { flex: none; }
+
+  /* Table cards: every value starts at the left edge of its cell (some pages centre their links), the title reads
+     first in bold, and the label sits close above its value. */
+  html #view .tbl td:not(.m-act) > * { align-self: flex-start; text-align: left; }
+  html #view .tbl td.m-head, html #view .tbl td.m-head * { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
+  #view .tbl tr { gap: 12px 14px; }
+  #view .tbl td::before { margin-bottom: 1px; }
+
+  /* ----- Page by page (phone) ----- */
+  /* A record's title with a status badge (machine, client): the badge sits under the title, not squeezing it. */
+  #view .crm-ph h2:has(> .back-btn):has(> .badge) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 6px; font-size: 22px; line-height: 1.2; }
+  #view .crm-ph h2:has(> .back-btn):has(> .badge) > .badge { grid-column: 2; justify-self: start; }
+  /* Every page title in the brand green (QA Testing's plain header too). */
+  #view.theme .ph h2 { color: var(--t-green, #12855c); }
+  /* Header straight into its tabs (Settings, Staff): no big empty band between them. */
+  #view .crm-ph + .tabs { margin-top: 0; }
+  #view .crm-ph:has(+ .tabs) { margin-bottom: 12px; }
+  #view .crm-ph .actions:empty { display: none; }
+  /* Stat tiles two to a row: an odd last one takes the whole row instead of sitting alone. */
+  #view .strip.cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Label-and-value details (machine, client): two to a row, not one long column; the QR card full width. */
+  #view .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+  #view .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #view .qr-box { max-width: none; }
+  /* Equipment Register cards: a long name ends in "…" inside the card; two rows of chips clear the corner cut-out. */
+  #view.vx .hcard { height: 214px; }
+  #view.vx .hcard-title { align-self: stretch; min-width: 0; max-width: 100%; }
+  /* Table cards with two button cells (NABL's certificate and actions): one foot row, not two. */
+  #view .tbl td.m-act:has(+ td.m-act) { grid-column: 1; justify-content: flex-start; }
+  #view .tbl td.m-act + td.m-act { grid-column: 2; }
+  /* A cell holding several buttons (Roles' Permissions and Edit): side by side under its label. */
+  html #view .tbl td:not(.m-act):has(> .btn + .btn) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+  html #view .tbl td:not(.m-act):has(> .btn + .btn)::before { flex-basis: 100%; }
+  /* Report settings: image tiles two to a row. */
+  #view .qa-mod .rs-imgs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #view .qa-mod .rs-img { padding: 10px; }
+  #view .qa-mod .rs-img-box { height: 72px; }
+}
+
+/* Touch screens: a tap leaves :hover stuck on, which tipped the folder's glass forward and swapped its face for the quick
+   look, so a tapped folder looked bent. Folders stay flat here and a tap simply opens them. */
+@media (max-width: 900px) and (hover: none) {
+  .gf-body, .gf:hover .gf-glass, .gf:focus-visible .gf-glass, .gf.menu .gf-glass { transform: none !important; }
+  .gf-peek { display: none; }
+  .gf:hover:not(.menu) .gf-glass > :is(.gf-title, .gf-foot), .gf:hover:not(.menu) .gf-top .gf-mark { opacity: 1; transform: none; }
+  .gf:hover:not(.menu) .gf-glass { background: var(--gf-glass); }
+}
+
+@media (max-width: 640px) {
+  /* ----- Minimal: on a phone every page is tighter. Smaller titles, slimmer padding and gaps, shorter tiles; nothing is
+     removed except decoration that repeats what is already on screen (the dashboard tiles' arrow, a card's initials
+     badge where its big watermark already shows them). ----- */
+  #view .crm-ph { gap: 10px; margin-bottom: 14px; }
+  #view .crm-ph h2 { font-size: 22px; }
+  #view .crm-ph .actions > * { min-height: 40px; }
+  #view :is(.btn, button.btn) { min-height: 38px; }
+  .m-fold { height: 40px; }
+  #view .filters input[type=search], #view .toolbar input[type=search] { min-height: 40px; height: 40px; }
+
+  #view .dash-hero { padding: 16px 18px; border-radius: 16px; }
+  #view .dash-hero h2 { font-size: 20px; }
+  #view .dash-panel { padding: 14px; border-radius: 14px; }
+  #view .dash-panel h3 { font-size: 14.5px; }
+  #view .dash-kpis { gap: 8px !important; }
+  #view .dash-kpis > .dash-kpi { position: relative; min-height: 0; justify-content: flex-start; padding: 12px !important; border-radius: 14px; }
+  #view .dash-kpi-head { position: absolute; top: 10px; right: 10px; margin: 0; }
+  #view .dash-kpi-head > svg { display: none; }
+  #view .dash-kpi-head .dash-icon { width: 26px; height: 26px; }
+  #view .dash-kpis .dash-kpi-label { display: block; max-width: calc(100% - 32px); font-size: 10.5px; white-space: normal; }
+  #view .dash-kpi-value { margin-top: 4px; font-size: 24px; }
+  #view .dash-kpi small { font-size: 11px; }
+  #view .att-card { padding-block: 8px; }
+  #view .att-list { gap: 6px; }
+
+  #view .strip { gap: 8px; margin-bottom: 14px; }
+  #view .stat, #view.theme .strip .stat { min-height: 0; padding: 11px 13px; border-radius: 12px; }
+  #view .strip .stat > b { font-size: 21px; }
+  #view .strip .stat > span { font-size: 11.5px; }
+  /* The odd one out that spans the row reads as one line: number, then its label. */
+  #view .strip.cards > .stat:last-child:nth-child(odd) { flex-direction: row; align-items: baseline; gap: 10px; }
+  #view .facts { padding-inline: 14px; }
+  #view .card { padding: 11px; }
+  #view :is(.st-card, .rs-sec) { padding: 14px; }
+  #view .hl { padding: 12px; }
+  #view .empty { padding: 22px 14px; }
+  #view .acc-empty { padding: 28px 16px; }
+  #view .tbl tr { gap: 8px 12px; padding: 12px 14px; border-radius: 14px; }
+  #view .tbl td.m-head, #view .tbl.m-wide td.m-head { padding-bottom: 8px; font-size: 14.5px; }
+  #view .tbl td.m-act { padding-top: 8px; }
+
+  #view.vx .hcard { height: 176px; }
+  #view.vx .hcard-mark { display: none; }
+}
+
+/* Back arrow (js/mobile.js backArrows): the added arrow and the forms' arrow-for-a-cross only ever show on a phone. */
+html #view a.m-back, .m-back-x > .m-back-ic { display: none; }
+@media (max-width: 640px) {
+  html #view a.m-back { display: inline-grid; flex: none; place-items: center; vertical-align: middle; width: 32px; height: 32px; margin: -3px 10px 0 0; border: 1px solid var(--t-line, #e4e4e7);
+    border-radius: 10px; background: var(--t-card, #fff); color: var(--t-ink, #18181b); box-shadow: var(--t-shadow, none); text-decoration: none; }
+  #view :is(h1, h2):has(> a.m-back) { display: flex; flex-flow: row nowrap; align-items: center; }
+  #view .m-back-ic { width: 18px; height: 18px; rotate: 180deg; }
+  .m-back-x > .ic:not(.m-back-ic) { display: none; }
+  .m-back-x > .m-back-ic { display: block; }
+}
 /* ================= Fit on every screen: pieces that were cut off or squeezed ================= */
 /* Tablet: short tables (fewer than 7 columns) stay tables, so their cells wrap instead of pushing columns out of sight. */
 @media (min-width: 641px) and (max-width: 900px) {
