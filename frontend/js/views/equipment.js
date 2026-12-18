@@ -552,7 +552,7 @@ async function machinePage(box, id) {
     requestable ? `<a class="btn" href="#srf/new?client=${m.clientId}&machines=${m.id}">+ New SRF</a>` : '',
     can.editEquipment() && !out ? `<a class="btn" href="#equipment-register/${m.id}/edit">Edit</a>` : '',
     can.editEquipment() ? (out ? '<button class="btn pri" data-in>Put back in service</button>' : '<button class="btn" data-out>Decommission</button>') : ''
-  ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a> · ${esc(m.clientCity)}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
+  ].join(''), `<a href="#equipment-register/hospital/${m.clientId}">${esc(m.clientName)}</a>${m.clientCity ? ` · ${esc(m.clientCity)}` : ''}${m.openRequestId ? ` · in request <a href="#service/${m.openRequestId}">${esc(m.openRequest)}</a>` : ''}`) +
     (out ? `<div class="note">Decommissioned on ${fmtDate(m.decommissionedOn)}: ${esc(m.decommissionReason)}</div>` : '') +
     `<div class="split"><div>${facts([['Make', m.make], ['Model', m.model], ['Serial no.', m.serialNo], ['Tube serial', m.tubeSerial], ['Location', m.room], ['Site', m.siteName],
       ['Max kVp', m.maxKvp], ['Max mA', m.maxMa], ['Max mAs', m.maxMas], ['Rated continuous mA', m.ratedContinuousMa], ['Installed', fmtDate(m.installationDate)],

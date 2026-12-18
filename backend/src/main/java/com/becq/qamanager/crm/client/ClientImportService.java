@@ -199,10 +199,24 @@ public class ClientImportService {
 		return summary;
 	}
 
+	/** Starts the key of a column the office adds as its own: "x:Beds". */
+	private static final String OWN = "x:";
+
+	/** The row's own columns: label → value. */
+	private static Map<String, String> own(Map<String, String> f) {
+		Map<String, String> own = new LinkedHashMap<>();
+		f.forEach((key, value) -> {
+			if (key.startsWith(OWN)) {
+				own.put(key.substring(OWN.length()), value);
+			}
+		});
+		return own;
+	}
+
 	static Map<String, String> fields(Map<String, String> row) {
 		Map<String, String> result = new LinkedHashMap<>();
 		row.forEach((header, value) -> {
-			String field = header == null ? null
+			String field = header == null ? null : header.startsWith(OWN) ? header
 					: FIELD_BY_HEADER.get(header.toLowerCase(Locale.ROOT).replaceAll("[\\s._()/-]", ""));
 			String clean = value == null ? null : value.replaceAll("\\s+", " ").strip();
 			if (field != null && clean != null && !BLANK.matcher(clean).matches()) {
@@ -286,14 +300,17 @@ public class ClientImportService {
 			if (f.get("name") == null) {
 				return "Name is missing";
 			}
-			String key = Checks.normName(f.get("name")) + "|" + String.valueOf(f.get("city")).toLowerCase(Locale.ROOT).strip();
-			if (seen.contains(key)) {
-				return "This client and city appear twice in the file";
+			String name = Checks.normName(f.get("name"));
+			String city = Objects.requireNonNullElse(f.get("city"), "").toLowerCase(Locale.ROOT).strip();
+			// Without a city the name alone tells the client, so it repeats any row with that name.
+			if (seen.contains(name + "|" + city) || seen.contains(name + "|") || city.isEmpty() && seen.contains(name)) {
+				return "This client" + (city.isEmpty() ? "" : " and city") + " appear" + (city.isEmpty() ? "s" : "") + " twice in the file";
 			}
 			String folder = target.code(f);
 			Existing existing = existing(f);
 			if (existing != null) {
-				seen.add(key);
+				seen.add(name);
+				seen.add(name + "|" + city);
 				result.put("duplicate", true);
 				result.put("existing", existing.code() + " · " + existing.name());
 				result.put("clientCode", existing.code());
@@ -329,7 +346,7 @@ public class ClientImportService {
 			result.put("folder", target.folders().name(folder));
 			ClientForm form = form(f, folder);
 			perRow.executeWithoutResult(status -> {
-				Map<String, Object> saved = clients.create(form, user);
+				Map<String, Object> saved = clients.create(form, true, user);
 				result.put("clientCode", saved.get("clientCode"));
 				if (dryRun) {
 					status.setRollbackOnly();
@@ -338,7 +355,8 @@ public class ClientImportService {
 			});
 			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same name look like a repeat.
-			seen.add(key);
+			seen.add(name);
+			seen.add(name + "|" + city);
 			return null;
 		}
 		catch (IllegalArgumentException | ApiException ex) {
@@ -363,29 +381,36 @@ public class ClientImportService {
 		}
 	}
 
-	/** The registered client this row repeats: the same rule as the form's duplicate check (name with city or GSTIN). */
+	/**
+	 * The registered client this row repeats: the same rule as the form's duplicate check (name with city or GSTIN).
+	 * When the row or the registered client has no city, the name alone decides.
+	 */
 	private Existing existing(Map<String, String> f) {
-		return jdbc.sql("""
+		List<Existing> found = jdbc.sql("""
 				SELECT id, client_code, name, type
 				FROM client
 				WHERE name_norm = :name
-				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)))
-				ORDER BY active DESC, id
-				LIMIT 1""")
+				  AND (:city = '' OR city = '' OR lower(city) = lower(:city)
+				       OR (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)))
+				ORDER BY (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)) IS TRUE DESC,
+				         lower(city) = lower(:city) DESC, active DESC, id""")
 			.param("name", Checks.normName(f.get("name")))
 			.param("city", Objects.requireNonNullElse(f.get("city"), ""))
 			.param("gstin", f.get("gstin"), Types.VARCHAR)
 			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
 					rs.getString("type")))
-			.optional()
-			.orElse(null);
+			.list();
+		if (found.size() > 1 && f.get("city") == null && f.get("gstin") == null) {
+			throw new IllegalArgumentException("More than one client is called \"" + f.get("name") + "\". Add the City to tell which one");
+		}
+		return found.isEmpty() ? null : found.getFirst();
 	}
 
 	/** Updates a registered client with the file's details, keeping what the file leaves blank, and its folder unless moveTo. */
 	private void save(Existing existing, Map<String, String> f, String moveTo, boolean dryRun, SessionUser user) {
 		perRow.executeWithoutResult(status -> {
 			Map<String, Object> now = clients.get(existing.id(), user);
-			clients.update(existing.id(), merged(now, f, moveTo), user);
+			clients.update(existing.id(), merged(now, f, moveTo), true, user);
 			if (dryRun) {
 				status.setRollbackOnly();
 			}
@@ -425,7 +450,7 @@ public class ClientImportService {
 				or(f.get("pin"), text(now.get("pin"))), or(f.get("gstin"), text(now.get("gstin"))),
 				or(f.get("elora"), text(now.get("eloraInstituteId"))), or(f.get("rso"), text(now.get("rsoName"))),
 				or(f.get("rsoNo"), text(now.get("rsoApprovalNo"))), text(now.get("nabhStatus")), text(now.get("nabhNo")),
-				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts);
+				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts, own(f));
 	}
 
 	private static String or(String fromFile, String stored) {
@@ -445,7 +470,7 @@ public class ClientImportService {
 				: List.of(new ClientForm.Contact(f.get("contact"), f.get("designation"), f.get("contactPhone"), f.get("contactEmail"), true, null));
 		return new ClientForm(f.get("name"), folder, f.get("phone"), f.get("email"), f.get("address"), f.get("city"),
 				f.get("district"), f.get("state"), f.get("pin"), f.get("gstin"), f.get("elora"),
-				f.get("rso"), f.get("rsoNo"), null, null, null, null, contacts);
+				f.get("rso"), f.get("rsoNo"), null, null, null, null, contacts, own(f));
 	}
 
 	/** One of the built-in types, from words such as "Scan centre" or "Multi speciality hospital"; null when none fits. */

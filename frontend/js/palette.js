@@ -75,7 +75,7 @@ async function search(text) {
   // A slower answer to an earlier keystroke must not replace a newer one.
   if (!el || mine !== asked) return;
   hits = [
-    ...found.clients.map((c) => ({ group: 'Clients', title: c.name, detail: `${c.clientCode} · ${c.city}${c.active ? '' : ' · inactive'}`, href: `#client-dashboard/${c.id}` })),
+    ...found.clients.map((c) => ({ group: 'Clients', title: c.name, detail: `${c.clientCode}${c.city ? ` · ${c.city}` : ''}${c.active ? '' : ' · inactive'}`, href: `#client-dashboard/${c.id}` })),
     ...found.equipment.map((m) => ({ group: 'Machines', title: m.serialNo, detail: `${MODALITIES[m.modality]} · ${m.clientName}`, href: `#equipment-register/${m.id}` })),
     ...found.requests.map((r) => ({ group: 'Requests', title: r.requestNo, detail: `${REQUEST_STATUS[r.status]} · ${r.clientName}`, href: `#service/${r.id}` }))
   ];

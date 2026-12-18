@@ -3,6 +3,8 @@ package com.becq.qamanager.crm.client;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -95,6 +97,7 @@ public class ClientService {
 			// Only there to sort by.
 			items.forEach(row -> row.remove("name_norm"));
 			addDueMachines(items);
+			addExtra(items);
 			return items;
 		});
 	}
@@ -124,7 +127,54 @@ public class ClientService {
 
 	public String exportCsv(String q, String type, String city, Boolean active, String health, SessionUser user) {
 		Access.require(user, Access.EXPORT);
-		return ClientCsv.write(rows(q, type, city, active, health, 20_000, 0));
+		List<Map<String, Object>> rows = rows(q, type, city, active, health, 20_000, 0);
+		addExtra(rows);
+		return ClientCsv.write(rows, columns());
+	}
+
+	/** The office's own columns, in the order they were added. */
+	public List<String> columns() {
+		return jdbc.sql("SELECT min(label) FROM client_extra GROUP BY lower(label) ORDER BY min(id)").query(String.class).list();
+	}
+
+	/** Puts each client's own columns on it as "extra": label → value. */
+	private void addExtra(List<Map<String, Object>> items) {
+		Map<Object, Map<String, Object>> byClient = new HashMap<>();
+		items.forEach(row -> {
+			Map<String, Object> extra = new LinkedHashMap<>();
+			row.put("extra", extra);
+			byClient.put(row.get("id"), extra);
+		});
+		if (items.isEmpty()) {
+			return;
+		}
+		jdbc.sql("SELECT client_id, label, value FROM client_extra WHERE client_id IN (:ids) ORDER BY id")
+			.param("ids", byClient.keySet())
+			.query((rs) -> {
+				byClient.get(rs.getLong("client_id")).put(rs.getString("label"), rs.getString("value"));
+			});
+	}
+
+	/** Saves the given columns of a client; a blank value clears one, and those not given stay. */
+	private void saveExtra(long id, Map<String, String> extra) {
+		extra.forEach((label, value) -> {
+			if (value == null) {
+				jdbc.sql("DELETE FROM client_extra WHERE client_id = :id AND lower(label) = lower(:label)")
+					.param("id", id)
+					.param("label", label)
+					.update();
+				return;
+			}
+			// "beds" goes under the column another client already has as "Beds".
+			jdbc.sql("""
+					INSERT INTO client_extra (client_id, label, value)
+					VALUES (:id, COALESCE((SELECT min(label) FROM client_extra WHERE lower(label) = lower(:label)), :label), :value)
+					ON CONFLICT (client_id, lower(label)) DO UPDATE SET value = excluded.value""")
+				.param("id", id)
+				.param("label", label)
+				.param("value", value)
+				.update();
+		});
 	}
 
 	private List<Map<String, Object>> rows(String q, String type, String city, Boolean active, String health, int limit,
@@ -155,6 +205,7 @@ public class ClientService {
 			.query(JsonRow.MAPPER)
 			.optional()
 			.orElseThrow(ClientService::notFound);
+		addExtra(List.of(client));
 
 		client.put("contacts", jdbc.sql("""
 				SELECT id, name, designation, phone, email, is_primary AS "isPrimary"
@@ -244,8 +295,14 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
+		return create(raw, false, user);
+	}
+
+	/** @param placeOptional an imported client may come without a city or state; the form always asks for them */
+	@Transactional
+	public Map<String, Object> create(ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
-		Valid form = validate(raw);
+		Valid form = validate(raw, placeOptional);
 		requireFolder(form.type());
 		refuseDuplicate(form, 0);
 		String code = numbers.next("CLIENT", dates.today());
@@ -261,15 +318,22 @@ public class ClientService {
 			.query(Long.class)
 			.single();
 		saveContacts(id, form.contacts());
+		saveExtra(id, form.extra());
 		audit.record(user, "CREATE", CrmAudit.CLIENT, id, Map.of("code", code, "name", form.name()));
 		return Map.of("id", id, "clientCode", code);
 	}
 
 	@Transactional
 	public Map<String, Object> update(long id, ClientForm raw, SessionUser user) {
+		return update(id, raw, false, user);
+	}
+
+	/** @param placeOptional as for {@link #create(ClientForm, boolean, SessionUser)} */
+	@Transactional
+	public Map<String, Object> update(long id, ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		lock(id);
-		Valid form = validate(raw);
+		Valid form = validate(raw, placeOptional);
 		requireFolder(form.type());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
@@ -283,6 +347,7 @@ public class ClientService {
 			.param("id", id)
 			.update();
 		updateContacts(id, form.contacts());
+		saveExtra(id, form.extra());
 		audit.record(user, "UPDATE", CrmAudit.CLIENT, id, Map.of("name", form.name()));
 		return Map.of("id", id);
 	}
@@ -369,7 +434,7 @@ public class ClientService {
 	private record Valid(String name, String nameNorm, String type, String phone, String email, String address,
 			String city, String district, IndianStates.State state, String pin, String gstin, String elora,
 			String rsoName, String rsoNo, String nabhStatus, String nabhNo, LocalDate nabhUntil, LocalDate nabhNext,
-			List<ClientForm.Contact> contacts) {
+			List<ClientForm.Contact> contacts, Map<String, String> extra) {
 	}
 
 	/* ---------- Folders: the client types, and those the office adds ---------- */
@@ -470,16 +535,29 @@ public class ClientService {
 		}
 	}
 
-	private static Valid validate(ClientForm form) {
+	/** No city or state is kept as empty text. */
+	private static final IndianStates.State NO_STATE = new IndianStates.State("", "");
+
+	/** The client's state; when it may be left out, the GSTIN's first two digits tell it. */
+	private static IndianStates.State state(ClientForm form, boolean optional) {
+		if (optional && Checks.blankToNull(form.state()) == null) {
+			String gstin = GstinValidator.normalise(form.gstin());
+			String code = gstin == null || gstin.length() < 2 ? "" : gstin.substring(0, 2);
+			return IndianStates.nameOf(code).map(name -> new IndianStates.State(code, name)).orElse(NO_STATE);
+		}
+		return IndianStates.byName(Checks.required(form.state(), 60, "state", "State"))
+			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
+	}
+
+	private static Valid validate(ClientForm form, boolean placeOptional) {
 		String name = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name")), "name", "Name");
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
 		String type = Checks.required(form.type(), 20, "type", "Type");
-		String city = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
-		String stateName = Checks.required(form.state(), 60, "state", "State");
-		IndianStates.State state = IndianStates.byName(stateName)
-			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
+		String city = placeOptional && Checks.blankToNull(form.city()) == null ? ""
+				: Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
+		IndianStates.State state = state(form, placeOptional);
 		String pin = Checks.text(form.pin(), 6, "pin", "PIN");
 		if (pin != null && !pin.matches("[1-9][0-9]{5}")) {
 			throw ApiException.invalid("pin", "PIN must be 6 digits and can't start with 0");
@@ -511,7 +589,27 @@ public class ClientService {
 				Checks.text(form.rsoName(), 120, "rsoName", "RSO name"),
 				Checks.text(form.rsoApprovalNo(), 60, "rsoApprovalNo", "RSO approval number"), nabhStatus,
 				none ? null : nabhNo, none ? null : nabhValidUntil, none ? null : nabhNext,
-				contacts(form.contacts()));
+				contacts(form.contacts()), extra(form.extra()));
+	}
+
+	/** Checked labels and values of the office's own columns; a blank value is null. */
+	private static Map<String, String> extra(Map<String, String> raw) {
+		if (raw == null) {
+			return Map.of();
+		}
+		if (raw.size() > 60) {
+			throw ApiException.invalid("extra", "A client can have at most 60 extra columns");
+		}
+		Map<String, String> result = new LinkedHashMap<>();
+		raw.forEach((name, value) -> {
+			String label = Checks.collapseSpaces(Checks.required(name, 60, "extra", "Column name"));
+			// Portal logins belong in the Credential Manager, which encrypts them.
+			if (label.toLowerCase(Locale.ROOT).matches(".*(passw|pwd).*")) {
+				throw ApiException.invalid("extra", "Passwords can't be kept here. Use the Credential Manager");
+			}
+			result.put(label, Checks.text(value, 500, "extra", label));
+		});
+		return result;
 	}
 
 	private static List<ClientForm.Contact> contacts(List<ClientForm.Contact> raw) {

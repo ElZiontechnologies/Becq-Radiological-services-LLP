@@ -6,6 +6,7 @@ import {
 } from '../core.js';
 import { importOverlay, importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
+import { ownField } from '../import-match.js';
 import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
@@ -18,9 +19,9 @@ export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
   // The office's own folders name the client types on the form and on a client's page.
   const named = (draw) => load(box, async () => { await loadFolders().catch(() => {}); return draw(); });
-  if (id === 'new') return named(() => formPage(box, null, q.get('type')));
+  if (id === 'new') return named(async () => formPage(box, null, q.get('type'), await get('/api/clients/columns')));
   if (id === 'import') return importPage(box);
-  if (id && action === 'edit') return named(async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`)));
+  if (id && action === 'edit') return named(async () => formPage(box, await get(`/api/clients/${encodeURIComponent(id)}`), '', await get('/api/clients/columns')));
   // Hospitals no longer carry a QR code (machines do); an old hospital sticker opens the hospital page.
   if (id && action === 'scan') { location.replace(`#client-dashboard/${encodeURIComponent(id)}`); return undefined; }
   if (id) return named(() => clientPage(box, id));
@@ -91,10 +92,7 @@ async function folderPage(box, header) {
     const q = $('[data-search]', box).value.trim();
     if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
   });
-  // Import from Excel, here on the folders: from the header each row's Type picks its folder; from a folder's ··· menu
-  // every row goes into that folder. Done draws the folders again with the new counts.
-  const importAll = $('[data-import-all]', box);
-  if (importAll) importAll.addEventListener('click', () => openImport(importAll, again, ''));
+  // Import from Excel is inside a folder, or in its ··· menu: every row goes into that folder. Done draws the folders again.
   wireGlassFolders($('.gfolders', box), folders, {
     importInto: (code) => openImport($(`.gf[data-folder="${CSS.escape(code)}"] [data-gf-menu]`, box), again, code),
     newFolder: () => createFolder(box, header),
@@ -136,10 +134,9 @@ function listPage(box, q) {
   const edit = change || remove;
   const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
   const header = pageHead('Client Dashboard', add ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
-  // The folders themselves need no New client button: it is inside each folder (··· → Add a client here).
+  // The folders themselves need no New client or Import button: they are inside each folder (and in its ··· menu).
   if (!folder) {
-    return load(box, () => folderPage(box, pageHead('Client Dashboard',
-      add ? `<button type="button" class="btn" data-import-all>${icon('upload')}Import from Excel</button>` : '')));
+    return load(box, () => folderPage(box, pageHead('Client Dashboard')));
   }
   // Opened from its glass folder: the folder's table unfolds the first time it is drawn.
   let arrive = arrivedFrom(folder);
@@ -150,13 +147,15 @@ function listPage(box, q) {
     </div><div data-list></div>`;
 
   const drawList = (list, r) => {
+    // The office's own columns that a client on this page has something in.
+    const own = [...new Set(r.items.flatMap((c) => Object.keys(c.extra)))];
     if (!r.items.length) {
       const filtered = state.q || state.type;
       list.innerHTML = empty(filtered ? 'No client matches these filters' : 'No clients yet',
         !filtered && add ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID',
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', ...own.map(esc),
       'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
@@ -166,7 +165,7 @@ function listPage(box, q) {
       <td class="nw">${c.contactName || c.contactPhone ? `${esc(c.contactName || '–')}<small>${telLink(c.contactPhone)}</small>` : '–'}</td>
       <td class="cd-mail"${c.contactEmail ? ` title="${esc(c.contactEmail)}"` : ''}>${mailLink(c.contactEmail)}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
-      <td class="num"><span class="cd-units">${c.machines}</span></td>
+      ${own.map((label) => `<td>${esc(c.extra[label] || '–')}</td>`).join('')}<td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
       <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         ...(change ? [{ icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` }] : []),
@@ -206,7 +205,7 @@ function listPage(box, q) {
   wireListTools($('.filters', box), {
     exportAs: async () => {
       // Ticked rows: the same columns as the server's export, from the rows on screen.
-      if (picks.rows.length) return download('becq-clients', CLIENT_CSV, picks.rows);
+      if (picks.rows.length) return download('becq-clients', [...CLIENT_CSV, ...[...new Set(picks.rows.flatMap((c) => Object.keys(c.extra)))].map((label) => [label, (c) => c.extra[label]])], picks.rows);
       // The server writes the client CSV, with its own guard against formulas.
       const link = document.createElement('a');
       link.href = '/api/clients/export.csv' + query({ ...state, page: '' });
@@ -267,7 +266,7 @@ const CLIENT_SAMPLE = 'Hospital name\tType\tAddress\tCity\tDistrict\tState\tPinc
  */
 const IMPORT = {
   kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
-  fields: CLIENT_IMPORT_FIELDS, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
+  fields: CLIENT_IMPORT_FIELDS, ownColumns: true, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
   hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
   columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')],
     // A registered client shows the folder it is in; it stays there unless "Update and move" is chosen.
@@ -275,10 +274,13 @@ const IMPORT = {
   folders: { create: (name) => post('/api/clients/folders', { name }) }
 };
 
+/** Our fields and the columns the office added before, which then match on their own. */
+const importFields = async () => [...CLIENT_IMPORT_FIELDS, ...(await get('/api/clients/columns')).map(ownField)];
+
 /** The import as a page of its own: only for an old link to #client-dashboard/import. */
 function importPage(box) {
   if (!allowed(box, can.editClients('CREATE'), 'import clients')) return;
-  importWizard(box, IMPORT);
+  return load(box, async () => importWizard(box, { ...IMPORT, fields: await importFields() }));
 }
 
 /**
@@ -288,9 +290,11 @@ function importPage(box) {
 async function openImport(from, refresh, code) {
   // The folders as they are now: an office folder's name, and whether Hospital (where a blank Type goes) is still there.
   await loadFolders();
+  let fields;
+  try { fields = await importFields(); } catch (error) { toast(error.message, 'bad'); return; }
   const blank = CLIENT_TYPES.HOSPITAL || Object.values(CLIENT_TYPES).find((n) => n.trim().toLowerCase() === 'hospital') || '';
   importOverlay({
-    ...IMPORT,
+    ...IMPORT, fields,
     title: code ? `Import clients into ${CLIENT_TYPES[code] || code}` : IMPORT.title,
     folders: { ...IMPORT.folders, into: code ? { code, name: CLIENT_TYPES[code] || code } : null, blank }
   }, { from, onDone: refresh });
@@ -310,11 +314,12 @@ function profile(c, hasPrimary) {
   return { percent: Math.round(100 * (wanted.length - missing.length) / wanted.length), missing };
 }
 
-function formPage(box, client, folder) {
+/** @param columns the office's own columns, added while importing a sheet */
+function formPage(box, client, folder, columns) {
   if (!allowed(box, can.editClients(client ? 'UPDATE' : 'CREATE'), 'change clients')) return;
-  const c = client || { type: folder || Object.keys(CLIENT_TYPES)[0] || '', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
+  const c = client || { type: folder || Object.keys(CLIENT_TYPES)[0] || '', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [], extra: {} };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
-  const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  const stateOptions = (c.state ? '' : '<option value="">Choose a state</option>') + Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
@@ -339,6 +344,9 @@ function formPage(box, client, folder) {
       ${field('nabhValidUntil', 'NABH valid until', input('nabhValidUntil', c.nabhValidUntil, 'type="date"'))}
       ${field('nabhNextAssessment', 'Next NABH assessment', input('nabhNextAssessment', c.nabhNextAssessment, 'type="date"'))}
     </fieldset>
+    ${columns.length ? `<fieldset data-field="extra"><legend>Other details</legend>
+      ${columns.map((label, i) => `<div class="f"><label for="f-extra-${i}">${esc(label)}</label><input id="f-extra-${i}" data-extra="${esc(label)}" maxlength="500" value="${esc(c.extra[label])}"></div>`).join('')}
+      <div class="err wide" role="alert"></div></fieldset>` : ''}
     <fieldset data-field="contacts"><legend>Contacts</legend><div class="wide" data-contacts></div>
       <div class="wide"><button type="button" class="btn sm" data-add-contact>+ Add contact</button></div><div class="err wide" role="alert"></div></fieldset>`, client ? 'Save changes' : 'Save client', back);
 
@@ -410,13 +418,14 @@ function formPage(box, client, folder) {
     }
     if (form.elements.name.value.trim() !== name) return;
     found = found.filter((s) => !client || s.id !== client.id);
-    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
+    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)}${s.city ? ` (${esc(s.city)})` : ''}</a>`).join(', ') + '?' : '';
   }, 300));
 
   onSave(form, {
     path: 'client-dashboard',
     save: (values) => {
-      const body = { ...values, contacts: contacts() };
+      const extra = Object.fromEntries($$('[data-extra]', form).map((i) => [i.dataset.extra, i.value.trim()]));
+      const body = { ...values, contacts: contacts(), extra };
       return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
     },
     done: () => client ? 'Changes saved' : `${form.elements.name.value.trim()} added`
@@ -461,7 +470,7 @@ async function clientPage(box, id) {
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
+    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
@@ -472,7 +481,7 @@ async function clientPage(box, id) {
       ${'outstanding' in c ? `<div class="stat ${c.outstanding === null ? 'soon' : ''}"><b>${c.outstanding === null ? '–' : '₹' + esc(Number(c.outstanding).toLocaleString('en-IN'))}</b><span>Outstanding${c.outstanding === null ? ' · coming soon' : ''}</span></div>` : ''}
     </div>` +
     '<div>' + facts([['Primary contact', primary && joined([primary.name, primary.designation, primary.phone])], ['Registered mobile no.', c.phone], ['Registered email ID', c.email],
-      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)]]) +
+      ['GSTIN', c.gstin], ['eLORA ID', c.eloraInstituteId], ['RSO', rsoOf(c)], ['NABH', nabhOf(c)], ['Address', addressOf(c)], ...Object.entries(c.extra)]) +
       '<div data-line></div></div>';
 
   onClick(box, '[data-stickers]', (b) => machineStickers(b, c));

@@ -7,7 +7,7 @@
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
-import { bodyRows, guess, headingRow, missingFields, norm, toRecord } from '../import-match.js';
+import { bestSheet, bodyRows, guess, headingRow, missingFields, newColumns, norm, ownField, related, toRecord } from '../import-match.js';
 import { readXlsx } from '../xlsx.js';
 
 const letter = (i) => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
@@ -38,6 +38,7 @@ async function readFile(file) {
     return sheets;
   }
   if (name.endsWith('.xls')) throw new Error('This is the old Excel format (.xls). Open it in Excel and save it as .xlsx');
+  if (!/\.(csv|tsv|txt)$/.test(name)) throw new Error('Only Excel (.xlsx, .xlsm) and .csv files can be imported');
   return [{ name: file.name, rows: parseGrid(await file.text()) }];
 }
 
@@ -104,6 +105,7 @@ export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
 /**
  * config: { kind, title, back, noun, endpoint, fields: [{ key, label, required, aliases }], columns: [[heading, row → html]],
  *           done: { href, label }, sample, hint,
+ *           ownColumns?: true when a column none of the fields takes can be added as a new one,
  *           folders?: { into: { code, name } | null, blank: name of the folder a blank Type goes to ('' if none),
  *                       create: name → Promise } }
  * With folders (clients), Check says which folder the new rows go into: the folder the import was opened in, or each
@@ -111,6 +113,7 @@ export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
  * unless "Update and move" is chosen for it.
  */
 export function importWizard(box, config) {
+  config = { ...config, fields: [...config.fields] }; // new columns are added to this import's fields
   const required = config.fields.filter((f) => f.required);
   const byKey = (key) => config.fields.find((f) => f.key === key);
   // A small sheet drawn in CSS: a green heading row, rows of cells, and the upload arrow on its corner.
@@ -149,7 +152,7 @@ export function importWizard(box, config) {
   const mapBox = $('[data-map]', box);
   const result = $('[data-result]', box);
   const drop = $('[data-drop]', box);
-  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, manual }
+  let state = null; // { file, sheets, sheet, at, headers, rows, mapping, how, fresh, manual }; fresh: the new columns
   let runs = 0;     // counts checks, so only the latest one is drawn
   const folders = config.folders || null;
   // Inside a folder its new clients go there; the sheet's Type column decides only when the user says so.
@@ -159,8 +162,7 @@ export function importWizard(box, config) {
   async function open(file) {
     try {
       const sheets = await readFile(file);
-      const sheet = Math.max(0, sheets.findIndex((s) => s.rows.some((r) => r.some((c) => c))));
-      start({ file: file.name, sheets, sheet });
+      start({ file: file.name, sheets, sheet: bestSheet(sheets, config.fields) });
     } catch (error) {
       source.innerHTML = `<div class="note amber">${icon('alert')}${esc(error.message || 'This file could not be read')}</div>`;
       mapBox.innerHTML = result.innerHTML = '';
@@ -168,7 +170,7 @@ export function importWizard(box, config) {
   }
 
   function start(next) {
-    state = { ...next, at: headingRow(next.sheets[next.sheet].rows) };
+    state = { ...next, at: headingRow(next.sheets[next.sheet].rows, config.fields) };
     $('.imp-start', box).classList.add('loaded');
     $('[data-paste-box]', box).hidden = true;
     $('.imp-links', box).hidden = true;
@@ -187,10 +189,20 @@ export function importWizard(box, config) {
     const guessed = guess(state.headers.map((h, i) => h || `Column ${letter(i)}`), config.fields, remembered(config.kind));
     state.mapping = guessed.map((g) => g.field);
     state.how = guessed.map((g) => g.how);
+    state.fresh = config.ownColumns ? newColumns(state.headers, state.rows, state.mapping) : [];
     drawSource();
+    if (!related(state.headers, state.mapping, state.how, config.fields)) { drawUnrelated(); return; }
     // Every needed field found: no questions, straight on to Check. The matches stay one click away.
     if (!state.manual && state.rows.length && !missingFields(config.fields, state.mapping).length) autoCheck();
     else drawMap();
+  }
+
+  /** A file that is some other kind of list: nothing of it is taken. */
+  function drawUnrelated() {
+    runs++;
+    result.innerHTML = '';
+    mapBox.innerHTML = `<div class="note amber" role="alert">${icon('alert')}<span><b>This is not a ${esc(config.noun)} list, so it can't be imported.</b>
+      It needs a column for ${required.map((f) => `<b>${esc(f.label)}</b>`).join(', ')}. If it is the right file, choose the row its headings are in above, or correct the headings and upload it again.</span></div>`;
   }
 
   /** The short line that replaces the matching table when every column was matched for the user. */
@@ -202,11 +214,51 @@ export function importWizard(box, config) {
         <div><b>${plural(pairs.length, 'column')} matched automatically</b>
           <div class="imp-auto-list">${pairs.map(([h, f]) => `<span>${esc(h)} ${icon('arrow')} <b>${esc(f.label)}</b></span>`).join('')}</div></div>
         <button type="button" class="btn sm" data-change>Change matching</button>
-      </div>`;
+      </div>${freshBox()}`;
+    wireFresh();
     $('[data-change]', mapBox).addEventListener('click', () => { state.manual = true; drawMap(); });
     const ok = await busy(null, check);
     // The server refused the rows as matched: show the table so the user can fix the matches.
     if (!ok) { state.manual = true; drawMap(); }
+  }
+
+  /* ---------- New columns: in the file, but not one of our fields ---------- */
+
+  const isAdded = (i) => (state.mapping[i] || '').startsWith('x:');
+
+  function freshBox() {
+    if (!state.fresh.length) return '';
+    return `<div class="imp-new" role="group" aria-label="New columns in this file">
+        <div class="imp-new-head"><b>${plural(state.fresh.length, 'new column')} in this file</b>
+          ${state.fresh.length > 1 ? '<button type="button" class="btn sm" data-new-all="add">Add all</button><button type="button" class="btn sm ghost" data-new-all="">Skip all</button>' : ''}</div>
+        ${state.fresh.map((i) => {
+          const samples = state.rows.map((r) => String(r.cells[i] ?? '').trim()).filter(Boolean).slice(0, 2).join(', ');
+          const radio = (v, label, on) => `<label class="check"><input type="radio" name="imp-new-${i}" data-new="${i}" value="${v}" ${on ? 'checked' : ''}> ${label}</label>`;
+          return `<div class="imp-new-row"><span><b>${esc(state.headers[i])}</b><small>${esc(samples.slice(0, 70))}</small></span>
+            <span class="imp-new-do" role="radiogroup" aria-label="${esc(state.headers[i])}">${radio('add', 'Add as new column', isAdded(i))}${radio('', 'Skip', !isAdded(i))}</span></div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  /** Puts column `i` into a field; "x:" keys are new columns and become a field of this import. */
+  function choose(i, key) {
+    if (key.startsWith('x:') && !byKey(key)) config.fields.push(ownField(key.slice(2)));
+    state.mapping[i] = key;
+    state.how[i] = '';
+  }
+
+  function wireFresh() {
+    const redo = async () => { if (!await busy(null, check)) { state.manual = true; drawMap(); } };
+    const set = (i, add) => choose(i, add ? ownField(state.headers[i]).key : '');
+    $$('[data-new]', mapBox).forEach((radio) => radio.addEventListener('change', () => {
+      set(Number(radio.dataset.new), radio.value === 'add');
+      redo();
+    }));
+    $$('[data-new-all]', mapBox).forEach((b) => b.addEventListener('click', () => {
+      state.fresh.forEach((i) => set(i, b.dataset.newAll === 'add'));
+      $$('[data-new]', mapBox).forEach((radio) => { radio.checked = radio.value === b.dataset.newAll; });
+      redo();
+    }));
   }
 
   function drawSource() {
@@ -227,8 +279,12 @@ export function importWizard(box, config) {
   function drawMap() {
     runs++; // a check still on its way is no longer wanted
     result.innerHTML = '';
-    const options = (chosen) => `<option value="">— Skip this column —</option>` + config.fields.map((f) =>
-      `<option value="${f.key}" ${f.key === chosen ? 'selected' : ''}>${esc(f.label)}${f.required ? ' *' : ''}</option>`).join('');
+    const addNew = (i) => {
+      const own = config.ownColumns && state.fresh.includes(i) && ownField(state.headers[i]);
+      return own && !byKey(own.key) ? `<option value="${esc(own.key)}">+ Add as new column</option>` : '';
+    };
+    const options = (chosen, i) => `<option value="">— Skip this column —</option>${addNew(i)}` + config.fields.map((f) =>
+      `<option value="${esc(f.key)}" ${f.key === chosen ? 'selected' : ''}>${esc(f.label)}${f.required ? ' *' : ''}</option>`).join('');
     const uses = new Map();
     state.mapping.forEach((k) => { if (k) uses.set(k, (uses.get(k) || 0) + 1); });
     const chip = (i) => {
@@ -243,7 +299,7 @@ export function importWizard(box, config) {
         <td><b>${esc(h || '(no heading)')}</b><small>Column ${letter(i)}</small></td>
         <td class="imp-samples">${samples.length ? samples.map((s) => `<span>${esc(s.slice(0, 40))}</span>`).join('') : '<i>empty</i>'}</td>
         <td class="imp-arrow">${icon('arrow')}</td>
-        <td><select data-col="${i}" aria-label="Field for ${esc(h || `column ${letter(i)}`)}">${options(state.mapping[i])}</select></td>
+        <td><select data-col="${i}" aria-label="Field for ${esc(h || `column ${letter(i)}`)}">${options(state.mapping[i], i)}</select></td>
         <td>${chip(i)}</td></tr>`;
     });
     const matched = new Set(state.mapping.filter(Boolean));
@@ -260,8 +316,7 @@ export function importWizard(box, config) {
       <div class="actions"><button class="btn pri" data-check ${missing.length || !state.rows.length ? 'disabled' : ''}>Check ${plural(state.rows.length, 'row')}</button></div>`;
     $$('[data-col]', mapBox).forEach((sel) => sel.addEventListener('change', () => {
       const i = Number(sel.dataset.col);
-      state.mapping[i] = sel.value;
-      state.how[i] = '';
+      choose(i, sel.value);
       drawMap();
     }));
     $('[data-check]', mapBox).addEventListener('click', (e) => busy(e.target, check));
