@@ -7,7 +7,7 @@
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
-import { bodyRows, guess, headingRow, missingFields, norm, toRecord } from '../import-match.js';
+import { bestSheet, bodyRows, guess, headingRow, missingFields, norm, related, toRecord } from '../import-match.js';
 import { readXlsx } from '../xlsx.js';
 
 const letter = (i) => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
@@ -38,6 +38,7 @@ async function readFile(file) {
     return sheets;
   }
   if (name.endsWith('.xls')) throw new Error('This is the old Excel format (.xls). Open it in Excel and save it as .xlsx');
+  if (!/\.(csv|tsv|txt)$/.test(name)) throw new Error('Only Excel (.xlsx, .xlsm) and .csv files can be imported');
   return [{ name: file.name, rows: parseGrid(await file.text()) }];
 }
 
@@ -159,8 +160,7 @@ export function importWizard(box, config) {
   async function open(file) {
     try {
       const sheets = await readFile(file);
-      const sheet = Math.max(0, sheets.findIndex((s) => s.rows.some((r) => r.some((c) => c))));
-      start({ file: file.name, sheets, sheet });
+      start({ file: file.name, sheets, sheet: bestSheet(sheets, config.fields) });
     } catch (error) {
       source.innerHTML = `<div class="note amber">${icon('alert')}${esc(error.message || 'This file could not be read')}</div>`;
       mapBox.innerHTML = result.innerHTML = '';
@@ -168,7 +168,7 @@ export function importWizard(box, config) {
   }
 
   function start(next) {
-    state = { ...next, at: headingRow(next.sheets[next.sheet].rows) };
+    state = { ...next, at: headingRow(next.sheets[next.sheet].rows, config.fields) };
     $('.imp-start', box).classList.add('loaded');
     $('[data-paste-box]', box).hidden = true;
     $('.imp-links', box).hidden = true;
@@ -188,9 +188,18 @@ export function importWizard(box, config) {
     state.mapping = guessed.map((g) => g.field);
     state.how = guessed.map((g) => g.how);
     drawSource();
+    if (!related(state.headers, state.mapping, state.how, config.fields)) { drawUnrelated(); return; }
     // Every needed field found: no questions, straight on to Check. The matches stay one click away.
     if (!state.manual && state.rows.length && !missingFields(config.fields, state.mapping).length) autoCheck();
     else drawMap();
+  }
+
+  /** A file that is some other kind of list: nothing of it is taken. */
+  function drawUnrelated() {
+    runs++;
+    result.innerHTML = '';
+    mapBox.innerHTML = `<div class="note amber" role="alert">${icon('alert')}<span><b>This is not a ${esc(config.noun)} list, so it can't be imported.</b>
+      It needs a column for ${required.map((f) => `<b>${esc(f.label)}</b>`).join(', ')}. If it is the right file, choose the row its headings are in above, or correct the headings and upload it again.</span></div>`;
   }
 
   /** The short line that replaces the matching table when every column was matched for the user. */

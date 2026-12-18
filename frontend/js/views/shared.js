@@ -89,7 +89,7 @@ export function clientPicker(box, { onPick, preset = null, locked = false }) {
   const list = $('.picker-list', box);
   let picked = null;
   let asked = 0;
-  const label = (c) => `${c.name} · ${c.city}`;
+  const label = (c) => [c.name, c.city].filter(Boolean).join(' · ');
   const pick = (client) => {
     picked = client;
     text.value = client ? label(client) : '';
@@ -102,7 +102,7 @@ export function clientPicker(box, { onPick, preset = null, locked = false }) {
     let found;
     try { found = await get('/api/clients' + query({ q: text.value, active: true })); } catch (error) { toast(error.message, 'bad'); return; }
     if (mine !== asked || document.activeElement !== text) return;
-    list.innerHTML = found.items.slice(0, 12).map((c) => `<button type="button" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.clientCode)} · ${esc(c.city)}</span></button>`).join('') || '<div class="picker-empty">No active client found</div>';
+    list.innerHTML = found.items.slice(0, 12).map((c) => `<button type="button" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc([c.clientCode, c.city].filter(Boolean).join(' · '))}</span></button>`).join('') || '<div class="picker-empty">No active client found</div>';
     list.hidden = false;
     text.setAttribute('aria-expanded', 'true');
     $$('button', list).forEach((b) => b.addEventListener('mousedown', (e) => {

@@ -307,7 +307,7 @@ function group(items) {
 }
 
 /** A visit on the calendar; it opens the visit inside the Scheduler. */
-const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc(`${v.requestNo} · ${v.clientCity}`)}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
+const chip = (v, more) => `<div class="sch-chip ${chipTone(v)}"><a href="#scheduler/visit/${v.id}" title="${esc([v.requestNo, v.clientCity].filter(Boolean).join(' · '))}"><b>${esc(v.clientName)}</b><small>${esc(v.engineer || 'Engineer to assign')}${STATE[v.state] ? ' · ' + STATE[v.state][0] : ''}</small>${more ? `<small>${esc(v.clientCity)} · ${plural(v.machines, 'machine')}</small>` : ''}</a></div>`;
 
 /**
  * The visit's state, worked out by the server from the request and its machines. A visit still ahead shows its
@@ -367,7 +367,7 @@ async function bookPage(box, q, close) {
   const id = (name) => /^\d+$/.test(q.get(name) || '') ? q.get(name) : '';
   const wanted = id('request');
   const o = await get('/api/scheduler/options' + query({ requestId: wanted }));
-  const waiting = Object.fromEntries(o.requests.map((r) => [' ' + r.id, `${r.requestNo} · ${r.clientName}, ${r.clientCity} · ${plural(r.machines, 'machine')}${r.priority === 'URGENT' ? ' · URGENT' : ''}`]));
+  const waiting = Object.fromEntries(o.requests.map((r) => [' ' + r.id, `${r.requestNo} · ${[r.clientName, r.clientCity].filter(Boolean).join(', ')} · ${plural(r.machines, 'machine')}${r.priority === 'URGENT' ? ' · URGENT' : ''}`]));
   // A Technical Manager can't raise a request (Service's rule), so books waiting requests only.
   let mode = wanted || !o.canRequest ? 'request' : 'new';
   let client = null;
@@ -610,7 +610,7 @@ async function renewalsPage(box, q) {
   const all = r.cities.flatMap((c) => c.machines.map((m) => ({ ...m, city: c.city })))
     .sort((a, b) => (a.daysLeft ?? -Infinity) - (b.daysLeft ?? -Infinity) || a.city.localeCompare(b.city) || a.clientName.localeCompare(b.clientName));
   const counts = all.reduce((n, m) => ({ ...n, [m.city]: (n[m.city] || 0) + 1 }), {});
-  const cityList = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  const cityList = Object.keys(counts).filter(Boolean).sort((a, b) => a.localeCompare(b));
   let city = cityList.includes(q.get('city')) ? q.get('city') : '';
   const daysHref = (d) => `#scheduler/renewals?days=${d}${city ? '&city=' + encodeURIComponent(city) : ''}`;
   box.innerHTML = pageHead('Renewal Reminder', `<div class="toggle">${[30, 60, 90].map((d) => `<a class="${d === days ? 'on' : ''}" data-days="${d}" href="${esc(daysHref(d))}">${d} days</a>`).join('')}</div>`) +
@@ -630,7 +630,7 @@ async function renewalsPage(box, q) {
     page = Math.min(Math.max(1, page), pages);
     list.innerHTML = `<div class="sub sch-ren-count">${plural(rows.length, 'machine')}${city ? ' in ' + esc(city) : ''}</div>` +
       table(['Client Name', 'City', 'Modality', 'Serial no.', 'ULR No.', 'Last QA', 'Next due', 'Status', 'Reminder'], rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((m) => `<tr>
-      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${esc(m.city)}</td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
+      <td><a href="#client-dashboard/${m.clientId}">${esc(m.clientName)}</a></td><td>${esc(m.city || '–')}</td><td>${modality(m.modality)}<small>${esc([m.make, m.model].filter(Boolean).join(' '))}</small></td>
       <td><a href="#equipment-register/${m.id}"><b>${esc(m.serialNo)}</b></a></td><td>${esc(m.ulrNo || '–')}</td><td>${fmtDate(m.lastQaDate)}</td><td>${fmtDate(m.nextDueDate)}</td>
       <td>${dueText(m.daysLeft)}${m.status === 'UNDER_REPAIR' ? ' ' + badge('Under repair', 'amber') : ''}</td><td>${remind(m)}</td></tr>`)) +
       pager({ total: rows.length, pageSize: PAGE_SIZE, page });

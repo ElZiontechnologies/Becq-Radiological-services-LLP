@@ -7,6 +7,7 @@
  *            A word ending in $ must end the heading ("no$": "Contact No" but not "Contact Person Nodal").
  *   not      words that rule the field out, so "Contact person mobile" is never the hospital's phone or the contact's name.
  *   many     several columns may be joined into it (Address line 1 + Address line 2).
+ *   vague    headings that could name anything; they count only when a `proof` column is in the sheet too (see related).
  *   fallback a field whose value stands in when this one is left blank (no City: the District).
  */
 
@@ -19,6 +20,7 @@ const PHONE = ['mobile', 'mobil', 'phone', 'mob', 'cell', 'telephone', 'telno', 
 export const CLIENT_IMPORT_FIELDS = [
   {
     key: 'name', label: 'Client name', required: true,
+    vague: ['name'], proof: ['address', 'city', 'district', 'state', 'pin', 'gstin', 'elora', 'rso', 'type'],
     aliases: ['client', 'clientname', 'hospital', 'hospitalname', 'nameofhospital', 'nameofthehospital', 'hospitalclinicname',
       'institute', 'institutename', 'instname', 'nameofinstitute', 'nameoftheinstitute', 'institution', 'institutionname',
       'nameofinstitution', 'nameoftheinstitution', 'centre', 'centrename', 'center', 'centername', 'clinic', 'clinicname',
@@ -27,7 +29,8 @@ export const CLIENT_IMPORT_FIELDS = [
     has: [[['hospital', 'hosp', 'institut', 'inst', 'client', 'centre', 'center', 'clinic', 'facility', 'organi', 'customer',
       'party', 'lab', 'diagnostic', 'scan', 'nursinghome', 'firm'], ['name', 'nam']]],
     not: ['contact', 'person', 'conper', 'licensee', 'licencee', 'rso', 'user', 'owner', 'doctor', 'director', 'coordinator',
-      'incharge', 'mail', 'phone', 'mobile', 'address', 'adress', 'equipment', 'machine', 'model', 'make', 'manufacturer',
+      'incharge', 'employee', 'staff', 'student', 'patient', 'product', 'item', 'father', 'bank', 'mail', 'phone', 'mobile',
+      'address', 'adress', 'equipment', 'machine', 'model', 'make', 'manufacturer',
       'elora', 'id$', 'code', 'type', 'district', 'city', 'state']
   },
   {
@@ -62,7 +65,7 @@ export const CLIENT_IMPORT_FIELDS = [
     not: ['mail', 'web']
   },
   {
-    key: 'city', label: 'City', required: true, fallback: 'district',
+    key: 'city', label: 'City', fallback: 'district',
     aliases: ['town', 'place', 'location', 'village', 'cityname', 'citytown', 'towncity', 'townvillage', 'cityvillage'],
     has: [[['city', 'town', 'village', 'place']]],
     not: ['district', 'state', 'pin']
@@ -75,7 +78,6 @@ export const CLIENT_IMPORT_FIELDS = [
   },
   {
     key: 'state', label: 'State',
-    required: true,
     aliases: ['statename', 'stateut', 'stateunionterritory'],
     has: [[['state']]],
     not: ['statement', 'pin', 'district']
@@ -181,9 +183,9 @@ export const ULR_IMPORT_FIELDS = [
   },
   clientField('address'),
   // Needed only for an institute that is not registered yet; the server says so for that row.
-  { ...clientField('city'), required: false },
+  clientField('city'),
   clientField('district'),
-  { ...clientField('state'), required: false },
+  clientField('state'),
   clientField('pin'),
   {
     key: 'ulrNo', label: 'ULR no.',

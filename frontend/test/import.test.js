@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readXlsx } from '../js/xlsx.js';
-import { bodyRows, guess, headingRow, missingFields, score, toRecord } from '../js/import-match.js';
+import { bestSheet, bodyRows, guess, headingRow, missingFields, related, score, toRecord } from '../js/import-match.js';
 import { parseGrid } from '../js/cells.js';
 import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIELDS as ULR } from '../js/import-fields.js';
 
@@ -127,10 +127,10 @@ test('a second contact column is left out rather than put in the wrong field', (
   assert.deepEqual(g, { 'Hospital Name': 'name', 'Contact Person': 'contact', 'Contact Person 2': '', Username: '', 'Owner Name': '', 'Doctor Name': '' });
 });
 
-test('no City column: District stands in, and City is not reported missing', () => {
+test('City and State may be left out; with no City column the District stands in', () => {
   const mapping = ['name', 'district', 'state'];
   assert.deepEqual(missingFields(CLIENT, mapping), []);
-  assert.deepEqual(missingFields(CLIENT, ['name', 'state']).map((f) => f.key), ['city']);
+  assert.deepEqual(missingFields(CLIENT, ['name']), []);
   assert.deepEqual(toRecord(['A Hospital', 'Salem', 'Tamil Nadu'], mapping, CLIENT),
     { name: 'A Hospital', district: 'Salem', state: 'Tamil Nadu', city: 'Salem' });
   assert.equal(toRecord(['A', 'Attur', 'Salem'], ['name', 'city', 'district'], CLIENT).city, 'Attur');
@@ -173,4 +173,38 @@ test('other ULR spellings', () => {
     'Next QA Due': 'recalibration'
   });
   assert.equal(ulrMapped(['Valid Upto'])['Valid Upto'], 'recalibration');
+});
+
+const fits = (headers, fields = CLIENT) => {
+  const g = guess(headers, fields);
+  return related(headers, g.map((x) => x.field), g.map((x) => x.how), fields);
+};
+
+test('lists that are not ours are refused', () => {
+  for (const headers of [
+    ['Employee Name', 'Designation', 'Phone', 'Email', 'Address', 'Salary'],
+    ['Name', 'Date of birth', 'Address', 'Salary'],
+    ['Name', 'Marks', 'Class'],
+    ['Product Name', 'Price', 'Quantity'],
+    ['Name of drug', 'Batch', 'Expiry'],
+    ['Date', 'Amount', 'Remarks'],
+    ['Apple', '20', '30']
+  ]) assert.equal(fits(headers), false, headers.join(' | '));
+});
+
+test('client lists are taken, however they are headed', () => {
+  for (const headers of [
+    ['Hospital Name'],
+    ['S.No', 'Hospital Name', 'Mobile', 'Price'],
+    ['Name', 'Address'],
+    ['Institute name', 'Equipment', 'Serial no.', 'ULR no.'],
+    ['Unit', 'Address', 'District', 'State']
+  ]) assert.equal(fits(headers), true, headers.join(' | '));
+  assert.equal(fits(['Name', 'Equipment', 'Serial no.'], ULR), true);
+});
+
+test('the right sheet and heading row are found under titles and other sheets', () => {
+  const list = [['BECQ', '', '', ''], ['Client list', 'as on', '18-12-2026', 'Chennai'], ['Hospital Name', 'City', 'Phone', ''], ['KG Hospital', 'Salem', '0427', 'x']];
+  assert.equal(headingRow(list, CLIENT), 2);
+  assert.equal(bestSheet([{ rows: [['Notes'], ['Read me']] }, { rows: list }], CLIENT), 1);
 });

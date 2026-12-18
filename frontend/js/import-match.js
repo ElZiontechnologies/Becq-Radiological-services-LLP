@@ -105,8 +105,60 @@ export function missingFields(fields, mapping) {
   return fields.filter((f) => f.required && !matched.has(f.key) && !(f.fallback && matched.has(f.fallback)));
 }
 
-/** The row that holds the headings: the first of the top rows that is nearly as full as the fullest one. */
-export function headingRow(grid) {
+/** Headings of other kinds of lists: staff, students, stock, accounts. */
+const FOREIGN = ['employee', 'empname', 'empid', 'staffname', 'student', 'rollno', 'attendance', 'salary', 'payslip', 'fathername',
+  'dateofbirth', 'patient', 'product', 'itemname', 'itemcode', 'price', 'quantity', 'voucher', 'ledger', 'debit', 'credit'];
+
+/**
+ * Whether the sheet is the kind of list these fields are for, so that a staff list or a price list is refused.
+ * A needed column found by a vague heading ("Name") counts only together with one of the field's `proof` columns
+ * (an address, a GSTIN). When a needed column is missing, at least two others and a third of the sheet must be ours:
+ * then the user is asked to match it.
+ */
+export function related(headers, mapping, how, fields) {
+  const heads = headers.map(norm).filter((h) => h && !ROW_NUMBERS.has(h));
+  const matched = new Set(mapping.filter(Boolean));
+  const foreign = heads.some((h) => FOREIGN.some((w) => h.includes(w)));
+  if (missingFields(fields, mapping).length) return !foreign && matched.size >= 2 && matched.size * 3 >= heads.length;
+  const sure = (f) => {
+    const i = mapping.indexOf(f.key);
+    return i >= 0 && (how[i] !== 'auto' || (score(headers[i], f) >= 60 && !(f.vague || []).includes(norm(headers[i]))));
+  };
+  const required = fields.filter((f) => f.required);
+  return required.some(sure) || (!foreign && required.some((f) => (f.proof || []).some((k) => matched.has(k))));
+}
+
+/** How many of our fields a row of headings names. */
+const fieldsIn = (row, fields) => new Set(guess(row.map((c) => String(c ?? '')), fields).map((g) => g.field).filter(Boolean)).size;
+
+/** The sheet of a workbook that names the most of our fields; the first one with any cells when none does better. */
+export function bestSheet(sheets, fields) {
+  let best = Math.max(0, sheets.findIndex((s) => s.rows.some((r) => r.some((c) => c))));
+  let most = 0;
+  sheets.forEach((s, i) => {
+    const n = s.rows.length ? fieldsIn(s.rows[headingRow(s.rows, fields)] || [], fields) : 0;
+    if (n > most) { most = n; best = i; }
+  });
+  return best;
+}
+
+/**
+ * The row that holds the headings: the first of the top rows that is nearly as full as the fullest one, unless another
+ * top row names more of our fields.
+ */
+export function headingRow(grid, fields = []) {
+  const byFill = fullRow(grid);
+  if (!fields.length) return byFill;
+  let best = byFill;
+  let most = Math.max(1, fieldsIn(grid[byFill] || [], fields));
+  grid.slice(0, 15).forEach((row, i) => {
+    const n = fieldsIn(row, fields);
+    if (n > most) { most = n; best = i; }
+  });
+  return best;
+}
+
+function fullRow(grid) {
   const top = grid.slice(0, 15);
   const filled = top.map((r) => r.filter((c) => String(c).trim() !== '').length);
   const most = Math.max(0, ...filled);

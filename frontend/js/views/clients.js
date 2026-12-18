@@ -314,7 +314,7 @@ function formPage(box, client, folder) {
   if (!allowed(box, can.editClients(client ? 'UPDATE' : 'CREATE'), 'change clients')) return;
   const c = client || { type: folder || Object.keys(CLIENT_TYPES)[0] || '', state: 'Tamil Nadu', nabhStatus: 'NOT_ACCREDITED', contacts: [] };
   const back = client ? `#client-dashboard/${client.id}` : '#client-dashboard';
-  const stateOptions = Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  const stateOptions = (c.state ? '' : '<option value="">Choose a state</option>') + Object.values(STATES).sort().map((s) => `<option${s === c.state ? ' selected' : ''}>${esc(s)}</option>`).join('');
   box.innerHTML = studioForm(`
     <div class="meter"><progress max="100" value="0"></progress><span data-meter></span></div>
     <fieldset><legend>Basic</legend>
@@ -410,7 +410,7 @@ function formPage(box, client, folder) {
     }
     if (form.elements.name.value.trim() !== name) return;
     found = found.filter((s) => !client || s.id !== client.id);
-    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)} (${esc(s.city)})</a>`).join(', ') + '?' : '';
+    similar.innerHTML = found.length ? 'Did you mean ' + found.map((s) => `<a href="#client-dashboard/${s.id}" target="_blank" rel="noopener">${esc(s.name)}${s.city ? ` (${esc(s.city)})` : ''}</a>`).join(', ') + '?' : '';
   }, 300));
 
   onSave(form, {
@@ -461,7 +461,7 @@ async function clientPage(box, id) {
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(CLIENT_TYPES[c.type])} · ${esc(c.city)}, ${esc(c.state)}${edited}`) +
+    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">

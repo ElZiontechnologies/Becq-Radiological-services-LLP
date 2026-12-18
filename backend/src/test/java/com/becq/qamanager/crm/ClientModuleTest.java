@@ -369,13 +369,13 @@ class ClientModuleTest extends CrmIntegrationTest {
 				Map.of("Hospital Name", "No State Clinic", "City", "Erode"),
 				Map.of("Hospital Name", "Odd Type", "Type", "Casino", "City", "Erode", "State", "Tamil Nadu"));
 		Map<String, Object> dry = imports.importRows(rows, true, accounts);
-		assertThat(dry).containsEntry("valid", 1).containsEntry("invalid", 5).containsEntry("imported", 0);
+		assertThat(dry).containsEntry("valid", 2).containsEntry("invalid", 4).containsEntry("imported", 0);
 		assertThat(items(clients.list(null, null, null, null, null, 1))).hasSize(1);
 		Map<String, Object> real = imports.importRows(rows, false, accounts);
-		assertThat(real).containsEntry("imported", 1);
+		assertThat(real).containsEntry("imported", 2);
 		@SuppressWarnings("unchecked")
 		List<Map<String, Object>> results = (List<Map<String, Object>>) real.get("rows");
-		assertThat(results).extracting(r -> r.get("ok")).containsExactly(true, false, false, false, false, false);
+		assertThat(results).extracting(r -> r.get("ok")).containsExactly(true, false, false, false, true, false);
 		assertThat((String) results.get(1).get("error")).contains("already registered");
 		assertThat((String) results.get(3).get("error")).contains("twice in the file");
 		assertThat((String) results.get(5).get("error")).contains("not a client type");
@@ -383,6 +383,32 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(saved).containsEntry("type", "DIAGNOSTIC_CENTRE").containsEntry("pin", "641004").containsEntry("rsoName", "Dr Rao")
 			.containsEntry("eloraInstituteId", "TN-1").containsEntry("contactName", "Anitha").containsEntry("contactPhone", "9843012345");
 		assertThat(refused(() -> imports.importRows(rows, true, engineer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
+	}
+
+	/** City and State may be missing in a file; the form still asks for them, and the GSTIN tells the state. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importTakesClientsWithoutCityOrState() {
+		Map<String, Object> first = imports.importRows(List.of(Map.of("name", "Plain Hospital"), Map.of("name", "Gst Hospital", "gstin", GSTIN),
+				Map.of("name", "Plain Hospital"), Map.of("name", "Odd State Hospital", "state", "Atlantis")), false, admin);
+		assertThat((List<Map<String, Object>>) first.get("rows")).extracting(r -> r.get("ok")).containsExactly(true, true, false, false);
+		Map<String, Object> plain = items(clients.list("plain", null, null, null, null, 1)).getFirst();
+		long id = ((Number) plain.get("id")).longValue();
+		assertThat(clients.get(id, admin)).containsEntry("city", "").containsEntry("state", "");
+		assertThat(items(clients.list("gst hospital", null, null, null, null, 1)).getFirst()).containsEntry("state", "Tamil Nadu");
+
+		// A later file that has the city finds the same client and fills it in, instead of adding it again.
+		Map<String, Object> second = imports.importRows(List.of(Map.of("name", "Plain Hospital", "city", "Salem", "state", "TN", "_mode", "update")),
+				false, admin);
+		assertThat(second).containsEntry("updated", 1).containsEntry("imported", 0);
+		assertThat(clients.get(id, admin)).containsEntry("city", "Salem").containsEntry("state", "Tamil Nadu");
+
+		// Two hospitals with one name: a row without a city can't tell which is meant.
+		clients.create(clientForm("Plain Hospital", "Erode", "Tamil Nadu", null), admin);
+		Map<String, Object> unclear = imports.importRows(List.of(Map.of("name", "Plain Hospital")), true, admin);
+		assertThat((String) ((List<Map<String, Object>>) unclear.get("rows")).getFirst().get("error")).contains("Add the City");
+
+		assertThat(refused(() -> clients.create(clientForm("Form Hospital", null, "Tamil Nadu", null), admin)).field()).isEqualTo("city");
 	}
 
 	/** A registered client in the file is a duplicate; with "_mode" update it fills in the file's details and keeps the rest. */

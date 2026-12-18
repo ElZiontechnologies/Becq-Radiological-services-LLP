@@ -244,8 +244,14 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
+		return create(raw, false, user);
+	}
+
+	/** @param placeOptional an imported client may come without a city or state; the form always asks for them */
+	@Transactional
+	public Map<String, Object> create(ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
-		Valid form = validate(raw);
+		Valid form = validate(raw, placeOptional);
 		requireFolder(form.type());
 		refuseDuplicate(form, 0);
 		String code = numbers.next("CLIENT", dates.today());
@@ -267,9 +273,15 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> update(long id, ClientForm raw, SessionUser user) {
+		return update(id, raw, false, user);
+	}
+
+	/** @param placeOptional as for {@link #create(ClientForm, boolean, SessionUser)} */
+	@Transactional
+	public Map<String, Object> update(long id, ClientForm raw, boolean placeOptional, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		lock(id);
-		Valid form = validate(raw);
+		Valid form = validate(raw, placeOptional);
 		requireFolder(form.type());
 		refuseDuplicate(form, id);
 		bind(jdbc.sql("""
@@ -470,16 +482,29 @@ public class ClientService {
 		}
 	}
 
-	private static Valid validate(ClientForm form) {
+	/** No city or state is kept as empty text. */
+	private static final IndianStates.State NO_STATE = new IndianStates.State("", "");
+
+	/** The client's state; when it may be left out, the GSTIN's first two digits tell it. */
+	private static IndianStates.State state(ClientForm form, boolean optional) {
+		if (optional && Checks.blankToNull(form.state()) == null) {
+			String gstin = GstinValidator.normalise(form.gstin());
+			String code = gstin == null || gstin.length() < 2 ? "" : gstin.substring(0, 2);
+			return IndianStates.nameOf(code).map(name -> new IndianStates.State(code, name)).orElse(NO_STATE);
+		}
+		return IndianStates.byName(Checks.required(form.state(), 60, "state", "State"))
+			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
+	}
+
+	private static Valid validate(ClientForm form, boolean placeOptional) {
 		String name = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name")), "name", "Name");
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
 		String type = Checks.required(form.type(), 20, "type", "Type");
-		String city = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
-		String stateName = Checks.required(form.state(), 60, "state", "State");
-		IndianStates.State state = IndianStates.byName(stateName)
-			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
+		String city = placeOptional && Checks.blankToNull(form.city()) == null ? ""
+				: Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
+		IndianStates.State state = state(form, placeOptional);
 		String pin = Checks.text(form.pin(), 6, "pin", "PIN");
 		if (pin != null && !pin.matches("[1-9][0-9]{5}")) {
 			throw ApiException.invalid("pin", "PIN must be 6 digits and can't start with 0");
