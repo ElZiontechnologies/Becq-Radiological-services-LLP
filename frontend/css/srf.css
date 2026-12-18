@@ -120,6 +120,19 @@ html[data-theme="dark"] .srf-quiet:hover { background: rgb(220 38 38 / 14%); col
 .sx:is(.green, .blue) .sx-go { background: #fff; color: var(--a); }
 .sx.red { --a: #dc2626; }
 html[data-theme="dark"] .sx.red { --a: #f87171; }
+/* Dark: the step to take is white with dark text, like every other main button in dark (dark.css .btn.pri). */
+html[data-theme="dark"] .sx.green, html[data-theme="dark"] #view a.sx.green { --a: #fafafa; background: #fafafa; border-color: #fafafa; color: #0a0a0a; }
+html[data-theme="dark"] .sx.green:hover:not(:disabled) { background: #e4e4e7; border-color: #e4e4e7; box-shadow: 0 12px 22px -14px rgb(0 0 0 / 80%); }
+html[data-theme="dark"] .sx.green::after { background: linear-gradient(110deg, transparent 30%, rgb(0 0 0 / 8%) 50%, transparent 70%); }
+html[data-theme="dark"] .sx.green .sx-art { background: rgb(10 10 10 / 8%); color: #0a0a0a; }
+html[data-theme="dark"] .sx.green .sx-go { background: #0a0a0a; color: #fafafa; }
+
+/* In a page's header the buttons are the same size as every other page's header buttons (36px, as .btn). */
+@media (min-width: 641px) {
+  #view .crm-ph .actions > .sx { min-height: 36px; padding: 3px 14px 3px 4px; gap: 8px; border-radius: 10px; }
+  #view .crm-ph .actions > .sx .sx-art { width: 28px; height: 28px; border-radius: 8px; }
+  #view .crm-ph .actions > .sx .sx-art svg { width: 16px; height: 16px; }
+}
 
 /* Each action's own movement. */
 .sx .draw { stroke-dasharray: 20; }
