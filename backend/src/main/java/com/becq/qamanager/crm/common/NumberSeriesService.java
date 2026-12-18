@@ -44,6 +44,14 @@ public class NumberSeriesService {
 		return format(row.prefix(), row.nextNumber() + skip, row.digits(), date);
 	}
 
+	/** This number as the series writes it on that date, whether or not it was given out. */
+	public String written(String series, long number, LocalDate date) {
+		return jdbc.sql("SELECT prefix, digits FROM number_series WHERE series = :series")
+			.param("series", series)
+			.query((rs, n) -> format(rs.getString("prefix"), number, rs.getInt("digits"), date))
+			.single();
+	}
+
 	static String format(String prefix, long number, int digits, LocalDate date) {
 		String year = String.format("%02d", date.getYear() % 100);
 		return prefix.replace("{YY}", year) + String.format("%0" + digits + "d", number);

@@ -6,7 +6,7 @@ import {
 } from '../core.js';
 import { importOverlay, importWizard } from './importer.js';
 import { CLIENT_IMPORT_FIELDS } from '../import-fields.js';
-import { ownField } from '../import-match.js';
+import { ownField, score } from '../import-match.js';
 import { hospitalTimeline } from './client-timeline.js';
 import { confirmDelete, download, fetchAll, listTools, resizableColumns, rowActions, wireListTools, wireRowActions } from './datatable.js';
 import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink, nabhOf, primaryContact, rsoOf, telLink } from '../domain.js';
@@ -32,7 +32,7 @@ export function clientsPage(box, { params, query: q }) {
 /* ---------- List ---------- */
 
 /** The columns of the server's client CSV (ClientCsv), for an export of ticked rows. */
-const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
+const CLIENT_CSV = [['Client code', 'clientCode'], ['SRF no.', 'srfNo'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
   ['State', 'state'], ['PIN', 'pin'], ['Phone', 'phone'], ['Email', 'email'], ['GSTIN', 'gstin'], ['eLORA ID', 'eloraInstituteId'],
   ['Licensee', 'rsoName'], ['Contact person', 'contactName'], ['Contact mobile', 'contactPhone'], ['Contact email', 'contactEmail'],
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
@@ -154,13 +154,14 @@ function listPage(box, q) {
   const drawList = (list, r) => {
     // The office's own columns that a client on this page has something in.
     const own = [...new Set(r.items.flatMap((c) => Object.keys(c.extra)))];
+    const srf = r.items.some((c) => c.srfNo);
     if (!r.items.length) {
       const filtered = state.q || state.type;
       list.innerHTML = empty(filtered ? 'No client matches these filters' : 'No clients yet',
         !filtered && add ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', ...own.map(esc),
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
       'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
@@ -170,7 +171,7 @@ function listPage(box, q) {
       <td class="nw">${c.contactName ? `${esc(c.contactName)}<small>${telLink(c.contactPhone || c.phone)}</small>` : telLink(c.contactPhone || c.phone)}</td>
       <td class="cd-mail"${mailOf(c) ? ` title="${esc(mailOf(c))}"` : ''}>${mailLink(mailOf(c))}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
-      ${own.map((label) => `<td>${esc(c.extra[label] || '–')}</td>`).join('')}<td class="num"><span class="cd-units">${c.machines}</span></td>
+      ${srf ? `<td class="nw">${esc(c.srfNo || '–')}</td>` : ''}${own.map((label) => `<td>${esc(c.extra[label] || '–')}</td>`).join('')}<td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
       <td class="nw">${overdue(c)}</td>${edit ? `<td class="act-cell">${rowActions(c.name, i, [
         ...(change ? [{ icon: 'edit', label: 'Edit', href: `#client-dashboard/${c.id}/edit` }] : []),
@@ -281,14 +282,18 @@ const IMPORT = {
   kind: 'clients', title: 'Import clients', back: '#client-dashboard', noun: 'client', endpoint: '/api/clients/import',
   fields: CLIENT_IMPORT_FIELDS, ownColumns: true, sample: CLIENT_SAMPLE, done: { href: '#client-dashboard', label: 'Open the Client Dashboard' },
   hint: 'Upload any client list from Excel. Its columns can have any names and be in any order; you match them in the next step.',
-  columns: [['Client', (r) => esc(r.name || '–')], ['City', (r) => esc(r.city || '–')], ['State', (r) => esc(r.state || '–')],
+  columns: [['Client', (r) => esc(r.name || '–')], ['SRF no.', (r) => esc(r.srf || '–')], ['City', (r) => esc(r.city || '–')], ['State', (r) => esc(r.state || '–')],
     // A registered client shows the folder it is in; it stays there unless "Update and move" is chosen.
     ['Folder', (r) => esc((r.duplicate ? r.currentFolder : r.folder) || '–')]],
   folders: { create: (name) => post('/api/clients/folders', { name }) }
 };
 
-/** Our fields and the columns the office added before, which then match on their own. */
-const importFields = async () => [...CLIENT_IMPORT_FIELDS, ...(await get('/api/clients/columns')).map(ownField)];
+/**
+ * Our fields and the columns the office added before, which then match on their own. One added before we had a field of
+ * that name (an "SRF No" column) gives way to the field.
+ */
+const importFields = async () => [...CLIENT_IMPORT_FIELDS, ...(await get('/api/clients/columns')).map(ownField)
+  .filter((own) => !CLIENT_IMPORT_FIELDS.some((f) => score(own.label, f) === 100))];
 
 /** The import as a page of its own: only for an old link to #client-dashboard/import. */
 function importPage(box) {

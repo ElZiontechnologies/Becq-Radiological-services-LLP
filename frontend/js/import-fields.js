@@ -16,6 +16,14 @@ const PERSON = ['contactperson', 'contact', 'conper', 'coordinator', 'coordinate
 /** Words for a phone number. */
 const PHONE = ['mobile', 'mobil', 'phone', 'mob', 'cell', 'telephone', 'telno', 'landline', 'whatsapp', 'phno', 'number', 'no$'];
 
+/** The request form's number: 001, SRF 001, BR/26/001. The server writes it our way. */
+const SRF = {
+  key: 'srf', label: 'SRF no.',
+  aliases: ['srf', 'srfno', 'srfnumber', 'srfnum', 'requestno', 'requestnumber', 'jobno', 'jobcardno', 'servicerequestno'],
+  has: [[['srf', 'jobcard'], ['no$', 'number', 'num', 'srf']], [['request'], ['no$', 'number']]],
+  not: ['date', 'ulr', 'serial']
+};
+
 /** Our client fields, with the other names old sheets use for them (the eLORA sheet's and the ULR sheet's included). */
 export const CLIENT_IMPORT_FIELDS = [
   {
@@ -138,7 +146,8 @@ export const CLIENT_IMPORT_FIELDS = [
       'contactpersonmail', 'contactpersonemailid', 'coordinatoremail'],
     has: [[PERSON, ['mail']]],
     not: ['name', 'mobile', 'phone', 'number', 'no$', 'desig']
-  }
+  },
+  SRF
 ];
 
 /** Our machine fields, with the other names old sheets use for them. */
@@ -164,12 +173,7 @@ const clientField = (key) => CLIENT_IMPORT_FIELDS.find((f) => f.key === key);
 
 /** The ULR register's fields: one row per machine on a request, as BECQ's ULR sheet and its export. */
 export const ULR_IMPORT_FIELDS = [
-  {
-    key: 'srf', label: 'SRF no.',
-    aliases: ['srf', 'srfno', 'srfnumber', 'srfnum', 'requestno', 'requestnumber', 'jobno', 'jobcardno', 'servicerequestno'],
-    has: [[['srf', 'jobcard'], ['no$', 'number', 'num', 'srf']], [['request'], ['no$', 'number']]],
-    not: ['date', 'ulr', 'serial']
-  },
+  SRF,
   {
     key: 'requestDate', label: 'Request date',
     aliases: ['requestdate', 'srfdate', 'dateofrequest', 'receiveddate', 'requestedon', 'date'],

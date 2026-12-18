@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.CrmLookupService;
 import com.becq.qamanager.crm.service.QaReportHook;
+import com.becq.qamanager.crm.service.ClientSrf;
 import com.becq.qamanager.crm.service.ServiceImportService;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,9 @@ class ServiceModuleTest extends CrmIntegrationTest {
 
 	@Autowired
 	ServiceImportService ulrImport;
+
+	@Autowired
+	ClientSrf clientSrf;
 
 	@Test
 	void eachHospitalKeepsOneSrfNumber() {
@@ -68,6 +72,21 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		}
 		assertThat(numbers).hasSize(9).containsOnly("BRS/26/RN/0001", "BRS/26/RN/0002");
 		assertThat(numbers.stream().distinct().count()).isEqualTo(2);
+	}
+
+	/** A sheet's "001" becomes our own BRS/26/RN/0001; the year is the sheet's, else that of the request. */
+	@Test
+	void sheetSrfNumbersTakeOurFormat() {
+		Map.ofEntries(Map.entry("001", "BRS/26/RN/0001"), Map.entry("01", "BRS/26/RN/0001"), Map.entry("7", "BRS/26/RN/0007"),
+				Map.entry("12.0", "BRS/26/RN/0012"), Map.entry("SRF 001", "BRS/26/RN/0001"), Map.entry("srf-002", "BRS/26/RN/0002"),
+				Map.entry("SRF No. 3", "BRS/26/RN/0003"), Map.entry("BR/25/001", "BRS/25/RN/0001"), Map.entry("br\\26\\01", "BRS/26/RN/0001"),
+				Map.entry("BRS/26/RN/0012", "BRS/26/RN/0012"), Map.entry("BRS/RN/0004", "BRS/26/RN/0004"), Map.entry("25/001", "BRS/25/RN/0001"),
+				Map.entry("001/25", "BRS/25/RN/0001"), Map.entry("SRF/2025/014", "BRS/25/RN/0014"), Map.entry("12345", "BRS/26/RN/12345"),
+				Map.entry("OLD-77", "OLD-77"), Map.entry("SRF-NEW-9", "SRF-NEW-9"), Map.entry("0", "0"), Map.entry("12/26", "12/26"))
+			.forEach((sheet, ours) -> assertThat(clientSrf.inOurFormat(sheet, LocalDate.of(2026, 3, 1))).as(sheet).isEqualTo(ours));
+		ulrImport.importRows(List.of(Map.of("srf", "005", "requestDate", "01/10/2025", "client", "Number Clinic", "city", "Salem",
+				"state", "Tamil Nadu", "modality", "OPG", "serial", "SN-F-1")), false, admin);
+		assertThat(jdbc.sql("SELECT srf_no FROM client WHERE name = 'Number Clinic'").query(String.class).single()).isEqualTo("BRS/25/RN/0005");
 	}
 
 	@Test

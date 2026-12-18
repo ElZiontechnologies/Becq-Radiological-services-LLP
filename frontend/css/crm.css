@@ -249,6 +249,11 @@
   .wide-list .tbl.fixed { table-layout: fixed; }
   .wide-list .tbl.fixed :is(th, td) { overflow: hidden; text-overflow: ellipsis; }
   .wide-list .tbl.fixed td.editing { overflow: visible; }
+  /* The tick boxes and the name beside them stay put while the other columns scroll under them. */
+  #view .wide-list .tbl.dt-pin :is(th, td):nth-child(-n+2) { position: sticky; left: 0; z-index: 2; }
+  #view .wide-list .tbl.dt-pin :is(th, td):nth-child(2) { left: var(--pin, 52px); }
+  #view .wide-list .tbl.dt-pin thead th:nth-child(-n+2) { z-index: 5; }
+  #view .wide-list .tbl.dt-pin.dt-scrolled :is(th, td):nth-child(2) { box-shadow: 10px 0 12px -12px rgb(16 24 40 / 35%); }
   .wide-list .tbl.resizing, .wide-list .tbl.resizing * { cursor: col-resize; user-select: none; }
 }
 .dt-grip { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
@@ -311,7 +316,9 @@
 .cd-list .tbl th, .cd-list .tbl td { padding-left: 10px; padding-right: 10px; }
 /* Column 1 is the tick box: 2 is the client name, 3 the address and 4 the licensee. */
 .cd-list .tbl td:nth-child(-n+4) { white-space: normal; }
-.cd-list .cd-client { width: 172px; }
+/* At least this wide, and as wide as its column: the name then takes two lines or one. */
+.cd-list .cd-client { min-width: 172px; }
+.cd-list .tbl.fixed .cd-client { min-width: 0; }
 .cd-list .tbl td:nth-child(3), .cd-list .tbl td:nth-child(4) { min-width: 100px; max-width: 130px; }
 .cd-addr { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .cd-mail { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

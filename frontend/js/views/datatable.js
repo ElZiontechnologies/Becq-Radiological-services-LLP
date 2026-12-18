@@ -113,6 +113,7 @@ export function download(name, columns, rows) {
 /**
  * A grip on each header's right edge; drag it to make the column wider or narrower, double-click it to go back to
  * the automatic widths. Widths are kept per list in this browser. Phones show cards, so nothing changes there.
+ * The tick boxes and the column after them stay at the left edge while the rest scrolls sideways (css .dt-pin).
  */
 export function resizableColumns(list, key) {
   const table = $('.tbl', list);
@@ -129,6 +130,13 @@ export function resizableColumns(list, key) {
     table.classList.add('fixed');
     fit();
   };
+  if ($('[data-all]', heads[0])) {
+    table.classList.add('dt-pin');
+    // The second column stops where the first one ends.
+    new ResizeObserver(() => table.style.setProperty('--pin', heads[0].offsetWidth + 'px')).observe(heads[0]);
+    const wrap = table.parentElement;
+    wrap.addEventListener('scroll', () => table.classList.toggle('dt-scrolled', wrap.scrollLeft > 0), { passive: true });
+  }
   if (Object.keys(saved).length) {
     freeze();
     heads.forEach((th, i) => { if (saved[name(th, i)]) th.style.width = saved[name(th, i)] + 'px'; });
