@@ -85,9 +85,9 @@ class ClientImportMergeTest {
 		assertThat(folders.resolve("Laboratory")).isEqualTo("LAB");
 		assertThat(folders.resolve("Dental clinic")).isNull();
 		assertThat(folders.resolve("Casino")).isNull();
-		ClientImportService.Target fromAll = new ClientImportService.Target(folders, null, true);
+		ClientImportService.Target fromAll = new ClientImportService.Target(folders, null, true, null);
 		assertThat(fromAll.code(Map.of("name", "A"))).isEqualTo("F1");
-		ClientImportService.Target inside = new ClientImportService.Target(folders, "LAB", false);
+		ClientImportService.Target inside = new ClientImportService.Target(folders, "LAB", false, null);
 		assertThat(inside.code(Map.of("name", "A", "type", "Casino"))).isEqualTo("LAB");
 	}
 

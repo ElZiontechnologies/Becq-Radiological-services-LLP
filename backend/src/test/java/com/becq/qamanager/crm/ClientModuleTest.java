@@ -95,8 +95,6 @@ class ClientModuleTest extends CrmIntegrationTest {
 	void requiredFields() {
 		assertThat(refused(() -> clients.create(clientForm("KG", "Coimbatore", "Tamil Nadu", null), admin)).field())
 			.isEqualTo("name");
-		assertThat(refused(() -> clients.create(clientForm("KG Hospital", " ", "Tamil Nadu", null), admin)).field())
-			.isEqualTo("city");
 		assertThat(refused(() -> clients.create(clientForm("KG Hospital", "Coimbatore", "Atlantis", null), admin)).field())
 			.isEqualTo("state");
 	}
@@ -385,7 +383,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> imports.importRows(rows, true, engineer)).status()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
-	/** City and State may be missing in a file; the form still asks for them, and the GSTIN tells the state. */
+	/** City and State may be missing, in a file and on the form; the GSTIN tells the state. */
 	@Test
 	@SuppressWarnings("unchecked")
 	void importTakesClientsWithoutCityOrState() {
@@ -408,7 +406,58 @@ class ClientModuleTest extends CrmIntegrationTest {
 		Map<String, Object> unclear = imports.importRows(List.of(Map.of("name", "Plain Hospital")), true, admin);
 		assertThat((String) ((List<Map<String, Object>>) unclear.get("rows")).getFirst().get("error")).contains("Add the City");
 
-		assertThat(refused(() -> clients.create(clientForm("Form Hospital", null, "Tamil Nadu", null), admin)).field()).isEqualTo("city");
+		long form = (long) clients.create(clientForm("Form Hospital", null, null, null), admin).get("id");
+		assertThat(clients.get(form, admin)).containsEntry("city", "").containsEntry("state", "");
+		clients.update(form, clientForm("Form Hospital", " ", "", null), admin);
+	}
+
+	/** A file without City and State: the PIN tells them, else the last place the address names; nothing sure stays blank. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importFindsCityAndStateFromTheAddress() {
+		jdbc.sql("""
+				INSERT INTO pin_code (pin, office, district, state) VALUES ('686611', 'a', 'Kottayam', 'Kerala'), ('636001', 'a', 'Salem', 'Tamil Nadu'),
+				('638001', 'a', 'Erode', 'Tamil Nadu'), ('826001', 'a', 'Hamirpur', 'Uttar Pradesh'), ('177001', 'a', 'Hamirpur', 'Himachal Pradesh'),
+				('388001', 'a', 'Anand', 'Gujarat')""").update();
+		List<Map<String, String>> rows = List.of(
+				Map.of("name", "Pin Clinic", "address", "Near South Indian bank, Kallara", "pin", "686611"),
+				Map.of("name", "Pin In Address", "address", "5 Main Rd, 686 611"),
+				Map.of("name", "Words Clinic", "address", "12 Salem Main Road, Erode, Phone 9446423325"),
+				Map.of("name", "Alias Clinic", "address", "MG Road, Cochin"),
+				Map.of("name", "State Only", "address", "Some village, Tamilnadu"),
+				Map.of("name", "Two Hamirpurs", "address", "Station Road, Hamirpur"),
+				Map.of("name", "Which Hamirpur", "address", "Hamirpur, Himachal Pradesh"),
+				Map.of("name", "Person Name", "address", "Dr Anand, 4th floor"),
+				Map.of("name", "Own City", "address", "Kallara", "pin", "686611", "city", "Vaikom"),
+				Map.of("name", "Wrong Pin", "address", "Erode", "pin", "686611", "state", "Tamil Nadu"),
+				Map.of("name", "Bank Clinic", "address", "Above Punjab National Bank"));
+		List<Map<String, Object>> dry = (List<Map<String, Object>>) imports.importRows(rows, true, admin).get("rows");
+		assertThat(dry.getFirst()).containsEntry("city", "Kottayam").containsEntry("state", "Kerala");
+		assertThat(imports.importRows(rows, false, admin)).containsEntry("imported", rows.size());
+		assertThat(items(clients.list(null, null, null, null, null, 1)))
+			.extracting(c -> c.get("name") + ": " + c.get("city") + ", " + c.get("state"))
+			.containsExactlyInAnyOrder("Pin Clinic: Kottayam, Kerala", "Pin In Address: Kottayam, Kerala", "Words Clinic: Erode, Tamil Nadu",
+					"Alias Clinic: Kochi, Kerala", "State Only: , Tamil Nadu", "Two Hamirpurs: , ", "Which Hamirpur: Hamirpur, Himachal Pradesh",
+					"Person Name: , ", "Own City: Vaikom, Kerala", "Wrong Pin: Erode, Tamil Nadu", "Bank Clinic: , ");
+
+		// A client already there without them gets them when the same file is imported again with Update; a city it has stays.
+		clients.create(clientForm("Old Clinic", null, null, null), admin);
+		clients.create(clientForm("Set Clinic", "Vaikom", "Kerala", null), admin);
+		imports.importRows(List.of(Map.of("name", "Old Clinic", "pin", "686611", "_mode", "update"),
+				Map.of("name", "Set Clinic", "pin", "636001", "_mode", "update")), false, admin);
+		assertThat(items(clients.list("old clinic", null, null, null, null, 1)).getFirst()).containsEntry("city", "Kottayam")
+			.containsEntry("state", "Kerala");
+		assertThat(items(clients.list("set clinic", null, null, null, null, 1)).getFirst()).containsEntry("city", "Vaikom")
+			.containsEntry("state", "Kerala");
+	}
+
+	/** The list has the address and the registered mobile and email too, for a client without a contact person. */
+	@Test
+	void listShowsWhatTheFileHad() {
+		imports.importRows(List.of(Map.of("name", "Pearl Dental", "address", "Near the bank, Kallara", "phone", "9000000002",
+				"email", "pearl@example.com", "pin", "686611")), false, admin);
+		assertThat(items(clients.list("pearl", null, null, null, null, 1)).getFirst()).containsEntry("address", "Near the bank, Kallara")
+			.containsEntry("phone", "9000000002").containsEntry("email", "pearl@example.com").containsEntry("contactName", null);
 	}
 
 	/** A column of the sheet we have no field for can be added as a new one: "x:" and its heading. */
