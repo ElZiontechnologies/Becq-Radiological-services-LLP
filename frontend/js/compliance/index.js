@@ -2,11 +2,10 @@
 // No inline styles: the Content Security Policy only allows the app's own stylesheets.
 
 import { renderInstruments } from './instruments.js';
-import { findTestReports } from './testReports.js';
 import { MAX_FILE_BYTES, TOO_LARGE, fileCell, openDialog, viewFile, wireFiles } from './ui.js';
 import { growingList } from './list.js';
 import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
-import { debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
+import { can, debounce, del, pageHead, query, searchBox, skeleton } from '../core.js';
 import { uploadCard, wireUploadCards } from '../upload-card.js';
 
 /** The equipment types of a certificate; the codes match the Equipment Register. */
@@ -21,7 +20,6 @@ const STATUS_LABEL = { VALID: 'Valid', EXPIRING: 'Expiring soon', EXPIRED: 'Expi
 let ctx = null;       // { api, esc, me }
 let pages = 1;       // how many pages of certificates are open
 let search = '';     // what the search box holds
-const reports = new Map();   // test reports by certificate number, from QA & Reports
 
 const canEdit = () => EDIT_ROLES.includes(ctx.me.role);
 
@@ -102,15 +100,9 @@ function loadList(body) {
     fetch: async (page) => {
       const r = await api(`${BASE}${query({ q: search, page })}`);
       if (!r.ok) throw new Error((r.data && r.data.error) || 'Could not load certificates.');
-      // What QA & Reports knows now replaces what was read before, so a removed test report disappears.
-      const numbers = r.data.items.map((a) => a.certificateNo);
-      numbers.forEach((no) => reports.delete(no));
-      (await findTestReports(api, numbers)).forEach((x, no) => reports.set(no, x));
       return r.data;
     },
-    row: (a, no) => {
-      const report = reports.get(a.certificateNo);
-      return `<tr>
+    row: (a, no) => `<tr>
       <td class="num">${no}</td>
       <td>${esc(TYPE_LABELS[a.authorisationType] || a.authorisationType)}${a.ulrNo ? `<div class="co-sub">${esc([a.clientName, a.machine].filter(Boolean).join(' · '))}</div>` : ''}${a.remarks ? `<div class="co-sub">${esc(a.remarks)}</div>` : ''}</td>
       <td class="nw">${esc(a.certificateNo)}${a.ulrNo ? `<div class="co-sub">ULR${a.srfNo ? ` · SRF ${esc(a.srfNo)}` : ''}</div>` : ''}</td>
@@ -119,17 +111,16 @@ function loadList(body) {
       <td><span class="co-badge ${a.status.toLowerCase()}">${STATUS_LABEL[a.status]}</span></td>
       <td>${fileCell(a, esc, canEdit())}</td>
       <td>${fileCell(srfOf(a), esc, canEdit(), 'srf')}</td>
-      <td>${report && report.fileId ? fileCell({ id: a.id, fileId: Number(report.fileId), fileName: String(report.fileName || '') }, esc, false, 'report') : '<span class="co-sub">–</span>'}</td>
+      <td>${a.reportId && can.openReports() ? `<a class="btn sm" href="#report/${Number(a.reportId)}">View report</a>` : '<span class="co-sub">–</span>'}</td>
       ${canEdit() ? `<td class="act-cell">${rowActions(a.certificateNo, a.id, [{ icon: 'edit', label: 'Edit', act: 'edit' }, { icon: 'delete', label: 'Delete' }])}</td>` : ''}
-    </tr>`;
-    },
+    </tr>`,
     wire: (box, rows, reload) => {
       const find = (id) => rows.find((a) => a.id === Number(id));
       wireFiles(box, { rows, base: BASE, host: () => preview, api, sendForm, reload });
       box.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
         const row = find(b.dataset.view);
         const slot = b.dataset.slot;
-        const file = slot === 'srf' ? srfOf(row) : slot === 'report' ? reports.get(row.certificateNo) : row;
+        const file = slot === 'srf' ? srfOf(row) : row;
         viewFile(preview, file, row.certificateNo, esc);
       }));
       if (canEdit()) wireRowActions(box, (id) => remove(body, find(id)), (act, id) => openForm(body, find(id)));

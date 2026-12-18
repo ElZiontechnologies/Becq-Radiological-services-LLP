@@ -23,9 +23,9 @@ addEventListener('beforeprint', () => {
 });
 addEventListener('afterprint', () => { const st = document.getElementById('qaPageStyle'); if (st) st.remove(); });
 
-export async function renderReportDocument(view, me, id) {
+export async function renderReportDocument(view, me, id, loaded = null) {
   view.innerHTML = '<div class="muted">Loading…</div>';
-  const r = await api('/api/reports/' + id);
+  const r = loaded ? { ok: true, data: loaded } : await api('/api/reports/' + id);
   if (!r.ok) { view.innerHTML = `<div class="banner">${esc(errorText(r, 'Report not found'))}</div>`; return; }
   const rep = r.data;
   const mod = await modality(rep.modality);

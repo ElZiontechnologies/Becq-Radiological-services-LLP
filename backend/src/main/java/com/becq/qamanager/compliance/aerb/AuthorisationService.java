@@ -59,7 +59,9 @@ public class AuthorisationService {
 			       f.original_name, a.srf_file_id, sf.original_name AS srf_name, a.remarks,
 			       a.client_id, c.name AS client_name, a.equipment_id,
 			       concat_ws(' · ', nullif(concat_ws(' ', e.make, e.model), ''), 'S/N ' || e.serial_no) AS machine,
-			       a.request_item_id, a.srf_no, a.ulr_no
+			       a.request_item_id, a.srf_no, a.ulr_no,
+			       (SELECT r.id FROM qa_report r WHERE r.status = 'ISSUED'
+			         AND upper(r.ulr) = upper(coalesce(a.ulr_no, a.certificate_no)) ORDER BY r.version DESC LIMIT 1) AS report_id
 			""" + FROM;
 
 	private final JdbcClient jdbc;
@@ -109,7 +111,7 @@ public class AuthorisationService {
 				rs.getString("remarks"), ValidityStatus.of(until, now, ALERT_DAYS),
 				ChronoUnit.DAYS.between(now, until), rs.getObject("client_id", Long.class), rs.getString("client_name"),
 				rs.getObject("equipment_id", Long.class), rs.getString("machine"),
-				rs.getObject("request_item_id", Long.class), rs.getString("srf_no"), rs.getString("ulr_no"));
+				rs.getObject("request_item_id", Long.class), rs.getString("srf_no"), rs.getString("ulr_no"), rs.getObject("report_id", Long.class));
 	}
 
 	/** A certificate without a machine, as the form was before V37. */

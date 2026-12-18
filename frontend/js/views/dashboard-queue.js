@@ -9,7 +9,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const dayLabel = (day) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(day + 'T00:00:00'));
 
 // Looking for replies keeps the login alive, so it stops once nobody has touched the page for a while.
-const WATCH_MS = 20_000;
+const WATCH_MS = 10_000;
 const AWAY_MS = 25 * 60_000;
 let touched = Date.now();
 for (const event of ['pointerdown', 'pointermove', 'keydown']) {
@@ -50,7 +50,7 @@ export function requestQueue() {
   let cancelling = [];
 
   /* ---------- Drawing ---------- */
-  const chip = (r) => r.stuck ? '<span class="rq-chip stuck">Stuck</span>' : r.priority === 'URGENT' ? '<span class="rq-chip urgent">Urgent</span>'
+  const chip = (r) => r.stuck ? '<span class="rq-chip stuck">Delayed</span>' : r.priority === 'URGENT' ? '<span class="rq-chip urgent">Urgent</span>'
     : '<span class="rq-chip">Normal</span>';
   const glyph = { NEW: 'plus', SCHEDULED: 'clock', IN_PROGRESS: 'spark' };
   const detail = (r) => [r.requestNo, r.clientCity, plural(r.machines, 'machine'),
@@ -162,9 +162,13 @@ export function requestQueue() {
   let watcher = null;
   /** Runs while the queue is on screen; leaving the dashboard ends it. */
   function watch() {
-    watcher ??= setInterval(() => {
+    if (watcher) return;
+    // Coming back to the tab looks at once, without waiting for the next turn.
+    const back = () => { if (el.isConnected && !document.hidden) { touched = Date.now(); watchReplies(); } };
+    document.addEventListener('visibilitychange', back);
+    watcher = setInterval(() => {
       if (el.isConnected) watchReplies();
-      else { clearInterval(watcher); watcher = null; }
+      else { clearInterval(watcher); watcher = null; document.removeEventListener('visibilitychange', back); }
     }, WATCH_MS);
   }
 
@@ -172,9 +176,9 @@ export function requestQueue() {
     list.innerHTML = '<div class="rq-loading"><i></i><i></i><i></i></div>';
     try {
       const replied = replies().catch(() => []);
-      const results = await Promise.all(TABS.map(([key]) => get('/api/requests' + query({ status: key, page: 1, size: 50 }))));
+      const queue = await get('/api/requests/queue');
       state.srfs = await replied;
-      TABS.forEach(([key], i) => { state.rows[key] = results[i].items; state.totals[key] = results[i].total ?? results[i].items.length; });
+      TABS.forEach(([key]) => { state.rows[key] = queue[key].items; state.totals[key] = queue[key].total ?? queue[key].items.length; });
       drawList();
     } catch (error) {
       list.innerHTML = `<div class="rq-empty">${icon('alert')}<b>Could not load requests</b><small>${esc(error.message)}</small><button type="button" class="rq-btn" data-reload>Try again</button></div>`;

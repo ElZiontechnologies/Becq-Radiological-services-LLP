@@ -22,7 +22,7 @@ export function equipmentPage(box, { params, query: q }) {
   const [id, action] = params;
   if (id === 'due') return duePage(box, q);
   if (id === 'import') return importPage(box);
-  if (id === 'hospital' && action) return load(box, () => hospitalPage(box, action));
+  if (id === 'hospital' && action) return load(box, async () => { await loadFolders().catch(() => {}); return hospitalPage(box, action); });
   if (id === 'new') return load(box, async () => {
     const [client, settings] = await Promise.all([presetClient(q.get('client')), get('/api/crm/settings')]);
     formPage(box, null, client, settings.qaFrequencyMonths);
@@ -55,14 +55,14 @@ function listPage(box, q) {
   const cards = q.get('view') !== 'table';
   box.innerHTML = pageHead('Equipment Register', `<a class="btn" href="#equipment-register/due">Due tracking</a>
     ${cards ? '' : '<button class="btn" data-print disabled>Print QR stickers (0)</button>'}
-    ${can.editEquipment() ? '<a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
+    ${can.editEquipment('CREATE') ? '<a class="btn pri" href="#equipment-register/new" data-new>+ New machine</a>' : ''}`) +
     `<div class="filters">
       ${searchBox('Search serial, client, make, model or AERB ID  ( / )', state.q)}
       <select data-f="folder" aria-label="Client folder">${options(CLIENT_TYPES, state.folder, 'All folders')}</select>
       <select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select>
       <select data-f="status" aria-label="Status">${options(EQUIPMENT_STATUS, state.status, 'Any status')}</select>
       <div class="seg views" role="group" aria-label="View"><button type="button" data-view="cards" class="${cards ? 'on' : ''}" aria-pressed="${cards}" aria-label="Cards" title="Cards">${icon('cards')}</button><button type="button" data-view="table" class="${cards ? '' : 'on'}" aria-pressed="${!cards}" aria-label="Table" title="Table">${icon('table')}</button></div>
-      ${listTools(can.exportClients(), { importHref: can.editEquipment() ? '#equipment-register/import' : '' })}
+      ${listTools(can.exportClients(), { importHref: can.editEquipment('CREATE') ? '#equipment-register/import' : '' })}
     </div><div data-list></div>`;
   const pageAddress = () => ({ ...state, page: state.page > 1 ? state.page : '', view: cards ? '' : 'table' });
   onClick(box, '[data-view]', (b) => { if ((b.dataset.view === 'cards') !== cards) go('equipment-register' + query({ ...state, page: '', view: cards ? 'table' : '' })); });
@@ -144,7 +144,7 @@ function listPage(box, q) {
         picks.set(chosen);
       });
       resizableColumns(list, 'register');
-      if (can.editEquipment()) wireRowActions(list, (i) => deleteMachine(r.items[i], refresh));
+      if (can.editEquipment('UPDATE') || can.editEquipment('DELETE')) wireRowActions(list, (i) => deleteMachine(r.items[i], refresh));
     }
   });
   print.addEventListener('click', () => printStickers(chosen));
@@ -236,10 +236,10 @@ const makeAndModel = (m) => m.make || m.model
 function registerTable(items) {
   // The last column holds the row's Actions (edit, delete) for those who may change machines. Start QA is on the
   // machine's own page.
-  const edit = can.editEquipment();
+  const edit = can.editEquipment('UPDATE') || can.editEquipment('DELETE');
   const actions = (m, i) => rowActions(m.serialNo, i, [
-    ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
-    { icon: 'delete', label: 'Delete' }]);
+    ...(m.status === 'DECOMMISSIONED' || !can.editEquipment('UPDATE') ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
+    ...(can.editEquipment('DELETE') ? [{ icon: 'delete', label: 'Delete' }] : [])]);
   return table(['<input type="checkbox" data-all aria-label="Select all">', 'Client name', 'Address', 'Licensee', 'Contact',
     'Ins. eLORA no.', 'Machine', 'Serial no.', 'Next QA', 'Overdue', ...(edit ? ['Actions'] : [])], items.map((m, i) => `<tr>
     <td class="pick"><input type="checkbox" data-pick="${m.id}" aria-label="Select ${esc(m.serialNo)}"></td>
@@ -273,7 +273,7 @@ function duePage(box, q) {
   const tab = Object.hasOwn(TABS, q.get('tab')) ? q.get('tab') : 'OVERDUE';
   const state = { bucket: day || month ? '' : tab, month, day, modality: q.get('modality') || '', page: 1 };
   box.innerHTML = pageHead('Due tracking', (can.exportClients() ? '<button class="btn" data-export-picked disabled>Export selected (0)</button>' : '') +
-    (can.editRequests() ? '<button class="btn pri" data-create disabled>New SRF (0)</button>' : '')) +
+    (can.newSrf() ? '<button class="btn pri" data-create disabled>New SRF (0)</button>' : '')) +
     `<div class="due-top"><div data-sky></div><div data-bundles></div></div><div class="tabs" role="tablist"></div>
     <div class="filters"><select data-f="modality" aria-label="Modality">${options(MODALITIES, state.modality, 'All modalities')}</select></div><div data-list></div>`;
   const bar = $('.tabs', box);
@@ -378,7 +378,7 @@ function skylineStats({ today: start, days, overdue, noQa }) {
 /* ---------- Form ---------- */
 
 function formPage(box, machine, client, months) {
-  if (!allowed(box, can.editEquipment(), 'change machines')) return;
+  if (!allowed(box, can.editEquipment(machine ? 'UPDATE' : 'CREATE'), 'change machines')) return;
   if (machine && machine.status === 'DECOMMISSIONED') { box.innerHTML = empty('This machine is decommissioned. Put it back in service first.', `<a class="btn" href="#equipment-register/${machine.id}">Back</a>`); return; }
   const m = machine || { aerbStatus: 'NOT_YET_APPLIED', status: 'IN_SERVICE', qaFrequencyMonths: months };
   const back = machine ? `#equipment-register/${machine.id}` : client ? `#client-dashboard/${client.id}` : '#equipment-register';
@@ -510,17 +510,17 @@ async function hospitalPage(box, id) {
   const [c, machines] = await Promise.all([get(`/api/clients/${encodeURIComponent(id)}`), get(`/api/equipment?clientId=${encodeURIComponent(id)}`)]);
   const primary = primaryContact(c);
   const live = machines.items.filter((m) => m.status !== 'DECOMMISSIONED').length;
-  const edit = can.editEquipment();
+  const edit = can.editEquipment('UPDATE') || can.editEquipment('DELETE');
   box.innerHTML = pageHead(`${esc(c.name)}${c.active ? '' : ' ' + badge('Inactive')}`,
-    edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
+    can.editEquipment('CREATE') && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">+ Add machine</a>` : '',
     `${esc(CLIENT_TYPES[c.type])} · ${esc(joined([c.city, c.state], ', '))}`) +
     hospitalCards(c, primary) +
     `<div class="hosp-mh"><h3>Machines · ${plural(live, 'unit')}${machines.items.length > live ? ` (${machines.items.length - live} decommissioned)` : ''}</h3>
     ${machines.items.length && can.exportClients() ? '<button class="btn sm" data-export-picked disabled>Export selected (0)</button>' : ''}</div>
     ${machines.items.length ? `<div class="wide-list" data-machines>${machineTable(machines.items, { client: false, pick: () => true, actions: edit ? (m, i) => rowActions(m.serialNo, i, [
-      ...(m.status === 'DECOMMISSIONED' ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
-      { icon: 'delete', label: 'Delete' }]) : null })}</div>` : empty('No machines yet',
-      edit && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
+      ...(m.status === 'DECOMMISSIONED' || !can.editEquipment('UPDATE') ? [] : [{ icon: 'edit', label: 'Edit', href: `#equipment-register/${m.id}/edit` }]),
+      ...(can.editEquipment('DELETE') ? [{ icon: 'delete', label: 'Delete' }] : [])]) : null })}</div>` : empty('No machines yet',
+      can.editEquipment('CREATE') && c.active ? `<a class="btn pri" href="#equipment-register/new?client=${c.id}">Add the first machine</a>` : '')}`;
   const exporter = $('[data-export-picked]', box);
   if (machines.items.length) {
     const countOut = exporter ? countButton(exporter, 'Export selected') : () => {};
@@ -537,7 +537,7 @@ async function machinePage(box, id) {
   const m = await get(`/api/equipment/${encodeURIComponent(id)}`);
   const history = await get(`/api/equipment/${m.id}/history`);
   const out = m.status === 'DECOMMISSIONED';
-  const requestable = !out && m.clientActive && !m.openRequestId && can.editRequests();
+  const requestable = !out && m.clientActive && !m.openRequestId && can.newSrf();
   box.innerHTML = pageHead(`${esc(MODALITIES[m.modality])} · ${esc(m.serialNo)} ${dueBadge(m)}`, [
     startQa(m),
     requestable ? `<a class="btn" href="#srf/new?client=${m.clientId}&machines=${m.id}">+ New SRF</a>` : '',
@@ -599,6 +599,6 @@ const IMPORT = {
 
 /** The import as a page of its own: only for an old link to #equipment-register/import (the list opens it over itself). */
 function importPage(box) {
-  if (!allowed(box, can.editEquipment(), 'import machines')) return;
+  if (!allowed(box, can.editEquipment('CREATE'), 'import machines')) return;
   importWizard(box, IMPORT);
 }

@@ -252,9 +252,9 @@
 .acc-sw-no b { padding: 7px 12px; font-weight: 500; }
 /* With or without GST, asked before a new invoice */
 .acc-choose-row { display: grid; gap: 10px; }
-.acc-choice { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .18s, background .18s; }
+.acc-choose-row .acc-choice { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .18s, background .18s; }
 .acc-choice:hover { border-color: var(--blue-soft); }
-.acc-choice:has(:checked) { border-color: var(--blue-soft); background: #fafcff; }
+.acc-choose-row .acc-choice:has(:checked) { border-color: var(--blue-soft); background: color-mix(in srgb, var(--blue-soft) 9%, transparent); }
 .acc-choice b { font-size: 14.5px; }
 /* Without GST the Tax column has nothing to show */
 .acc-nogst .acc-lines :is(th, td):nth-child(7) { display: none; }

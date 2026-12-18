@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.zip.ZipInputStream;
 
@@ -340,6 +341,24 @@ class SrfModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void theSrfDateIsADayOfTheCurrentMonthUpToToday() {
+		SrfForm f = form("a@example.com", "S1");
+		java.util.function.Function<LocalDate, SrfForm> on = (date) -> new SrfForm(null, date, f.requesterName(),
+				f.requesterAddress(), f.siteName(), f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), 1, null);
+		LocalDate now = TODAY;
+		assertThat(refused(() -> srfs.create(on.apply(LocalDate.of(1999, 9, 9)), accounts)).field()).isEqualTo("srfDate");
+		assertThat(refused(() -> srfs.create(on.apply(now.withDayOfMonth(1).minusDays(1)), accounts)).field()).isEqualTo("srfDate");
+		assertThat(refused(() -> srfs.create(on.apply(now.plusDays(1)), accounts)).field()).isEqualTo("srfDate");
+		srfs.create(on.apply(now.withDayOfMonth(1)), accounts);
+		long id = (long) srfs.create(on.apply(now), accounts).get("id");
+		// An SRF saved long ago keeps its date when it is edited, but cannot be moved to another old date.
+		jdbc.sql("UPDATE srf SET srf_date = :d WHERE id = :id").param("d", now.minusDays(90)).param("id", id).update();
+		srfs.update(id, new SrfForm(null, now.minusDays(90), f.requesterName(), f.requesterAddress(), f.siteName(),
+				f.siteAddress(), f.emails(), "c", "d", f.equipment(), f.capability(), 1, null), accounts);
+		assertThat(refused(() -> srfs.update(id, on.apply(now.minusDays(89)), accounts)).field()).isEqualTo("srfDate");
+	}
+
+	@Test
 	void numbersRunOnAndADraftCanBeEdited() {
 		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
 		assertThat(srfs.create(form("a@example.com", "S1"), accounts)).containsEntry("srfNo", "BRS/26/RN/0002");
@@ -356,7 +375,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		byte[] pdf = controller.pdf(id, viewer).getBody();
 		PdfReader reader = new PdfReader(pdf);
 		assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BRS/26/RN/0001", "MH4326P0037",
-				"Sushrutha Hospital", "TN-101377");
+				"SUSHRUTHA HOSPITAL", "TN-101377");
 		Files.write(Path.of("target", "srf-sample.pdf"), pdf);
 	}
 

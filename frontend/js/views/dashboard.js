@@ -264,7 +264,7 @@ function kpis(data, period, role) {
   // Four that need acting on, one for each letter of BECQ (see .dash-becq); total clients rarely changes. Reports
   // waiting for review reach the admin through Needs attention.
   if (role === 'admin') return [overdue(), visit(),
-    card('Open requests', summary.openRequests, plural(summary.stuckRequests, 'stuck request'), 'blue', 'clock', '#service?view=board'), owed()];
+    card('Open requests', summary.openRequests, plural(summary.stuckRequests, 'delayed request'), 'blue', 'clock', '#service?view=board'), owed()];
   if (role === 'technical') return [overdue(), failed(),
     card('Awaiting review', data.reviews.pending, 'Submitted QA reports', 'amber', 'clock', '#reports/review'), visit(),
     card('Active QA tests', data.activeQa, 'QA service items in progress', 'blue', 'spark', '#service?status=IN_PROGRESS'),
@@ -299,7 +299,7 @@ function kpis(data, period, role) {
     ];
   }
   if (role === 'viewer') return [
-    clients(), overdue(), card('Open service requests', summary.openRequests, plural(summary.stuckRequests, 'stuck request'), 'blue', 'clock', '#service?view=board')
+    clients(), overdue(), card('Open service requests', summary.openRequests, plural(summary.stuckRequests, 'delayed request'), 'blue', 'clock', '#service?view=board')
   ];
   return [];
 }

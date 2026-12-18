@@ -3,8 +3,11 @@ package com.becq.qamanager.settings;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.crm.common.Settings;
+import com.becq.qamanager.vault.VaultAccessService;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -33,21 +36,29 @@ class SettingsController {
 	private final RoleAdminService roles;
 	private final CompanySettings company;
 	private final AuditLogService audit;
+	private final VaultAccessService vault;
+	private final Settings crm;
 
 	SettingsController(PermissionService permissions, UserAdminService users, RoleAdminService roles,
-			CompanySettings company, AuditLogService audit) {
+			CompanySettings company, AuditLogService audit, VaultAccessService vault, Settings crm) {
 		this.permissions = permissions;
 		this.users = users;
 		this.roles = roles;
 		this.company = company;
 		this.audit = audit;
+		this.vault = vault;
+		this.crm = crm;
 	}
 
-	/** The signed-in user's role and what it may do; the sidebar shows the modules it may view. */
+	/**
+	 * Everything the app needs once someone is signed in, in one call: the role and what it may do (the sidebar shows
+	 * the modules it may view), whether Credential Manager is theirs to open, and the site address QR codes carry.
+	 */
 	@GetMapping("/me")
 	Map<String, Object> me(@AuthenticationPrincipal SessionUser me) {
 		Map<String, Object> role = me == null ? Map.of() : permissions.roleOf(me);
-		return Map.of("role", role, "permissions", RoleAdminService.keys(permissions.permissionsOf(me)));
+		return Map.of("role", role, "permissions", RoleAdminService.keys(permissions.permissionsOf(me)),
+				"vaultAllowed", vault.isAllowed(me), "publicBaseUrl", Objects.toString(crm.publicBaseUrl(), ""));
 	}
 
 	/** Roles, modules grouped as in the sidebar, and actions, for the Users and Roles screens. */

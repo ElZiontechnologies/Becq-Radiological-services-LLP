@@ -73,7 +73,7 @@ const complianceRow = (item, now) => ({
 });
 const requestRow = (r) => ({
   title: r.clientName, detail: requestName(r), date: r.visitDate || r.requestDate,
-  tag: r.stuck ? 'Stuck' : r.priority === 'URGENT' ? 'Urgent' : '',
+  tag: r.stuck ? 'Delayed' : r.priority === 'URGENT' ? 'Urgent' : '',
   tone: r.stuck ? 'red' : r.priority === 'URGENT' ? 'amber' : REQUEST_TONES[r.status], href: linkTo('#service', r.id)
 });
 const billRow = (i, now) => ({
@@ -148,7 +148,7 @@ export function attention(data, role) {
     ...(workQueue || []).filter((r) => r.stuck || r.priority === 'URGENT').map((r) => {
       const date = r.visitDate || r.requestDate;
       const overdue = r.stuck && r.status === 'SCHEDULED' && validDay(date) && date < now;
-      return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request stuck' : 'Urgent request', who: r.clientName, what: requestName(r),
+      return { kind: overdue ? 'Visit overdue' : r.stuck ? 'Request delayed' : 'Urgent request', who: r.clientName, what: requestName(r),
         date: overdue ? date : '', tone: r.stuck ? 'red' : 'amber', href: linkTo('#service', r.id) };
     }),
     ...(finance?.overdueInvoices || []).map((i) => ({
@@ -241,14 +241,6 @@ export function requests(period, range) {
     span: 'small', sub: `${periodLabel(range)} · ${number(total)} requests${total ? ` · ${percent(counts.COMPLETED || 0, total)} completed` : ''}`,
     href: '#service' + query({ from: range.from, to: range.to }), action: 'View service'
   });
-}
-
-export function qaPerformance(period, range) {
-  const series = [{ key: 'PASS', label: 'Passed', tone: 'green' }, { key: 'FAIL', label: 'Failed', tone: 'red' }];
-  const items = groupByPeriod(period.qa, range, series.map((s) => s.key), 'result', 'count');
-  const caption = period.qa.length ? ' · ' + plural(period.qa.reduce((sum, row) => sum + row.count, 0), 'recorded result') : '';
-  return panel('QA performance', period.qa.length ? plot(items, series, { kind: 'bar', label: 'Passed and failed QA tests by test date' }) :
-    EMPTY('No pass or fail outcomes match this period.'), { span: 'large', sub: periodLabel(range) + caption });
 }
 
 export function workload(period, range, personal) {

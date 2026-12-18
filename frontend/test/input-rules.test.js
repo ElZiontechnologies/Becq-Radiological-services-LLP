@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blocksKey, clean } from '../js/input-rules.js';
+import { blocksKey, clean, cleanChars } from '../js/input-rules.js';
 
 test('a phone keeps digits and phone signs only', () => {
   assert.equal(clean('phone', 'abc 98765-43210!'), '98765-43210');
@@ -26,6 +26,18 @@ test('an email has no spaces', () => {
 test('a name has no angle brackets or leading spaces', () => {
   assert.equal(clean('name', '  <b>Annai</b> Clinic'), 'bAnnai/b Clinic');
   assert.equal(clean('city', 'Salem'), 'Salem');
+});
+
+test('a client name keeps letters, numbers, spaces and a few marks', () => {
+  assert.equal(cleanChars('name', 'Testtt9427429374++__**/**/*'), 'Testtt9427429374//');
+  assert.equal(cleanChars('name', "  M/s. St. John's Hospital & Research (P) Ltd. - 2"), "M/s. St. John's Hospital & Research (P) Ltd. - 2");
+  assert.equal(cleanChars('name', 'அன்னை கிளினிக்'), 'அன்னை கிளினிக்');
+  assert.equal(cleanChars('name', 'cbe_)___'), 'cbe)');
+});
+
+test('an address also keeps # : ; and line breaks', () => {
+  assert.equal(cleanChars('address', 'No. 12/3, 2nd St; Block #4: A-1\nNagar *'), 'No. 12/3, 2nd St; Block #4: A-1\nNagar ');
+  assert.equal(cleanChars('name', 'a#b:c'), 'abc');
 });
 
 test('fields without a rule are left alone', () => {

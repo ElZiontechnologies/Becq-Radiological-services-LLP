@@ -67,8 +67,9 @@ public class StaffService {
 	public List<Map<String, Object>> logins(SessionUser me, Long staffId) {
 		requireManager(me);
 		return jdbc.sql("""
-				SELECT u.id, u.full_name AS name, u.username FROM app_user u
-				WHERE u.active AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.user_id = u.id AND s.id IS DISTINCT FROM :staff)
+				SELECT u.id, u.full_name AS name, u.username, u.active FROM app_user u
+				WHERE (u.active OR EXISTS (SELECT 1 FROM staff c WHERE c.id = :staff AND c.user_id = u.id))
+				  AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.user_id = u.id AND s.id IS DISTINCT FROM :staff)
 				ORDER BY u.full_name""")
 			.param("staff", staffId)
 			.query(JsonRow.MAPPER)
@@ -82,6 +83,9 @@ public class StaffService {
 	@Transactional
 	public Map<String, Object> create(StaffForm form, UserAdminService.UserForm login, SessionUser me) {
 		requireManager(me);
+		if (form == null) {
+			throw ApiException.invalid("name", "Enter the staff member's name");
+		}
 		StaffForm f = form;
 		if (login != null) {
 			long userId = ((Number) users.create(new UserAdminService.UserForm(form.name(), login.username(), login.roleId(),

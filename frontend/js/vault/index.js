@@ -5,11 +5,6 @@ import { showList } from './logins.js';
 
 export const NOT_CONFIGURED = 'Credential Manager is not configured on the server (VAULT_KEY).';
 
-/** Whether this user sees Credential Manager at all; the server checks again on every request. */
-export async function mayUseVault() {
-  try { return (await get('/api/vault/state')).allowed; } catch { return false; }
-}
-
 export async function del(path) {
   const r = await api(path, { method: 'DELETE' });
   if (!r.ok) throw new ApiError(r.status, r.data);

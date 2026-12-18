@@ -346,7 +346,7 @@ public class ClientService {
 			throw ApiException.conflict("confirm", name + " has " + machines + (machines == 1 ? " machine" : " machines") + " and "
 					+ requests + (requests == 1 ? " request" : " requests") + ", so it can't be deleted. Mark it inactive instead");
 		}
-		for (String table : List.of("client_activity", "client_document", "client_site", "client_contact", "client")) {
+		for (String table : List.of("client_activity", "client_site", "client_contact", "client")) {
 			jdbc.sql("DELETE FROM " + table + " WHERE " + (table.equals("client") ? "id" : "client_id") + " = :id").param("id", id).update();
 		}
 		audit.record(user, "DELETE", CrmAudit.CLIENT, id, Map.of("name", name, "clientCode", client.get("client_code")));
@@ -464,12 +464,12 @@ public class ClientService {
 	}
 
 	private static Valid validate(ClientForm form) {
-		String name = Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name"));
+		String name = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.name(), 150, "name", "Name")), "name", "Name");
 		if (name.length() < 3) {
 			throw ApiException.invalid("name", "Name must have at least 3 characters");
 		}
 		String type = Checks.required(form.type(), 20, "type", "Type");
-		String city = Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City"));
+		String city = Checks.nameChars(Checks.collapseSpaces(Checks.required(form.city(), 80, "city", "City")), "city", "City");
 		String stateName = Checks.required(form.state(), 60, "state", "State");
 		IndianStates.State state = IndianStates.byName(stateName)
 			.orElseThrow(() -> ApiException.invalid("state", "Choose a valid state"));
@@ -496,8 +496,9 @@ public class ClientService {
 		// A client that is not accredited has no NABH number or dates; old ones would show a wrong countdown.
 		boolean none = nabhStatus.equals("NOT_ACCREDITED");
 		return new Valid(name, Checks.normName(name), type, Checks.phone(form.phone(), "phone", "Phone"),
-				email(form.email(), "email"), Checks.text(form.address(), 500, "address", "Address"), city,
-				Checks.text(form.district(), 80, "district", "District"), state, pin,
+				email(form.email(), "email"),
+				Checks.addressChars(Checks.text(form.address(), 500, "address", "Address"), "address", "Address"), city,
+				Checks.nameChars(Checks.text(form.district(), 80, "district", "District"), "district", "District"), state, pin,
 				GstinValidator.normalise(form.gstin()),
 				Checks.text(form.eloraInstituteId(), 40, "eloraInstituteId", "eLORA ID"),
 				Checks.text(form.rsoName(), 120, "rsoName", "RSO name"),

@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.settings.AppModule;
+import com.becq.qamanager.settings.PermissionAction;
+import com.becq.qamanager.settings.PermissionService;
 import com.becq.qamanager.settings.UserAdminService;
 
 import org.springframework.http.CacheControl;
@@ -30,15 +33,19 @@ class StaffController {
 
 	private final StaffService staff;
 	private final WorkService work;
+	private final PermissionService permissions;
 
-	StaffController(StaffService staff, WorkService work) {
+	StaffController(StaffService staff, WorkService work, PermissionService permissions) {
 		this.staff = staff;
 		this.work = work;
+		this.permissions = permissions;
 	}
 
 	@GetMapping("/me")
 	Map<String, Object> me(@AuthenticationPrincipal SessionUser me) {
-		return Map.of("manager", StaffService.isManager(me));
+		// The manager tabs need the role and a permission to view Staff Management.
+		return Map.of("manager",
+				StaffService.isManager(me) && permissions.has(me, AppModule.STAFF, PermissionAction.VIEW));
 	}
 
 	@GetMapping("/people")

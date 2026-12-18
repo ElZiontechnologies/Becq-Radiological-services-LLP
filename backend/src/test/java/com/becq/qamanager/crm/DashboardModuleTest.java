@@ -51,6 +51,13 @@ class DashboardModuleTest extends CrmIntegrationTest {
 						{"username":"engineer", "password":"%s"}
 						""".formatted(PASSWORD))).build();
 			assertThat(http.send(login, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+			// The app's sign-in call, also when no site address is set, and the Dashboard's request tabs.
+			var me = read(http, base.resolve("/api/settings/me"));
+			assertThat(me.statusCode()).isEqualTo(200);
+			assertThat(me.body()).contains("vaultAllowed", "publicBaseUrl");
+			var queue = read(http, base.resolve("/api/requests/queue"));
+			assertThat(queue.statusCode()).isEqualTo(200);
+			assertThat(queue.body()).contains("NEW", "SCHEDULED", "IN_PROGRESS");
 			var response = read(http, base.resolve(period));
 			assertThat(response.statusCode()).isEqualTo(200);
 			assertThat(response.body()).contains("completedQa").doesNotContain("finance", "requests");

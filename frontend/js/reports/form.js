@@ -1,9 +1,11 @@
 // QA test entry: details, instruments and readings for each test, with live results and autosave.
 import { api, errorText } from './api.js';
+import { indianDay } from '../dmy.js';
 import { $, $$, esc, resultBadge, statusBadge, badge, toast, confirmDialog, promptDialog, debounce } from './ui.js';
 import { modality } from './modalities.js';
 import { BODIES, cells } from './tests.js';
 import { NODE, paintPipeline, wirePipeline } from './pipeline.js';
+import { renderReportDocument } from './document.js';
 
 // Test details card, field for field as in the reference: [key, label, type, css class, placeholder, required].
 const DETAIL_FIELDS = [
@@ -32,7 +34,11 @@ export async function renderReportForm(view, me, id) {
   const r = await api('/api/reports/' + id);
   if (!r.ok) { view.innerHTML = `<div class="banner">${esc(errorText(r, 'Report not found'))}</div>`; return; }
   const report = r.data;
-  if (!report.actions.edit && !report.actions.review && ['ISSUED', 'SUPERSEDED'].includes(report.status)) { location.hash = `#report/${id}/print`; return; }
+  // Nothing left to fill in: the printed report takes this page's place, so Back leaves it, and it is not read twice.
+  if (!report.actions.edit && !report.actions.review && ['ISSUED', 'SUPERSEDED'].includes(report.status)) {
+    history.replaceState(history.state, '', `#report/${id}/print`);
+    return renderReportDocument(view, me, id, report);
+  }
   const mod = await modality(report.modality);
   const editable = report.actions.edit;
   // The registers behind the drop-downs. Without them (offline, no rights) every field is still typed by hand.
@@ -224,7 +230,7 @@ const detailsDone = (d) => Boolean(d.customerName && d.serialNo && d.testDate &&
 /** Calibration status on the test date, as in the reference: Valid, Due in N days, or Expired. */
 function calibration(validUntil, testDate) {
   if (!validUntil) return badge('mut', 'No date');
-  const ref = testDate || new Date().toISOString().slice(0, 10);
+  const ref = testDate || indianDay(new Date().toISOString());
   const days = Math.round((new Date(validUntil + 'T00:00:00') - new Date(ref + 'T00:00:00')) / 864e5);
   return days < 0 ? badge('bad', 'Expired') : days <= 45 ? badge('warn', `Due in ${days}d`) : badge('ok', 'Valid');
 }
