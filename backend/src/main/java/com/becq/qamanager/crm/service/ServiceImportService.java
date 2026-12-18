@@ -277,6 +277,15 @@ public class ServiceImportService {
 		throw new IllegalArgumentException("QA result \"" + text + "\" should be Pass or Fail");
 	}
 
+	/** The office's folder called Hospital, where a client first met in a service sheet goes. There is no built-in one. */
+	private String hospitalFolder(String client) {
+		return jdbc.sql("SELECT code FROM client_folder WHERE lower(name) = 'hospital' ORDER BY id LIMIT 1")
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> new IllegalArgumentException("\"" + client + "\" is a new client and there is no Hospital folder "
+					+ "to put it in. Add a Hospital folder, or the client, on the Client Dashboard first"));
+	}
+
 	/** The active client of this name (in this city, when several share it), or a new one from the row. */
 	private long client(Map<String, String> f, SessionUser user, Map<String, Object> result) {
 		List<Long> ids = jdbc.sql("""
@@ -297,7 +306,7 @@ public class ServiceImportService {
 		if (!ids.isEmpty()) {
 			return ids.getFirst();
 		}
-		Map<String, Object> saved = clients.create(new ClientForm(f.get("client"), "HOSPITAL", null, null, f.get("address"),
+		Map<String, Object> saved = clients.create(new ClientForm(f.get("client"), hospitalFolder(f.get("client")), null, null, f.get("address"),
 				f.get("city"), f.get("district"), f.get("state"), f.get("pin"), null, null, null, null, null, null, null, null,
 				List.of()), user);
 		result.put("newClient", true);

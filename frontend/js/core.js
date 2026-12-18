@@ -115,7 +115,8 @@ export const can = {
 };
 
 /* ---------- Words ---------- */
-export const CLIENT_TYPES = { HOSPITAL: 'Hospital', DIAGNOSTIC_CENTRE: 'Diagnostic centre', DENTAL_CLINIC: 'Dental clinic', LAB: 'Lab', OTHER: 'Other' };
+/** The office's client folders by code. There are no built-in ones: filled by loadFolders. */
+export const CLIENT_TYPES = {};
 /** The folders asked for lately: pages that only need their names (the Folder filters, the client form) reuse them. */
 let folderCache = null;
 const FOLDERS_KEPT_MS = 5 * 60 * 1000;
@@ -137,7 +138,7 @@ export async function loadFolders({ fresh = false } = {}) {
     return []; // not kept: the next page asks again
   }
   // A deleted folder is no longer offered as a type.
-  if (folders.length) Object.keys(CLIENT_TYPES).filter((code) => !folders.some((f) => f.code === code)).forEach((code) => delete CLIENT_TYPES[code]);
+  Object.keys(CLIENT_TYPES).filter((code) => !folders.some((f) => f.code === code)).forEach((code) => delete CLIENT_TYPES[code]);
   folders.forEach((f) => { CLIENT_TYPES[f.code] = f.name; });
   // Kept only if nothing was saved while the answer was on its way.
   if (asked === folderChanges) folderCache = { folders, at: Date.now() };

@@ -97,6 +97,23 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	void aNewClientFromASheetNeedsAHospitalFolder() {
+		// There are no built-in folders: without one called Hospital the sheet's new client has nowhere to go.
+		jdbc.sql("UPDATE client_folder SET name = 'Hospitals' WHERE code = 'HOSPITAL'").update();
+		try {
+			Map<String, Object> checked = ulrImport.importRows(List.of(Map.of("srf", "SRF-NEW-11", "client", "Fresh Clinic",
+					"city", "Salem", "state", "Tamil Nadu", "modality", "OPG", "serial", "SN-NEW-5")), true, admin);
+			assertThat(checked).containsEntry("valid", 0);
+			assertThat((String) ((List<Map<String, Object>>) checked.get("rows")).getFirst().get("error"))
+				.contains("no Hospital folder");
+		}
+		finally {
+			jdbc.sql("UPDATE client_folder SET name = 'Hospital' WHERE code = 'HOSPITAL'").update();
+		}
+	}
+
+	@Test
 	void twoUsersCannotBookTheSameMachineAtOnce() throws Exception {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
