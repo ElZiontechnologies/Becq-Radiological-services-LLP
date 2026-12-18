@@ -369,15 +369,15 @@ export function importWizard(box, config) {
       return `<span class="imp-do">Left out</span>`;
     };
     const status = (r) => {
-      if (r.ok) return badge('New', 'green', 'check');
+      const notes = (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('');
+      if (r.ok) return badge('New', 'green', 'check') + notes;
       if (r.duplicate) {
         return `${badge('Already registered', 'blue', 'copy')}<small class="imp-dupe">${esc(r.existing || '')}</small>` +
           (!r.fills ? '' : r.fills.length ? `<small class="imp-fill">Empty now, in the file: ${esc(r.fills.join(', '))}</small>`
             : '<small class="imp-dupe">Nothing new in the file</small>') +
-          (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('') +
+          notes +
           (r.updateError && !r.fills?.length ? `<small class="imp-why">Can't update: ${esc(r.updateError)}</small>` : '');
       }
-      const notes = (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('');
       if (r.repeatOf) return `${badge('Double entry', 'amber', 'copy')}<small class="imp-dupe">Same as row ${sheetRow(r.repeatOf - 1)}</small>${notes}`;
       return badge(r.error, 'red long', 'close') + (r.canAdd ? notes || '<small class="imp-dupe">Can be added as a new one</small>' : '');
     };

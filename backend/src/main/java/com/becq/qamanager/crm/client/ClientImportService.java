@@ -23,6 +23,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -89,6 +90,7 @@ public class ClientImportService {
 	private final QaDates dates;
 	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
+	private final TransactionTemplate nested;
 
 	public ClientImportService(ClientService clients, ClientPlaces places, ClientSrf srf, QaDates dates, JdbcClient jdbc,
 			PlatformTransactionManager transactions) {
@@ -98,6 +100,8 @@ public class ClientImportService {
 		this.dates = dates;
 		this.jdbc = jdbc;
 		this.perRow = new TransactionTemplate(transactions);
+		this.nested = new TransactionTemplate(transactions);
+		this.nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
 	}
 
 	record Existing(long id, String code, String name, String type) {
@@ -323,6 +327,7 @@ public class ClientImportService {
 				f.put("pin", digits);
 			}
 		}
+		splitContact(f);
 		for (String key : List.of("phone", "contactPhone")) {
 			if (f.get(key) != null) {
 				f.put(key, firstPhone(f.get(key)));
@@ -348,6 +353,63 @@ public class ClientImportService {
 			}
 			if (f.get("contactPhone") != null || f.get("contactEmail") != null) {
 				f.put("contact", f.get("designation") != null ? f.get("designation") : "Contact person");
+			}
+		}
+	}
+
+	private static final Pattern NUMBER = Pattern.compile("\\+?\\d[\\d ().-]{5,}\\d");
+	/** Words beside a number that are not a person's name. */
+	private static final Pattern NUMBER_WORDS = Pattern
+		.compile("(?i)\\b(or|and|mobile|mob|phone|ph|cell|tel|no|number|office|off|whatsapp|landline|fax|res|extn?)\\b");
+
+	/**
+	 * A contact cell that holds the number or email too ("Ravi 98765 43210"), or only those, is put where each part
+	 * belongs. A part that has a cell of its own in the row is left as written.
+	 */
+	private static void splitContact(Map<String, String> f) {
+		for (String key : List.of("contact", "contactPhone")) {
+			String cell = f.get(key);
+			if (cell == null) {
+				continue;
+			}
+			String rest = cell;
+			Matcher email = EMAIL.matcher(rest);
+			String foundEmail = f.get("contactEmail") == null && email.find() ? email.group() : null;
+			if (foundEmail != null) {
+				rest = rest.replace(foundEmail, " ");
+			}
+			Matcher number = NUMBER.matcher(rest);
+			String foundNumber = (key.equals("contactPhone") || f.get("contactPhone") == null) && number.find() ? number.group() : null;
+			if (foundNumber != null) {
+				rest = NUMBER_WORDS.matcher(NUMBER.matcher(rest).replaceAll(" ")).replaceAll(" ");
+			}
+			if (foundEmail == null && foundNumber == null) {
+				continue;
+			}
+			String name = rest.replaceAll("\\([^\\p{L}]*\\)", " ").replaceAll("\\s+", " ").replaceAll("^[^\\p{L}]+|[^\\p{L}.)]+$", "").strip();
+			boolean named = name.replaceAll("[^\\p{L}]", "").length() >= 3;
+			if (key.equals("contactPhone")) {
+				if (foundNumber == null || (named && f.get("contact") != null)) {
+					continue;
+				}
+				if (named) {
+					f.put("contact", name);
+					f.put("contactPhone", foundNumber);
+				}
+			}
+			else {
+				if (named) {
+					f.put("contact", name);
+				}
+				else {
+					f.remove("contact");
+				}
+				if (foundNumber != null) {
+					f.put("contactPhone", foundNumber);
+				}
+			}
+			if (foundEmail != null) {
+				f.put("contactEmail", foundEmail);
 			}
 		}
 	}
@@ -697,6 +759,33 @@ public class ClientImportService {
 				status.setRollbackOnly();
 			}
 		});
+	}
+
+	/**
+	 * For another sheet's import that names the client (the ULR register), inside its transaction: fills what the client
+	 * has empty from the row. A value the client's checks refuse is left out with a note; it never stops the row itself.
+	 * A row of another city is another branch, so nothing of it is filled in.
+	 */
+	public void fillDetails(long clientId, Map<String, String> f, SessionUser user, Map<String, Object> result) {
+		Object city = clients.get(clientId, user).get("city");
+		if (!blank(city) && f.get("city") != null && !city.toString().strip().equalsIgnoreCase(f.get("city"))) {
+			return;
+		}
+		try {
+			// A savepoint: a refused update is undone without losing the rest of the row.
+			tolerant(f, result, row -> nested.executeWithoutResult(status -> {
+				Map<String, Object> now = clients.get(clientId, user);
+				ClientForm form = gaps(now, row, null);
+				List<String> filled = filled(now, form);
+				if (!filled.isEmpty()) {
+					clients.update(clientId, form, user);
+					result.put("fills", filled);
+				}
+			}));
+		}
+		catch (ApiException | IllegalArgumentException ex) {
+			result.put("notes", new ArrayList<>(List.of("Client details not filled: " + ex.getMessage())));
+		}
 	}
 
 	/** The stored details, with the file's only where the client has none. The folder stays as in {@link #merged}. */

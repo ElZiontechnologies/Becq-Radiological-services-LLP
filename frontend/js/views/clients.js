@@ -321,7 +321,7 @@ async function openImport(from, refresh, code) {
 /* ---------- Form ---------- */
 
 const PROFILE = [['phone', 'registered mobile no.'], ['email', 'registered email ID'], ['address', 'address'], ['pin', 'PIN'], ['gstin', 'GSTIN'], ['eloraInstituteId', 'eLORA ID'],
-  ['rsoName', 'RSO name'], ['rsoApprovalNo', 'RSO approval no.']];
+  ['rsoName', 'licensee'], ['rsoApprovalNo', 'RSO approval no.']];
 
 /** How complete a client's details are, and what is missing. */
 function profile(c, hasPrimary) {
@@ -347,6 +347,10 @@ function formPage(box, client, folder, columns) {
       ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
       ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
+      ${field('rsoName', 'Licensee', input('rsoName', c.rsoName, 'maxlength="120"'))}
+      <div class="f"><label for="f-main-name">Contact person</label><input id="f-main-name" data-main="name" data-rule="person" maxlength="120"></div>
+      <div class="f"><label for="f-main-phone">Contact mobile</label><input id="f-main-phone" data-main="phone" maxlength="20" inputmode="tel"></div>
+      <div class="f"><label for="f-main-email">Contact email</label><input id="f-main-email" data-main="email" data-rule="email" type="email" maxlength="150"></div>
       ${field('address', 'Address', textarea('address', c.address, 'rows="1" maxlength="500" data-chars="address"'), { two: true })}
       ${field('pin', 'PIN', input('pin', c.pin, 'maxlength="6" inputmode="numeric"'), { hint: 'Fills city, district and state' })}
       ${field('city', 'City', input('city', c.city, 'maxlength="80" data-chars="name"'))}
@@ -355,7 +359,6 @@ function formPage(box, client, folder, columns) {
     </fieldset>
     <fieldset><legend>Regulatory</legend>
       ${field('eloraInstituteId', 'eLORA institute ID', input('eloraInstituteId', c.eloraInstituteId, 'maxlength="40"'))}
-      ${field('rsoName', 'RSO name', input('rsoName', c.rsoName, 'maxlength="120"'))}
       ${field('rsoApprovalNo', 'RSO approval no.', input('rsoApprovalNo', c.rsoApprovalNo, 'maxlength="60"'))}
       ${field('nabhStatus', 'NABH status', select('nabhStatus', options(NABH, c.nabhStatus)))}
       ${field('nabhNo', 'NABH number', input('nabhNo', c.nabhNo, 'maxlength="60"'))}
@@ -385,6 +388,13 @@ function formPage(box, client, folder, columns) {
   };
   // Values set from script do not fire events; the meter and the preview listen for this one.
   const changed = () => form.dispatchEvent(new Event('change'));
+  // Basic's contact boxes are the primary contact (else the first one): the same person as that row under Contacts.
+  const mainRow = () => $$('.contact-row', contactsBox).find((row) => $('[name=primary]', row).checked) || $('.contact-row', contactsBox);
+  const showMain = () => $$('[data-main]', form).forEach((i) => {
+    const row = mainRow();
+    const value = row ? $(`[data-k="${i.dataset.main}"]`, row).value : '';
+    if (i.value !== value) i.value = value;
+  });
   const contacts = () => $$('.contact-row', contactsBox).map((row) => ({
     ...Object.fromEntries($$('[data-k]', row).map((i) => [i.dataset.k, i.value.trim() || null])),
     isPrimary: $('[name=primary]', row).checked,
@@ -398,6 +408,13 @@ function formPage(box, client, folder, columns) {
 
   (c.contacts.length ? c.contacts : [{}]).forEach(addContact);
   $('[data-add-contact]', form).addEventListener('click', () => { addContact(); meter(); });
+  showMain();
+  $$('[data-main]', form).forEach((i) => i.addEventListener('input', () => {
+    if (!mainRow()) addContact();
+    $(`[data-k="${i.dataset.main}"]`, mainRow()).value = i.value;
+  }));
+  contactsBox.addEventListener('input', showMain);
+  form.addEventListener('change', showMain);
   form.addEventListener('input', meter);
   form.addEventListener('change', meter);
   meter();
@@ -460,7 +477,7 @@ function formPage(box, client, folder, columns) {
       const p = profile(formValues(form), contacts().some((k) => k.name));
       return `<div class="pv-head"><span class="pv-mark">${esc(initials(name))}</span>${ring(p.percent, `Profile ${p.percent}% complete`)}</div>
         <b class="pv-name">${esc(name || 'Client name')}</b><span class="pv-sub">${esc(CLIENT_TYPES[v.type.value])}${v.city.value.trim() ? ' · ' + esc(v.city.value.trim()) : ''}</span>
-        ${previewLines([['State', v.state.value], ['Registered mobile', v.phone.value.trim()], ['Registered email', v.email.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
+        ${previewLines([['State', v.state.value], ['Registered mobile', v.phone.value.trim()], ['Registered email', v.email.value.trim()], ['GSTIN', v.gstin.value.trim().toUpperCase()], ['Licensee', v.rsoName.value.trim()], ['eLORA ID', v.eloraInstituteId.value.trim()], ['Primary contact', primary && primary.name], ['NABH', NABH[v.nabhStatus.value]]])}`;
     }
   });
   form.elements.name.focus();

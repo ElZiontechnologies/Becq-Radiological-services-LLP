@@ -156,6 +156,17 @@ test('the ULR sheet goes into the ULR register, column by column', () => {
   });
 });
 
+test("the ULR sheet's client details are taken too, and not mixed up with the machine's columns", () => {
+  assert.deepEqual(ulrMapped(['Institute name', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', 'Equipment', 'Mobile unit', 'Serial no.', 'Tested person', 'QA test done date']), {
+    'Institute name': 'client', Licensee: 'rso', Contact: 'contact', Email: 'email', 'Ins. eLORA ID': 'elora', Equipment: 'modality',
+    'Mobile unit': '', 'Serial no.': 'serial', 'Tested person': '', 'QA test done date': 'testDate'
+  });
+  assert.deepEqual(ulrMapped(['INSTITUTE NAME', 'REG. MOBILE NO', 'REG. MAIL ID', 'CONTACT PERSON', 'CON.PER.MOBILE NO', 'CON.PER.MAIL ID']), {
+    'INSTITUTE NAME': 'client', 'REG. MOBILE NO': 'phone', 'REG. MAIL ID': 'email', 'CONTACT PERSON': 'contact',
+    'CON.PER.MOBILE NO': 'contactPhone', 'CON.PER.MAIL ID': 'contactEmail'
+  });
+});
+
 test('our own ULR export comes back in', () => {
   assert.deepEqual(ulrMapped(['SRF no.', 'Request date', 'Institute name', 'City', 'State', 'ULR no.', 'QA report', 'QA report date',
     'Equipment', 'Make / model', 'Serial no.', 'QA test done date', 'QA result', 'Recalibration date', 'Days left', 'Reminder']), {
