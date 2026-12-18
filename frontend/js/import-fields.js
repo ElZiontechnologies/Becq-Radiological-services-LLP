@@ -8,6 +8,7 @@
  *   not      words that rule the field out, so "Contact person mobile" is never the hospital's phone or the contact's name.
  *   many     several columns may be joined into it (Address line 1 + Address line 2).
  *   vague    headings that could name anything; they count only when a `proof` column is in the sheet too (see related).
+ *   secret   a password: taken exactly as written, and never shown on the import page.
  *   fallback a field whose value stands in when this one is left blank (no City: the District).
  */
 
@@ -232,4 +233,25 @@ export const ULR_IMPORT_FIELDS = [
     has: [[['recal', 'nextdue', 'nextqa', 'validupto', 'validtill', 'validity', 'nextcalib']]],
     not: ['days', 'left']
   }
+];
+
+/** The fields of a saved eLORA login. The registration IDs only help to find the client and the machine. */
+export const CREDENTIAL_IMPORT_FIELDS = [
+  {
+    ...clientField('name'), key: 'client', label: 'Client (code or name)', proof: ['username', 'password', 'elora'],
+    aliases: [...clientField('name').aliases, 'clientname', 'clientcode']
+  },
+  { key: 'serial', label: 'Machine serial no.', aliases: ['serial', 'serialno', 'serialnumber', 'machineserial', 'machineserialno', 'equipmentserialno', 'unitserialno'], has: [[['serial']]], not: ['tube'] },
+  {
+    key: 'username', label: 'Username', required: true,
+    aliases: ['user', 'userid', 'username', 'login', 'loginid', 'loginname', 'elorausername', 'elorauserid', 'eloraloginid', 'eloralogin',
+      'portalusername', 'portaluserid', 'aerbusername', 'aerbuserid']
+  },
+  {
+    key: 'password', label: 'Password', required: true, secret: true,
+    aliases: ['passwd', 'pwd', 'pass', 'passcode', 'loginpassword', 'userpassword', 'elorapassword', 'elorapwd', 'portalpassword', 'aerbpassword']
+  },
+  { ...clientField('elora'), label: 'eLORA institute ID' },
+  { key: 'aerb', label: 'AERB equipment ID', aliases: ['aerbid', 'aerbequipmentid', 'aerbequipmentno', 'equipmentid'] },
+  { key: 'licence', label: 'Licence / Reg. no.', aliases: ['licence', 'licenceno', 'license', 'licenseno', 'licenceregno', 'regno', 'registrationno', 'aerblicenceno'] }
 ];

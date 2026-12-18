@@ -1,6 +1,8 @@
 package com.becq.qamanager.vault;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.becq.qamanager.auth.SessionUser;
@@ -17,6 +19,9 @@ class CredentialServiceTest extends VaultTestSupport {
 	CredentialService credentials;
 
 	@Autowired
+	CredentialImportService imports;
+
+	@Autowired
 	VaultCrypto crypto;
 
 	private final String tag = UUID.randomUUID().toString().substring(0, 8);
@@ -24,7 +29,7 @@ class CredentialServiceTest extends VaultTestSupport {
 	private long client() {
 		return jdbc.sql("""
 				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code, elora_institute_id)
-				VALUES (:code, :name, :name, 'HOSPITAL', 'Coimbatore', 'Tamil Nadu', '33', :elora) RETURNING id""")
+				VALUES (:code, :name, lower(:name), 'HOSPITAL', 'Coimbatore', 'Tamil Nadu', '33', :elora) RETURNING id""")
 			.param("code", "V-" + tag)
 			.param("name", "Vault Hospital " + tag)
 			.param("elora", "ELORA-" + tag)
@@ -35,7 +40,7 @@ class CredentialServiceTest extends VaultTestSupport {
 	private long machine(long clientId) {
 		return jdbc.sql("""
 				INSERT INTO equipment (client_id, modality, serial_no, serial_norm, aerb_equipment_id)
-				VALUES (:client, 'C_ARM', :serial, :serial, :aerb) RETURNING id""")
+				VALUES (:client, 'C_ARM', :serial, upper(replace(:serial, '-', '')), :aerb) RETURNING id""")
 			.param("client", clientId)
 			.param("serial", "SN-" + tag)
 			.param("aerb", "AERB-" + tag)
@@ -129,6 +134,40 @@ class CredentialServiceTest extends VaultTestSupport {
 		assertThat(refused(() -> credentials.updatePassword(admin, id, "", HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(refused(() -> credentials.updateUsername(admin, id, " ", HERE))).isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(saved(id)).isEqualTo(password);
+	}
+
+	/** Only registered clients and machines take a login; a saved one takes the file's password only when asked. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importsLoginsFromExcelRows() {
+		SessionUser admin = user("ADMIN");
+		long machineId = machine(client());
+		String name = "Vault Hospital " + tag;
+		String password = "a  b " + UUID.randomUUID();
+		Map<String, String> first = Map.of("client", name.toUpperCase(), "serial", "sn " + tag, "username", "one", "password", password);
+		List<Map<String, String>> rows = List.of(first, Map.of("client", "", "elora", "elora-" + tag, "username", "two", "password", "p"),
+				first, Map.of("client", "Nobody " + tag, "username", "x", "password", "p"),
+				Map.of("client", "Other name", "elora", "ELORA-" + tag, "username", "x", "password", "p"),
+				Map.of("client", name, "serial", "NONE", "username", "x", "password", "p"), Map.of("client", name, "username", "x"));
+		for (boolean dryRun : new boolean[] { true, false }) {
+			Map<String, Object> answer = imports.importRows(admin, rows, dryRun, HERE);
+			assertThat((List<Map<String, Object>>) answer.get("rows")).extracting(r -> r.get("ok"))
+				.containsExactly(true, true, false, false, false, false, false);
+			assertThat(answer.toString()).doesNotContain(password);
+			assertThat(credentials.logins(tag, 1).items()).hasSize(dryRun ? 0 : 2);
+		}
+		CredentialService.LoginRow one = credentials.logins(tag, 1).items().stream().filter(c -> c.username().equals("one")).findFirst().orElseThrow();
+		assertThat(one.equipmentId()).isEqualTo(machineId);
+		assertThat(saved(one.id())).isEqualTo(password);
+
+		Map<String, String> changed = new java.util.HashMap<>(first);
+		changed.put("password", "new");
+		assertThat(imports.importRows(admin, List.of(changed), false, HERE)).containsEntry("duplicates", 1).containsEntry("imported", 0);
+		assertThat(saved(one.id())).isEqualTo(password);
+		changed.put("_mode", "update");
+		assertThat(imports.importRows(admin, List.of(changed), false, HERE)).containsEntry("updated", 1);
+		assertThat(saved(one.id())).isEqualTo("new");
+		assertThat(refused(() -> imports.importRows(user("VIEWER"), rows, true, HERE))).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
 	@Test

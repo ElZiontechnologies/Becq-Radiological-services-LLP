@@ -105,6 +105,7 @@ export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
 /**
  * config: { kind, title, back, noun, endpoint, fields: [{ key, label, required, aliases }], columns: [[heading, row → html]],
  *           done: { href, label }, sample, hint,
+ *           send?: request → Promise, when every request needs a wrapper (the open vault),
  *           ownColumns?: true when a column none of the fields takes can be added as a new one,
  *           folders?: { into: { code, name } | null, blank: name of the folder a blank Type goes to ('' if none),
  *                       create: name → Promise } }
@@ -115,6 +116,10 @@ export function importOverlay(config, { from = null, onDone = () => {} } = {}) {
 export function importWizard(box, config) {
   config = { ...config, fields: [...config.fields] }; // new columns are added to this import's fields
   const required = config.fields.filter((f) => f.required);
+  const ask = (body) => (config.send || ((request) => request))(post(config.endpoint, sendWith(body)));
+  // Passwords in the file are never put on the page.
+  const hidesCells = config.fields.some((f) => f.secret);
+  const isSecret = (i) => byKey(state.mapping[i])?.secret || /passw|pwd/.test(norm(state.headers[i]));
   const byKey = (key) => config.fields.find((f) => f.key === key);
   // A small sheet drawn in CSS: a green heading row, rows of cells, and the upload arrow on its corner.
   const art = `<span class="imp-art" aria-hidden="true"><span class="imp-sheet">${'<i></i>'.repeat(12)}</span><span class="imp-badge">${icon('upload')}</span></span>`;
@@ -264,7 +269,7 @@ export function importWizard(box, config) {
   function drawSource() {
     const { sheets } = state;
     const headingChoices = sheets[state.sheet].rows.slice(0, 15).map((r, i) =>
-      `<option value="${i}" ${i === state.at ? 'selected' : ''}>Row ${i + 1}${r.some((c) => c) ? ` · ${esc(r.filter((c) => c).slice(0, 3).join(', ').slice(0, 40))}` : ''}</option>`).join('');
+      `<option value="${i}" ${i === state.at ? 'selected' : ''}>Row ${i + 1}${r.some((c) => c) && !(hidesCells && i !== state.at) ? ` · ${esc(r.filter((c) => c).slice(0, 3).join(', ').slice(0, 40))}` : ''}</option>`).join('');
     source.innerHTML = `<div class="imp-file">
         <span class="imp-file-ic">${icon('file')}</span>
         <div><b>${esc(state.file)}</b><small>${plural(state.rows.length, 'row')} found</small></div>
@@ -297,7 +302,7 @@ export function importWizard(box, config) {
       const samples = state.rows.map((r) => String(r.cells[i] ?? '').trim()).filter(Boolean).slice(0, 3);
       return `<tr class="${state.mapping[i] ? '' : 'imp-skip'}">
         <td><b>${esc(h || '(no heading)')}</b><small>Column ${letter(i)}</small></td>
-        <td class="imp-samples">${samples.length ? samples.map((s) => `<span>${esc(s.slice(0, 40))}</span>`).join('') : '<i>empty</i>'}</td>
+        <td class="imp-samples">${samples.length && isSecret(i) ? '<i>hidden</i>' : samples.length ? samples.map((s) => `<span>${esc(s.slice(0, 40))}</span>`).join('') : '<i>empty</i>'}</td>
         <td class="imp-arrow">${icon('arrow')}</td>
         <td><select data-col="${i}" aria-label="Field for ${esc(h || `column ${letter(i)}`)}">${options(state.mapping[i], i)}</select></td>
         <td>${chip(i)}</td></tr>`;
@@ -327,7 +332,7 @@ export function importWizard(box, config) {
     if (!records.length) refuse(null, `There are no ${config.noun}s under the heading row`);
     remember(config.kind, state.headers, state.mapping, state.how);
     const mine = ++runs;
-    const checked = await post(config.endpoint, sendWith({ rows: records, dryRun: true }));
+    const checked = await ask({ rows: records, dryRun: true });
     // Another file, sheet or heading row was chosen meanwhile.
     if (mine !== runs) return;
     // What to do with each row: add it, fill or update the registered one, or leave it out.
@@ -454,7 +459,7 @@ export function importWizard(box, config) {
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });
-    const saved = await post(config.endpoint, sendWith({ rows: send, dryRun: false }));
+    const saved = await ask({ rows: send, dryRun: false });
     config.onSaved?.();
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);

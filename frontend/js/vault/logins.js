@@ -2,7 +2,9 @@
 
 import { MODALITIES, debounce, del, esc, facts, field, get, input, modal, onClick, post, put, query, refuse, searchBox, select, skeleton, toast } from '../core.js';
 import { growingList } from '../compliance/list.js';
-import { confirmDelete, rowActions, wireRowActions } from '../views/datatable.js';
+import { CREDENTIAL_IMPORT_FIELDS } from '../import-fields.js';
+import { importOverlay } from '../views/importer.js';
+import { confirmDelete, download, fetchAll, listTools, rowActions, wireListTools, wireRowActions } from '../views/datatable.js';
 
 const SHOWN_FOR_MS = 10000;
 const HIDDEN = '••••••••';
@@ -31,7 +33,7 @@ const row = (c, vault, no) => `<tr>
 /** The searchable table of saved logins. vault = { guard, canEdit } */
 export function showList(host, vault, view = { q: '', pages: 1 }) {
   host.innerHTML = `<div class="filters">${searchBox('Search client, serial number, registration ID or username', view.q)}
-    ${vault.canEdit ? '<button class="btn pri" data-add>+ Add credential</button>' : ''}</div><div data-list>${skeleton(5)}</div>`;
+    ${vault.canEdit ? '<button class="btn pri" data-add>+ Add credential</button>' : ''}${listTools(vault.canEdit, { importHref: vault.canEdit ? '#credential-manager' : '' })}</div><div data-list>${skeleton(5)}</div>`;
   const list = host.querySelector('[data-list]');
   // The search runs on the server over every record, not only the rows on screen.
   const load = () => growingList(list, {
@@ -42,9 +44,24 @@ export function showList(host, vault, view = { q: '', pages: 1 }) {
   });
   const type = debounce(load);
   host.querySelector('[data-search]').addEventListener('input', (e) => { view.q = e.target.value.trim(); view.pages = 1; type(); });
+  wireListTools(host, {
+    importWith: (from) => importOverlay({ ...IMPORT, send: vault.guard }, { from, onDone: load }),
+    exportAs: async () => download('becq-credentials', EXPORT, await vault.guard(fetchAll('/api/vault/credentials', { q: view.q })))
+  });
   onClick(host, '[data-add]', (b) => attempt(b, () => openAdd(vault, load)));
   load();
 }
+
+const IMPORT = {
+  kind: 'credentials', title: 'Import credentials', noun: 'login', endpoint: '/api/vault/credentials/import', fields: CREDENTIAL_IMPORT_FIELDS,
+  sample: 'Client\tMachine serial no.\tUsername\tPassword\nSample Hospital\t\tsample.user\tsample-password',
+  columns: [['Client', (r) => esc(r.name || '–')], ['Machine', (r) => esc(r.serialNo || '–')], ['Username', (r) => esc(r.username || '–')]]
+};
+
+/** The logins found by the search, with the headings the import knows. Passwords stay in the vault. */
+const EXPORT = [['Client', (c) => c.clientName], ['Machine', (c) => (c.equipmentId ? machineName(c) : '')], ['Machine serial no.', (c) => c.serialNo],
+  ['AERB equipment ID', (c) => c.aerbEquipmentId], ['Licence / Reg. no.', (c) => c.licenceRegNo], ['eLORA institute ID', (c) => c.eloraInstituteId],
+  ['Portal', () => 'AERB eLORA'], ['Login site', (c) => c.loginUrl], ['Username', (c) => c.username]];
 
 async function attempt(button, work) {
   if (!button) button = {};
