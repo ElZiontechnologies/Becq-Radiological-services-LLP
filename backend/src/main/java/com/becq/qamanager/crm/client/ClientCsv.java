@@ -18,16 +18,20 @@ final class ClientCsv {
 	private ClientCsv() {
 	}
 
-	static String write(List<Map<String, Object>> rows) {
+	/** @param extra the office's own columns, after ours */
+	static String write(List<Map<String, Object>> rows, List<String> extra) {
 		StringBuilder csv = new StringBuilder(BOM);
 		for (int i = 0; i < COLUMNS.length; i++) {
 			csv.append(i == 0 ? "" : ",").append(cell(COLUMNS[i][1]));
 		}
+		extra.forEach(label -> csv.append(",").append(cell(label)));
 		csv.append("\r\n");
 		for (Map<String, Object> row : rows) {
 			for (int i = 0; i < COLUMNS.length; i++) {
 				csv.append(i == 0 ? "" : ",").append(cell(row.get(COLUMNS[i][0])));
 			}
+			Map<?, ?> own = (Map<?, ?>) row.get("extra");
+			extra.forEach(label -> csv.append(",").append(cell(own.get(label))));
 			csv.append("\r\n");
 		}
 		return csv.toString();

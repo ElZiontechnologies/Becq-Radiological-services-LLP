@@ -38,6 +38,8 @@ function cover(h, groups) {
 /** How sure we are that `header` holds `field`, 0..100. */
 export function score(header, field) {
   const h = norm(header);
+  // A column the office added itself is known by its exact heading only.
+  if (field.own) return h && h === norm(field.label) ? 100 : 0;
   if (!h || ROW_NUMBERS.has(h)) return 0;
   const names = [field.key, field.label, ...(field.aliases || [])].map(norm).filter(Boolean);
   if (names.includes(h)) return 100;
@@ -103,6 +105,24 @@ export function guess(headers, fields, saved = {}) {
 export function missingFields(fields, mapping) {
   const matched = new Set(mapping.filter(Boolean));
   return fields.filter((f) => f.required && !matched.has(f.key) && !(f.fallback && matched.has(f.fallback)));
+}
+
+/** The key and field of a column the office adds as its own ("x:Beds"). The server takes labels up to 60 characters. */
+export const ownField = (label) => {
+  const name = String(label).replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return { key: `x:${name}`, label: name, own: true };
+};
+
+/**
+ * The columns of a sheet that none of our fields took and that hold something: each can be added as a new column or
+ * skipped. Row numbers, columns without a heading and passwords are not offered.
+ */
+export function newColumns(headers, rows, mapping) {
+  return headers.map((h, i) => i).filter((i) => {
+    const h = norm(headers[i]);
+    return !mapping[i] && String(headers[i]).trim() && !ROW_NUMBERS.has(h) && !/passw|pwd/.test(h) &&
+      rows.some((r) => !BLANK.test(String(r.cells[i] ?? '').trim()));
+  });
 }
 
 /** Headings of other kinds of lists: staff, students, stock, accounts. */

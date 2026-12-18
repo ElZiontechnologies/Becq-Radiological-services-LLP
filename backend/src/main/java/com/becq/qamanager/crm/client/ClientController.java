@@ -46,6 +46,12 @@ public class ClientController {
 		return clients.folders(user);
 	}
 
+	/** The office's own columns, added while importing a sheet. */
+	@GetMapping("/columns")
+	public List<String> columns() {
+		return clients.columns();
+	}
+
 	@PostMapping("/folders")
 	public java.util.Map<String, Object> addFolder(@RequestBody java.util.Map<String, String> folder,
 			@AuthenticationPrincipal SessionUser user) {

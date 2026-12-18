@@ -411,6 +411,35 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> clients.create(clientForm("Form Hospital", null, "Tamil Nadu", null), admin)).field()).isEqualTo("city");
 	}
 
+	/** A column of the sheet we have no field for can be added as a new one: "x:" and its heading. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importAddsTheOfficesOwnColumns() {
+		Map<String, Object> first = imports.importRows(List.of(Map.of("name", "Bed Hospital", "x:Beds", "40", "x:Zone", "South"),
+				Map.of("name", "Login Hospital", "x:Portal password", "abc")), false, admin);
+		assertThat(first).containsEntry("imported", 1);
+		assertThat((String) ((List<Map<String, Object>>) first.get("rows")).get(1).get("error")).contains("Credential Manager");
+		assertThat(clients.columns()).containsExactlyInAnyOrder("Beds", "Zone");
+		Map<String, Object> listed = items(clients.list("bed", null, null, null, null, 1)).getFirst();
+		assertThat(listed).containsEntry("extra", Map.of("Beds", "40", "Zone", "South"));
+		long id = ((Number) listed.get("id")).longValue();
+
+		// Another file writes the heading its own way and leaves Zone out: one column, and Zone stays.
+		imports.importRows(List.of(Map.of("name", "Bed Hospital", "x:BEDS", "55", "_mode", "update")), false, admin);
+		assertThat(clients.columns()).containsExactlyInAnyOrder("Beds", "Zone");
+		assertThat(clients.get(id, admin)).containsEntry("extra", Map.of("Beds", "55", "Zone", "South"));
+		assertThat(clients.exportCsv("bed", null, null, null, null, admin)).contains("\"Beds\"", "\"Zone\"", "\"55\"", "\"South\"");
+
+		// The form clears a column with a blank value; a check alone saves nothing.
+		clients.update(id, new ClientForm("Bed Hospital", "HOSPITAL", null, null, null, "Salem", null, "Tamil Nadu", null, null, null, null,
+				null, null, null, null, null, List.of(), Map.of("Beds", "60", "Zone", "")), admin);
+		assertThat(clients.get(id, admin)).containsEntry("extra", Map.of("Beds", "60"));
+		imports.importRows(List.of(Map.of("name", "Dry Hospital", "x:Floors", "3")), true, admin);
+		assertThat(clients.columns()).containsExactly("Beds");
+		clients.delete(id, "Bed Hospital", admin);
+		assertThat(clients.columns()).isEmpty();
+	}
+
 	/** A registered client in the file is a duplicate; with "_mode" update it fills in the file's details and keeps the rest. */
 	@Test
 	@SuppressWarnings("unchecked")

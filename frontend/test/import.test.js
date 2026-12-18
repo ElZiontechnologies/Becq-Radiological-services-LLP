@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readXlsx } from '../js/xlsx.js';
-import { bestSheet, bodyRows, guess, headingRow, missingFields, related, score, toRecord } from '../js/import-match.js';
+import { bestSheet, bodyRows, guess, headingRow, missingFields, newColumns, ownField, related, score, toRecord } from '../js/import-match.js';
 import { parseGrid } from '../js/cells.js';
 import { CLIENT_IMPORT_FIELDS as CLIENT, EQUIPMENT_IMPORT_FIELDS, ULR_IMPORT_FIELDS as ULR } from '../js/import-fields.js';
 
@@ -207,4 +207,15 @@ test('the right sheet and heading row are found under titles and other sheets', 
   const list = [['BECQ', '', '', ''], ['Client list', 'as on', '18-12-2026', 'Chennai'], ['Hospital Name', 'City', 'Phone', ''], ['KG Hospital', 'Salem', '0427', 'x']];
   assert.equal(headingRow(list, CLIENT), 2);
   assert.equal(bestSheet([{ rows: [['Notes'], ['Read me']] }, { rows: list }], CLIENT), 1);
+});
+
+test('columns we have no field for are offered as new ones, and known next time', () => {
+  const headers = ['S.No', 'Hospital Name', 'Beds', 'Portal Password', '', 'Zone', 'Empty'];
+  const rows = [{ n: 2, cells: ['1', 'KG Hospital', '40', 'x', 'y', '-', ''] }, { n: 3, cells: ['2', 'PSG Hospital', '', 'x', 'y', 'South', ''] }];
+  const mapping = guess(headers, CLIENT).map((g) => g.field);
+  assert.deepEqual(newColumns(headers, rows, mapping).map((i) => headers[i]), ['Beds', 'Zone']);
+  const fields = [...CLIENT, ownField('Beds')];
+  const again = guess(['Hospital Name', 'BEDS', 'Bed'], fields).map((g) => g.field);
+  assert.deepEqual(again, ['name', 'x:Beds', '']);
+  assert.deepEqual(toRecord(['KG Hospital', '40', ''], again, fields), { name: 'KG Hospital', 'x:Beds': '40' });
 });

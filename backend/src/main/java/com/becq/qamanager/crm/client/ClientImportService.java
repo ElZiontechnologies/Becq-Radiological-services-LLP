@@ -199,10 +199,24 @@ public class ClientImportService {
 		return summary;
 	}
 
+	/** Starts the key of a column the office adds as its own: "x:Beds". */
+	private static final String OWN = "x:";
+
+	/** The row's own columns: label → value. */
+	private static Map<String, String> own(Map<String, String> f) {
+		Map<String, String> own = new LinkedHashMap<>();
+		f.forEach((key, value) -> {
+			if (key.startsWith(OWN)) {
+				own.put(key.substring(OWN.length()), value);
+			}
+		});
+		return own;
+	}
+
 	static Map<String, String> fields(Map<String, String> row) {
 		Map<String, String> result = new LinkedHashMap<>();
 		row.forEach((header, value) -> {
-			String field = header == null ? null
+			String field = header == null ? null : header.startsWith(OWN) ? header
 					: FIELD_BY_HEADER.get(header.toLowerCase(Locale.ROOT).replaceAll("[\\s._()/-]", ""));
 			String clean = value == null ? null : value.replaceAll("\\s+", " ").strip();
 			if (field != null && clean != null && !BLANK.matcher(clean).matches()) {
@@ -436,7 +450,7 @@ public class ClientImportService {
 				or(f.get("pin"), text(now.get("pin"))), or(f.get("gstin"), text(now.get("gstin"))),
 				or(f.get("elora"), text(now.get("eloraInstituteId"))), or(f.get("rso"), text(now.get("rsoName"))),
 				or(f.get("rsoNo"), text(now.get("rsoApprovalNo"))), text(now.get("nabhStatus")), text(now.get("nabhNo")),
-				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts);
+				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts, own(f));
 	}
 
 	private static String or(String fromFile, String stored) {
@@ -456,7 +470,7 @@ public class ClientImportService {
 				: List.of(new ClientForm.Contact(f.get("contact"), f.get("designation"), f.get("contactPhone"), f.get("contactEmail"), true, null));
 		return new ClientForm(f.get("name"), folder, f.get("phone"), f.get("email"), f.get("address"), f.get("city"),
 				f.get("district"), f.get("state"), f.get("pin"), f.get("gstin"), f.get("elora"),
-				f.get("rso"), f.get("rsoNo"), null, null, null, null, contacts);
+				f.get("rso"), f.get("rsoNo"), null, null, null, null, contacts, own(f));
 	}
 
 	/** One of the built-in types, from words such as "Scan centre" or "Multi speciality hospital"; null when none fits. */

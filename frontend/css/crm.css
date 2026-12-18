@@ -451,6 +451,14 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .imp-arrow { color: #b4bac4; width: 28px; }
 .imp-arrow .ic { width: 16px; height: 16px; }
 .imp-unused { font-size: 12.5px; }
+/* Columns of the file that are not ours: each is added as a new column or skipped. */
+.imp-new { display: grid; gap: 2px; margin: 8px 0 6px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.imp-new-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.imp-new-head b { flex: 1; }
+.imp-new-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 0; border-top: 1px solid var(--line); }
+.imp-new-row > span:first-child { flex: 1; min-width: 180px; }
+.imp-new-row small { display: block; color: var(--mut); font-size: 12px; }
+.imp-new-do { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 /* Which folder the imported clients go into. */
 .imp-fold { display: grid; gap: 8px; margin: 8px 0 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .imp-fold > p { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
