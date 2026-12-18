@@ -209,7 +209,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		assertThat(refused(() -> controller.review(id, accounts)).getMessage()).contains("earlier version");
 
 		// The signed current form, handed over and uploaded by the office.
-		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1, 2 }), accounts);
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF), accounts);
 		controller.review(id, accounts);
 		assertThat(controller.approve(id, accounts)).containsEntry("requestNo", number);
 		assertThat(items(requests.get(((Number) srfs.get(id, accounts).get("requestId")).longValue()))).hasSize(2);
@@ -221,7 +221,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		long machine = machine(hospital, "S1", null);
 		long id = (long) srfs.create(form(hospital, "a@example.com", "S1"), accounts).get("id");
 		assertThat(refused(() -> controller.approve(id, accounts)).status().value()).isEqualTo(409);
-		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF), accounts);
 		var approved = controller.approve(id, accounts);
 		long request = ((Number) approved.get("requestId")).longValue();
 		assertThat(items(requests.get(request))).extracting(i -> ((Number) i.get("equipmentId")).longValue())
@@ -243,9 +243,9 @@ class SrfModuleTest extends CrmIntegrationTest {
 				new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[0]), accounts)).field())
 			.isEqualTo("file");
 		assertThatThrownBy(() -> controller.upload(id,
-				new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), viewer))
+				new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF), viewer))
 			.isInstanceOf(ApiException.class);
-		controller.upload(id, new MockMultipartFile("file", "signed.jpg", "image/jpeg", new byte[] { 1 }), accounts);
+		controller.upload(id, new MockMultipartFile("file", "signed.jpg", "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1 }), accounts);
 		assertThat(srfs.get(id, accounts)).containsEntry("status", "RECEIVED");
 		assertThat(rows(srfs.get(id, accounts), "replies")).singleElement()
 			.satisfies(r -> assertThat(r).containsEntry("uploaded", true)
@@ -264,7 +264,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 
 		// Without Approve on Service Request in the role's matrix, the signed copy can't be checked.
 		long waiting = (long) srfs.create(form(hospital, "a@example.com", "S1"), accounts).get("id");
-		controller.upload(waiting, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		controller.upload(waiting, new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF), accounts);
 		jdbc.sql("""
 				DELETE FROM role_permission WHERE module = 'srf' AND action = 'APPROVE'
 				  AND role_id = (SELECT role_id FROM app_user WHERE id = :id)""").param("id", accounts.id()).update();
@@ -292,7 +292,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 
 	private long signedAndInReview(SrfForm form) {
 		long id = (long) srfs.create(form, accounts).get("id");
-		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", new byte[] { 1 }), accounts);
+		controller.upload(id, new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF), accounts);
 		controller.review(id, accounts);
 		return id;
 	}
@@ -305,7 +305,7 @@ class SrfModuleTest extends CrmIntegrationTest {
 		var body = new MimeBodyPart();
 		body.setText("Signed copy attached");
 		var file = new MimeBodyPart();
-		file.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[] { 1, 2, 3 }, "application/pdf")));
+		file.setDataHandler(new DataHandler(new ByteArrayDataSource(PDF, "application/pdf")));
 		file.setFileName("signed.pdf");
 		file.setDisposition("attachment");
 		var message = new MimeMessage((Session) null) {
@@ -337,7 +337,49 @@ class SrfModuleTest extends CrmIntegrationTest {
 				List.of(serials).stream()
 					.map((s) -> new SrfForm.Equipment("Radiography (Fixed)", "Skanray", "DR 400i", s, "2 Years", ""))
 					.toList(),
-				List.of(new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377")), 1, clientId);
+				CAPABLE, 1, clientId);
+	}
+
+	private static final byte[] PDF = "%PDF-1.7 signed".getBytes(StandardCharsets.ISO_8859_1);
+
+	/** Every line confirmed: ticked, or not with the reason. */
+	private static final List<SrfForm.Capability> CAPABLE = List.of(
+			new SrfForm.Capability("AERB_APPROVAL", true, "TN-101377"), new SrfForm.Capability("QA_DXE", true, null),
+			new SrfForm.Capability("NABL_SCOPE", false, "Applied for"), new SrfForm.Capability("COMPETENT_PERSON", true, null),
+			new SrfForm.Capability("SUITABLE_EQUIPMENT", true, null), new SrfForm.Capability("ONSITE_TESTING", true, null));
+
+	/** PRD M04: the capability checklist is confirmed on purpose, never by default. */
+	@Test
+	void anSrfWithOpenCapabilitiesIsNotSentUploadedOrApproved() {
+		long hospital = client("Sushrutha Hospital");
+		machine(hospital, "S1", null);
+		SrfForm f = form(hospital, "a@example.com", "S1");
+		SrfForm open = new SrfForm(null, f.srfDate(), f.requesterName(), f.requesterAddress(), f.siteName(), f.siteAddress(),
+				f.emails(), "c", "d", f.equipment(), List.of(new SrfForm.Capability("QA_DXE", true, null),
+						new SrfForm.Capability("NABL_SCOPE", false, " ")), 1, hospital);
+		long id = (long) srfs.create(open, accounts).get("id");
+		var copy = new MockMultipartFile("file", "signed.pdf", "application/pdf", PDF);
+		assertThatThrownBy(() -> controller.draft(id, accounts)).hasMessageContaining("NABL scope")
+			.hasMessageNotContaining("QA-DXE");
+		assertThatThrownBy(() -> controller.upload(id, copy, accounts)).hasMessageContaining("Tick these capabilities");
+
+		jdbc.sql("UPDATE srf SET status = 'RECEIVED' WHERE id = :id").param("id", id).update();
+		jdbc.sql("""
+				INSERT INTO srf_reply_file (srf_id, message_id, from_email, file_name, content_type, content, received_at, revision)
+				VALUES (:id, 'm', 'a@example.com', 'signed.pdf', 'application/pdf', :pdf, now(), 1)""")
+			.param("id", id).param("pdf", PDF).update();
+		assertThatThrownBy(() -> controller.approve(id, accounts)).hasMessageContaining("Tick these capabilities");
+		assertThat(count("service_request")).isZero();
+	}
+
+	@Test
+	void aFileThatIsNotWhatItsNameSaysIsRefused() {
+		long id = (long) srfs.create(form("a@example.com", "S1"), accounts).get("id");
+		for (String name : List.of("fake.pdf", "fake.docx", "fake.png", "fake.jpg")) {
+			assertThatThrownBy(() -> controller.upload(id, new MockMultipartFile("file", name, "application/pdf",
+					"MZ not a document".getBytes(StandardCharsets.ISO_8859_1)), accounts)).hasMessageContaining("not a real PDF");
+		}
+		assertThat(srfs.get(id, accounts)).containsEntry("status", "DRAFT");
 	}
 
 	@Test

@@ -16,7 +16,6 @@ import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.CrmLookupService;
 import com.becq.qamanager.crm.service.QaReportHook;
 import com.becq.qamanager.crm.service.ServiceImportService;
-import com.becq.qamanager.crm.service.ServiceRequestForm;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,20 +37,16 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	@Test
 	void eachHospitalKeepsOneSrfNumber() {
 		long kg = client("KG Hospital");
-		Map<String, Object> first = requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
+		Map<String, Object> first = raise(kg, TODAY, machine(kg, "A1", null));
 		assertThat(first).containsEntry("requestNo", "BRS/26/RN/0001");
 		// The client list names the machine that needs QA.
 		assertThat(clients.list("KG Hospital", null, null, null, null, 1).get("items").toString()).contains("dueMachines", "A1");
 		long other = client("Other Hospital");
-		ServiceRequestForm lastYear = new ServiceRequestForm(other, LocalDate.of(2025, 12, 31), "URGENT", null,
-				List.of(new ServiceRequestForm.Item(machine(other, "B1", null), "QA_TEST")));
-		assertThat(requests.create(lastYear, admin)).containsEntry("requestNo", "BRS/25/RN/0002");
+		assertThat(raise(other, LocalDate.of(2025, 12, 31), machine(other, "B1", null))).containsEntry("requestNo", "BRS/25/RN/0002");
 		// Another machine, another year: the same hospital, the same SRF.
-		ServiceRequestForm anotherYear = new ServiceRequestForm(kg, LocalDate.of(2025, 6, 1), "NORMAL", null,
-				List.of(new ServiceRequestForm.Item(machine(kg, "A2", null), "QA_TEST")));
-		assertThat(requests.create(anotherYear, admin)).containsEntry("requestNo", "BRS/26/RN/0001");
-		assertThat(requests.create(requestForm(kg, machine(kg, "A3", null)), admin)).containsEntry("requestNo", "BRS/26/RN/0001");
-		assertThat(requests.create(requestForm(other, machine(other, "B2", null)), admin)).containsEntry("requestNo", "BRS/25/RN/0002");
+		assertThat(raise(kg, LocalDate.of(2025, 6, 1), machine(kg, "A2", null))).containsEntry("requestNo", "BRS/26/RN/0001");
+		assertThat(raise(kg, TODAY, machine(kg, "A3", null))).containsEntry("requestNo", "BRS/26/RN/0001");
+		assertThat(raise(other, TODAY, machine(other, "B2", null))).containsEntry("requestNo", "BRS/25/RN/0002");
 		assertThat(jdbc.sql("SELECT srf_no FROM client WHERE id = :id").param("id", kg).query(String.class).single())
 			.isEqualTo("BRS/26/RN/0001");
 	}
@@ -63,10 +58,10 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		List<Callable<String>> saves = new ArrayList<>();
 		for (int i = 0; i < 8; i++) {
 			long machine = machine(client, "A" + i, null);
-			saves.add(() -> (String) requests.create(requestForm(client, machine), admin).get("requestNo"));
+			saves.add(() -> (String) raise(client, TODAY, machine).get("requestNo"));
 		}
 		long otherMachine = machine(other, "B1", null);
-		saves.add(() -> (String) requests.create(requestForm(other, otherMachine), admin).get("requestNo"));
+		saves.add(() -> (String) raise(other, TODAY, otherMachine).get("requestNo"));
 		List<String> numbers = new ArrayList<>();
 		for (Future<String> save : together(saves)) {
 			numbers.add(save.get());
@@ -78,7 +73,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	@Test
 	void importedRowsTakeTheHospitalsSrf() {
 		long kg = client("KG Hospital");
-		requests.create(requestForm(kg, machine(kg, "A1", null)), admin);
+		raise(kg, TODAY, machine(kg, "A1", null));
 		Map<String, Object> imported = ulrImport.importRows(List.of(
 				Map.of("srf", "OLD-77", "requestDate", "01/10/2025", "client", "KG Hospital", "modality", "C-Arm",
 						"serial", "SN-NEW-1", "ulrNo", "TC9-25-1", "testDate", "05/10/2025"),
@@ -107,7 +102,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		long machine = machine(client, "A1", null);
 		Callable<Boolean> save = () -> {
 			try {
-				requests.create(requestForm(client, machine), admin);
+				raise(client, TODAY, machine);
 				return true;
 			}
 			catch (ApiException ex) {
@@ -146,9 +141,9 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		ApiException ex = refused(() -> request(client, machine));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(ex).hasMessageContaining("A1").hasMessageContaining("BRS/26/RN/0001");
-		requests.create(new ServiceRequestForm(client, TODAY, null, null,
-				List.of(new ServiceRequestForm.Item(machine, "RADIATION_SURVEY"))), admin);
-		requests.cancel(id, "Client asked to postpone", admin);
+		jdbc.sql("UPDATE service_request_item SET service_type = 'RADIATION_SURVEY' WHERE request_id = :id").param("id", id).update();
+		long next = request(client, machine);
+		requests.cancel(next, "Client asked to postpone", admin);
 		request(client, machine);
 	}
 
@@ -235,9 +230,9 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	void hooksUseTheQaTestUnlessAServiceIsNamed() {
 		long client = client("KG Hospital");
 		long machine = machine(client, "A1", null);
-		long id = (long) requests.create(new ServiceRequestForm(client, TODAY, null, null,
-				List.of(new ServiceRequestForm.Item(machine, "RADIATION_SURVEY"),
-						new ServiceRequestForm.Item(machine, "QA_TEST"))), admin).get("id");
+		long id = request(client, machine);
+		jdbc.sql("INSERT INTO service_request_item (request_id, equipment_id, service_type) VALUES (:id, :machine, 'RADIATION_SURVEY')")
+			.param("id", id).param("machine", machine).update();
 		requests.markItemReportIssued(id, machine, "TC1", TODAY, engineer);
 		assertThat(requestStatus(id)).isEqualTo("IN_PROGRESS");
 		requests.markItemReportIssued(id, machine, "RADIATION_SURVEY", "TC2", TODAY, engineer);
@@ -261,8 +256,8 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(equipment.get(pending)).containsEntry("openRequestId", id);
 		List<Map<String, Object>> bundled = (List<Map<String, Object>>) equipment.bundles(30, client).getFirst().get("machines");
 		assertThat(bundled).extracting(row -> row.get("id")).containsExactlyInAnyOrder(untested, reported);
-		assertThat(requests.create(requestForm(client, untested), admin)).containsKey("requestNo");
-		assertThat(requests.create(requestForm(client, reported), admin)).containsKey("requestNo");
+		assertThat(raise(client, TODAY, untested)).containsKey("requestNo");
+		assertThat(raise(client, TODAY, reported)).containsKey("requestNo");
 		assertThat(refused(() -> request(client, pending)).status()).isEqualTo(HttpStatus.CONFLICT);
 	}
 
@@ -517,8 +512,7 @@ class ServiceModuleTest extends CrmIntegrationTest {
 	}
 
 	private long dated(long client, String serial, LocalDate date) {
-		return (long) requests.create(new ServiceRequestForm(client, date, null, null,
-				List.of(new ServiceRequestForm.Item(machine(client, serial, null), "QA_TEST"))), admin).get("id");
+		return (long) raise(client, date, machine(client, serial, null)).get("id");
 	}
 
 	@Test
@@ -547,8 +541,6 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		long machine = machine(client, "A1", null);
 		long id = request(client, machine);
 		for (var user : List.of(engineer, viewer)) {
-			assertThat(refused(() -> requests.create(requestForm(client, machine), user)).status())
-				.isEqualTo(HttpStatus.FORBIDDEN);
 			assertThat(refused(() -> requests.cancel(id, "Client asked to postpone", user)).status())
 				.isEqualTo(HttpStatus.FORBIDDEN);
 		}

@@ -228,7 +228,7 @@ const overdue = (c) => {
   if (!c.dueMachines.length) return badge('Valid', 'green');
   const rows = c.dueMachines.slice(0, DUE_SHOWN).map((m) => {
     const days = m.nextDueDate ? daysBetween(today(), m.nextDueDate) : null;
-    const [text, tone] = days === null ? ['No QA', 'grey'] : days < 0 ? [`Overdue ${plural(-days, 'day')}`, 'red']
+    const [text, tone] = m.failed ? ['QA failed', 'red'] : days === null ? ['No QA', 'grey'] : days < 0 ? [`Overdue ${plural(-days, 'day')}`, 'red']
       : [days === 0 ? 'Due today' : `Due in ${plural(days, 'day')}`, 'amber'];
     return `<div class="cd-due-row" title="${esc(joined([m.make, m.model], ' '))}"><span><b>${esc(MODALITIES[m.modality] || m.modality)}</b><small>${esc(m.serialNo)}</small></span>${badge(text, tone)}</div>`;
   }).join('');
@@ -420,7 +420,7 @@ function formPage(box, client, folder) {
       const body = { ...values, contacts: contacts() };
       return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
     },
-    done: (saved) => client ? 'Changes saved' : `${saved.name} added`
+    done: () => client ? 'Changes saved' : `${form.elements.name.value.trim()} added`
   });
   const v = form.elements;
   studio(box, {
@@ -466,7 +466,7 @@ async function clientPage(box, id) {
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
-      <div class="stat ${k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>${countsOf(k, 'Equipment')}</span></div>
+      <div class="stat ${k.failed || k.overdue ? 'red' : k.dueSoon ? 'amber' : ''}"><b data-count="${k.equipment}">${k.equipment}</b><span>${countsOf(k, 'Equipment')}</span></div>
       <div class="stat"><b data-count="${k.openRequests}">${k.openRequests}</b><span>Open requests</span></div>
       <div class="stat" title="${esc(p.missing.length ? 'Missing: ' + p.missing.join(', ') : 'Nothing missing')}"><b data-count="${p.percent}">${p.percent}<i class="unit">%</i></b><span>Profile complete</span></div>
       <div class="stat soon"><b>–</b><span>Reports issued · coming soon</span></div>

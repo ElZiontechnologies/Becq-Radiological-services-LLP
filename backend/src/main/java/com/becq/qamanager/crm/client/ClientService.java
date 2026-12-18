@@ -35,7 +35,7 @@ public class ClientService {
 
 	private static final Set<String> NABH = Set.of("NOT_ACCREDITED", "ACCREDITED", "APPLIED");
 
-	/** One row per client with its machine counts; health: RED any overdue, AMBER any due soon or untested. */
+	/** One row per client with its machine counts; health: RED any overdue or failed, AMBER any due soon or untested. */
 	private static final String LIST_SQL = """
 			WITH listed AS (
 			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.city, c.district, c.state, c.pin,
@@ -46,14 +46,17 @@ public class ClientService {
 			                WHEN m.earliest_due <= :soon THEN 'DUE_SOON'
 			                WHEN m.earliest_due IS NOT NULL THEN 'VALID' END AS "earliestStatus",
 			           CASE WHEN COALESCE(m.machines, 0) = 0 THEN 'NONE'
-			                WHEN m.overdue > 0 THEN 'RED'
+			                WHEN m.overdue > 0 OR m.failed > 0 THEN 'RED'
 			                WHEN m.attention > 0 THEN 'AMBER'
 			                ELSE 'GREEN' END AS "health"
 			    FROM client c
 			    LEFT JOIN (SELECT client_id, count(*) AS machines, min(next_due_date) AS earliest_due,
 			                      count(*) FILTER (WHERE next_due_date < :today) AS overdue,
-			                      count(*) FILTER (WHERE next_due_date IS NULL OR next_due_date <= :soon) AS attention
-			               FROM equipment
+			                      count(*) FILTER (WHERE next_due_date IS NULL OR next_due_date <= :soon) AS attention,
+			                      count(*) FILTER (WHERE
+			""" + SharedSql.FAILED + """
+			                      ) AS failed
+			               FROM equipment e
 			               WHERE status <> 'DECOMMISSIONED'
 			               GROUP BY client_id) m ON m.client_id = c.id
 			    LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
@@ -96,18 +99,22 @@ public class ClientService {
 		});
 	}
 
-	/** Which machines of each listed client need QA: overdue, due soon or never tested, the most urgent first. */
+	/** Which machines of each listed client need QA: failed, overdue, due soon or never tested, the most urgent first. */
 	private void addDueMachines(List<Map<String, Object>> items) {
 		if (items.isEmpty()) {
 			return;
 		}
 		List<Map<String, Object>> due = dates.bind(jdbc.sql("""
-				SELECT client_id AS "clientId", modality, make, model, serial_no AS "serialNo",
-				       next_due_date AS "nextDueDate"
-				FROM equipment
+				SELECT e.client_id AS "clientId", e.modality, e.make, e.model, e.serial_no AS "serialNo",
+				       e.next_due_date AS "nextDueDate",
+				""" + SharedSql.FAILED + """
+				       AS failed
+				FROM equipment e
 				WHERE client_id IN (:ids) AND status <> 'DECOMMISSIONED'
-				  AND (next_due_date IS NULL OR next_due_date <= :soon)
-				ORDER BY next_due_date NULLS LAST, id"""))
+				  AND (next_due_date IS NULL OR next_due_date <= :soon OR
+				""" + SharedSql.FAILED + """
+				  )
+				ORDER BY failed DESC, next_due_date NULLS LAST, id"""))
 			.param("ids", items.stream().map((row) -> row.get("id")).toList())
 			.query(JsonRow.MAPPER)
 			.list();
@@ -555,6 +562,20 @@ public class ClientService {
 			.list();
 		if (!found.isEmpty()) {
 			throw ApiException.conflict("name", "This client is already registered as " + found.getFirst());
+		}
+		if (form.elora() != null) {
+			List<String> sameElora = jdbc.sql("""
+					SELECT client_code
+					FROM client
+					WHERE lower(elora_institute_id) = lower(:elora) AND id <> :ownId
+					LIMIT 1""")
+				.param("elora", form.elora())
+				.param("ownId", ownId)
+				.query(String.class)
+				.list();
+			if (!sameElora.isEmpty()) {
+				throw ApiException.conflict("eloraInstituteId", "This eLORA ID is already registered as " + sameElora.getFirst());
+			}
 		}
 	}
 

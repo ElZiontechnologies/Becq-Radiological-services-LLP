@@ -114,6 +114,7 @@ public class NoteService {
 		if (taxable == null || taxable.signum() <= 0 || taxable.scale() > 2) {
 			throw ApiException.invalid("taxable", "Enter the taxable value in rupees, at most 2 decimals");
 		}
+		Books.requireSensible(taxable, "taxable", "Taxable value");
 		InvoiceMath.Totals totals = InvoiceMath.totals(List.of(new InvoiceMath.Line(BigDecimal.ONE, taxable, BigDecimal.ZERO)),
 				(BigDecimal) invoice.get("gstRate"), (Boolean) invoice.get("intraState"));
 		// AC-21: up to what the invoice is worth after earlier notes, paid or not. Past the balance, the client's

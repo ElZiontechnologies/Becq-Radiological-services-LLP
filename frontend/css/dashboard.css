@@ -24,9 +24,6 @@
   padding: 19px 20px; border: 1px solid var(--dash-border); border-radius: 12px; background: var(--dash-bg);
 }
 .dash .dash-hero h2 { margin-top: 8px; font-size: clamp(22px, 4cqw, 26px); line-height: 1.18; font-weight: 650; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.dash .dash-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-.dash .dash-quick a { text-decoration: none; color: var(--dash-blue); min-height: 36px; }
-.dash .dash-quick .ic { width: 14px; height: 14px; }
 
 .dash .dash-filters { display: flex; gap: 10px 12px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
 .dash .dash-filter { display: grid; gap: 4px; min-width: 0; font-size: 12px; font-weight: 550; color: var(--dash-muted); }
@@ -319,15 +316,6 @@
 .dash .dash-hero { align-items: center; }
 .dash .dash-hero h2 { margin-top: 0; font-size: clamp(26px, 4.4cqw, 36px); letter-spacing: -.045em; color: #fff; font-weight: 650; }
 .dash .dash-hero h2 .w { display: inline-block; animation: dash-word .8s cubic-bezier(.2, .8, .2, 1) backwards; }
-.dash .dash-quick a {
-  border-radius: 10px; padding-inline: 16px; background: transparent; border: 1px solid rgb(255 255 255 / 18%);
-  transition: transform .25s, background .25s, border-color .25s;
-}
-#view .dash .dash-quick a:not(.pri) { color: #ececef; }
-.dash .dash-quick a:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / 40%); background: rgb(255 255 255 / 5%); }
-#view .dash .dash-quick a.pri { color: var(--ink); background: #fff; border-color: #fff; }
-.dash .dash-quick a .ic { transition: transform .25s; }
-.dash .dash-quick a:hover .ic { transform: translateX(4px); }
 
 /* ---- Filters: a quiet underline bar ---- */
 .dash .dash-filters { padding: 4px 2px 12px; border-bottom: 1px solid var(--line); margin-top: 18px; }
@@ -746,12 +734,6 @@
 .dash .dash-top .dash-becq > :nth-child(4) { animation-delay: .45s; }
 /* The watermark logo breathes slowly; the white button catches a sweep of light on hover. */
 .dash .dash-logo img { animation: dash-breathe 9s ease-in-out infinite; transform-origin: center; }
-.dash .dash-quick a.pri { position: relative; overflow: hidden; }
-.dash .dash-quick a.pri::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
-  background: linear-gradient(105deg, transparent 30%, rgb(18 133 92 / 18%) 50%, transparent 70%);
-}
-.dash .dash-quick a.pri:hover::after { transform: translateX(120%); transition: transform .7s ease; }
 /* BECQ card icon pops when its card turns green. */
 .dash .dash-becq > .dash-kpi .dash-icon { transition: background .25s, color .25s, transform .35s cubic-bezier(.34, 1.6, .64, 1); }
 .dash .dash-becq > .dash-kpi:hover .dash-icon { transform: scale(1.1) rotate(-8deg); }

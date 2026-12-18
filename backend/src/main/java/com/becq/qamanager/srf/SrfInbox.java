@@ -2,6 +2,7 @@ package com.becq.qamanager.srf;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
 
 import com.becq.qamanager.auth.SessionUser;
+import com.becq.qamanager.compliance.files.FileType;
 import com.becq.qamanager.crm.common.ApiException;
 
 import jakarta.mail.Address;
@@ -290,7 +292,7 @@ public class SrfInbox {
 		}
 		try (InputStream in = part.getInputStream()) {
 			byte[] content = in.readNBytes(LARGEST + 1);
-			if (content.length > 0 && content.length <= LARGEST) {
+			if (content.length > 0 && content.length <= LARGEST && holds(type, content)) {
 				found.add(new Attachment(name, type, content));
 			}
 		}
@@ -303,6 +305,20 @@ public class SrfInbox {
 				: lower.endsWith(".docx") ? SrfWord.TYPE
 						: lower.endsWith(".png") ? "image/png"
 								: lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : null;
+	}
+
+	/** The content is of the type its name gives it. A scanner may write a few bytes before a PDF's own header. */
+	static boolean holds(String type, byte[] content) {
+		return switch (type) {
+			case "application/pdf" -> contains(content, "%PDF-", 1024);
+			case SrfWord.TYPE -> content.length > 4 && content[0] == 'P' && content[1] == 'K'
+					&& contains(content, "word/document.xml", content.length);
+			default -> FileType.detect(content).map(FileType::contentType).filter(type::equals).isPresent();
+		};
+	}
+
+	private static boolean contains(byte[] content, String text, int within) {
+		return new String(content, 0, Math.min(content.length, within), StandardCharsets.ISO_8859_1).contains(text);
 	}
 
 	public ReplyFile file(long srfId, long fileId, SessionUser user) {

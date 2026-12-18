@@ -201,6 +201,94 @@ class MachineReportsTest {
 		service.submit(engineer, r.id());
 	}
 
+	/** PRD: office staff prepare a field engineer's report without being assigned; tester and entry user are kept apart. */
+	@Test
+	void officeStaffPrepareTheReportOfAnEngineersVisit() {
+		jdbc.sql("UPDATE visit SET engineer_id = :e WHERE id = :id").param("e", engineer.id()).param("id", visit).update();
+		SessionUser office = user("REPORT_STAFF");
+		assertThat(service.assignedVisits(office, Modality.CARM)).filteredOn(v -> List.of(carm, otherCarm).contains(v.equipmentId()))
+			.extracting(VisitLink.Assigned::equipmentId)
+			.containsExactlyInAnyOrder(carm, otherCarm);
+
+		ReportView r = ready(office, service.create(office, null, carm));
+		assertThat(r.details().engineerName()).isEqualTo(engineer.name());
+		assertThat(r.createdByName()).isEqualTo(office.name());
+		assertThat(service.assignedVisits(office, Modality.CARM)).filteredOn(v -> v.equipmentId() == carm)
+			.extracting(VisitLink.Assigned::reportId).containsExactly(r.id());
+		assertThat(jdbc.sql("SELECT engineer_id FROM visit WHERE id = :id").param("id", visit).query(Long.class).single())
+			.isEqualTo(engineer.id());
+		// The queue is shared: an engineer who is not on the visit reads it too.
+		assertThat(service.get(engineer, r.id()).id()).isEqualTo(r.id());
+		assertThat(service.get(another("ENGINEER"), r.id()).id()).isEqualTo(r.id());
+
+		service.submit(office, r.id());
+		assertThat(service.get(office, r.id()).actions().pass()).isFalse();
+		assertThatThrownBy(() -> service.pass(office, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+		assertThatThrownBy(() -> service.create(viewer, null, otherCarm)).isInstanceOf(ReportExceptions.Forbidden.class);
+	}
+
+	@Test
+	void aMachineHasOneOpenReportOnAVisit() {
+		ReportView r = service.create(admin, null, carm);
+		assertThat(service.create(engineer, null, carm).id()).isEqualTo(r.id());
+		assertThatThrownBy(() -> jdbc.sql("""
+				INSERT INTO qa_report (qa_no, modality, details, readings, overall, equipment_id, visit_id, created_by_name)
+				SELECT 'DUP-' || :tag, modality, details, readings, overall, equipment_id, visit_id, created_by_name
+				FROM qa_report WHERE id = :id""").param("tag", tag).param("id", r.id()).update())
+			.isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+	}
+
+	@Test
+	void aWithdrawnReportMakesRoomForAnother() {
+		ReportView r = service.create(admin, null, carm);
+		service.withdraw(admin, r.id(), "Started by mistake");
+		assertThat(service.create(admin, null, carm).id()).isNotEqualTo(r.id());
+	}
+
+	/** The review and the signature are two steps; a return takes the review back. The printed name is the signer's. */
+	@Test
+	void aReportIsReviewedBeforeItIsSigned() {
+		jdbc.sql("UPDATE report_settings SET ulr_prefix = 'MR', signatory_name = 'A. Signatory', signatory_title = 'MSc'").update();
+		SessionUser reviewer = another("TECHNICAL_MANAGER");
+		ReportView r = ready(service.create(admin, null, carm));
+		service.submit(admin, r.id());
+
+		assertThat(service.get(reviewer, r.id()).actions().authorise()).isFalse();
+		assertThatThrownBy(() -> service.authorise(reviewer, r.id())).hasMessageContaining("technical review");
+		assertThatThrownBy(() -> service.pass(admin, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
+
+		ReportView passed = service.pass(reviewer, r.id());
+		assertThat(passed.reviewedByName()).isEqualTo(reviewer.name());
+		assertThat(passed.actions().pass()).isFalse();
+		assertThat(passed.actions().authorise()).isTrue();
+		assertThat(passed.ulr()).isNull();
+
+		service.returnToEngineer(reviewer, r.id(), "Check the kVp");
+		service.submit(admin, r.id());
+		assertThat(service.get(reviewer, r.id()).reviewedByName()).isNull();
+		assertThatThrownBy(() -> service.authorise(reviewer, r.id())).isInstanceOf(ReportExceptions.Conflict.class);
+
+		service.pass(reviewer, r.id());
+		ReportView issued = service.authorise(reviewer, r.id());
+		assertThat(issued.ulr()).startsWith("MR");
+		assertThat(issued.settings().signatoryName()).isEqualTo(reviewer.name());
+		assertThat(issued.settings().signatoryTitle()).isEmpty();
+		assertThat(issued.settings().signatureImageId()).isNull();
+	}
+
+	@Test
+	void anImpossibleReadingIsNotRatedOrSubmitted() {
+		ReportView r = ready(service.create(admin, null, carm));
+		tools.jackson.databind.node.ObjectNode readings = (tools.jackson.databind.node.ObjectNode) r.readings().deepCopy();
+		for (String wrong : List.of("-2", "2000", "2.o")) {
+			readings.putObject("lowc").put("kvp", "70").put("val", wrong.equals("2000") ? "9999999" : wrong);
+			ReportView saved = service.save(admin, r.id(), service.get(admin, r.id()).rowVersion(), r.details(), readings);
+			assertThat(saved.evaluation().overall()).isEqualTo(com.becq.qamanager.reports.calculation.Overall.INCOMPLETE);
+			assertThatThrownBy(() -> service.submit(admin, r.id())).extracting("problems").asString()
+				.contains("Low Contrast Sensitivity");
+		}
+	}
+
 	/** Whoever started a report does not authorise it either, though someone else submitted it. */
 	@Test
 	void theCreatorDoesNotAuthoriseTheReport() {
@@ -282,7 +370,7 @@ class MachineReportsTest {
 			assertThat(seen.actions().authorise()).isFalse();
 			assertThatThrownBy(() -> service.authorise(tester, r.id())).isInstanceOf(ReportExceptions.Forbidden.class);
 			assertThat(service.get(tester, r.id()).ulr()).isNull();
-			assertThat(service.get(another("ADMIN"), r.id()).actions().authorise()).isTrue();
+			assertThat(service.get(another("ADMIN"), r.id()).actions().pass()).isTrue();
 			service.returnToEngineer(tester, r.id(), "Recheck");
 			service.withdraw(tester, r.id(), "Done again");
 		}

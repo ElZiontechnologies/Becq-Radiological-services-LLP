@@ -2,15 +2,8 @@
 
 /**
  * Reads pasted cells or CSV. The heading row decides the separator: tab, then semicolon (as Excel writes CSV in many
- * countries), then comma. Quoted cells may hold separators, line breaks and doubled quotes.
+ * countries), then comma. Quoted cells may hold separators, line breaks and doubled quotes. Gives rows of strings, blank rows left out.
  */
-export function parseCells(text) {
-  const filled = parseGrid(text);
-  const heads = (filled.shift() || []).map((h) => h.trim());
-  return filled.map((r) => Object.fromEntries(heads.map((h, i) => [h, (r[i] || '').trim()]).filter(([h]) => h)));
-}
-
-/** The same cells as rows of strings, blank rows left out. */
 export function parseGrid(text) {
   const clean = text.replace(/^\uFEFF/, '');
   const head = clean.split('\n', 1)[0];

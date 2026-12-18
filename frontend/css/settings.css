@@ -90,3 +90,5 @@
 .set-page .set-users .set-num { width: 48px; color: var(--mut); }
 .set-page .set-when { color: var(--mut); }
 .set-page .set-audit .badge { white-space: nowrap; }
+.set-page .set-audit-bar { flex-wrap: wrap; }
+.set-page .set-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); }

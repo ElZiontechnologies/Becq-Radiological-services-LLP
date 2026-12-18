@@ -2,7 +2,7 @@
  * What the list tables share: an Export menu, columns that can be dragged wider, row actions and deleting with a
  * typed name. Export fetches every page.
  */
-import { $, $$, esc, field, get, input, modal, post, query, refuse, toast, warning } from '../core.js';
+import { $, $$, esc, field, get, input, modal, post, query, refuse, toast, today, warning } from '../core.js';
 
 const SVG = (path) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const DOWNLOAD_ICON = SVG('<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/>');
@@ -103,7 +103,7 @@ export function download(name, columns, rows) {
   const text = '﻿' + [columns.map(([label]) => csvCell(label)).join(','), ...rows.map((row) => columns.map(([, value]) => csvCell(value(row))).join(','))].join('\r\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  link.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `${name}-${today()}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

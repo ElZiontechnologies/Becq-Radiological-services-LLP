@@ -184,9 +184,7 @@ public class InstrumentService {
 				required(f.make(), "make", "Enter the make", 80), optional(f.model(), "model", 80),
 				required(f.serialNo(), "serialNo", "Enter the serial number", 60),
 				optional(f.rangeText(), "rangeText", 150), optional(f.remarks(), "remarks", 500), f.validUntil());
-		if (c.validUntil() == null) {
-			throw ComplianceException.invalid("validUntil", "Enter the valid until date");
-		}
+		ComplianceException.requireDate(c.validUntil(), "validUntil", "Enter the valid until date");
 		return c;
 	}
 

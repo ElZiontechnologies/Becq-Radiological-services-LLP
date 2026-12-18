@@ -28,12 +28,21 @@ public final class SharedSql {
 			e.status <> 'DECOMMISSIONED' AND c.active
 			""";
 
-	/** Machines per QA state, as three select columns. */
-	public static final String DUE_COUNTS = """
-			count(*) FILTER (WHERE e.next_due_date < :today) AS "overdue",
-			count(*) FILTER (WHERE e.next_due_date BETWEEN :today AND :soon) AS "dueSoon",
-			count(*) FILTER (WHERE e.next_due_date IS NULL) AS "noQa"
+	/** The machine's newest QA report failed: no test passed since. */
+	public static final String FAILED = """
+			EXISTS (SELECT 1 FROM service_request_item f
+			        WHERE f.equipment_id = e.id AND f.service_type = 'QA_TEST' AND f.item_status = 'REPORT_ISSUED'
+			          AND f.qa_result = 'FAIL' AND (e.last_qa_date IS NULL OR f.test_date > e.last_qa_date))
 			""";
+
+	/** Machines per QA state, as four select columns; a failed machine counts as failed only. */
+	public static final String DUE_COUNTS = "count(*) FILTER (WHERE e.next_due_date < :today AND NOT " + FAILED + """
+			) AS "overdue",
+			count(*) FILTER (WHERE e.next_due_date BETWEEN :today AND :soon AND NOT
+			""" + FAILED + """
+			) AS "dueSoon",
+			count(*) FILTER (WHERE e.next_due_date IS NULL AND NOT
+			""" + FAILED + ") AS \"noQa\", count(*) FILTER (WHERE " + FAILED + ") AS \"failed\"\n";
 
 	private SharedSql() {
 	}

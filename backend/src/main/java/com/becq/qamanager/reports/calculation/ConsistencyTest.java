@@ -64,8 +64,8 @@ public record ConsistencyTest(int readings, String mas, List<String> kvps, Strin
 		Map<String, String> out = new HashMap<>();
 		for (int i = 0; i < r.rows().size(); i++) {
 			Row row = r.rows().get(i);
-			out.put("m" + i, fmt(mean(values(row.r())), 4));
-			out.put("v" + i, fmt(row.cov(), 4));
+			out.put("m" + i, fmt(mean(values(row.r())), 3));
+			out.put("v" + i, fmt(row.cov(), 3));
 		}
 		return out;
 	}
@@ -81,7 +81,7 @@ public record ConsistencyTest(int readings, String mas, List<String> kvps, Strin
 		for (Row row : rows) {
 			BigDecimal cov = row.cov();
 			pass &= cov != null && lt(cov, LIMIT);
-			covs.add(fmt(cov, 4));
+			covs.add(fmt(cov, 3));
 		}
 		String spec = String.join(", ", rows.stream().map(row -> orDash(row.kvp())).toList()) + " kVp";
 		return List.of(TestResult.of(title(), pass, String.join(", ", covs), tolerance(), spec));

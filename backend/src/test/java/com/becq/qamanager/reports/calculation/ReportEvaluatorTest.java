@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -23,10 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code html-engine-results.json} was produced by running that app's own test functions in Node on
  * generated readings (in range, out of range, partly entered and marked not applicable) for every modality.
  *
- * <p>Two differences are expected and allowed, and nothing else:
+ * <p>Three differences are expected and allowed, and nothing else:
  * <ul>
  * <li>Displayed numbers may differ by one in the last digit. The HTML rounds binary floating point
  * (62.425 is stored as 62.42499… and shows 62.42); this engine rounds the exact decimal (62.43).</li>
+ * <li>This engine shows at most 3 decimals; the HTML shows 4 or 5 for linearity and consistency.</li>
  * <li>The HTML starts the survey result with " · " when there is no radiation worker location.</li>
  * </ul>
  */
@@ -91,6 +93,7 @@ class ReportEvaluatorTest {
 		Matcher a = NUMBER.matcher(actual);
 		while (e.find() && a.find()) {
 			BigDecimal want = new BigDecimal(e.group());
+			want = want.setScale(Math.min(want.scale(), 3), RoundingMode.HALF_UP);
 			BigDecimal got = new BigDecimal(a.group());
 			assertThat(got.scale()).as(expected).isEqualTo(want.scale());
 			assertThat(got.subtract(want).abs()).as("%s vs %s", expected, actual).isLessThanOrEqualTo(got.ulp());

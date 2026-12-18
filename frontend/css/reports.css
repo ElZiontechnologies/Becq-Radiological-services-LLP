@@ -338,3 +338,4 @@
 /* Column lines, as in the other modules' lists. */
 .qa-mod .tw .dt :is(th, td) { border-right: 1px solid var(--line); }
 .qa-mod .tw .dt :is(th, td):last-child { border-right: 0; }
+.qa-mod .reading-wrong { color: #b42318; font-size: 12px; font-weight: 600; }

@@ -9,7 +9,7 @@ const TABS = [['review', 'REVIEW', 'Pending review'], ['issued', 'ISSUED', 'Issu
 /** Tabs for those who only read issued reports. */
 const READER_TABS = ['issued', 'closed'];
 const PRINTED = ['ISSUED', 'SUPERSEDED'];
-const TESTER_ROLES = ['ADMIN', 'TECHNICAL_MANAGER', 'ENGINEER'];
+const TESTER_ROLES = ['ADMIN', 'TECHNICAL_MANAGER', 'ENGINEER', 'REPORT_STAFF'];
 const filters = { search: '', modality: '' };
 
 export async function renderReports(view, me, tabName) {
@@ -79,7 +79,7 @@ function table(tab, items, tester) {
         <td>${statusBadge(x.status)}</td><td>${x.eloraUploadedOn ? badge('ok', 'Uploaded ' + fmtDate(x.eloraUploadedOn)) : badge('warn', 'Pending')}</td></tr>`
     : `<tr class="click" data-id="${x.id}" data-status="${x.status}"><td><span class="mono b">${esc(x.qaNo)}</span><div class="xs muted">${x.ulr ? esc(x.ulr) + ' · ' : ''}${fmtDate(x.testDate)}</div></td>
         <td>${esc(modalityName(x.modality))}</td><td><b>${esc(x.customerName || 'Customer not entered')}</b><div class="xs muted">${esc(x.serialNo || '')}</div></td>
-        <td>${esc(x.engineerName || x.createdByName)}</td><td>${resultBadge(x.overall)}</td><td>${statusBadge(x.status)}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}${x.retest ? ' ' + badge('info', 'Retest') : ''}</td></tr>`).join('');
+        <td>${esc(x.engineerName || x.createdByName)}</td><td>${resultBadge(x.overall)}</td><td>${statusBadge(x.status)}${x.reviewed ? ' ' + badge('ok', 'Reviewed') : ''}${x.amendment ? ' ' + badge('info', 'Amendment') : ''}${x.retest ? ' ' + badge('info', 'Retest') : ''}</td></tr>`).join('');
   return `<div class="tw"><table class="dt"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 

@@ -2,7 +2,7 @@
 // Administrators only. Company details are saved through Accounts' own endpoint, so they are kept once.
 
 import { $, $$, PAGE_SIZE, STATES, busy, comingSoon, del, empty, esc, field, fmtTime, formValues, get, icon, input, modal, options, pageHead,
-  pager, patch, post, put, searchBox, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
+  pager, patch, post, put, query, searchBox, select, skeleton, table, textarea, toast, badge, debounce } from '../core.js';
 import { renderSettings as renderReportSettings } from '../reports/settings.js';
 import '../reports/index.js';
 import '../../css/settings.css';
@@ -403,24 +403,47 @@ function report(host) {
 /* ---------- Audit log ---------- */
 
 async function audit(host) {
-  host.innerHTML = `<div class="filters set-audit-bar">${searchBox('Search user or action')}<span class="set-count" data-count></span></div><div data-list></div>`;
+  const found = await get('/api/settings/audit/options');
+  const modules = Object.keys(found.actions);
+  const pick = (name, label, values) => `<select data-f="${name}" aria-label="${label}"><option value="">${label}</option>${values.map((v) => `<option>${esc(v)}</option>`).join('')}</select>`;
+  const actionsOf = (module) => [...new Set(module ? found.actions[module] : Object.values(found.actions).flat())].sort();
+  host.innerHTML = `<div class="filters set-audit-bar">${searchBox('Search the log')}
+      ${pick('user', 'All users', found.users)}${pick('module', 'All modules', modules)}${pick('action', 'All actions', actionsOf(''))}
+      <input type="text" data-f="record" aria-label="Record" placeholder="Record, e.g. Client #12" maxlength="60">
+      <label class="set-date">From <input type="date" data-f="from"></label><label class="set-date">To <input type="date" data-f="to"></label>
+      <span class="set-count" data-count></span><button type="button" class="btn sm" data-export>Export</button></div><div data-list></div>`;
   const SIZE = 50;
   let page = 0;
+  let asked = 0;
+  const of = (name) => $(`[data-f="${name}"]`, host);
+  const filter = () => ({ q: $('[data-search]', host).value.trim(),
+    ...Object.fromEntries(['user', 'module', 'action', 'record', 'from', 'to'].map((f) => [f, of(f).value.trim()])) });
   // Sign-ins in green, failures and locks in red, the rest in grey.
-  const tone = (action) => (/fail|lock|denied|refused/i.test(action) ? 'red' : /signed in|sign-in|login/i.test(action) ? 'green' : 'grey');
+  const tone = (action) => (/fail|lock|denied|refused|wrong/i.test(action) ? 'red' : /signed in/i.test(action) ? 'green' : 'grey');
   const draw = async () => {
-    const q = $('[data-search]', host).value.trim();
-    const r = await get(`/api/settings/audit?page=${page}&size=${SIZE}${q ? '&q=' + encodeURIComponent(q) : ''}`);
+    const mine = ++asked;
+    const f = filter();
+    if (f.from && f.to && f.from > f.to) { toast('The From date is after the To date', 'bad'); return; }
+    const r = await get('/api/settings/audit' + query({ ...f, page, size: SIZE }));
+    if (mine !== asked) return;
     $('[data-count]', host).textContent = `${r.total} entr${r.total === 1 ? 'y' : 'ies'}`;
+    $('[data-export]', host).disabled = !r.total;
     $('[data-list]', host).innerHTML = r.items.length
-      ? '<div class="wide-list vx-table set-audit">' + table(['When', 'User', 'Action'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td>
+      ? '<div class="wide-list vx-table set-audit">' + table(['When', 'User', 'Module', 'Action', 'Record', 'Details'], r.items.map((x) => `<tr><td class="nw">${esc(fmtTime(x.at))}</td>
           <td><span class="set-user"><span class="set-avatar" aria-hidden="true">${esc(initials(x.user) || '?')}</span>${esc(x.user)}</span></td>
-          <td>${badge(x.action, tone(x.action))}</td></tr>`)) + '</div>' +
+          <td class="nw">${esc(x.module)}</td><td>${badge(x.action, tone(x.action))}</td><td class="nw">${esc(x.record || '–')}</td><td>${esc(x.text || '–')}</td></tr>`)) + '</div>' +
         pager({ total: r.total, page: page + 1, pageSize: SIZE }, { count: true })
       : empty('No activity found.');
     $$('[data-go]', host).forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.go) - 1; draw(); }));
   };
-  $('[data-search]', host).addEventListener('input', debounce(() => { page = 0; draw(); }));
+  const again = () => { page = 0; draw(); };
+  $('[data-search]', host).addEventListener('input', debounce(again));
+  of('record').addEventListener('input', debounce(again));
+  of('module').addEventListener('change', () => {
+    of('action').innerHTML = '<option value="">All actions</option>' + actionsOf(of('module').value).map((v) => `<option>${esc(v)}</option>`).join('');
+  });
+  ['user', 'module', 'action', 'from', 'to'].forEach((f) => of(f).addEventListener('change', again));
+  $('[data-export]', host).addEventListener('click', () => { location.href = '/api/settings/audit/export' + query(filter()); });
   draw();
 }
 

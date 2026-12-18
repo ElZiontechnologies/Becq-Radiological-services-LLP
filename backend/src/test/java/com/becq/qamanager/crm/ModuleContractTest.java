@@ -75,7 +75,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		long first = machine(client, "A1", "2024-11-22");
 		long second = machine(client, "A2", null);
 		assertThat(lookups.summary()).containsEntry("overdue", 1L).containsEntry("noQa", 1L);
-		long id = (long) requests.create(requestForm(client, first, second), accounts).get("id");
+		long id = request(client, first, second);
 
 		// Scheduler
 		assertThat(items(requests.list("NEW", null, null, null, null, null, false))).extracting(row -> row.get("id")).containsExactly(id);
@@ -179,7 +179,7 @@ class ModuleContractTest extends CrmIntegrationTest {
 		assertThat(requests.get(id)).containsKeys("clientName", "address", "city", "contactName", "contactPhone", "priority",
 				"visitDate", "engineer");
 		// Dashboard
-		assertThat(lookups.summary()).containsOnlyKeys("activeClients", "unitsInService", "overdue", "dueSoon", "noQa",
+		assertThat(lookups.summary()).containsOnlyKeys("activeClients", "unitsInService", "overdue", "dueSoon", "noQa", "failed",
 				"openRequests", "stuckRequests");
 		Map<String, Object> due = items(equipment.due(null, null, null, null, null)).getFirst();
 		assertThat(due).containsKeys("clientName", "modality", "serialNo", "nextDueDate", "dueStatus", "daysLeft", "openRequest");

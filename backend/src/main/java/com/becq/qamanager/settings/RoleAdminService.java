@@ -35,6 +35,7 @@ public class RoleAdminService {
 		roles.put("TECHNICAL_MANAGER", "Technical Manager");
 		roles.put("QUALITY_MANAGER", "Quality Manager");
 		roles.put("ENGINEER", "QA Engineer");
+		roles.put("REPORT_STAFF", "Office / Report Staff");
 		roles.put("ACCOUNTS", "Accounts");
 		roles.put("VIEWER", "Viewer");
 		BASE_ROLES = java.util.Collections.unmodifiableMap(roles);
