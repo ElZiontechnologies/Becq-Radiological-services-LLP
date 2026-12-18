@@ -1,6 +1,5 @@
 package com.becq.qamanager.crm.client;
 
-import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,10 +29,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * duplicate names and every other check), in its own transaction: a bad row never blocks or half-saves another. A dry
  * run does the same work and rolls it back, so "Ready" really means the row would be saved.
  * <p>
- * A row naming a client that is already registered (same name and city, or same GSTIN) is reported as a duplicate. The
- * dry run also tries updating that client, so the page can offer "Update" only where it would work. A row sent with
- * {@code _mode = update} fills the client's details from the file and keeps whatever the file leaves blank. It keeps the
- * client's folder too, unless the row also carries {@code _move = 1}.
+ * One name is one client only while the places agree: with a GSTIN on both sides the GSTIN decides, otherwise a city or a
+ * state that both have and that differs makes two clients. A blank one agrees with anything. The row's place is the one it
+ * would be saved with, so a missing state still comes from the PIN, the address or the GSTIN.
+ * <p>
+ * A row naming a client that is already registered is reported as a duplicate. The dry run also tries filling and updating
+ * that client, so the page can offer each only where it would work. A row sent with {@code _mode = fill} fills only what
+ * the client has empty and never changes a value it has; a value that can't be saved is left out with a note. One sent with
+ * {@code _mode = update} puts the file's details over the client's and keeps whatever the file leaves blank. Both keep the
+ * client's folder, unless the row also carries {@code _move = 1}.
  * <p>
  * A row repeating an earlier row of the file is left out, unless it is sent with {@code _mode = again}: then it is added
  * as a client of its own.
@@ -69,7 +73,7 @@ public class ClientImportService {
 			"diagnosticcenter", "DIAGNOSTIC_CENTRE", "scancentre", "DIAGNOSTIC_CENTRE", "dentalclinic", "DENTAL_CLINIC",
 			"dental", "DENTAL_CLINIC", "lab", "LAB", "laboratory", "LAB", "other", "OTHER");
 
-	/** The row key the page sets when the user chose to update an already registered client. */
+	/** The row key the page sets for what the user chose: "update" or "fill" a registered client, or add a repeat "again". */
 	static final String MODE = "_mode";
 
 	/** The row key the page sets when an updated client should also move to the row's folder. Without it the client stays put. */
@@ -93,6 +97,46 @@ public class ClientImportService {
 	}
 
 	record Existing(long id, String code, String name, String type) {
+	}
+
+	/** Where a client is, in lower case; "" for what is not known. */
+	record Place(String city, String state, String gstin) {
+
+		static Place of(String city, String state, String gstin) {
+			String named = state == null ? null
+					: IndianStates.byName(state.strip()).map(IndianStates.State::name).orElse(state);
+			return new Place(low(city), low(named), low(gstin));
+		}
+
+		static Place of(ClientForm form) {
+			return of(form.city(), form.state(), form.gstin());
+		}
+
+		private static String low(String text) {
+			return text == null ? "" : text.strip().toLowerCase(Locale.ROOT);
+		}
+
+		/** Whether two clients with one name can be the same client. */
+		boolean fits(Place other) {
+			if (!gstin.isEmpty() && !other.gstin.isEmpty()) {
+				return gstin.equals(other.gstin);
+			}
+			return agree(city, other.city) && agree(state, other.state);
+		}
+
+		private static boolean agree(String a, String b) {
+			return a.isEmpty() || b.isEmpty() || a.equals(b);
+		}
+
+		/** How many of city, state and GSTIN both have and are equal. */
+		int same(Place other) {
+			return (!city.isEmpty() && city.equals(other.city) ? 1 : 0) + (!state.isEmpty() && state.equals(other.state) ? 1 : 0)
+					+ (!gstin.isEmpty() && gstin.equals(other.gstin) ? 1 : 0);
+		}
+	}
+
+	/** A client an earlier row of the file named. */
+	record Seen(String name, Place place, int row) {
 	}
 
 	/** The folders as they are now: a row's Type is matched to one of these by name or code. */
@@ -173,18 +217,22 @@ public class ClientImportService {
 		}
 		Target target = new Target(folders, into, into == null || sheetType, places.open());
 		Map<String, Integer> seen = new HashMap<>();
+		List<Seen> earlier = new ArrayList<>();
 		List<Map<String, Object>> results = new ArrayList<>();
 		int valid = 0;
 		int created = 0;
 		int updated = 0;
+		int filled = 0;
 		int duplicates = 0;
 		for (int i = 0; i < rows.size(); i++) {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
-			boolean update = "update".equals(rows.get(i).get(MODE));
-			boolean move = update && "1".equals(rows.get(i).get(MOVE));
-			boolean again = "again".equals(rows.get(i).get(MODE));
-			String error = importRow(fields(rows.get(i)), target, update, move, again, seen, dryRun, user, result);
+			String mode = rows.get(i).get(MODE);
+			boolean update = "update".equals(mode);
+			boolean fill = "fill".equals(mode);
+			boolean move = (update || fill) && "1".equals(rows.get(i).get(MOVE));
+			boolean again = "again".equals(mode);
+			String error = importRow(fields(rows.get(i)), target, update, fill, move, again, seen, earlier, dryRun, user, result);
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -193,6 +241,9 @@ public class ClientImportService {
 				valid++;
 				if ("update".equals(result.get("action"))) {
 					updated++;
+				}
+				else if ("fill".equals(result.get("action"))) {
+					filled++;
 				}
 				else {
 					created++;
@@ -210,6 +261,7 @@ public class ClientImportService {
 		summary.put("duplicates", duplicates);
 		summary.put("imported", dryRun ? 0 : created);
 		summary.put("updated", dryRun ? 0 : updated);
+		summary.put("filled", dryRun ? 0 : filled);
 		return summary;
 	}
 
@@ -305,18 +357,17 @@ public class ClientImportService {
 		return value;
 	}
 
-	/** The earlier row this one repeats, or null. Without a city the name alone tells the client, so it repeats any row with that name. */
-	private static Integer repeated(Map<String, Integer> seen, String name, String city) {
-		Integer row = seen.get(name + "|" + city);
-		if (row == null) {
-			row = seen.get(name + "|");
-		}
-		return row == null && city.isEmpty() ? seen.get(name) : row;
+	/** The earlier row this one repeats (same name, and the places agree), or null. */
+	private static Integer repeated(List<Seen> earlier, String name, Place here) {
+		return earlier.stream()
+			.filter(s -> s.name().equals(name) && s.place().fits(here))
+			.map(Seen::row)
+			.findFirst()
+			.orElse(null);
 	}
 
-	private static void remember(Map<String, Integer> seen, String name, String city, Map<String, Object> result) {
-		seen.putIfAbsent(name, (Integer) result.get("row"));
-		seen.putIfAbsent(name + "|" + city, (Integer) result.get("row"));
+	private static void remember(List<Seen> earlier, String name, Place here, Map<String, Object> result) {
+		earlier.add(new Seen(name, here, (Integer) result.get("row")));
 	}
 
 	/** Gives the client the file's SRF number, in our format. One it already has stays. */
@@ -367,8 +418,8 @@ public class ClientImportService {
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> f, Target target, boolean update, boolean move, boolean again,
-			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
+	private String importRow(Map<String, String> f, Target target, boolean update, boolean fill, boolean move, boolean again,
+			Map<String, Integer> seen, List<Seen> earlier, boolean dryRun, SessionUser user, Map<String, Object> result) {
 		try {
 			result.put("name", f.get("name"));
 			result.put("city", f.get("city"));
@@ -376,19 +427,20 @@ public class ClientImportService {
 				return "Name is missing";
 			}
 			String name = Checks.normName(f.get("name"));
-			String city = Objects.requireNonNullElse(f.get("city"), "").toLowerCase(Locale.ROOT).strip();
 			String folder = target.code(f);
-			Integer first = again ? null : repeated(seen, name, city);
+			Place here = Place.of(target.places().fill(form(f, folder)));
+			Integer first = again ? null : repeated(earlier, name, here);
 			if (first != null) {
 				// The page offers to add it all the same, where that would work.
 				if (dryRun && folder != null && attempt(() -> add(f, folder, target, true, seen, true, user, result)) == null) {
 					result.put("repeatOf", first);
 				}
-				return "This client" + (city.isEmpty() ? "" : " and city") + " appear" + (city.isEmpty() ? "s" : "") + " twice in the file";
+				boolean city = f.get("city") != null;
+				return "This client" + (city ? " and city" : "") + " appear" + (city ? "" : "s") + " twice in the file";
 			}
-			Existing existing = again ? null : existing(f);
+			Existing existing = again ? null : existing(f, here);
 			if (existing != null) {
-				remember(seen, name, city, result);
+				remember(earlier, name, here, result);
 				result.put("duplicate", true);
 				result.put("existing", existing.code() + " · " + existing.name());
 				result.put("clientCode", existing.code());
@@ -398,8 +450,24 @@ public class ClientImportService {
 					result.put("folder", target.folders().name(folder));
 				}
 				String moveTo = move && folder != null ? folder : null;
+				if (fill) {
+					fill(existing, f, moveTo, target.places(), seen, dryRun, user, result);
+					result.put("action", "fill");
+					if (moveTo != null && !moveTo.equals(existing.type())) {
+						result.put("moved", true);
+					}
+					return null;
+				}
 				if (!update) {
 					if (dryRun) {
+						// On copies: the SRF this tries must not look taken to the update tried after it.
+						Map<String, Object> trial = new LinkedHashMap<>(result);
+						if (attempt(() -> fill(existing, f, null, target.places(), new HashMap<>(seen), true, user, trial)) == null) {
+							result.put("fills", trial.get("fills"));
+							if (trial.get("notes") != null) {
+								result.put("notes", trial.get("notes"));
+							}
+						}
 						String updateError = attempt(() -> save(existing, f, null, target.places(), seen, true, user, result));
 						if (updateError != null) {
 							result.put("updateError", updateError);
@@ -424,7 +492,7 @@ public class ClientImportService {
 			add(f, folder, target, again, seen, dryRun, user, result);
 			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same name look like a repeat.
-			remember(seen, name, city, result);
+			remember(earlier, name, here, result);
 			return null;
 		}
 		catch (IllegalArgumentException | ApiException ex) {
@@ -449,29 +517,30 @@ public class ClientImportService {
 		}
 	}
 
-	/**
-	 * The registered client this row repeats: the same rule as the form's duplicate check (name with city or GSTIN).
-	 * When the row or the registered client has no city, the name alone decides.
-	 */
-	private Existing existing(Map<String, String> f) {
-		List<Existing> found = jdbc.sql("""
-				SELECT id, client_code, name, type
+	/** The registered client this row repeats: the same name in a place that agrees, the one with most in common first. */
+	private Existing existing(Map<String, String> f, Place here) {
+		record Found(Existing client, int same) {
+		}
+		List<Found> found = new ArrayList<>();
+		jdbc.sql("""
+				SELECT id, client_code, name, type, city, state, gstin
 				FROM client
 				WHERE name_norm = :name
-				  AND (:city = '' OR city = '' OR lower(city) = lower(:city)
-				       OR (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)))
-				ORDER BY (CAST(:gstin AS text) IS NOT NULL AND upper(gstin) = upper(:gstin)) IS TRUE DESC,
-				         lower(city) = lower(:city) DESC, active DESC, id""")
+				ORDER BY active DESC, id""")
 			.param("name", Checks.normName(f.get("name")))
-			.param("city", Objects.requireNonNullElse(f.get("city"), ""))
-			.param("gstin", f.get("gstin"), Types.VARCHAR)
-			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
-					rs.getString("type")))
-			.list();
-		if (found.size() > 1 && f.get("city") == null && f.get("gstin") == null) {
+			.query(rs -> {
+				Place place = Place.of(rs.getString("city"), rs.getString("state"), rs.getString("gstin"));
+				if (place.fits(here)) {
+					found.add(new Found(new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"),
+							rs.getString("type")), place.same(here)));
+				}
+			});
+		int most = found.stream().mapToInt(Found::same).max().orElse(0);
+		List<Existing> best = found.stream().filter(c -> c.same() == most).map(Found::client).toList();
+		if (best.size() > 1 && here.city().isEmpty() && here.gstin().isEmpty()) {
 			throw new IllegalArgumentException("More than one client is called \"" + f.get("name") + "\". Add the City to tell which one");
 		}
-		return found.isEmpty() ? null : found.getFirst();
+		return best.isEmpty() ? null : best.getFirst();
 	}
 
 	/** The city and state the row is saved with, for the page to show before importing. */
@@ -493,6 +562,153 @@ public class ClientImportService {
 				status.setRollbackOnly();
 			}
 		});
+	}
+
+	/** A field the client's checks name: the sheet's key for it and what the page calls it. */
+	private record SheetField(String key, String label) {
+	}
+
+	private static final Map<String, SheetField> SHEET_FIELD = Map.ofEntries(Map.entry("phone", new SheetField("phone", "Phone")),
+			Map.entry("email", new SheetField("email", "Email")), Map.entry("address", new SheetField("address", "Address")),
+			Map.entry("city", new SheetField("city", "City")), Map.entry("district", new SheetField("district", "District")),
+			Map.entry("state", new SheetField("state", "State")), Map.entry("pin", new SheetField("pin", "PIN")),
+			Map.entry("gstin", new SheetField("gstin", "GSTIN")), Map.entry("eloraInstituteId", new SheetField("elora", "eLORA ID")),
+			Map.entry("rsoName", new SheetField("rso", "RSO name")), Map.entry("rsoApprovalNo", new SheetField("rsoNo", "RSO approval no.")),
+			Map.entry("contacts", new SheetField("contact", "Contact")));
+
+	/** The most values one row can have left out before it is refused. */
+	private static final int MAX_LEFT_OUT = 15;
+
+	/**
+	 * Fills what the registered client has empty from the file; a value it has never changes. A value of the file that the
+	 * client's checks refuse is left out with a note, and the rest is still filled.
+	 */
+	private void fill(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places,
+			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
+		Map<String, String> row = new LinkedHashMap<>(f);
+		List<String> notes = new ArrayList<>();
+		while (true) {
+			try {
+				fillOnce(existing, row, moveTo, places, seen, dryRun, user, result);
+				break;
+			}
+			catch (ApiException ex) {
+				SheetField field = ex.field() == null ? null : SHEET_FIELD.get(ex.field());
+				String value = field == null ? null : row.remove(field.key());
+				if (value == null || notes.size() == MAX_LEFT_OUT) {
+					throw ex; // not about a value of the file
+				}
+				if (field.key().equals("contact")) {
+					row.keySet().removeAll(List.of("designation", "contactPhone", "contactEmail"));
+				}
+				notes.add(field.label() + " \"" + value + "\" not filled: " + ex.getMessage());
+			}
+		}
+		if (!notes.isEmpty()) {
+			result.put("notes", notes);
+		}
+	}
+
+	private void fillOnce(Existing existing, Map<String, String> row, String moveTo, ClientPlaces.Finder places,
+			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
+		perRow.executeWithoutResult(status -> {
+			Map<String, Object> now = clients.get(existing.id(), user);
+			ClientForm form = places.fill(gaps(now, row, moveTo));
+			place(form, result);
+			List<String> filled = filled(now, form);
+			// Nothing to fill is not an edit.
+			if (!filled.isEmpty() || (moveTo != null && !moveTo.equals(existing.type()))) {
+				clients.update(existing.id(), form, user);
+			}
+			giveSrf(existing.id(), row, false, seen, result);
+			if (result.get("srf") != null && blank(now.get("srfNo"))) {
+				filled.add("SRF");
+			}
+			result.put("fills", filled);
+			if (dryRun) {
+				status.setRollbackOnly();
+			}
+		});
+	}
+
+	/** The stored details, with the file's only where the client has none. The folder stays as in {@link #merged}. */
+	@SuppressWarnings("unchecked")
+	static ClientForm gaps(Map<String, Object> now, Map<String, String> f, String moveTo) {
+		List<ClientForm.Contact> contacts = new ArrayList<>();
+		String wanted = f.get("contact") == null ? null : Checks.normName(f.get("contact"));
+		boolean known = false;
+		for (Map<String, Object> c : (List<Map<String, Object>>) now.getOrDefault("contacts", List.of())) {
+			boolean same = !known && Checks.normName(text(c.get("name"))).equals(wanted);
+			known |= same;
+			contacts.add(new ClientForm.Contact(text(c.get("name")), gap(c.get("designation"), same ? f.get("designation") : null),
+					gap(c.get("phone"), same ? f.get("contactPhone") : null), gap(c.get("email"), same ? f.get("contactEmail") : null),
+					Boolean.TRUE.equals(c.get("isPrimary")), ((Number) c.get("id")).longValue()));
+		}
+		if (wanted != null && !known) {
+			contacts.add(new ClientForm.Contact(f.get("contact"), f.get("designation"), f.get("contactPhone"), f.get("contactEmail"),
+					contacts.isEmpty(), null));
+		}
+		Map<String, String> extra = own(f);
+		extra.keySet().removeIf(label -> hasExtra(now, label));
+		return new ClientForm(text(now.get("name")), moveTo != null ? moveTo : text(now.get("type")),
+				gap(now.get("phone"), f.get("phone")), gap(now.get("email"), f.get("email")), gap(now.get("address"), f.get("address")),
+				gap(now.get("city"), f.get("city")), gap(now.get("district"), f.get("district")), gap(now.get("state"), f.get("state")),
+				gap(now.get("pin"), f.get("pin")), gap(now.get("gstin"), f.get("gstin")),
+				gap(now.get("eloraInstituteId"), f.get("elora")), gap(now.get("rsoName"), f.get("rso")),
+				gap(now.get("rsoApprovalNo"), f.get("rsoNo")), text(now.get("nabhStatus")), text(now.get("nabhNo")),
+				date(now.get("nabhValidUntil")), date(now.get("nabhNextAssessment")), contacts, extra);
+	}
+
+	private static String gap(Object stored, String fromFile) {
+		return blank(stored) && fromFile != null ? fromFile : text(stored);
+	}
+
+	private static boolean blank(Object value) {
+		return value == null || value.toString().isBlank();
+	}
+
+	/** Whether the client has a value in this column of the office's own. */
+	@SuppressWarnings("unchecked")
+	private static boolean hasExtra(Map<String, Object> now, String label) {
+		return ((Map<String, Object>) now.getOrDefault("extra", Map.of())).entrySet().stream()
+			.anyMatch(e -> e.getKey().strip().equalsIgnoreCase(label.strip()) && !blank(e.getValue()));
+	}
+
+	/** What the form has that the client did not, by the names the page shows. */
+	@SuppressWarnings("unchecked")
+	private static List<String> filled(Map<String, Object> now, ClientForm form) {
+		List<String> filled = new ArrayList<>();
+		note(filled, "Phone", now.get("phone"), form.phone());
+		note(filled, "Email", now.get("email"), form.email());
+		note(filled, "Address", now.get("address"), form.address());
+		note(filled, "City", now.get("city"), form.city());
+		note(filled, "District", now.get("district"), form.district());
+		note(filled, "State", now.get("state"), form.state());
+		note(filled, "PIN", now.get("pin"), form.pin());
+		note(filled, "GSTIN", now.get("gstin"), form.gstin());
+		note(filled, "eLORA ID", now.get("eloraInstituteId"), form.eloraInstituteId());
+		note(filled, "RSO name", now.get("rsoName"), form.rsoName());
+		note(filled, "RSO approval no.", now.get("rsoApprovalNo"), form.rsoApprovalNo());
+		Map<Long, Map<String, Object>> stored = new HashMap<>();
+		((List<Map<String, Object>>) now.getOrDefault("contacts", List.of())).forEach(c -> stored.put(((Number) c.get("id")).longValue(), c));
+		for (ClientForm.Contact contact : form.contacts()) {
+			if (contact.id() == null) {
+				filled.add("Contact " + contact.name());
+				continue;
+			}
+			Map<String, Object> old = stored.get(contact.id());
+			note(filled, "Designation", old.get("designation"), contact.designation());
+			note(filled, "Contact phone", old.get("phone"), contact.phone());
+			note(filled, "Contact email", old.get("email"), contact.email());
+		}
+		filled.addAll(form.extra().keySet());
+		return filled;
+	}
+
+	private static void note(List<String> filled, String label, Object before, String after) {
+		if (blank(before) && !blank(after)) {
+			filled.add(label);
+		}
 	}
 
 	/** The file's details over the stored ones. The folder stays as stored unless moveTo names another. */

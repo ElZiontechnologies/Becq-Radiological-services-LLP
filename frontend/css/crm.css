@@ -480,6 +480,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .imp-sum .sp { flex: 1; }
 .imp-check small { display: block; font-size: 12px; margin-top: 4px; }
 .imp-dupe { color: var(--fg2); }
+.imp-fill { color: var(--blue, #2563eb); }
 .imp-why { color: var(--red); }
 .imp-check tr.imp-out td { background: #fdfafa; }
 .imp-do { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--mut); }

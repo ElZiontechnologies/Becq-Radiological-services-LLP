@@ -507,6 +507,60 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(imports.importRows(List.of(row), false, admin)).containsEntry("imported", 0).containsEntry("duplicates", 1);
 	}
 
+	/** One name in two states, or two cities, is two clients: in a file, on the form, and when the file comes again. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importKeepsOneNameInTwoStatesAsTwoClients() {
+		List<Map<String, String>> rows = List.of(Map.of("name", "City Scans", "state", "Kerala", "phone", "9000000011"),
+				Map.of("name", "City Scans", "state", "Tamil Nadu", "phone", "9000000012"),
+				Map.of("name", "Metro Lab", "city", "Salem", "state", "Tamil Nadu"),
+				Map.of("name", "Metro Lab", "city", "Erode", "state", "Tamil Nadu"));
+		assertThat((List<Map<String, Object>>) imports.importRows(rows, true, admin).get("rows")).extracting(r -> r.get("ok"))
+			.containsOnly(true);
+		assertThat(imports.importRows(rows, false, admin)).containsEntry("imported", 4).containsEntry("invalid", 0);
+		assertThat(items(clients.list("city scans", null, null, null, null, 1))).extracting(c -> c.get("state") + " " + c.get("phone"))
+			.containsExactlyInAnyOrder("Kerala 9000000011", "Tamil Nadu 9000000012");
+
+		clients.create(clientForm("City Scans", null, "Karnataka", null), admin);
+		assertThat(refused(() -> clients.create(clientForm("City Scans", null, "Kerala", null), admin)).field()).isEqualTo("name");
+
+		Map<String, Object> second = imports.importRows(rows.subList(0, 2), true, admin);
+		assertThat(second).containsEntry("duplicates", 2);
+		assertThat((List<Map<String, Object>>) second.get("rows")).extracting(r -> r.get("clientCode")).doesNotContainNull()
+			.doesNotHaveDuplicates();
+	}
+
+	/** "_mode" fill puts the file's details only where the client has none; a value that can't be saved is left out with a note. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importFillsOnlyTheEmptyDetailsOfARegisteredClient() {
+		long id = (long) clients.create(new ClientForm("Gap Hospital", "HOSPITAL", "9000000021", null, null, "Salem", null, "Tamil Nadu",
+				null, null, null, null, null, null, null, null, null, List.of()), admin).get("id");
+		Map<String, String> row = new java.util.HashMap<>(Map.of("name", "Gap Hospital", "phone", "9999999999", "email", "gap@example.com",
+				"address", "5 Main Road", "pin", "636001", "rso", "Dr Mani", "x:Beds", "30"));
+		Map<String, Object> dry = ((List<Map<String, Object>>) imports.importRows(List.of(row), true, admin).get("rows")).getFirst();
+		assertThat(dry).containsEntry("duplicate", true).containsEntry("fills", List.of("Email", "Address", "PIN", "RSO name", "Beds"))
+			.doesNotContainKey("notes");
+		assertThat(clients.get(id, admin).get("email")).isNull();
+
+		row.put("_mode", "fill");
+		assertThat(imports.importRows(List.of(row), false, admin)).containsEntry("filled", 1).containsEntry("updated", 0)
+			.containsEntry("imported", 0);
+		assertThat(clients.get(id, admin)).containsEntry("phone", "9000000021").containsEntry("email", "gap@example.com")
+			.containsEntry("address", "5 Main Road").containsEntry("pin", "636001").containsEntry("rsoName", "Dr Mani")
+			.containsEntry("extra", Map.of("Beds", "30"));
+
+		row.remove("_mode");
+		dry = ((List<Map<String, Object>>) imports.importRows(List.of(row), true, admin).get("rows")).getFirst();
+		assertThat(dry).containsEntry("fills", List.of());
+
+		Map<String, Object> result = ((List<Map<String, Object>>) imports.importRows(List.of(Map.of("name", "Gap Hospital",
+				"gstin", GSTIN.replace('6', '7'), "district", "Salem", "_mode", "fill")), false, admin).get("rows")).getFirst();
+		assertThat(result).containsEntry("ok", true).containsEntry("fills", List.of("District"));
+		assertThat((List<String>) result.get("notes")).singleElement().asString().startsWith("GSTIN");
+		assertThat(clients.get(id, admin)).containsEntry("gstin", null).containsEntry("district", "Salem");
+	}
+
 	/** The list has the address and the registered mobile and email too, for a client without a contact person. */
 	@Test
 	void listShowsWhatTheFileHad() {

@@ -652,12 +652,14 @@ public class ClientService {
 				SELECT client_code
 				FROM client
 				WHERE name_norm = :nameNorm AND id <> :ownId
-				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND gstin = :gstin))
+				  AND ((lower(city) = lower(:city) AND (state = :state OR state = '' OR :state = ''))
+				       OR (CAST(:gstin AS text) IS NOT NULL AND gstin = :gstin))
 				""" + NOT_ON_PURPOSE + "LIMIT 1")
 			.param("nameNorm", form.nameNorm())
 			.param("ownId", ownId)
 			.param("gstin", form.gstin(), Types.VARCHAR)
 			.param("city", form.city())
+			.param("state", form.state().name())
 			.query(String.class)
 			.list();
 		if (!found.isEmpty()) {

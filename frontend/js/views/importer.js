@@ -3,7 +3,7 @@
  * Any sheet works: each of its columns is matched to one of our fields (guessed, remembered from last time, or chosen).
  * When every needed field is matched the import goes straight on to Check, with the matches one click away; the
  * matching table only shows when a needed column is missing or the user asks for it. Check runs every row through the
- * server's own rules without saving, and rows that are already registered can be skipped or used to update the record.
+ * server's own rules without saving, and rows that are already registered can be skipped, used to update the record, or (clients) used to fill only what it has empty.
  */
 import { $, $$, badge, busy, esc, icon, pageHead, plural, post, refuse, table, toast } from '../core.js';
 import { parseGrid } from '../cells.js';
@@ -330,8 +330,8 @@ export function importWizard(box, config) {
     const checked = await post(config.endpoint, sendWith({ rows: records, dryRun: true }));
     // Another file, sheet or heading row was chosen meanwhile.
     if (mine !== runs) return;
-    // What to do with each row: add it, update the registered one, or leave it out.
-    const plan = checked.rows.map((r) => (r.ok ? 'add' : r.duplicate && !r.updateError ? 'skip' : 'out'));
+    // What to do with each row: add it, fill or update the registered one, or leave it out.
+    const plan = checked.rows.map((r) => (r.ok ? 'add' : r.duplicate && r.fills?.length ? 'fill' : r.duplicate && !r.updateError ? 'skip' : 'out'));
     drawResult(checked, records, plan);
     result.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -340,14 +340,17 @@ export function importWizard(box, config) {
     const count = (what) => plan.filter((p) => p === what).length;
     const dupes = checked.rows.filter((r) => r.duplicate).length;
     const canUpdate = checked.rows.filter((r) => r.duplicate && !r.updateError).length;
+    const canFill = checked.rows.filter((r) => r.duplicate && r.fills?.length).length;
     const repeats = checked.rows.filter((r) => r.repeatOf).length;
     const problems = checked.rows.filter((r) => !r.ok && !r.duplicate && !r.repeatOf).length;
     const what = (r, i) => {
       if (r.ok) return `<span class="imp-do add">${icon('plus')}Add</span>`;
-      if (r.duplicate && !r.updateError) {
+      if (r.duplicate && (r.fills?.length || !r.updateError)) {
         const opt = (v, label) => `<option value="${v}" ${plan[i] === v ? 'selected' : ''}>${esc(label)}</option>`;
-        return `<select data-plan="${i}" class="imp-plan ${plan[i] === 'move' ? 'update' : plan[i]}">${opt('skip', 'Skip')}${opt('update', r.currentFolder ? `Update, stay in ${r.currentFolder}` : 'Update it')}${
-          folders && r.folder ? opt('move', `Update and move to ${r.folder}`) : ''}</select>`;
+        return `<select data-plan="${i}" class="imp-plan ${['move', 'fill'].includes(plan[i]) ? 'update' : plan[i]}">${opt('skip', 'Skip')}${
+          r.fills?.length ? opt('fill', `Fill ${plural(r.fills.length, 'empty detail')}`) : ''}${
+          r.updateError ? '' : opt('update', r.currentFolder ? `Update, stay in ${r.currentFolder}` : 'Update it')}${
+          folders && r.folder && !r.updateError ? opt('move', `Update and move to ${r.folder}`) : ''}</select>`;
       }
       // The same client twice in the file: the user says whether it is one to add as well.
       if (r.repeatOf) {
@@ -359,13 +362,17 @@ export function importWizard(box, config) {
       if (r.ok) return badge('New', 'green', 'check');
       if (r.duplicate) {
         return `${badge('Already registered', 'blue', 'copy')}<small class="imp-dupe">${esc(r.existing || '')}</small>` +
-          (r.updateError ? `<small class="imp-why">Can't update: ${esc(r.updateError)}</small>` : '');
+          (!r.fills ? '' : r.fills.length ? `<small class="imp-fill">Empty now, in the file: ${esc(r.fills.join(', '))}</small>`
+            : '<small class="imp-dupe">Nothing new in the file</small>') +
+          (r.notes || []).map((n) => `<small class="imp-why">${esc(n)}</small>`).join('') +
+          (r.updateError && !r.fills?.length ? `<small class="imp-why">Can't update: ${esc(r.updateError)}</small>` : '');
       }
       if (r.repeatOf) return `${badge('Double entry', 'amber', 'copy')}<small class="imp-dupe">Same as row ${sheetRow(r.repeatOf - 1)}</small>`;
       return badge(r.error, 'red long', 'close');
     };
     const sheetRow = (i) => state.rows[i]?.n ?? i + 1;
     const adding = count('add') + count('again');
+    const filling = count('fill');
     const updating = count('update') + count('move');
     result.innerHTML = `<h3 class="imp-h">Check</h3>${folders ? folderNote(checked) : ''}
       <div class="imp-sum">
@@ -374,17 +381,20 @@ export function importWizard(box, config) {
         ${repeats ? `<span class="badge amber">${icon('copy')}${repeats} double ${repeats === 1 ? 'entry' : 'entries'}</span>
           <button class="btn sm" data-repeats="again">Add double entries</button><button class="btn sm ghost" data-repeats="out">Leave out</button>` : ''}
         ${problems ? `<span class="badge red">${icon('close')}${plural(problems, 'row')} with a problem</span>` : ''}
-        ${canUpdate ? `<span class="sp"></span><button class="btn sm" data-all="update">Update all ${canUpdate}</button><button class="btn sm ghost" data-all="skip">Skip all</button>` : ''}
+        ${canFill ? `<span class="badge blue">${icon('copy')}${plural(canFill, config.noun)} with empty details the file has</span>` : ''}
+        ${canFill || canUpdate ? `<span class="sp"></span>${canFill ? `<button class="btn sm" data-all="fill">Fill all ${canFill}</button>` : ''}${
+          canUpdate ? `<button class="btn sm" data-all="update">Update all ${canUpdate}</button>` : ''}<button class="btn sm ghost" data-all="skip">Skip all</button>` : ''}
       </div>
       ${table(['Row', 'Result', ...config.columns.map(([h]) => h), 'What to do'], checked.rows.map((r, i) =>
         `<tr class="${plan[i] === 'out' ? 'imp-out' : ''}"><td>${sheetRow(i)}</td><td>${status(r)}</td>${config.columns.map(([, cell]) => `<td>${cell(r)}</td>`).join('')}<td>${what(r, i)}</td></tr>`)).replace('class="tbl"', 'class="tbl imp-check"')}
-      <div class="actions"><button class="btn pri" data-import ${adding + updating ? '' : 'disabled'}>${[adding && `Add ${plural(adding, config.noun)}`, updating && `Update ${updating}`].filter(Boolean).join(' · ') || 'Nothing to import'}</button></div>`;
+      <div class="actions"><button class="btn pri" data-import ${adding + filling + updating ? '' : 'disabled'}>${[adding && `Add ${plural(adding, config.noun)}`, filling && `Fill ${filling}`, updating && `Update ${updating}`].filter(Boolean).join(' · ') || 'Nothing to import'}</button></div>`;
     $$('[data-plan]', result).forEach((sel) => sel.addEventListener('change', () => {
       plan[Number(sel.dataset.plan)] = sel.value;
       drawResult(checked, records, plan);
     }));
     $$('[data-all]', result).forEach((b) => b.addEventListener('click', () => {
-      checked.rows.forEach((r, i) => { if (r.duplicate && !r.updateError) plan[i] = b.dataset.all; });
+      const can = { fill: (r) => r.fills?.length, update: (r) => !r.updateError, skip: (r) => r.fills?.length || !r.updateError }[b.dataset.all];
+      checked.rows.forEach((r, i) => { if (r.duplicate && can(r)) plan[i] = b.dataset.all; });
       drawResult(checked, records, plan);
     }));
     $$('[data-repeats]', result).forEach((b) => b.addEventListener('click', () => {
@@ -440,6 +450,7 @@ export function importWizard(box, config) {
     plan.forEach((p, i) => {
       if (p === 'add') send.push({ ...records[i] });
       if (p === 'again') send.push({ ...records[i], _mode: 'again' });
+      if (p === 'fill') send.push({ ...records[i], _mode: 'fill' });
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });
@@ -447,7 +458,8 @@ export function importWizard(box, config) {
     config.onSaved?.();
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);
-    const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`, saved.updated && `${saved.updated} updated`,
+    const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`,
+      saved.filled && `${plural(saved.filled, config.noun)} had empty details filled`, saved.updated && `${saved.updated} updated`,
       skipped && `${skipped} skipped`].filter(Boolean);
     mapBox.innerHTML = '';
     result.innerHTML = `<div class="imp-done ${failed.length ? 'amber' : ''}">
