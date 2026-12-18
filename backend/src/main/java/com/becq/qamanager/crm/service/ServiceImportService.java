@@ -38,7 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Brings a ULR register in from Excel: one row per machine on a request, as BECQ's ULR sheet. Each row, in its own
  * transaction (a bad row never blocks or half-saves another; a dry run rolls back):
  * <ol>
- * <li>finds the client by name (and city), or registers it through {@link ClientService#create};</li>
+ * <li>finds the client by name (and city), or registers it through {@link ClientService#create}, and fills what the
+ * client has empty (licensee, contact, email, eLORA ID) from the row;</li>
  * <li>finds the machine by serial number, or registers it through {@link EquipmentService#create};</li>
  * <li>finds the hospital's request of that date, or opens one (rows of one visit share one request); every request
  * carries the hospital's one SRF number, which the sheet's SRF sets only when the hospital has none yet;</li>
@@ -55,6 +56,7 @@ public class ServiceImportService {
 	private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
 	private final ClientService clients;
+	private final ClientImportService clientImport;
 	private final EquipmentService equipment;
 	private final ClientSrf srf;
 	private final CrmAudit audit;
@@ -62,9 +64,10 @@ public class ServiceImportService {
 	private final JdbcClient jdbc;
 	private final TransactionTemplate perRow;
 
-	public ServiceImportService(ClientService clients, EquipmentService equipment, ClientSrf srf,
+	public ServiceImportService(ClientService clients, ClientImportService clientImport, EquipmentService equipment, ClientSrf srf,
 			CrmAudit audit, QaDates dates, JdbcClient jdbc, PlatformTransactionManager transactions) {
 		this.clients = clients;
+		this.clientImport = clientImport;
 		this.equipment = equipment;
 		this.srf = srf;
 		this.audit = audit;
@@ -101,6 +104,9 @@ public class ServiceImportService {
 				result.put("canAdd", true);
 			}
 			if (!notes.isEmpty()) {
+				if (result.get("notes") instanceof List<?> more) {
+					more.forEach(note -> notes.add(note.toString()));
+				}
 				result.put("notes", notes);
 			}
 			result.put("ok", error == null);
@@ -232,6 +238,7 @@ public class ServiceImportService {
 		String qaResult = result(f.get("qaResult"));
 
 		long clientId = client(f, user, result);
+		clientImport.fillDetails(clientId, f, user, result);
 		Machine machine = machine(f, clientId, user, result);
 		Request request = request(f.get("srf"), requestDate, clientId, user, result);
 		boolean onRequest = jdbc.sql("SELECT count(*) FROM service_request_item WHERE request_id = :r AND equipment_id = :e AND service_type = 'QA_TEST'")

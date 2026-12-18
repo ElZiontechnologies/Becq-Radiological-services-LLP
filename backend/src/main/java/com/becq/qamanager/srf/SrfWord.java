@@ -24,6 +24,7 @@ import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 /**
@@ -40,6 +41,14 @@ final class SrfWord {
 	private static final int MACHINE_ROW = 440;
 	/** The least height of the name and address row: three lines of 12 pt. */
 	private static final int NAME_ROW = 900;
+	/** The least height of the box for the customer's own instruction. */
+	private static final int INSTRUCTION_ROW = 600;
+	/** The least height of the notes row, which leaves room to sign and seal. */
+	private static final int NOTES_ROW = 1500;
+	/** The largest text in the tables, in half points. */
+	private static final int TEXT_SIZE = 21;
+	/** The most space above or below a line of text, in twentieths of a point. */
+	private static final int TEXT_GAP = 40;
 	/** The form's capability rows, left then right. */
 	private static final String[][] CAPABILITIES = { { "AERB_APPROVAL", "COMPETENT_PERSON" },
 			{ "QA_DXE", "SUITABLE_EQUIPMENT" }, { "NABL_SCOPE", "ONSITE_TESTING" } };
@@ -125,20 +134,30 @@ final class SrfWord {
 			}
 		}
 
-		// The capability block and the customer's instruction box move to the next page together, never cut in two.
+		// The capability block, the customer's instruction box and the notes with the customer's signature move to the
+		// next page together: none is cut in two and the notes are never alone on a page.
 		List<Element> evaluationRows = new ArrayList<>(evaluation);
 		List<Element> instructionRows = children(tables.get(4), "tr");
 		for (Element row : evaluationRows) {
 			keepWhole(row);
-			keepWithNext(row);
+			keepRowWithNext(row);
 		}
 		keepWhole(instructionRows.get(0));
-		keepWithNext(instructionRows.get(0));
+		keepRowWithNext(instructionRows.get(0));
 		keepWhole(instructionRows.get(1));
+		keepRowWithNext(instructionRows.get(1));
+		setRowHeight(instructionRows.get(1), INSTRUCTION_ROW);
+		List<Element> paragraphs = children(body, "p");
+		// The gap between the instruction box and the notes.
+		keepWithNext(paragraphs.get(paragraphs.size() - 2));
+		Element notes = children(tables.get(5), "tr").get(0);
+		setRowHeight(notes, NOTES_ROW);
+		keepRowWithNext(notes);
 		for (Element row : children(tables.get(0), "tr")) {
 			keepWhole(row);
 		}
 
+		tables.forEach(SrfWord::tighten);
 		shrinkClosingParagraph(body);
 
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -150,7 +169,7 @@ final class SrfWord {
 
 	/**
 	 * Word needs a paragraph after the last table. At the form's 12 pt it can fall onto a page of its own when the
-	 * form is nearly full, so it is made as small as the paragraphs between the tables.
+	 * form is nearly full, so it is made one point high and the notes stay with it.
 	 */
 	private static void shrinkClosingParagraph(Element body) {
 		List<Element> paragraphs = children(body, "p");
@@ -161,8 +180,8 @@ final class SrfWord {
 		}
 		Element spacing = last.getOwnerDocument().createElementNS(W, "w:spacing");
 		spacing.setAttributeNS(W, "w:after", "0");
-		spacing.setAttributeNS(W, "w:line", "120");
-		spacing.setAttributeNS(W, "w:lineRule", "auto");
+		spacing.setAttributeNS(W, "w:line", "20");
+		spacing.setAttributeNS(W, "w:lineRule", "exact");
 		Element mark = children(properties, "rPr").stream().findFirst().orElse(null);
 		properties.insertBefore(spacing, mark);
 		if (mark != null) {
@@ -172,6 +191,40 @@ final class SrfWord {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Single line spacing, small gaps and slightly smaller text. A server without Calibri draws the form in a wider
+	 * font that takes more lines, and the form still has to fit on one page.
+	 */
+	private static void tighten(Element table) {
+		for (Element spacing : all(table, "spacing")) {
+			for (String side : List.of("before", "after")) {
+				String gap = spacing.getAttributeNS(W, side);
+				if (!gap.isEmpty() && Integer.parseInt(gap) > TEXT_GAP) {
+					spacing.setAttributeNS(W, "w:" + side, Integer.toString(TEXT_GAP));
+				}
+			}
+			spacing.setAttributeNS(W, "w:line", "240");
+			spacing.setAttributeNS(W, "w:lineRule", "auto");
+		}
+		for (String name : List.of("sz", "szCs")) {
+			for (Element size : all(table, name)) {
+				if (Integer.parseInt(size.getAttributeNS(W, "val")) > TEXT_SIZE) {
+					size.setAttributeNS(W, "w:val", Integer.toString(TEXT_SIZE));
+				}
+			}
+		}
+	}
+
+	/** Every element of this name, however deep. */
+	private static List<Element> all(Element parent, String name) {
+		NodeList nodes = parent.getElementsByTagNameNS(W, name);
+		List<Element> found = new ArrayList<>();
+		for (int i = 0; i < nodes.getLength(); i++) {
+			found.add((Element) nodes.item(i));
+		}
+		return found;
 	}
 
 	/** A row that is never split by a page break. */
@@ -201,23 +254,25 @@ final class SrfWord {
 	}
 
 	/** Every paragraph of the row stays on the page of the one after it. */
-	private static void keepWithNext(Element row) {
+	private static void keepRowWithNext(Element row) {
 		for (Element cell : children(row, "tc")) {
-			for (Element paragraph : children(cell, "p")) {
-				Element properties = children(paragraph, "pPr").stream().findFirst().orElse(null);
-				if (properties == null) {
-					properties = paragraph.getOwnerDocument().createElementNS(W, "w:pPr");
-					paragraph.insertBefore(properties, paragraph.getFirstChild());
-				}
-				if (!children(properties, "keepNext").isEmpty()) {
-					continue;
-				}
-				Element keep = paragraph.getOwnerDocument().createElementNS(W, "w:keepNext");
-				// Word reads paragraph properties in a fixed order: the style comes first, then keepNext.
-				Element style = children(properties, "pStyle").stream().findFirst().orElse(null);
-				properties.insertBefore(keep, style == null ? properties.getFirstChild() : style.getNextSibling());
-			}
+			children(cell, "p").forEach(SrfWord::keepWithNext);
 		}
+	}
+
+	private static void keepWithNext(Element paragraph) {
+		Element properties = children(paragraph, "pPr").stream().findFirst().orElse(null);
+		if (properties == null) {
+			properties = paragraph.getOwnerDocument().createElementNS(W, "w:pPr");
+			paragraph.insertBefore(properties, paragraph.getFirstChild());
+		}
+		if (!children(properties, "keepNext").isEmpty()) {
+			return;
+		}
+		Element keep = paragraph.getOwnerDocument().createElementNS(W, "w:keepNext");
+		// Word reads paragraph properties in a fixed order: the style comes first, then keepNext.
+		Element style = children(properties, "pStyle").stream().findFirst().orElse(null);
+		properties.insertBefore(keep, style == null ? properties.getFirstChild() : style.getNextSibling());
 	}
 
 	private static Element rowProperties(Element row) {

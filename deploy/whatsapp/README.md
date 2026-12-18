@@ -9,16 +9,16 @@ number can be blocked. Use a dedicated BECQ number. Sending is throttled (8–15
 phone must stay online, and the link may need scanning again now and then. The licence is "Hippocratic + Do Not
 Harm" (see open-wa's LICENSE.md); check it fits BECQ.
 
-## 1. Install Node.js 22 and Chrome
+## 1. Install Node.js 22, zstd and Chrome
 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs
+sudo apt-get install -y nodejs zstd
 wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
 sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
 ```
 
-Headless Chrome needs about 500 MB of memory. Check `free -m`; add swap or a larger instance if memory is short.
+open-wa does not start without `zstd`, and no QR code appears. Headless Chrome needs about 500 MB of memory. Check `free -m`; add swap or a larger instance if memory is short.
 
 ## 2. Token shared by the backend and the service
 

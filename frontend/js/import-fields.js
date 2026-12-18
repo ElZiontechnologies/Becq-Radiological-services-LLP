@@ -171,6 +171,11 @@ export const EQUIPMENT_IMPORT_FIELDS = [
 ];
 
 const clientField = (key) => CLIENT_IMPORT_FIELDS.find((f) => f.key === key);
+/** A client's own detail in a sheet of machines: never a column about the machine or its test ("Mobile unit", "Test person"). */
+const clientDetail = (key) => {
+  const f = clientField(key);
+  return { ...f, not: [...(f.not || []), 'equip', 'machine', 'unit', 'xray', 'model', 'serial', 'test', 'qa', 'report', 'ulr', 'srf', 'date'] };
+};
 
 /** The ULR register's fields: one row per machine on a request, as BECQ's ULR sheet and its export. */
 export const ULR_IMPORT_FIELDS = [
@@ -192,6 +197,8 @@ export const ULR_IMPORT_FIELDS = [
   clientField('district'),
   clientField('state'),
   clientField('pin'),
+  // The institute's other details: they fill what the client has empty.
+  ...['phone', 'email', 'gstin', 'elora', 'rso', 'rsoNo', 'contact', 'designation', 'contactPhone', 'contactEmail'].map(clientDetail),
   {
     key: 'ulrNo', label: 'ULR no.',
     aliases: ['ulr', 'ulrno', 'ulrnumber', 'reportno', 'reportnumber', 'certificateno', 'certificatenumber'],

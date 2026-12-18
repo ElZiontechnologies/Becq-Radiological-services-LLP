@@ -104,7 +104,7 @@ const IMPORT = {
   hint: 'Upload your ULR sheet. New institutes and machines are registered too.',
   columns: [
     ['SRF / ULR', (r) => `${esc(r.srf || 'New SRF')}<small>${esc(r.ulrNo || 'Report pending')}</small>`],
-    ['Institute', (r) => `${esc(r.clientName || '–')}${r.newClient ? '<small>New client</small>' : ''}`],
+    ['Institute', (r) => `${esc(r.clientName || '–')}${r.newClient ? '<small>New client</small>' : ''}${r.fills?.length ? `<small>Fills ${esc(r.fills.join(', '))}</small>` : ''}`],
     ['Serial no.', (r) => `${esc(r.serialNo || '–')}${r.newMachine ? '<small>New machine</small>' : ''}`]
   ]
 };

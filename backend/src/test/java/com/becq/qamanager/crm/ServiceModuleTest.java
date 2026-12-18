@@ -115,6 +115,48 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		assertThat(clash).containsEntry("valid", 0);
 	}
 
+	private Map<String, Object> detailsOf(String name) {
+		return jdbc.sql("""
+				SELECT c.phone, c.email, c.rso_name, c.elora_institute_id, k.name AS contact, k.phone AS contact_phone, k.email AS contact_email
+				FROM client c LEFT JOIN client_contact k ON k.client_id = c.id AND k.is_primary
+				WHERE c.name = :name""").param("name", name).query().singleRow();
+	}
+
+	private static Map<String, String> ulrRow(String client, String city, String serial, Map<String, String> more) {
+		Map<String, String> row = new java.util.HashMap<>(Map.of("requestDate", "01/10/2025", "client", client, "city", city,
+				"state", "Tamil Nadu", "modality", "OPG", "serial", serial));
+		row.putAll(more);
+		return row;
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void aSheetsClientDetailsAreFilledIn() {
+		Map<String, String> details = Map.of("rso", "Dr Priya", "elora", "TN-T0001", "email", "office@a.example", "phone", "9000000009",
+				"contact", "Ravi", "contactPhone", "9000000001", "contactEmail", "ravi@a.example");
+		Map<String, Object> done = ulrImport.importRows(List.of(ulrRow("Detail Hospital", "Salem", "SN-D-1", details),
+				// The next machine's row says something else: what is already there stays.
+				ulrRow("Detail Hospital", "Salem", "SN-D-2", Map.of("rso", "Dr Other"))), false, admin);
+		assertThat(done).containsEntry("imported", 2);
+		assertThat(detailsOf("Detail Hospital")).containsEntry("rso_name", "Dr Priya").containsEntry("elora_institute_id", "TN-T0001")
+			.containsEntry("email", "office@a.example").containsEntry("phone", "9000000009").containsEntry("contact", "Ravi")
+			.containsEntry("contact_phone", "9000000001").containsEntry("contact_email", "ravi@a.example");
+
+		// A hospital imported before without them gets them now, and a wrong value never stops the row.
+		ulrImport.importRows(List.of(ulrRow("Bare Hospital", "Salem", "SN-D-3", Map.of())), false, admin);
+		assertThat(detailsOf("Bare Hospital")).containsEntry("rso_name", null);
+		Map<String, Object> again = ulrImport.importRows(List.of(ulrRow("Bare Hospital", "Salem", "SN-D-4",
+				Map.of("rso", "Dr Kumar", "email", "not-an-email"))), false, admin);
+		assertThat(again).containsEntry("imported", 1);
+		assertThat(((List<Map<String, Object>>) again.get("rows")).getFirst().get("notes").toString()).contains("not-an-email");
+		assertThat(detailsOf("Bare Hospital")).containsEntry("rso_name", "Dr Kumar").containsEntry("email", null);
+
+		// A check alone saves nothing, and a branch in another city does not get this one's details.
+		ulrImport.importRows(List.of(ulrRow("Bare Hospital", "Salem", "SN-D-5", Map.of("elora", "TN-X"))), true, admin);
+		ulrImport.importRows(List.of(ulrRow("Bare Hospital", "Erode", "SN-D-6", Map.of("elora", "TN-Y"))), false, admin);
+		assertThat(detailsOf("Bare Hospital")).containsEntry("elora_institute_id", null);
+	}
+
 	@Test
 	@SuppressWarnings("unchecked")
 	void aNewClientFromASheetNeedsAHospitalFolder() {

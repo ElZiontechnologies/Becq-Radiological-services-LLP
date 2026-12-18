@@ -46,6 +46,22 @@ class ClientImportTidyTest {
 	}
 
 	@Test
+	void aContactCellIsSplitIntoNameNumberAndEmail() {
+		assertThat(ClientImportService.fields(row("name", "A", "contact", "9876543210")))
+			.containsEntry("phone", "9876543210").doesNotContainKey("contact");
+		assertThat(ClientImportService.fields(row("name", "A", "contact", "Dr. Ravi K - 98765 43210")))
+			.containsEntry("contact", "Dr. Ravi K").containsEntry("contactPhone", "98765 43210");
+		assertThat(ClientImportService.fields(row("name", "A", "contactPhone", "Ravi (Mob: 9876543210)")))
+			.containsEntry("contact", "Ravi").containsEntry("contactPhone", "9876543210");
+		assertThat(ClientImportService.fields(row("name", "A", "contact", "Ravi, ravi@a.example, 9876543210")))
+			.containsEntry("contact", "Ravi").containsEntry("contactPhone", "9876543210").containsEntry("contactEmail", "ravi@a.example");
+		// Only a name, or a number with its own words: nothing is made up.
+		assertThat(ClientImportService.fields(row("name", "A", "contact", "Ravi Kumar"))).containsEntry("contact", "Ravi Kumar");
+		assertThat(ClientImportService.fields(row("name", "A", "contact", "Ravi", "contactPhone", "Mobile 9876543210")))
+			.containsEntry("contact", "Ravi");
+	}
+
+	@Test
 	void statesAsSheetsWriteThem() {
 		assertThat(ClientImportService.fields(row("state", "TAMILNADU"))).containsEntry("state", "Tamil Nadu");
 		assertThat(ClientImportService.fields(row("state", "TN"))).containsEntry("state", "Tamil Nadu");

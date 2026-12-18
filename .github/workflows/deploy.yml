@@ -79,6 +79,8 @@ jobs:
             set -e
             # The WhatsApp service runs only once it has been set up on the server (deploy/whatsapp/README.md).
             if systemctl list-unit-files becq-whatsapp.service --no-legend | grep -q becq-whatsapp; then
+              # open-wa does not start without zstd.
+              command -v zstd >/dev/null || sudo apt-get install -y zstd
               (cd /var/www/becq/whatsapp-service && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund)
               sudo systemctl restart becq-whatsapp
             fi
