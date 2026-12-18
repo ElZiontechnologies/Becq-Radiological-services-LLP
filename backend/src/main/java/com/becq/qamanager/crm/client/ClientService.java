@@ -295,20 +295,29 @@ public class ClientService {
 
 	@Transactional
 	public Map<String, Object> create(ClientForm raw, SessionUser user) {
+		return create(raw, false, user);
+	}
+
+	/** @param twice the user chose to add this client although the same one is already there */
+	@Transactional
+	public Map<String, Object> create(ClientForm raw, boolean twice, SessionUser user) {
 		Access.require(user, Access.CLIENT_EDIT);
 		Valid form = validate(raw);
 		requireFolder(form.type());
-		refuseDuplicate(form, 0);
+		if (!twice) {
+			refuseDuplicate(form, 0);
+		}
 		String code = numbers.next("CLIENT", dates.today());
 		long id = bind(jdbc.sql("""
 				INSERT INTO client (client_code, name, name_norm, type, phone, email, address, city, district, state,
 				                    state_code, pin, gstin, elora_institute_id, rso_name, rso_approval_no, nabh_status,
-				                    nabh_no, nabh_valid_until, nabh_next_assessment, created_by, updated_by)
+				                    nabh_no, nabh_valid_until, nabh_next_assessment, added_twice, created_by, updated_by)
 				VALUES (:code, :name, :nameNorm, :type, :phone, :email, :address, :city, :district, :state,
 				        :stateCode, :pin, :gstin, :elora, :rsoName, :rsoNo, :nabhStatus,
-				        :nabhNo, :nabhUntil, :nabhNext, :userId, :userId)
+				        :nabhNo, :nabhUntil, :nabhNext, :twice, :userId, :userId)
 				RETURNING id"""), form, user)
 			.param("code", code)
+			.param("twice", twice)
 			.query(Long.class)
 			.single();
 		saveContacts(id, form.contacts());
@@ -633,13 +642,18 @@ public class ClientService {
 		return email;
 	}
 
+	/** A client added twice on purpose, and the one it repeats, can still be edited; a new client may repeat neither. */
+	private static final String NOT_ON_PURPOSE = """
+			 AND (:ownId = 0 OR NOT (added_twice OR EXISTS (SELECT 1 FROM client own WHERE own.id = :ownId AND own.added_twice)))
+			""";
+
 	private void refuseDuplicate(Valid form, long ownId) {
 		List<String> found = jdbc.sql("""
 				SELECT client_code
 				FROM client
 				WHERE name_norm = :nameNorm AND id <> :ownId
 				  AND (lower(city) = lower(:city) OR (CAST(:gstin AS text) IS NOT NULL AND gstin = :gstin))
-				LIMIT 1""")
+				""" + NOT_ON_PURPOSE + "LIMIT 1")
 			.param("nameNorm", form.nameNorm())
 			.param("ownId", ownId)
 			.param("gstin", form.gstin(), Types.VARCHAR)
@@ -654,7 +668,7 @@ public class ClientService {
 					SELECT client_code
 					FROM client
 					WHERE lower(elora_institute_id) = lower(:elora) AND id <> :ownId
-					LIMIT 1""")
+					""" + NOT_ON_PURPOSE + "LIMIT 1")
 				.param("elora", form.elora())
 				.param("ownId", ownId)
 				.query(String.class)

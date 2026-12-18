@@ -451,6 +451,32 @@ class ClientModuleTest extends CrmIntegrationTest {
 			.containsEntry("state", "Kerala");
 	}
 
+	/** The same client twice in a file: left out, or added as well when the user says so; both can then be edited. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importAddsADoubleEntryWhenAsked() {
+		Map<String, String> row = Map.of("name", "Twin Dental", "city", "Salem", "state", "Tamil Nadu", "elora", "TN-77");
+		List<Map<String, Object>> dry = (List<Map<String, Object>>) imports.importRows(List.of(Map.of("name", "First Clinic"), row, row), true, admin)
+			.get("rows");
+		assertThat(dry).extracting(r -> r.get("ok")).containsExactly(true, true, false);
+		assertThat(dry.get(2)).containsEntry("repeatOf", 2);
+		assertThat(count("client")).isZero();
+
+		Map<String, String> again = new java.util.HashMap<>(row);
+		again.put("_mode", "again");
+		Map<String, Object> saved = imports.importRows(List.of(row, again), false, admin);
+		assertThat(saved).containsEntry("imported", 2).containsEntry("invalid", 0);
+		List<Map<String, Object>> twins = items(clients.list("twin dental", null, null, null, null, 1));
+		assertThat(twins).hasSize(2);
+		ClientForm edited = new ClientForm("Twin Dental", "HOSPITAL", "9000000003", null, null, "Salem", null, "Tamil Nadu", null, null, "TN-77",
+				null, null, null, null, null, null, List.of());
+		twins.forEach(t -> clients.update(((Number) t.get("id")).longValue(), edited, admin));
+
+		// Nobody asked: the form and a later file still refuse it.
+		assertThat(refused(() -> clients.create(clientForm("Twin Dental", "Salem", "Tamil Nadu", null), admin)).field()).isEqualTo("name");
+		assertThat(imports.importRows(List.of(row), false, admin)).containsEntry("imported", 0).containsEntry("duplicates", 1);
+	}
+
 	/** The list has the address and the registered mobile and email too, for a client without a contact person. */
 	@Test
 	void listShowsWhatTheFileHad() {
