@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.CrmAudit;
+import com.becq.qamanager.crm.common.LooseRow;
 import com.becq.qamanager.crm.common.QaDates;
 import com.becq.qamanager.crm.equipment.DueCalculator;
 import com.becq.qamanager.crm.equipment.EquipmentForm;
@@ -44,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * date, and a passed test that is the machine's newest moves the machine's QA dates; without one it is pending.</li>
  * </ol>
  * A ULR number that is already in the register is reported as a duplicate and left out. Rows are never updated.
+ * A row refused for a value it can do without says {@code canAdd}; sent with {@code _mode = loose} it is added without it.
  */
 @Service
 public class ServiceImportService {
@@ -88,7 +91,18 @@ public class ServiceImportService {
 		for (int i = 0; i < rows.size(); i++) {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
-			String error = importRow(fields(rows.get(i)), seenUlrs, dryRun, user, result);
+			Map<String, String> row = fields(rows.get(i));
+			List<String> notes = new ArrayList<>();
+			if ("loose".equals(rows.get(i).get("_mode"))) {
+				row = Objects.requireNonNullElse(loose(row, seenUlrs, user, notes), row);
+			}
+			String error = importRow(row, seenUlrs, dryRun, user, result);
+			if (error != null && dryRun && !result.containsKey("duplicate") && loose(row, seenUlrs, user, notes) != null) {
+				result.put("canAdd", true);
+			}
+			if (!notes.isEmpty()) {
+				result.put("notes", notes);
+			}
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -109,6 +123,27 @@ public class ServiceImportService {
 		summary.put("imported", dryRun ? 0 : valid);
 		summary.put("updated", 0);
 		return summary;
+	}
+
+	/**
+	 * What a row can do without. Not the QA result: a blank one counts as a pass, which a wrong one must not. Not the
+	 * city: it tells two hospitals with one name apart.
+	 */
+	private static final Map<String, String> OPTIONAL = optional();
+
+	private static Map<String, String> optional() {
+		Map<String, String> optional = new LinkedHashMap<>();
+		String[][] fields = { { "srf", "SRF no." }, { "requestDate", "Request date" }, { "address", "Address" }, { "district", "District" },
+				{ "state", "State" }, { "pin", "Pincode" }, { "reportDate", "QA report date" }, { "make", "Make" }, { "model", "Model" },
+				{ "testDate", "QA test done date" }, { "recalibration", "Recalibration date" } };
+		for (String[] field : fields) {
+			optional.put(field[0], field[1]);
+		}
+		return optional;
+	}
+
+	private Map<String, String> loose(Map<String, String> row, Set<String> seenUlrs, SessionUser user, List<String> notes) {
+		return LooseRow.of(row, OPTIONAL, r -> importRow(r, new HashSet<>(seenUlrs), true, user, new HashMap<>()), notes);
 	}
 
 	/** Cells that mean "nothing here". */

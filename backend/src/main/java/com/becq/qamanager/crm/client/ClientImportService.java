@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the client has empty and never changes a value it has; a value that can't be saved is left out with a note. One sent with
  * {@code _mode = update} puts the file's details over the client's and keeps whatever the file leaves blank. Both keep the
  * client's folder, unless the row also carries {@code _move = 1}.
+ * <p>
+ * A new row refused for a value (a wrong email), or because several clients could be meant, says {@code canAdd}: sent with
+ * {@code _mode = loose} it is added without the value, with a note.
  * <p>
  * A row repeating an earlier row of the file is left out, unless it is sent with {@code _mode = again}: then it is added
  * as a client of its own.
@@ -73,7 +77,7 @@ public class ClientImportService {
 			"diagnosticcenter", "DIAGNOSTIC_CENTRE", "scancentre", "DIAGNOSTIC_CENTRE", "dentalclinic", "DENTAL_CLINIC",
 			"dental", "DENTAL_CLINIC", "lab", "LAB", "laboratory", "LAB", "other", "OTHER");
 
-	/** The row key the page sets for what the user chose: "update" or "fill" a registered client, or add a repeat "again". */
+	/** The row key the page sets for what the user chose: "update" or "fill" a registered client, add a repeat "again", or add a row "loose", without what is wrong in it. */
 	static final String MODE = "_mode";
 
 	/** The row key the page sets when an updated client should also move to the row's folder. Without it the client stays put. */
@@ -228,11 +232,18 @@ public class ClientImportService {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
 			String mode = rows.get(i).get(MODE);
-			boolean update = "update".equals(mode);
-			boolean fill = "fill".equals(mode);
-			boolean move = (update || fill) && "1".equals(rows.get(i).get(MOVE));
-			boolean again = "again".equals(mode);
-			String error = importRow(fields(rows.get(i)), target, update, fill, move, again, seen, earlier, dryRun, user, result);
+			boolean move = "1".equals(rows.get(i).get(MOVE));
+			Map<String, String> row = fields(rows.get(i));
+			String error = importRow(row, target, mode, move, seen, earlier, dryRun, user, result);
+			if (error != null && dryRun && !result.containsKey("duplicate") && !result.containsKey("repeatOf")) {
+				// On copies: nothing this tries counts for the rows after it.
+				Map<String, Object> trial = new LinkedHashMap<>(result);
+				if (importRow(row, target, "loose", false, new HashMap<>(seen), new ArrayList<>(earlier), true, user, trial) == null) {
+					result.putAll(trial);
+					result.remove("action");
+					result.put("canAdd", true);
+				}
+			}
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -418,8 +429,12 @@ public class ClientImportService {
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
-	private String importRow(Map<String, String> f, Target target, boolean update, boolean fill, boolean move, boolean again,
-			Map<String, Integer> seen, List<Seen> earlier, boolean dryRun, SessionUser user, Map<String, Object> result) {
+	private String importRow(Map<String, String> f, Target target, String mode, boolean move, Map<String, Integer> seen,
+			List<Seen> earlier, boolean dryRun, SessionUser user, Map<String, Object> result) {
+		boolean update = "update".equals(mode);
+		boolean fill = "fill".equals(mode);
+		boolean again = "again".equals(mode);
+		boolean loose = "loose".equals(mode);
 		try {
 			result.put("name", f.get("name"));
 			result.put("city", f.get("city"));
@@ -432,13 +447,23 @@ public class ClientImportService {
 			Integer first = again ? null : repeated(earlier, name, here);
 			if (first != null) {
 				// The page offers to add it all the same, where that would work.
-				if (dryRun && folder != null && attempt(() -> add(f, folder, target, true, seen, true, user, result)) == null) {
+				if (dryRun && folder != null && attempt(() -> tolerant(f, result, row -> add(row, folder, target, true, seen, true, user, result))) == null) {
 					result.put("repeatOf", first);
 				}
 				boolean city = f.get("city") != null;
 				return "This client" + (city ? " and city" : "") + " appear" + (city ? "" : "s") + " twice in the file";
 			}
-			Existing existing = again ? null : existing(f, here);
+			boolean unclear = false;
+			Existing existing = null;
+			try {
+				existing = again ? null : existing(f, here);
+			}
+			catch (Unclear ex) {
+				if (!loose) {
+					throw ex;
+				}
+				unclear = true;
+			}
 			if (existing != null) {
 				remember(earlier, name, here, result);
 				result.put("duplicate", true);
@@ -450,6 +475,7 @@ public class ClientImportService {
 					result.put("folder", target.folders().name(folder));
 				}
 				String moveTo = move && folder != null ? folder : null;
+				Existing found = existing;
 				if (fill) {
 					fill(existing, f, moveTo, target.places(), seen, dryRun, user, result);
 					result.put("action", "fill");
@@ -462,13 +488,13 @@ public class ClientImportService {
 					if (dryRun) {
 						// On copies: the SRF this tries must not look taken to the update tried after it.
 						Map<String, Object> trial = new LinkedHashMap<>(result);
-						if (attempt(() -> fill(existing, f, null, target.places(), new HashMap<>(seen), true, user, trial)) == null) {
+						if (attempt(() -> fill(found, f, null, target.places(), new HashMap<>(seen), true, user, trial)) == null) {
 							result.put("fills", trial.get("fills"));
 							if (trial.get("notes") != null) {
 								result.put("notes", trial.get("notes"));
 							}
 						}
-						String updateError = attempt(() -> save(existing, f, null, target.places(), seen, true, user, result));
+						String updateError = attempt(() -> save(found, f, null, target.places(), seen, true, user, result));
 						if (updateError != null) {
 							result.put("updateError", updateError);
 						}
@@ -489,7 +515,13 @@ public class ClientImportService {
 				result.put("unknownType", f.get("type"));
 				return "\"" + f.get("type") + "\" is not a client type or folder. Create a folder with this name, or import inside a folder";
 			}
-			add(f, folder, target, again, seen, dryRun, user, result);
+			if (again || loose) {
+				boolean twice = again || unclear;
+				tolerant(f, result, row -> add(row, folder, target, twice, seen, dryRun, user, result));
+			}
+			else {
+				add(f, folder, target, false, seen, dryRun, user, result);
+			}
 			result.put("action", "create");
 			// Only now: a refused row must not make a later row with the same name look like a repeat.
 			remember(earlier, name, here, result);
@@ -500,6 +532,14 @@ public class ClientImportService {
 		}
 		catch (DataIntegrityViolationException ex) {
 			return "This row conflicts with an existing record";
+		}
+	}
+
+	/** Several registered clients could be the one the row means. */
+	private static final class Unclear extends IllegalArgumentException {
+
+		private Unclear(String message) {
+			super(message);
 		}
 	}
 
@@ -538,7 +578,7 @@ public class ClientImportService {
 		int most = found.stream().mapToInt(Found::same).max().orElse(0);
 		List<Existing> best = found.stream().filter(c -> c.same() == most).map(Found::client).toList();
 		if (best.size() > 1 && here.city().isEmpty() && here.gstin().isEmpty()) {
-			throw new IllegalArgumentException("More than one client is called \"" + f.get("name") + "\". Add the City to tell which one");
+			throw new Unclear("More than one client is called \"" + f.get("name") + "\". Add the City to tell which one");
 		}
 		return best.isEmpty() ? null : best.getFirst();
 	}
@@ -552,16 +592,16 @@ public class ClientImportService {
 	/** Updates a registered client with the file's details, keeping what the file leaves blank, and its folder unless moveTo. */
 	private void save(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places,
 			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
-		perRow.executeWithoutResult(status -> {
+		tolerant(f, result, row -> perRow.executeWithoutResult(status -> {
 			Map<String, Object> now = clients.get(existing.id(), user);
-			ClientForm form = places.fill(merged(now, f, moveTo));
+			ClientForm form = places.fill(merged(now, row, moveTo));
 			place(form, result);
 			clients.update(existing.id(), form, user);
-			giveSrf(existing.id(), f, false, seen, result);
+			giveSrf(existing.id(), row, false, seen, result);
 			if (dryRun) {
 				status.setRollbackOnly();
 			}
-		});
+		}));
 	}
 
 	/** A field the client's checks name: the sheet's key for it and what the page calls it. */
@@ -574,7 +614,7 @@ public class ClientImportService {
 			Map.entry("state", new SheetField("state", "State")), Map.entry("pin", new SheetField("pin", "PIN")),
 			Map.entry("gstin", new SheetField("gstin", "GSTIN")), Map.entry("eloraInstituteId", new SheetField("elora", "eLORA ID")),
 			Map.entry("rsoName", new SheetField("rso", "RSO name")), Map.entry("rsoApprovalNo", new SheetField("rsoNo", "RSO approval no.")),
-			Map.entry("contacts", new SheetField("contact", "Contact")));
+			Map.entry("contacts", new SheetField("contact", "Contact")), Map.entry("srf", new SheetField("srf", "SRF no.")));
 
 	/** The most values one row can have left out before it is refused. */
 	private static final int MAX_LEFT_OUT = 15;
@@ -585,18 +625,26 @@ public class ClientImportService {
 	 */
 	private void fill(Existing existing, Map<String, String> f, String moveTo, ClientPlaces.Finder places,
 			Map<String, Integer> seen, boolean dryRun, SessionUser user, Map<String, Object> result) {
+		tolerant(f, result, row -> fillOnce(existing, row, moveTo, places, seen, dryRun, user, result));
+	}
+
+	/**
+	 * Runs the work on the row. A value the client's checks refuse is left out with a note and the work is tried again; a
+	 * refusal that is not about a value of the file stays a refusal.
+	 */
+	private static void tolerant(Map<String, String> f, Map<String, Object> result, Consumer<Map<String, String>> work) {
 		Map<String, String> row = new LinkedHashMap<>(f);
 		List<String> notes = new ArrayList<>();
 		while (true) {
 			try {
-				fillOnce(existing, row, moveTo, places, seen, dryRun, user, result);
+				work.accept(row);
 				break;
 			}
-			catch (ApiException ex) {
-				SheetField field = ex.field() == null ? null : SHEET_FIELD.get(ex.field());
+			catch (ApiException | IllegalArgumentException ex) {
+				SheetField field = refused(ex);
 				String value = field == null ? null : row.remove(field.key());
 				if (value == null || notes.size() == MAX_LEFT_OUT) {
-					throw ex; // not about a value of the file
+					throw ex;
 				}
 				if (field.key().equals("contact")) {
 					row.keySet().removeAll(List.of("designation", "contactPhone", "contactEmail"));
@@ -607,6 +655,26 @@ public class ClientImportService {
 		if (!notes.isEmpty()) {
 			result.put("notes", notes);
 		}
+	}
+
+	/** The sheet's field a refusal is about, or null. Of a contact only the wrong part goes, not the person. */
+	private static SheetField refused(RuntimeException ex) {
+		String message = ex.getMessage();
+		if (!(ex instanceof ApiException api)) {
+			return message != null && message.startsWith("SRF ") ? SHEET_FIELD.get("srf") : null;
+		}
+		if ("contacts".equals(api.field())) {
+			if (message.startsWith("Email")) {
+				return new SheetField("contactEmail", "Contact email");
+			}
+			if (message.startsWith("Contact phone")) {
+				return new SheetField("contactPhone", "Contact phone");
+			}
+			if (message.startsWith("Designation")) {
+				return new SheetField("designation", "Designation");
+			}
+		}
+		return api.field() == null ? null : SHEET_FIELD.get(api.field());
 	}
 
 	private void fillOnce(Existing existing, Map<String, String> row, String moveTo, ClientPlaces.Finder places,

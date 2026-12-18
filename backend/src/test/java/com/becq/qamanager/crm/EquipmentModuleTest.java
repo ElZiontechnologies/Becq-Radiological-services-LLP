@@ -437,6 +437,24 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		assertThat(count("equipment")).isEqualTo(1);
 	}
 
+	/** A machine is added without the wrong values it can do without, when the user says so; never without its client. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importAddsAMachineWithoutItsWrongValuesWhenAsked() {
+		client("KG Hospital");
+		Map<String, String> row = Map.of("client", "CL-0001", "modality", "OPG", "serial", "O-9", "kvp", "high", "lastQa", "soon", "room", "OT 1");
+		Map<String, Object> dry = imports.importRows(List.of(row, Map.of("client", "Nobody", "modality", "OPG", "serial", "O-1", "kvp", "high")),
+				true, engineer);
+		List<Map<String, Object>> results = (List<Map<String, Object>>) dry.get("rows");
+		assertThat(results).extracting(r -> r.get("canAdd")).containsExactly(true, null);
+		assertThat((List<String>) results.getFirst().get("notes")).hasSize(2);
+		assertThat(count("equipment")).isZero();
+		Map<String, String> loose = new java.util.HashMap<>(row);
+		loose.put("_mode", "loose");
+		assertThat(imports.importRows(List.of(loose), false, engineer)).containsEntry("imported", 1);
+		assertThat(count("equipment WHERE room = 'OT 1' AND max_kvp IS NULL AND last_qa_date IS NULL")).isEqualTo(1);
+	}
+
 	@Test
 	@SuppressWarnings("unchecked")
 	void importChecksFirstAndSavesOnlyGoodRows() {

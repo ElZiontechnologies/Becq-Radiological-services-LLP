@@ -561,6 +561,36 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThat(clients.get(id, admin)).containsEntry("gstin", null).containsEntry("district", "Salem");
 	}
 
+	/** A row with a wrong value is left out, or added without the value when the user says so. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void importAddsARowWithoutItsWrongValueWhenAsked() {
+		clients.create(clientForm("Same Clinic", "Salem", "Tamil Nadu", null), admin);
+		clients.create(clientForm("Same Clinic", "Erode", "Tamil Nadu", null), admin);
+		List<Map<String, String>> rows = List.of(
+				Map.of("name", "Identity Dental", "city", "Kadappa", "email", "a@b", "phone", "9000000031", "contact", "Ravi",
+						"contactPhone", "9000000032", "contactEmail", "ravi@x", "gstin", GSTIN.replace('6', '7')),
+				Map.of("name", "Same Clinic", "phone", "9000000033"), Map.of("name", "ab"), Map.of("city", "Salem"));
+		List<Map<String, Object>> dry = (List<Map<String, Object>>) imports.importRows(rows, true, admin).get("rows");
+		assertThat(dry).extracting(r -> r.get("ok")).containsOnly(false);
+		assertThat(dry).extracting(r -> r.get("canAdd")).containsExactly(true, true, null, null);
+		assertThat((List<String>) dry.getFirst().get("notes")).hasSize(3).anyMatch(n -> n.startsWith("Email \"a@b\""))
+			.anyMatch(n -> n.startsWith("Contact email \"ravi@x\""));
+		assertThat(count("client")).isEqualTo(2);
+
+		List<Map<String, String>> loose = rows.stream().map(r -> {
+			Map<String, String> row = new java.util.HashMap<>(r);
+			row.put("_mode", "loose");
+			return (Map<String, String>) row;
+		}).toList();
+		assertThat(imports.importRows(loose, false, admin)).containsEntry("imported", 2).containsEntry("invalid", 2);
+		long id = ((Number) items(clients.list("identity", null, null, null, null, 1)).getFirst().get("id")).longValue();
+		Map<String, Object> now = clients.get(id, admin);
+		assertThat(now).containsEntry("phone", "9000000031").containsEntry("email", null).containsEntry("gstin", null);
+		assertThat((List<Map<String, Object>>) now.get("contacts")).singleElement()
+			.satisfies(c -> assertThat(c).containsEntry("name", "Ravi").containsEntry("phone", "9000000032").containsEntry("email", null));
+	}
+
 	/** The list has the address and the registered mobile and email too, for a client without a contact person. */
 	@Test
 	void listShowsWhatTheFileHad() {

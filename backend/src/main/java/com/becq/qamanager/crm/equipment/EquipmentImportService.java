@@ -3,6 +3,7 @@ package com.becq.qamanager.crm.equipment;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
+import com.becq.qamanager.crm.common.LooseRow;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A row whose serial number and modality are already registered is reported as a duplicate. The dry run also tries
  * updating that machine, so the page can offer "Update" only where it would work. A row sent with
  * {@code _mode = update} fills the machine's details from the file and keeps whatever the file leaves blank.
+ * A row refused for a value a machine can do without says {@code canAdd}; sent with {@code _mode = loose} it is added
+ * without that value.
  */
 @Service
 public class EquipmentImportService {
@@ -63,7 +67,18 @@ public class EquipmentImportService {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
 			boolean update = "update".equals(rows.get(i).get(MODE));
-			String error = importRow(ImportMapper.fields(rows.get(i)), update, seen, dryRun, user, result);
+			Map<String, String> row = ImportMapper.fields(rows.get(i));
+			List<String> notes = new ArrayList<>();
+			if ("loose".equals(rows.get(i).get(MODE))) {
+				row = Objects.requireNonNullElse(loose(row, seen, user, notes), row);
+			}
+			String error = importRow(row, update, seen, dryRun, user, result);
+			if (error != null && dryRun && !result.containsKey("duplicate") && loose(row, seen, user, notes) != null) {
+				result.put("canAdd", true);
+			}
+			if (!notes.isEmpty()) {
+				result.put("notes", notes);
+			}
 			result.put("ok", error == null);
 			if (Boolean.TRUE.equals(result.get("duplicate"))) {
 				duplicates++;
@@ -96,6 +111,25 @@ public class EquipmentImportService {
 	static final String MODE = "_mode";
 
 	record Existing(long id, long clientId, String clientName) {
+	}
+
+	/** What a machine can be registered without. */
+	private static final Map<String, String> OPTIONAL = optional();
+
+	private static Map<String, String> optional() {
+		Map<String, String> optional = new LinkedHashMap<>();
+		String[][] fields = { { "make", "Make" }, { "model", "Model" }, { "aerbStatus", "AERB status" }, { "licence", "Licence / Reg. no." },
+				{ "tube", "Tube serial" }, { "kvp", "Max kVp" }, { "ma", "Max mA" }, { "room", "Location" },
+				{ "installationDate", "Installation date" }, { "lastQa", "Last QA date" }, { "frequency", "QA frequency" },
+				{ "status", "Status" } };
+		for (String[] field : fields) {
+			optional.put(field[0], field[1]);
+		}
+		return optional;
+	}
+
+	private Map<String, String> loose(Map<String, String> row, Set<String> seen, SessionUser user, List<String> notes) {
+		return LooseRow.of(row, OPTIONAL, r -> importRow(r, false, new HashSet<>(seen), true, user, new HashMap<>()), notes);
 	}
 
 	/** Returns the reason the row is refused, or null when it is fine. */
