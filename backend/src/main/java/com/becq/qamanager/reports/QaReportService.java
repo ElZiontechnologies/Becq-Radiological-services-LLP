@@ -492,7 +492,7 @@ public class QaReportService {
 		ReportSettings shownSettings = issued ? mapper.treeToValue(r.issuedSettings(), ReportSettings.class) : settings.get();
 		// A failed test does not move the machine's due date, so its report gives none.
 		LocalDate nextDue = r.details().testDate() == null || evaluation.overall() == Overall.FAIL ? null
-				: r.details().testDate().plusMonths(shownSettings.qaFrequencyMonths()).minusDays(1);
+				: register.nextDue(r, issued, shownSettings.qaFrequencyMonths());
 		var actions = new ReportView.Actions(ReportAccess.canEdit(user, r), ReportAccess.canWithdraw(user, r),
 				ReportAccess.canSubmit(user, r), ReportAccess.canReview(user, r), ReportAccess.canPass(user, r), ReportAccess.canIssue(user, r),
 				ReportAccess.canAmend(user, r), ReportAccess.canRecordElora(user, r));

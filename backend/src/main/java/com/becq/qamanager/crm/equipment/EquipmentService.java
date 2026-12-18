@@ -516,6 +516,12 @@ public class EquipmentService {
 	 */
 	@Transactional
 	public void applyQaResult(long equipmentId, LocalDate testDate, String overallResult, SessionUser user) {
+		applyQaResult(equipmentId, testDate, overallResult, user, settings.qaFrequencyMonths());
+	}
+
+	/** As above, with the months the approved SRF chose for this machine instead of Settings' QA frequency. */
+	@Transactional
+	public void applyQaResult(long equipmentId, LocalDate testDate, String overallResult, SessionUser user, int months) {
 		if (past(testDate, "testDate", "Test date") == null) {
 			throw ApiException.invalid("testDate", "Test date is required");
 		}
@@ -533,9 +539,9 @@ public class EquipmentService {
 					    updated_by = :userId, updated_at = now()
 					WHERE id = :id""")
 				.param("testDate", testDate)
-				// The due period is always Settings' "Periodic QA frequency", whatever the machine was registered with.
-				.param("nextDue", DueCalculator.nextDue(testDate, settings.qaFrequencyMonths()))
-				.param("months", settings.qaFrequencyMonths())
+				// The due period is the SRF's frequency for this test; without one, Settings' "Periodic QA frequency".
+				.param("nextDue", DueCalculator.nextDue(testDate, months))
+				.param("months", months)
 				.param("userId", user.id())
 				.param("id", equipmentId)
 				.update();
@@ -552,9 +558,16 @@ public class EquipmentService {
 	@Transactional
 	public void correctQaResult(long equipmentId, LocalDate replacedTestDate, LocalDate testDate, String overallResult,
 			SessionUser user) {
+		correctQaResult(equipmentId, replacedTestDate, testDate, overallResult, user, settings.qaFrequencyMonths());
+	}
+
+	/** As above, with the months the approved SRF chose for this machine instead of Settings' QA frequency. */
+	@Transactional
+	public void correctQaResult(long equipmentId, LocalDate replacedTestDate, LocalDate testDate, String overallResult,
+			SessionUser user, int months) {
 		Stored stored = lock(equipmentId);
 		if (replacedTestDate == null || !replacedTestDate.equals(stored.lastQaDate())) {
-			applyQaResult(equipmentId, testDate, overallResult, user);
+			applyQaResult(equipmentId, testDate, overallResult, user, months);
 			return;
 		}
 		if (past(testDate, "testDate", "Test date") == null) {
@@ -579,9 +592,8 @@ public class EquipmentService {
 				    updated_by = :userId, updated_at = now()
 				WHERE id = :id""")
 			.param("lastQa", newest, java.sql.Types.DATE)
-			.param("nextDue", newest == null ? null : DueCalculator.nextDue(newest, settings.qaFrequencyMonths()),
-					java.sql.Types.DATE)
-			.param("months", settings.qaFrequencyMonths())
+			.param("nextDue", newest == null ? null : DueCalculator.nextDue(newest, months), java.sql.Types.DATE)
+			.param("months", months)
 			.param("userId", user.id())
 			.param("id", equipmentId)
 			.update();

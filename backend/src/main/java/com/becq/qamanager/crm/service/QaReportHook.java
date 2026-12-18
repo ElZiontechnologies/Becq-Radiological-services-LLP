@@ -1,6 +1,7 @@
 package com.becq.qamanager.crm.service;
 
 import java.time.LocalDate;
+import java.util.OptionalInt;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.equipment.EquipmentService;
@@ -27,9 +28,23 @@ public class QaReportHook {
 	@Transactional
 	public void recordQaReport(long requestId, long equipmentId, String ulrNo, LocalDate reportDate, LocalDate testDate,
 			String overallResult, SessionUser user) {
+		int months = frequencyMonths(requestId, equipmentId);
 		requests.markItemReportIssued(requestId, equipmentId, ulrNo, reportDate, user);
-		equipment.applyQaResult(equipmentId, testDate, overallResult, user);
-		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult);
+		equipment.applyQaResult(equipmentId, testDate, overallResult, user, months);
+		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult, months);
+	}
+
+	/**
+	 * The months the next QA falls due after this machine's test on this request: the QA frequency chosen on the
+	 * approved SRF, or Settings' when the request did not come from an SRF.
+	 */
+	public int frequencyMonths(long requestId, long equipmentId) {
+		return requests.srfFrequencyMonths(requestId, equipmentId).orElse(equipment.qaFrequencyMonths());
+	}
+
+	/** The months the SRF chose for this machine on this request, if it has one (a report before it is issued asks). */
+	public OptionalInt srfFrequencyMonths(long requestId, long equipmentId) {
+		return requests.srfFrequencyMonths(requestId, equipmentId);
 	}
 
 	/**
@@ -54,7 +69,8 @@ public class QaReportHook {
 	@Transactional
 	public void recordAmendedQaReport(long requestId, long equipmentId, String ulrNo, LocalDate replacedTestDate,
 			LocalDate testDate, String overallResult, SessionUser user) {
-		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult);
-		equipment.correctQaResult(equipmentId, replacedTestDate, testDate, overallResult, user);
+		int months = frequencyMonths(requestId, equipmentId);
+		requests.recordItemQaResult(requestId, equipmentId, ulrNo, testDate, overallResult, months);
+		equipment.correctQaResult(equipmentId, replacedTestDate, testDate, overallResult, user, months);
 	}
 }

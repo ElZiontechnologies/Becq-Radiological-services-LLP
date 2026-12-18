@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.ApiException;
@@ -126,6 +127,36 @@ class RegisterLink {
 			.param("modality", EQUIPMENT_MODALITY.get(report.modality()))
 			.query(Long.class)
 			.optional();
+	}
+
+	/**
+	 * The date the report shows as the next QA. Once issued it is the one the register saved with the ULR, so it never
+	 * moves; before that it follows the approved SRF's frequency for this test, else Settings' (the months given).
+	 */
+	LocalDate nextDue(ReportRecord report, boolean issued, int settingsMonths) {
+		LocalDate testDate = report.details().testDate();
+		if (issued && report.ulr() != null) {
+			Optional<LocalDate> saved = jdbc.sql("SELECT next_due_date FROM service_request_item WHERE ulr_no = :ulr AND next_due_date IS NOT NULL LIMIT 1")
+				.param("ulr", report.ulr())
+				.query(LocalDate.class)
+				.optional();
+			if (saved.isPresent()) {
+				return saved.get();
+			}
+		}
+		int months = issued ? settingsMonths : machine(report).flatMap(this::openQaTestOf)
+			.map(t -> hook.srfFrequencyMonths(t.requestId(), t.equipmentId()))
+			.filter(OptionalInt::isPresent)
+			.map(OptionalInt::getAsInt)
+			.orElse(settingsMonths);
+		return testDate.plusMonths(months).minusDays(1);
+	}
+
+	private record OpenTest(long requestId, long equipmentId) {
+	}
+
+	private Optional<OpenTest> openQaTestOf(long equipmentId) {
+		return openQaTest(equipmentId).map(requestId -> new OpenTest(requestId, equipmentId));
 	}
 
 	/** The open request with the machine's QA test still to report. */

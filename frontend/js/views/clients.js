@@ -65,7 +65,7 @@ const FOLDERS_PER_PAGE = 15;
 let folderPageNo = 1;
 
 async function folderPage(box, header) {
-  const folders = await loadFolders();
+  const folders = await loadFolders({ fresh: true });
   // "Other" is offered only while it still holds clients; new groups get their own names.
   const shown = folders.filter((f) => f.code !== 'OTHER' || f.clients);
   const tiles = shown.length + (can.editClients('CREATE') ? 1 : 0);
