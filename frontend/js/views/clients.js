@@ -161,15 +161,15 @@ function listPage(box, q) {
         !filtered && add ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Contact', 'Email', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Registered mobile no.', 'Registered email ID', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
       'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${placeCell(c)}</td>
       <td>${esc(c.rsoName || '–')}</td>
-      <td class="nw">${c.contactName ? `${esc(c.contactName)}<small>${telLink(c.contactPhone || c.phone)}</small>` : telLink(c.contactPhone || c.phone)}</td>
-      <td class="cd-mail"${mailOf(c) ? ` title="${esc(mailOf(c))}"` : ''}>${mailLink(mailOf(c))}</td>
+      <td class="nw">${telLink(c.phone)}${contactLine(c)}</td>
+      <td class="cd-mail"${c.email || c.contactEmail ? ` title="${esc(joined([c.email, otherMail(c)]))}"` : ''}>${mailLink(c.email)}${otherMail(c) ? `<small>${mailLink(otherMail(c))}</small>` : ''}</td>
       <td class="nw">${c.eloraInstituteId ? `<span class="cd-code">${esc(c.eloraInstituteId)}</span><button type="button" class="cd-copy" data-copy="${esc(c.eloraInstituteId)}" aria-label="Copy eLORA ID ${esc(c.eloraInstituteId)}" title="Copy">${icon('copy')}</button>` : '–'}</td>
       ${srf ? `<td class="nw">${esc(c.srfNo || '–')}</td>` : ''}${own.map((label) => `<td>${esc(c.extra[label] || '–')}</td>`).join('')}<td class="num"><span class="cd-units">${c.machines}</span></td>
       <td class="nw center">${validUpto(c)}</td>
@@ -229,7 +229,12 @@ const placeCell = (c) => {
   return c.address ? `<span class="cd-addr" title="${esc(c.address)}">${esc(c.address)}</span>${place ? `<small>${esc(place)}</small>` : ''}` : esc(place || '–');
 };
 /** The contact person's email, else the registered one. */
-const mailOf = (c) => c.contactEmail || c.email;
+/** Under the registered mobile no. and email ID: the contact person, with their own number and mail when they differ. */
+const otherMail = (c) => (c.contactEmail && c.contactEmail !== c.email ? c.contactEmail : '');
+const contactLine = (c) => {
+  const phone = c.contactPhone && c.contactPhone !== c.phone ? telLink(c.contactPhone) : '';
+  return c.contactName || phone ? `<small>${[c.contactName && esc(c.contactName), phone].filter(Boolean).join(' · ')}</small>` : '';
+};
 
 /** The earliest date a machine's QA runs out: the hospital is covered until then. */
 const validUpto = (c) => (c.machines && c.earliestDue ? fmtDate(c.earliestDue) : '–');

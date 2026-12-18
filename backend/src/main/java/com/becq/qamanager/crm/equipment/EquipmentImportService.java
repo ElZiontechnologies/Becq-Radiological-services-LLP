@@ -16,6 +16,7 @@ import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.LooseRow;
+import com.becq.qamanager.crm.common.SameNameClient;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -67,7 +68,13 @@ public class EquipmentImportService {
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put("row", i + 1);
 			boolean update = "update".equals(rows.get(i).get(MODE));
-			Map<String, String> row = ImportMapper.fields(rows.get(i));
+			// Taken out first: the mapper reads "_client" as the client's name.
+			Map<String, String> sent = new LinkedHashMap<>(rows.get(i));
+			String chosen = sent.remove(SameNameClient.KEY);
+			Map<String, String> row = ImportMapper.fields(sent);
+			if (chosen != null) {
+				row.put(SameNameClient.KEY, chosen);
+			}
 			List<String> notes = new ArrayList<>();
 			if ("loose".equals(rows.get(i).get(MODE))) {
 				row = Objects.requireNonNullElse(loose(row, seen, user, notes), row);
@@ -162,7 +169,7 @@ public class EquipmentImportService {
 				result.put("action", "update");
 				return null;
 			}
-			EquipmentForm form = form(fields, modality, serial);
+			EquipmentForm form = form(fields, modality, serial, result);
 			perRow.executeWithoutResult(status -> {
 				equipment.create(form, user);
 				if (dryRun) {
@@ -214,7 +221,7 @@ public class EquipmentImportService {
 	/** Updates a registered machine with the file's details, keeping what the file leaves blank. */
 	private void save(Existing existing, Map<String, String> fields, String modality, String serial, boolean dryRun,
 			SessionUser user) {
-		if (fields.get("client") != null && clientId(fields.get("client")) != existing.clientId()) {
+		if (fields.get("client") != null && !clientIds(fields.get("client")).contains(existing.clientId())) {
 			throw new IllegalArgumentException("This machine is registered to " + existing.clientName()
 					+ ", not to the client in the file");
 		}
@@ -263,9 +270,9 @@ public class EquipmentImportService {
 		return value == null ? null : new BigDecimal(value.toString());
 	}
 
-	private EquipmentForm form(Map<String, String> fields, String modality, String serial) {
+	private EquipmentForm form(Map<String, String> fields, String modality, String serial, Map<String, Object> result) {
 		String licence = fields.get("licence");
-		return new EquipmentForm(clientId(fields.get("client")), null, modality, fields.get("make"), fields.get("model"),
+		return new EquipmentForm(clientId(fields, result), null, modality, fields.get("make"), fields.get("model"),
 				serial, null, ImportMapper.aerbStatus(fields.get("aerbStatus"), licence != null), licence,
 				fields.get("tube"), number(fields.get("kvp"), "kVp"), number(fields.get("ma"), "mA"), null, null,
 				fields.get("room"), ImportMapper.date(fields.get("installationDate"), "Installation date"),
@@ -296,7 +303,13 @@ public class EquipmentImportService {
 		return Integer.valueOf(digits);
 	}
 
-	private long clientId(String text) {
+	private long clientId(Map<String, String> fields, Map<String, Object> result) {
+		List<Long> ids = clientIds(fields.get("client"));
+		return ids.size() == 1 ? ids.getFirst() : SameNameClient.chosen(jdbc, ids, fields.get("client"), fields, result);
+	}
+
+	/** The active clients with this code or name, at least one. */
+	private List<Long> clientIds(String text) {
 		if (text == null) {
 			throw new IllegalArgumentException("Client is missing");
 		}
@@ -304,7 +317,7 @@ public class EquipmentImportService {
 				SELECT id
 				FROM client
 				WHERE active AND (upper(client_code) = upper(:code) OR name_norm = :name)
-				LIMIT 2""")
+				ORDER BY id""")
 			.param("code", text.strip())
 			.param("name", Checks.normName(text))
 			.query(Long.class)
@@ -312,9 +325,6 @@ public class EquipmentImportService {
 		if (ids.isEmpty()) {
 			throw new IllegalArgumentException("No active client is called \"" + text + "\"");
 		}
-		if (ids.size() > 1) {
-			throw new IllegalArgumentException("More than one client is called \"" + text + "\". Use the client code");
-		}
-		return ids.getFirst();
+		return ids;
 	}
 }

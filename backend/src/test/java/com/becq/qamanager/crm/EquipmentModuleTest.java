@@ -457,6 +457,20 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 
 	@Test
 	@SuppressWarnings("unchecked")
+	void importAsksWhichClientWhenTwoShareTheName() {
+		long first = client("Twin Hospital");
+		jdbc.sql("UPDATE client SET city = 'Erode' WHERE id = :id").param("id", first).update();
+		long second = client("Twin Hospital");
+		Map<String, String> row = new java.util.HashMap<>(Map.of("client", "Twin Hospital", "modality", "OPG", "serial", "T-1"));
+		Map<String, Object> asked = ((List<Map<String, Object>>) imports.importRows(List.of(row), true, engineer).get("rows")).getFirst();
+		assertThat((List<Map<String, Object>>) asked.get("clients")).extracting(c -> c.get("id")).containsExactly(first, second);
+		row.put("_client", String.valueOf(second));
+		assertThat(imports.importRows(List.of(row), false, engineer)).containsEntry("imported", 1);
+		assertThat(count("equipment WHERE client_id = " + second)).isEqualTo(1);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
 	void importChecksFirstAndSavesOnlyGoodRows() {
 		client("KG Hospital");
 		List<Map<String, String>> rows = List.of(

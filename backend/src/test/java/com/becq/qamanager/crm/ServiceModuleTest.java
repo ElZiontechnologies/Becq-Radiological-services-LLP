@@ -129,6 +129,71 @@ class ServiceModuleTest extends CrmIntegrationTest {
 		return row;
 	}
 
+	/** A machine gets a new ULR every year: all are kept, and the newest test is the current one whatever the rows' order. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void everyYearsUlrIsKeptAndTheNewestIsCurrent() {
+		for (boolean oldFirst : new boolean[] { true, false }) {
+			String serial = "SN-Y-" + oldFirst;
+			Map<String, String> old = ulrRow("Yearly Hospital", "Salem", serial,
+					Map.of("requestDate", "01/10/2024", "testDate", "05/10/2024", "ulrNo", "OLD-" + oldFirst, "recalibration", "05/10/2025"));
+			Map<String, String> current = ulrRow("Yearly Hospital", "Salem", serial,
+					Map.of("requestDate", "03/10/2025", "testDate", "06/10/2025", "ulrNo", "NEW-" + oldFirst, "recalibration", "06/10/2026"));
+			assertThat(ulrImport.importRows(oldFirst ? List.of(old, current) : List.of(current, old), false, admin)).containsEntry("imported", 2);
+
+			long id = jdbc.sql("SELECT id FROM equipment WHERE serial_no = :s").param("s", serial).query(Long.class).single();
+			assertThat(jdbc.sql("SELECT next_due_date FROM equipment WHERE id = :id").param("id", id).query(LocalDate.class).single())
+				.isEqualTo(LocalDate.of(2026, 10, 5));
+			List<Map<String, Object>> register = items(requests.listItems(null, null, null, null, serial.toLowerCase(), null));
+			assertThat(register).extracting(r -> r.get("ulrNo")).containsExactlyInAnyOrder("OLD-" + oldFirst, "NEW-" + oldFirst);
+			assertThat(register).filteredOn(r -> "RETESTED".equals(r.get("reminder"))).extracting(r -> r.get("ulrNo"))
+				.containsExactly("OLD-" + oldFirst);
+		}
+		// A date that is not whole months after the test is kept as the months before it, and said so.
+		Map<String, Object> odd = ulrImport.importRows(List.of(ulrRow("Yearly Hospital", "Salem", "SN-Y-odd",
+				Map.of("testDate", "05/10/2025", "ulrNo", "ODD", "recalibration", "20/10/2026"))), false, admin);
+		assertThat(odd).containsEntry("imported", 1);
+		assertThat(((List<Map<String, Object>>) odd.get("rows")).getFirst().get("notes").toString()).contains("Due 04/10/2026 (12 months");
+		Map<String, Object> wrong = ulrImport.importRows(List.of(ulrRow("Yearly Hospital", "Salem", "SN-Y-wrong",
+				Map.of("testDate", "05/10/2025", "ulrNo", "WRONG", "recalibration", "05/10/2024"))), true, admin);
+		assertThat(((List<Map<String, Object>>) wrong.get("rows")).getFirst()).containsEntry("canAdd", true);
+		Map<String, Object> undated = ulrImport.importRows(List.of(Map.of("client", "Yearly Hospital", "city", "Salem", "modality", "OPG",
+				"serial", "SN-Y-true", "ulrNo", "UNDATED")), true, admin);
+		assertThat(((List<Map<String, Object>>) undated.get("rows")).getFirst().get("notes").toString()).contains("No date in this row");
+	}
+
+	/** Two clients of one name: the row waits for the user's choice, unless one of them has the machine. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void aRowForANameTwoClientsShareAsksWhichOne() {
+		jdbc.sql("UPDATE client SET city = 'Salem' WHERE id = :id").param("id", client("Twin Hospital")).update();
+		jdbc.sql("UPDATE client SET city = 'Erode' WHERE id = :id").param("id", client("Twin Hospital")).update();
+		ulrImport.importRows(List.of(ulrRow("Twin Hospital", "Salem", "SN-T-1", Map.of())), false, admin);
+		Map<String, String> row = new java.util.HashMap<>(Map.of("requestDate", "02/10/2025", "client", "Twin Hospital", "modality", "OPG",
+				"serial", "SN-T-3"));
+		Map<String, Object> asked = ((List<Map<String, Object>>) ulrImport.importRows(List.of(row), true, admin).get("rows")).getFirst();
+		assertThat(asked).containsEntry("ok", false);
+		List<Map<String, Object>> choices = (List<Map<String, Object>>) asked.get("clients");
+		assertThat(choices).extracting(c -> c.get("city")).containsExactly("Salem", "Erode");
+
+		row.put("_client", "999999");
+		assertThat(ulrImport.importRows(List.of(row), false, admin)).containsEntry("imported", 0);
+		row.put("_client", choices.get(1).get("id").toString());
+		assertThat(ulrImport.importRows(List.of(row), true, admin)).containsEntry("valid", 1);
+		assertThat(ulrImport.importRows(List.of(row), false, admin)).containsEntry("imported", 1);
+		assertThat(cityOf("SN-T-3")).isEqualTo("Erode");
+
+		// The machine is already with one of them: nothing to ask.
+		Map<String, String> known = Map.of("requestDate", "03/10/2025", "client", "Twin Hospital", "serial", "SN-T-1", "ulrNo", "ULR-T-1");
+		assertThat(ulrImport.importRows(List.of(known), false, admin)).containsEntry("imported", 1);
+		assertThat(cityOf("SN-T-1")).isEqualTo("Salem");
+	}
+
+	private String cityOf(String serial) {
+		return jdbc.sql("SELECT c.city FROM equipment e JOIN client c ON c.id = e.client_id WHERE e.serial_no = :serial")
+			.param("serial", serial).query(String.class).single();
+	}
+
 	@Test
 	@SuppressWarnings("unchecked")
 	void aSheetsClientDetailsAreFilledIn() {
