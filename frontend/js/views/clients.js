@@ -40,17 +40,21 @@ const CLIENT_CSV = [['Client code', 'clientCode'], ['Name', 'name'], ['Type', 't
 
 /* ---------- Types, as folders ---------- */
 
-/** A folder with clients asks where they go; the clients themselves are never deleted. */
+/** A folder with clients asks where they go (a new folder, when it is the only one); the clients themselves are never deleted. */
 function deleteFolder(folder, folders, done) {
   const others = Object.fromEntries(folders.filter((f) => f.code !== folder.code).map((f) => [f.code, f.name]));
+  const only = folder.clients > 0 && !Object.keys(others).length;
+  let made = ''; // kept, so trying again after an error does not make the folder twice
   modal({
     title: `Delete folder ${folder.name}`, submit: 'Delete folder', danger: true,
     body: folder.clients
       ? `<p class="sub">It holds ${esc(plural(folder.clients, 'client'))}. They are moved, not deleted.</p>` +
-        field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true })
+        (only ? field('name', 'Move the clients to a new folder', input('name', '', 'maxlength="40" placeholder="New folder name"'), { required: true, hint: 'There is no other folder yet, so this one is made first' })
+          : field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true }))
       : '<p class="sub">The folder is empty.</p>',
     onSubmit: async (v) => {
-      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: v.moveTo || '' });
+      if (only && !made) made = (await post('/api/clients/folders', { name: v.name, subtitle: '' })).code;
+      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: made || v.moveTo || '' });
       toast('Folder deleted');
       await done();
     }
