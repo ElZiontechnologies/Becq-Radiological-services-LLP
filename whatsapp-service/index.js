@@ -7,9 +7,9 @@
 //   WHATSAPP_SESSION_DIR    where the linked session is kept, default ./session
 //   CHROME_PATH             Chrome/Chromium to use; default: the installed Chrome
 
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { create, ev } from '@open-wa/wa-automate';
 import { chatId, readJson, sameToken } from './lib.js';
 
 const TOKEN = process.env.WHATSAPP_SERVICE_TOKEN || '';
@@ -25,16 +25,27 @@ if (TOKEN.length < 24) {
 /** What the backend sees: STARTING, NEEDS_QR (scan the code), CONNECTED, DISCONNECTED or ERROR. */
 const state = { status: 'STARTING', qr: null, number: null, error: null };
 let client = null;
+let openWa = null;
 
-ev.on(`qr.${SESSION_ID}`, (qr) => {
-  state.status = 'NEEDS_QR';
-  state.qr = typeof qr === 'string' ? qr : null;
-});
+/** Loads open-wa on first use. It cannot load without the zstd program, so that is checked first and reported. */
+async function loadOpenWa() {
+  if (openWa) return openWa;
+  if (spawnSync('zstd', ['--version']).error) {
+    throw Object.assign(new Error('zstd is not installed'), { shown: 'zstd is not installed on the server. Run: sudo apt-get install -y zstd' });
+  }
+  openWa = await import('@open-wa/wa-automate');
+  openWa.ev.on(`qr.${SESSION_ID}`, (qr) => {
+    state.status = 'NEEDS_QR';
+    state.qr = typeof qr === 'string' ? qr : null;
+  });
+  return openWa;
+}
 
 async function start() {
   state.status = 'STARTING';
   state.error = null;
   try {
+    const { create } = await loadOpenWa();
     client = await create({
       sessionId: SESSION_ID,
       sessionDataPath: process.env.WHATSAPP_SESSION_DIR || './session',
@@ -60,7 +71,7 @@ async function start() {
   } catch (error) {
     state.status = 'ERROR';
     // The details stay in the service log; callers only get a fixed message.
-    state.error = 'WhatsApp could not start. See the service log: journalctl -u becq-whatsapp';
+    state.error = error?.shown || 'WhatsApp could not start. See the service log: journalctl -u becq-whatsapp';
     console.error('WhatsApp session failed to start:', error);
     // Try again in a minute: the phone may be offline or Chrome may have been closed.
     setTimeout(start, 60_000);
