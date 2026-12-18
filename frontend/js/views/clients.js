@@ -25,7 +25,8 @@ export function clientsPage(box, { params, query: q }) {
   // Hospitals no longer carry a QR code (machines do); an old hospital sticker opens the hospital page.
   if (id && action === 'scan') { location.replace(`#client-dashboard/${encodeURIComponent(id)}`); return undefined; }
   if (id) return named(() => clientPage(box, id));
-  return listPage(box, q);
+  // Opened straight from a link or a refresh, the folders' names are not here yet.
+  return Object.keys(CLIENT_TYPES).length ? listPage(box, q) : named(() => listPage(box, q));
 }
 
 /* ---------- List ---------- */
