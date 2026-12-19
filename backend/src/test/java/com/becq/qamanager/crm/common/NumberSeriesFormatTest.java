@@ -22,6 +22,7 @@ class NumberSeriesFormatTest {
 		assertThat(NumberSeriesService.clientId("CL-0001")).isEqualTo("001");
 		assertThat(NumberSeriesService.clientId("cl-0123")).isEqualTo("123");
 		assertThat(NumberSeriesService.clientId("1234")).isEqualTo("1234");
+		assertThat(NumberSeriesService.clientId("99999999999999999999")).isEqualTo("99999999999999999999");
 		assertThat(NumberSeriesService.clientId("KG Hospital")).isEqualTo("KG Hospital");
 	}
 }
