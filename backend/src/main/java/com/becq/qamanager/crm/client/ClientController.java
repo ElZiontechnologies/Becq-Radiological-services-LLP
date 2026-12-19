@@ -28,9 +28,11 @@ public class ClientController {
 	private final ClientTimelineService timelines;
 	private final ClientImportService imports;
 	private final ClientCategories categories;
+	private final ClientMatcher matcher;
 
 	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports,
-			ClientCategories categories) {
+			ClientCategories categories, ClientMatcher matcher) {
+		this.matcher = matcher;
 		this.clients = clients;
 		this.timelines = timelines;
 		this.imports = imports;
@@ -50,6 +52,15 @@ public class ClientController {
 		out.put("folderName", s.folderName());
 		out.put("word", s.word());
 		return out;
+	}
+
+	/** Registered clients a new entry may be, with why; empty when none. The form asks the user before saving. */
+	@GetMapping("/matches")
+	public List<Map<String, Object>> matches(@RequestParam(required = false) String name, @RequestParam(required = false) String city,
+			@RequestParam(required = false) String district, @RequestParam(required = false) String pin,
+			@RequestParam(required = false) String gstin, @RequestParam(required = false) String elora,
+			@RequestParam(defaultValue = "0") long except) {
+		return matcher.find(new ClientMatcher.Entry(name, city, district, pin, gstin, elora), except);
 	}
 
 	@GetMapping("/categories")

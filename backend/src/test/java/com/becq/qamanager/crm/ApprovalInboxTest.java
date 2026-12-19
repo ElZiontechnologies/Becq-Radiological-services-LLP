@@ -38,6 +38,33 @@ class ApprovalInboxTest extends CrmIntegrationTest {
 		return (long) cards.getFirst().get("id");
 	}
 
+	@Autowired
+	com.becq.qamanager.crm.client.ClientMatcher matcher;
+
+	@Test
+	void aLikelySameClientIsListedWithWhy() {
+		long kg = client("K.G. Hospitals", "HOSPITAL");
+		jdbc.sql("UPDATE client SET gstin = '33AABCK1234F1Z6', pin = '641018' WHERE id = :id").param("id", kg).update();
+		client("PSG Hospital", "HOSPITAL");
+
+		var byName = matcher.find(new com.becq.qamanager.crm.client.ClientMatcher.Entry("KG Hospital", "Coimbatore", null, null,
+				null, null), 0);
+		assertThat(byName).singleElement().satisfies(c -> assertThat(c).containsEntry("id", kg).containsEntry("sure", false)
+			.extractingByKey("reasons").asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+			.containsExactly("Same name", "Same city"));
+
+		// Another name, another city, but the same GSTIN: still listed, as sure.
+		var byGstin = matcher.find(new com.becq.qamanager.crm.client.ClientMatcher.Entry("Kovai Medical", "Salem", null, null,
+				"33AABCK1234F1Z6", null), 0);
+		assertThat(byGstin).singleElement().satisfies(c -> assertThat(c).containsEntry("sure", true));
+
+		// The same name in another town is someone else.
+		assertThat(matcher.find(new com.becq.qamanager.crm.client.ClientMatcher.Entry("KG Hospital", "Madurai", null, null, null,
+				null), 0)).isEmpty();
+		assertThat(matcher.find(new com.becq.qamanager.crm.client.ClientMatcher.Entry("KG Hospital", "Coimbatore", null, null,
+				null, null), kg)).isEmpty();
+	}
+
 	@Test
 	void nothingChangesUntilTheAdminApprovesAndItCanBeUndone() {
 		long kg = client("KG Hospital", "LAB");

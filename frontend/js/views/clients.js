@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, can, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, ApiError, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, can, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query,
   searchBox, select, table, textarea, toast, today
 } from '../core.js';
@@ -371,6 +371,9 @@ function formPage(box, client, folder, columns) {
     }
   }, 300));
 
+  let sameChecked = false;
+  form.addEventListener('input', () => { sameChecked = false; });
+
   const similar = $('[data-similar]', form);
   form.elements.name.addEventListener('input', debounce(async () => {
     const name = form.elements.name.value.trim();
@@ -385,7 +388,16 @@ function formPage(box, client, folder, columns) {
 
   onSave(form, {
     path: 'client-dashboard',
-    save: (values) => {
+    save: async (values) => {
+      // A new client that may be one already registered is asked about first; the user says it is a new one.
+      if (!client && !sameChecked) {
+        const found = await get('/api/clients/matches' + query({ name: values.name, city: values.city, district: values.district,
+          pin: values.pin, gstin: values.gstin, elora: values.eloraInstituteId }));
+        if (found.length) {
+          askSame(found, () => { sameChecked = true; form.requestSubmit(); });
+          throw new ApiError(409, { error: 'This may be a client already registered. Check the window that opened.' });
+        }
+      }
       const extra = Object.fromEntries($$('[data-extra]', form).map((i) => [i.dataset.extra, i.value.trim()]));
       const body = { ...values, contacts: contacts(), extra };
       return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
@@ -408,6 +420,20 @@ function formPage(box, client, folder, columns) {
     }
   });
   form.elements.name.focus();
+}
+
+/** "Is this one of these?": the registered clients it may be, each with why, a link to open it, or save as new. */
+function askSame(found, saveNew) {
+  modal({
+    title: found.length === 1 ? 'Is this client already registered?' : 'Is this one of these clients?',
+    submit: 'No, save as a new client',
+    body: `<p class="sub">Nothing is saved yet. If it is the same client, open it and change it there instead.</p>
+      <ul class="same-list">${found.map((c) => `<li>
+        <a href="#client-dashboard/${c.id}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a>
+        <small>S.No ${c.serialNo} · ${esc(joined([c.city, c.district, c.pin], ', ') || 'no place')}${c.active ? '' : ' · inactive'}</small>
+        <span>${c.reasons.map((r) => badge(r, c.sure ? 'amber' : 'grey')).join(' ')}</span></li>`).join('')}</ul>`,
+    onSubmit: async () => { saveNew(); }
+  });
 }
 
 /* ---------- Client 360 ---------- */
