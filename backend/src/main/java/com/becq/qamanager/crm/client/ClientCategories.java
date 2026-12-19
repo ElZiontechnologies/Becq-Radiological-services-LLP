@@ -29,7 +29,7 @@ public class ClientCategories {
 	public record Suggestion(long categoryId, String category, String folderCode, String folderName, String word) {
 	}
 
-	record Rule(long categoryId, String category, String folderCode, String folderName, String word) {
+	public record Rule(long categoryId, String category, String folderCode, String folderName, String word) {
 	}
 
 	private final JdbcClient jdbc;
@@ -50,7 +50,7 @@ public class ClientCategories {
 	}
 
 	/** For many names at once (an import): read the rules once, pass them to {@link #suggest(String, List)}. */
-	List<Rule> rules() {
+	public List<Rule> rules() {
 		return jdbc.sql("""
 				SELECT c.id, c.name, f.code, f.name AS folder_name, w.word
 				FROM client_category c
@@ -62,7 +62,7 @@ public class ClientCategories {
 			.list();
 	}
 
-	static Suggestion suggest(String name, List<Rule> rules) {
+	public static Suggestion suggest(String name, List<Rule> rules) {
 		String text = words(name);
 		if (text.isBlank()) {
 			return null;
@@ -146,6 +146,13 @@ public class ClientCategories {
 			.param("id", id)
 			.param("word", w)
 			.update());
+	}
+
+	/** The Type a category fills from now on (an approved New category card). */
+	@Transactional
+	public void fill(long categoryId, String folderCode) {
+		jdbc.sql("UPDATE client_category SET folder_code = :folder WHERE id = :id").param("folder", folderCode)
+			.param("id", categoryId).update();
 	}
 
 	static void requireAdmin(SessionUser user) {
