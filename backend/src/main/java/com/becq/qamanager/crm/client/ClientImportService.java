@@ -294,7 +294,8 @@ public class ClientImportService {
 		return own;
 	}
 
-	static Map<String, String> fields(Map<String, String> row) {
+	/** The row's cells by our field names ("Hospital name" → name), tidied. */
+	public static Map<String, String> fields(Map<String, String> row) {
 		Map<String, String> result = new LinkedHashMap<>();
 		row.forEach((header, value) -> {
 			String field = header == null ? null : header.startsWith(OWN) ? header
@@ -680,6 +681,24 @@ public class ClientImportService {
 
 	/** The most values one row can have left out before it is refused. */
 	private static final int MAX_LEFT_OUT = 15;
+
+	/**
+	 * An administrator said an import row is this registered client (an approved "same client" card): fills what the
+	 * client has empty from the row; nothing it has changes, nor its Type.
+	 *
+	 * @return what was filled ({@code fills}) and any value left out ({@code notes})
+	 */
+	public Map<String, Object> fillInto(long clientId, Map<String, String> raw, SessionUser user) {
+		Access.require(user, Access.CLIENT_EDIT);
+		Existing existing = jdbc.sql("SELECT id, client_code, name, type FROM client WHERE id = :id")
+			.param("id", clientId)
+			.query((rs, n) -> new Existing(rs.getLong("id"), rs.getString("client_code"), rs.getString("name"), rs.getString("type")))
+			.optional()
+			.orElseThrow(() -> ApiException.invalid("id", "This client was deleted"));
+		Map<String, Object> result = new LinkedHashMap<>();
+		fill(existing, fields(raw), null, places.open(), new HashMap<>(), false, user, result);
+		return result;
+	}
 
 	/**
 	 * Fills what the registered client has empty from the file; a value it has never changes. A value of the file that the

@@ -126,10 +126,9 @@ function forgetFolders() { folderCache = null; folderChanges += 1; }
 /**
  * Adds the office's own folders to the client types, so their names show everywhere; answers the folders.
  * The answer is kept for five minutes, and dropped when anything under /api/clients is saved or someone signs in or out.
- * The Client Dashboard asks `fresh`, because it shows how many clients each folder holds.
  */
-export async function loadFolders({ fresh = false } = {}) {
-  if (!fresh && folderCache && Date.now() - folderCache.at < FOLDERS_KEPT_MS) return folderCache.folders;
+export async function loadFolders() {
+  if (folderCache && Date.now() - folderCache.at < FOLDERS_KEPT_MS) return folderCache.folders;
   const asked = folderChanges;
   let folders;
   try {
@@ -137,8 +136,6 @@ export async function loadFolders({ fresh = false } = {}) {
   } catch (_) {
     return []; // not kept: the next page asks again
   }
-  // A deleted folder is no longer offered as a type.
-  Object.keys(CLIENT_TYPES).filter((code) => !folders.some((f) => f.code === code)).forEach((code) => delete CLIENT_TYPES[code]);
   folders.forEach((f) => { CLIENT_TYPES[f.code] = f.name; });
   // Kept only if nothing was saved while the answer was on its way.
   if (asked === folderChanges) folderCache = { folders, at: Date.now() };

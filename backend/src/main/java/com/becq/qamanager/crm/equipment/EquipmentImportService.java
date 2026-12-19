@@ -16,6 +16,7 @@ import com.becq.qamanager.crm.common.Access;
 import com.becq.qamanager.crm.common.ApiException;
 import com.becq.qamanager.crm.common.Checks;
 import com.becq.qamanager.crm.common.LooseRow;
+import com.becq.qamanager.crm.common.NumberSeriesService;
 import com.becq.qamanager.crm.common.SameNameClient;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -318,7 +319,7 @@ public class EquipmentImportService {
 				FROM client
 				WHERE active AND (upper(client_code) = upper(:code) OR name_norm = :name)
 				ORDER BY id""")
-			.param("code", text.strip())
+			.param("code", NumberSeriesService.clientId(text))
 			.param("name", Checks.normName(text))
 			.query(Long.class)
 			.list();

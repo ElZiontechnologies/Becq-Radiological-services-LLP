@@ -27,11 +27,55 @@ public class ClientController {
 	private final ClientService clients;
 	private final ClientTimelineService timelines;
 	private final ClientImportService imports;
+	private final ClientCategories categories;
+	private final ClientMatcher matcher;
+	private final com.becq.qamanager.crm.approval.ImportApprovals importApprovals;
 
-	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports) {
+	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports,
+			ClientCategories categories, ClientMatcher matcher, com.becq.qamanager.crm.approval.ImportApprovals importApprovals) {
+		this.matcher = matcher;
+		this.importApprovals = importApprovals;
 		this.clients = clients;
 		this.timelines = timelines;
 		this.imports = imports;
+		this.categories = categories;
+	}
+
+	/** The category a name suggests; empty when no word fits. */
+	@GetMapping("/categories/suggest")
+	public Map<String, Object> suggestCategory(@RequestParam(required = false) String name) {
+		ClientCategories.Suggestion s = categories.suggest(name);
+		if (s == null) {
+			return Map.of();
+		}
+		Map<String, Object> out = new java.util.LinkedHashMap<>();
+		out.put("category", s.category());
+		out.put("folderCode", s.folderCode());
+		out.put("folderName", s.folderName());
+		out.put("word", s.word());
+		return out;
+	}
+
+	/** Registered clients a new entry may be, with why; empty when none. The form asks the user before saving. */
+	@GetMapping("/matches")
+	public List<Map<String, Object>> matches(@RequestParam(required = false) String name, @RequestParam(required = false) String city,
+			@RequestParam(required = false) String district, @RequestParam(required = false) String pin,
+			@RequestParam(required = false) String gstin, @RequestParam(required = false) String elora,
+			@RequestParam(defaultValue = "0") long except) {
+		return matcher.find(new ClientMatcher.Entry(name, city, district, pin, gstin, elora), except);
+	}
+
+	@GetMapping("/categories")
+	public List<Map<String, Object>> categories() {
+		return categories.list();
+	}
+
+	record CategoryBody(String folderCode, List<String> words) {
+	}
+
+	@PutMapping("/categories/{id}")
+	public void updateCategory(@PathVariable long id, @RequestBody CategoryBody body, @AuthenticationPrincipal SessionUser user) {
+		categories.update(id, body.folderCode(), body.words(), user);
 	}
 
 	@GetMapping
@@ -55,19 +99,7 @@ public class ClientController {
 	@PostMapping("/folders")
 	public java.util.Map<String, Object> addFolder(@RequestBody java.util.Map<String, String> folder,
 			@AuthenticationPrincipal SessionUser user) {
-		return clients.addFolder(folder.get("name"), folder.get("subtitle"), user);
-	}
-
-	@PutMapping("/folders/{code}")
-	public void renameFolder(@org.springframework.web.bind.annotation.PathVariable String code,
-			@RequestBody java.util.Map<String, String> folder, @AuthenticationPrincipal SessionUser user) {
-		clients.renameFolder(code, folder.get("name"), folder.get("subtitle"), user);
-	}
-
-	@PostMapping("/folders/{code}/delete")
-	public void deleteFolder(@org.springframework.web.bind.annotation.PathVariable String code,
-			@RequestBody java.util.Map<String, String> body, @AuthenticationPrincipal SessionUser user) {
-		clients.deleteFolder(code, body.get("moveTo"), user);
+		return clients.addFolder(folder.get("name"), user);
 	}
 
 	@GetMapping("/{id}")
@@ -104,12 +136,17 @@ public class ClientController {
 	/** Checks only, unless the caller says dryRun: false. */
 	@PostMapping("/import")
 	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {
-		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), body.folder(),
-				Boolean.TRUE.equals(body.sheetType()), user);
+		boolean sheetType = Boolean.TRUE.equals(body.sheetType());
+		if (!Boolean.FALSE.equals(body.dryRun())) {
+			return imports.importRows(body.rows(), true, body.folder(), sheetType, user);
+		}
+		// Import: every ready row waits in the approval inbox; an administrator's approval saves it.
+		return importApprovals.queue(body.rows(), body.folder(), sheetType, body.source(), user);
 	}
 
 	/** folder: the folder the import was opened in, if any; sheetType: each row's Type column chooses its folder instead. */
-	record Import(List<Map<String, String>> rows, Boolean dryRun, String folder, Boolean sheetType) {
+	/** source: the file's name, shown on the approval cards. */
+	record Import(List<Map<String, String>> rows, Boolean dryRun, String folder, Boolean sheetType, String source) {
 	}
 
 	@PostMapping("/{id}/reactivate")

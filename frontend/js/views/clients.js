@@ -1,6 +1,6 @@
 /* Client Dashboard: list, form and the client page ("Client 360"). */
 import {
-  $, $$, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, can, daysBetween, debounce, empty, esc, facts, field,
+  $, $$, ApiError, CLIENT_TYPES, HEALTH, MODALITIES, NABH, STATES, ago, badge, can, daysBetween, debounce, empty, esc, facts, field,
   fmtDate, formValues, get, icon, input, loadFolders, modal, onClick, options, pageHead, pager, plural, post, put, query,
   searchBox, select, table, textarea, toast, today
 } from '../core.js';
@@ -13,7 +13,6 @@ import { HEALTH_TONE, addressOf, countsOf, healthOf, initials, joined, mailLink,
 import { printStickers } from '../qr.js';
 import { PICK_ALL, allowed, bundleCards, exportPicks, filterList, load, pickCell } from './shared.js';
 import { onSave, previewLines, ring, studio, studioForm } from './studio.js';
-import { SHEETS, arrivedFrom, bySheetOrder, glassFolder, newFolder, wireGlassFolders } from './glass-folders.js';
 
 export function clientsPage(box, { params, query: q }) {
   const [id, action] = params;
@@ -25,132 +24,32 @@ export function clientsPage(box, { params, query: q }) {
   // Hospitals no longer carry a QR code (machines do); an old hospital sticker opens the hospital page.
   if (id && action === 'scan') { location.replace(`#client-dashboard/${encodeURIComponent(id)}`); return undefined; }
   if (id) return named(() => clientPage(box, id));
-  // Opened straight from a link or a refresh, the folders' names are not here yet.
-  return Object.keys(CLIENT_TYPES).length ? listPage(box, q) : named(() => listPage(box, q));
+  // The Type filter lists the office's types.
+  return named(() => listPage(box, q));
 }
 
 /* ---------- List ---------- */
 
 /** The columns of the server's client CSV (ClientCsv), for an export of ticked rows. */
-const CLIENT_CSV = [['Client code', 'clientCode'], ['SRF no.', 'srfNo'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
+const CLIENT_CSV = [['Client ID', 'clientCode'], ['SRF no.', 'srfNo'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
   ['State', 'state'], ['PIN', 'pin'], ['Phone', 'phone'], ['Email', 'email'], ['GSTIN', 'gstin'], ['eLORA ID', 'eloraInstituteId'],
   ['Licensee', 'rsoName'], ['Contact person', 'contactName'], ['Contact mobile', 'contactPhone'], ['Contact email', 'contactEmail'],
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
   .map(([label, key]) => [label, (c) => c[key]]);
 
-/* ---------- Types, as folders ---------- */
-
-/** A folder with clients asks where they go (a new folder, when it is the only one); the clients themselves are never deleted. */
-function deleteFolder(folder, folders, done) {
-  const others = Object.fromEntries(folders.filter((f) => f.code !== folder.code).map((f) => [f.code, f.name]));
-  const only = folder.clients > 0 && !Object.keys(others).length;
-  let made = ''; // kept, so trying again after an error does not make the folder twice
-  modal({
-    title: `Delete folder ${folder.name}`, submit: 'Delete folder', danger: true,
-    body: folder.clients
-      ? `<p class="sub">It holds ${esc(plural(folder.clients, 'client'))}. They are moved, not deleted.</p>` +
-        (only ? field('name', 'Move the clients to a new folder', input('name', '', 'maxlength="40" placeholder="New folder name"'), { required: true, hint: 'There is no other folder yet, so this one is made first' })
-          : field('moveTo', 'Move the clients to', select('moveTo', options(others, '', 'Choose a folder')), { required: true }))
-      : '<p class="sub">The folder is empty.</p>',
-    onSubmit: async (v) => {
-      if (only && !made) made = (await post('/api/clients/folders', { name: v.name, subtitle: '' })).code;
-      await post(`/api/clients/folders/${folder.code}/delete`, { moveTo: made || v.moveTo || '' });
-      toast('Folder deleted');
-      await done();
-    }
-  });
-}
-
-/**
- * The first screen: only folders, as glass folders with their first clients as file sheets (worst QA health first).
- * The full list of a folder's clients opens from the folder.
- */
-/** Tiles on one page of folders: three rows of five. The New folder tile is the last tile of the last page. */
-const FOLDERS_PER_PAGE = 15;
-/** The page of folders on show, kept while the folders are drawn again (after an import, a rename, a delete). */
-let folderPageNo = 1;
-
-async function folderPage(box, header) {
-  const folders = await loadFolders({ fresh: true });
-  const shown = folders;
-  const tiles = shown.length + (can.editClients('CREATE') ? 1 : 0);
-  const pages = Math.max(1, Math.ceil(tiles / FOLDERS_PER_PAGE));
-  folderPageNo = Math.min(pages, Math.max(1, folderPageNo));
-  const from = (folderPageNo - 1) * FOLDERS_PER_PAGE;
-  const onPage = shown.slice(from, from + FOLDERS_PER_PAGE);
-  const withNew = can.editClients('CREATE') && folderPageNo === pages;
-  // Only this page's folders fetch their first clients (the sheets behind the glass).
-  const firsts = await Promise.all(onPage.map((f) => f.clients
-    ? get('/api/clients' + query({ type: f.code })).then((r) => r.items.sort(bySheetOrder).slice(0, SHEETS)).catch(() => [])
-    : []));
-  const again = () => folderPage(box, header);
-  box.innerHTML = header + `<form class="filters cd-find" role="search">${searchBox('Find a client in any folder: name, city or eLORA ID, then Enter')}</form>
-    <div class="gfolders">${onPage.map((f, i) =>
-    glassFolder(f, firsts[i], `#client-dashboard?folder=${encodeURIComponent(f.code)}`)).join('')}${withNew ? newFolder() : ''}</div>
-    ${pages > 1 ? `<div class="gf-pages">${pager({ total: tiles, page: folderPageNo, pageSize: FOLDERS_PER_PAGE }, { go: 'data-gf-page' })}</div>` : ''}`;
-  $$('[data-gf-page]', box).forEach((b) => b.addEventListener('click', () => {
-    folderPageNo = Number(b.dataset.gfPage);
-    again().then(() => $('.gfolders', box)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-  }));
-  $('.cd-find', box).addEventListener('submit', (e) => {
-    e.preventDefault();
-    const q = $('[data-search]', box).value.trim();
-    if (q) location.hash = `#client-dashboard${query({ folder: 'ALL', q })}`;
-  });
-  // Import from Excel is inside a folder, or in its ··· menu: every row goes into that folder. Done draws the folders again.
-  wireGlassFolders($('.gfolders', box), folders, {
-    importInto: (code) => openImport($(`.gf[data-folder="${CSS.escape(code)}"] [data-gf-menu]`, box), again, code),
-    newFolder: () => createFolder(box, header),
-    remove: (f) => deleteFolder(f, folders, again),
-    removeEmpty: async (f) => {
-      try {
-        await post(`/api/clients/folders/${encodeURIComponent(f.code)}/delete`, { moveTo: '' });
-        toast('Folder deleted');
-      } catch (error) {
-        toast(error.message, 'bad');
-      }
-      await again();
-    },
-    changed: again
-  });
-}
-
-function createFolder(box, header) {
-  modal({
-    title: 'New folder', submit: 'Create folder',
-    body: field('name', 'Folder name', input('name', '', 'maxlength="40" placeholder="e.g. Medical college"'), { required: true }) +
-      field('subtitle', 'Sub folder name', input('subtitle', '', 'maxlength="60" placeholder="e.g. Coimbatore district"')),
-    onSubmit: async (v) => {
-      await post('/api/clients/folders', { name: v.name, subtitle: v.subtitle });
-      toast('Folder created. Choose it as the Type of a client to put the client in it');
-      folderPageNo = Infinity; // the new folder is the last one: show its page
-      await folderPage(box, header);
-    }
-  });
-}
-
 function listPage(box, q) {
   // Active and inactive clients are both listed; an inactive one says so under its name.
-  const folder = q.get('folder') || q.get('type') || (q.get('q') || q.get('page') ? 'ALL' : '');
-  const state = { q: q.get('q') || '', type: folder === 'ALL' ? '' : folder, active: '', page: Number(q.get('page')) || 1 };
+  const state = { q: q.get('q') || '', type: q.get('type') || '', active: '', page: Number(q.get('page')) || 1 };
   const add = can.editClients('CREATE');
   const change = can.editClients('UPDATE');
   const remove = can.editClients('DELETE');
   const edit = change || remove;
-  const addHref = `#client-dashboard/new${state.type ? `?type=${encodeURIComponent(state.type)}` : ''}`;
-  const header = pageHead('Client Dashboard', add ? `<a class="btn pri" href="${addHref}" data-new>+ New client</a>` : '');
-  // The folders themselves need no New client or Import button: they are inside each folder (and in its ··· menu).
-  if (!folder) {
-    return load(box, () => folderPage(box, pageHead('Client Dashboard')));
-  }
-  // Opened from its glass folder: the folder's table unfolds the first time it is drawn.
-  let arrive = arrivedFrom(folder);
-  box.innerHTML = header + `<p class="cd-open${arrive ? ' gf-arrive' : ''}"><a href="#client-dashboard">← All folders</a> <b>${esc(folder === 'ALL' ? 'All clients' : CLIENT_TYPES[folder] || folder)}</b></p><div class="filters">
+  box.innerHTML = pageHead('Client Dashboard', add ? '<a class="btn pri" href="#client-dashboard/new" data-new>+ New client</a>' : '') +
+    `<div class="filters">
       ${searchBox('Search name, city or eLORA ID  ( / )', state.q)}
-      <input type="hidden" data-f="type" value="${esc(state.type)}">
+      <select data-f="type" aria-label="Type">${options(CLIENT_TYPES, state.type, 'All types')}</select>
       ${listTools(can.exportClients(), { importHref: add ? '#client-dashboard/import' : '' })}
     </div><div data-list></div>`;
-
   const drawList = (list, r) => {
     // The office's own columns that a client on this page has something in.
     const own = [...new Set(r.items.flatMap((c) => Object.keys(c.extra)))];
@@ -161,9 +60,10 @@ function listPage(box, q) {
         !filtered && add ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Registered mobile no.', 'Registered email ID', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client ID', 'Client name', 'Address', 'Licensee', 'Registered mobile no.', 'Registered email ID', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
       'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
+      <td class="nw">${esc(c.clientCode)}</td>
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${placeCell(c)}</td>
@@ -178,7 +78,6 @@ function listPage(box, q) {
         { icon: 'login', label: 'Username and password', href: `#credential-manager?client=${c.id}` },
         ...(remove ? [{ icon: 'delete', label: 'Delete' }] : [])])}</td>` : ''}</tr>`))}</div>` +
       pager(r, 'client');
-    if (arrive) { $('.wide-list', list).classList.add('gf-arrive'); arrive = false; }
     resizableColumns(list, 'clients');
     if (edit) wireRowActions(list, (i) => deleteClient(r.items[i], refresh));
     onClick(list, '[data-copy]', async (b) => {
@@ -204,7 +103,6 @@ function listPage(box, q) {
     state,
     path: 'client-dashboard',
     url: '/api/clients',
-    address: () => ({ folder: state.type || 'ALL', q: state.q, active: '', page: state.page > 1 ? state.page : '' }),
     changed: () => picks.clear(),
     draw: drawList
   });
@@ -218,7 +116,7 @@ function listPage(box, q) {
       link.download = '';
       link.click();
     },
-    // Upload from Excel floats over this list, not on a page of its own; inside a folder, into that folder.
+    // Upload from Excel floats over this list, not on a page of its own; with a Type chosen, into that type.
     importWith: (from) => openImport(from, refresh, state.type)
   });
 }
@@ -349,6 +247,7 @@ function formPage(box, client, folder, columns) {
       ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off" data-chars="name"'), { two: true, required: true })}
       ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
       <div class="similar wide" data-similar></div>
+      <div class="similar wide" data-category></div>
       ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
       ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
@@ -449,6 +348,32 @@ function formPage(box, client, folder, columns) {
     changed();
   });
 
+  // A new client's Type follows its name ("Smile Dental Clinic" → Dental) until the user picks one; an edit is left alone.
+  const categoryNote = $('[data-category]', form);
+  let typeChosen = !!client || !!folder;
+  form.elements.type.addEventListener('change', () => { typeChosen = true; categoryNote.textContent = ''; });
+  form.elements.name.addEventListener('input', debounce(async () => {
+    if (typeChosen) return;
+    const name = form.elements.name.value.trim();
+    let s = {};
+    if (name.length >= 3) {
+      try { s = await get('/api/clients/categories/suggest' + query({ name })); } catch (_) { return; /* only a help */ }
+    }
+    if (typeChosen || form.elements.name.value.trim() !== name) return;
+    if (s.folderCode && CLIENT_TYPES[s.folderCode]) {
+      form.elements.type.value = s.folderCode;
+      categoryNote.innerHTML = `Type <b>${esc(s.folderName)}</b> chosen from the word “${esc(s.word)}” in the name. Change it if it is wrong.`;
+      changed();
+    } else {
+      categoryNote.innerHTML = s.category
+        ? `The name looks like <b>${esc(s.category)}</b>, but there is no such type yet. Choose the Type; an administrator can add ${esc(s.category)} in Settings → Client categories.`
+        : '';
+    }
+  }, 300));
+
+  let sameChecked = false;
+  form.addEventListener('input', () => { sameChecked = false; });
+
   const similar = $('[data-similar]', form);
   form.elements.name.addEventListener('input', debounce(async () => {
     const name = form.elements.name.value.trim();
@@ -463,7 +388,16 @@ function formPage(box, client, folder, columns) {
 
   onSave(form, {
     path: 'client-dashboard',
-    save: (values) => {
+    save: async (values) => {
+      // A new client that may be one already registered is asked about first; the user says it is a new one.
+      if (!client && !sameChecked) {
+        const found = await get('/api/clients/matches' + query({ name: values.name, city: values.city, district: values.district,
+          pin: values.pin, gstin: values.gstin, elora: values.eloraInstituteId }));
+        if (found.length) {
+          askSame(found, () => { sameChecked = true; form.requestSubmit(); });
+          throw new ApiError(409, { error: 'This may be a client already registered. Check the window that opened.' });
+        }
+      }
       const extra = Object.fromEntries($$('[data-extra]', form).map((i) => [i.dataset.extra, i.value.trim()]));
       const body = { ...values, contacts: contacts(), extra };
       return client ? put(`/api/clients/${client.id}`, body) : post('/api/clients', body);
@@ -488,6 +422,20 @@ function formPage(box, client, folder, columns) {
   form.elements.name.focus();
 }
 
+/** "Is this one of these?": the registered clients it may be, each with why, a link to open it, or save as new. */
+function askSame(found, saveNew) {
+  modal({
+    title: found.length === 1 ? 'Is this client already registered?' : 'Is this one of these clients?',
+    submit: 'No, save as a new client',
+    body: `<p class="sub">Nothing is saved yet. If it is the same client, open it and change it there instead.</p>
+      <ul class="same-list">${found.map((c) => `<li>
+        <a href="#client-dashboard/${c.id}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a>
+        <small>Client ID ${esc(c.clientCode)} · ${esc(joined([c.city, c.district, c.pin], ', ') || 'no place')}${c.active ? '' : ' · inactive'}</small>
+        <span>${c.reasons.map((r) => badge(r, c.sure ? 'amber' : 'grey')).join(' ')}</span></li>`).join('')}</ul>`,
+    onSubmit: async () => { saveNew(); }
+  });
+}
+
 /* ---------- Client 360 ---------- */
 
 async function clientPage(box, id) {
@@ -510,7 +458,7 @@ async function clientPage(box, id) {
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
+    `Client ID ${esc(c.clientCode)} · ${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">

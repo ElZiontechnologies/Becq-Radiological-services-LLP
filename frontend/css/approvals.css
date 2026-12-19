@@ -1,0 +1,56 @@
+/* Approvals (js/views/approvals.js): one question per card, plain and roomy, big buttons. */
+.ap-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.ap-kind { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card, #fff); color: var(--fg2); font: inherit; font-size: 13.5px; cursor: pointer; }
+.ap-kind b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--grey-bg); font-size: 12px; text-align: center; }
+.ap-kind.on { border-color: var(--brand-green, #1fa377); color: var(--fg); font-weight: 500; }
+.ap-kind.on b { background: var(--brand-green, #1fa377); color: #fff; }
+
+.ap-card { margin: 0 0 18px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card, #fff); }
+.ap-card header { display: grid; gap: 4px; margin-bottom: 12px; }
+.ap-q { font-size: 17px; color: var(--fg); }
+.ap-card header small { color: var(--mut); line-height: 1.5; }
+.ap-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.ap-or { color: var(--mut); }
+
+.ap-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.ap-row { display: grid; grid-template-columns: auto minmax(160px, 1.4fr) auto minmax(0, 1fr) minmax(120px, auto) auto auto; align-items: center;
+  gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.ap-row:focus-visible { outline: 2px solid var(--brand-green, #1fa377); outline-offset: -2px; border-radius: 8px; }
+.ap-name { display: grid; color: var(--fg); font-weight: 500; text-decoration: none; }
+.ap-name small { color: var(--mut); font-weight: 400; }
+.ap-move { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ap-move i { color: var(--mut); font-style: normal; }
+.ap-why { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--blue-bg); color: var(--fg2); font-size: 12px; }
+
+.ap-names { margin: 0; padding-left: 18px; columns: 2 260px; line-height: 1.9; }
+.ap-names small { color: var(--mut); }
+.ap-more { color: var(--mut); list-style: none; }
+
+.ap-log { list-style: none; margin: 14px 0 0; padding: 0; }
+.ap-log li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.ap-what { display: grid; gap: 2px; }
+.ap-what small { color: var(--mut); }
+
+@media (max-width: 900px) {
+  .ap-row { grid-template-columns: auto 1fr; }
+  .ap-row > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
+}
+
+/* A file row beside the registered clients it may be. */
+.ap-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.ap-side { display: grid; align-content: start; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.ap-side > small { color: var(--mut); text-transform: uppercase; letter-spacing: .04em; font-size: 11.5px; }
+.ap-side a { color: var(--fg); text-decoration: none; }
+.ap-side span { color: var(--fg2); }
+.ap-side dl { display: grid; gap: 4px; margin: 6px 0 0; }
+.ap-side dl div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.ap-side dt { color: var(--mut); }
+.ap-side dd { margin: 0; overflow-wrap: anywhere; }
+.ap-them { background: var(--grey-bg); }
+.ap-side-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ap-chip.sure { background: var(--amber-bg); color: var(--amber); }
+.ap-row.ap-add { grid-template-columns: auto minmax(160px, 1.4fr) minmax(0, 1fr) minmax(140px, auto) auto auto; }
+.ap-row.ap-upd { grid-template-columns: auto minmax(160px, 1.4fr) minmax(0, 1fr) auto auto; }
+@media (max-width: 900px) { .ap-row.ap-add, .ap-row.ap-upd { grid-template-columns: auto 1fr; } }

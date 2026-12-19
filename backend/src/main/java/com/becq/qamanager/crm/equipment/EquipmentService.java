@@ -107,7 +107,7 @@ public class EquipmentService {
 		return page(jdbc.sql(ROW_SQL + """
 				WHERE (CAST(:clientId AS bigint) IS NULL OR e.client_id = :clientId) AND
 				""" + REGISTER_FILTER_SQL + """
-				ORDER BY c.client_code, (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
+				ORDER BY c.id, (e.status = 'DECOMMISSIONED'), (e.next_due_date IS NOT NULL), e.next_due_date, e.id
 				LIMIT :limit OFFSET :offset""")
 			.param("clientId", clientId, Types.BIGINT)
 			.param("folder", Checks.blankToNull(folder), Types.VARCHAR)
@@ -142,7 +142,7 @@ public class EquipmentService {
 				WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.client_id = c.id AND
 				""" + REGISTER_FILTER_SQL + """
 				)
-				ORDER BY c.client_code, c.id
+				ORDER BY c.id
 				LIMIT :limit OFFSET :offset""")
 			.param("folder", Checks.blankToNull(folder), Types.VARCHAR)
 			.param("modality", Checks.blankToNull(modality), Types.VARCHAR)

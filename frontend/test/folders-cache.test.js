@@ -14,7 +14,7 @@ globalThis.fetch = async (path, init = {}) => {
   }
   return { ok: true, status: 200, json: async () => ({}) };
 };
-const reset = () => { asked = 0; folders = [{ code: 'HOSPITAL', name: 'Hospital', clients: 3 }]; setUser(null); };
+const reset = () => { asked = 0; folders = [{ code: 'HOSPITAL', name: 'Hospital' }]; setUser(null); };
 
 test('the folders are asked once and reused', async () => {
   reset();
@@ -23,17 +23,10 @@ test('the folders are asked once and reused', async () => {
   assert.equal(asked, 1);
 });
 
-test('fresh always asks again', async () => {
-  reset();
-  await loadFolders();
-  await loadFolders({ fresh: true });
-  assert.equal(asked, 2);
-});
-
 test('saving anything under /api/clients makes the next load ask again, and shows the new name', async () => {
   reset();
   await loadFolders();
-  folders = [{ code: 'HOSPITAL', name: 'Hospital', clients: 3 }, { code: 'MEDICAL_COLLEGE', name: 'Medical college', clients: 0 }];
+  folders = [{ code: 'HOSPITAL', name: 'Hospital' }, { code: 'MEDICAL_COLLEGE', name: 'Medical college' }];
   await post('/api/clients/folders', { name: 'Medical college' });
   await loadFolders();
   assert.equal(asked, 2);

@@ -52,6 +52,21 @@ public class NumberSeriesService {
 			.single();
 	}
 
+	private static final java.util.regex.Pattern CLIENT_ID = java.util.regex.Pattern.compile("(?i)(?:CL-?)?0*(\\d+)");
+
+	/**
+	 * A Client ID as a sheet may hold it, written the way the app stores it: Excel turns 001 into 1, and older sheets
+	 * still say CL-0001. Text that is not a number comes back as it is.
+	 */
+	public static String clientId(String text) {
+		java.util.regex.Matcher m = CLIENT_ID.matcher(text.strip());
+		if (!m.matches()) {
+			return text.strip();
+		}
+		String digits = m.group(1);
+		return "0".repeat(Math.max(0, 3 - digits.length())) + digits;
+	}
+
 	static String format(String prefix, long number, int digits, LocalDate date) {
 		String year = String.format("%02d", date.getYear() % 100);
 		return prefix.replace("{YY}", year) + String.format("%0" + digits + "d", number);

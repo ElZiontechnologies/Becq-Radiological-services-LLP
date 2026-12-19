@@ -11,7 +11,7 @@ import { messagingSettings } from '../reminders/index.js';
 import { previewLines, ring } from '../views/studio.js';
 import { rowActions, wireRowActions } from '../views/datatable.js';
 
-const TABS = [['company', 'Company profile'], ['users', 'Users'], ['roles', 'Roles'],
+const TABS = [['company', 'Company profile'], ['users', 'Users'], ['roles', 'Roles'], ['categories', 'Client categories'],
   ['report', 'Report settings & ULR'], ['messaging', 'Messaging'], ['audit', 'Audit log'], ['security', 'Security']];
 
 export function settingsPage(box, me, to) {
@@ -24,7 +24,35 @@ export function settingsPage(box, me, to) {
   box.innerHTML = pageHead('Settings', '', 'Company profile, users, roles, report settings, messaging, audit log and security.') +
     `<div class="tabs">${TABS.map(([k, l]) => `<a href="#settings/${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</a>`).join('')}</div><div data-tab>${skeleton()}</div>`;
   const host = $('[data-tab]', box);
-  ({ company, users, roles, report, messaging: messagingSettings, audit, security })[tab](host, me);
+  ({ company, users, roles, categories, report, messaging: messagingSettings, audit, security })[tab](host, me);
+}
+
+/* ---------- Client categories ---------- */
+
+/**
+ * The words in a client's name that choose its Type ("Smile Dental Clinic" → Dental). The first category, top to bottom,
+ * with one of its words in the name wins. A category whose type does not exist yet fills nothing until one is chosen.
+ */
+async function categories(host) {
+  const [rows, types] = await Promise.all([get('/api/clients/categories'), get('/api/clients/folders')]);
+  const typeOptions = Object.fromEntries(types.map((t) => [t.code, t.name]));
+  host.innerHTML = `<p class="sub">When a new client is added, the words in its name choose its Type. The first category from the top whose word
+      is in the name wins, so “Smile Dental Clinic” is Dental, not Clinic. Words match whole words only. Separate words with commas.</p>
+    ${table(['Category', 'Goes into Type', 'Words in the name', ''], rows.map((c) => `<tr data-cat="${c.id}">
+      <td><b>${esc(c.name)}</b></td>
+      <td><select data-folder aria-label="${esc(c.name)} goes into">${options(typeOptions, c.folderCode || '', 'No such type yet')}</select></td>
+      <td><textarea data-words rows="2" aria-label="${esc(c.name)} words">${esc(c.words.join(', '))}</textarea></td>
+      <td><button type="button" class="btn sm" data-save>Save</button></td></tr>`))}`;
+  $$('[data-save]', host).forEach((b) => b.addEventListener('click', () => {
+    const tr = b.closest('tr');
+    busy(b, async () => {
+      await put(`/api/clients/categories/${tr.dataset.cat}`, {
+        folderCode: $('[data-folder]', tr).value,
+        words: $('[data-words]', tr).value.split(',').map((w) => w.trim()).filter(Boolean)
+      });
+      toast('Category saved');
+    });
+  }));
 }
 
 const val = (o, k) => o[k] ?? '';

@@ -215,7 +215,7 @@ class CrmApiTest extends CrmIntegrationTest {
 	@Test
 	void mainFlowOverHttp() throws Exception {
 		Browser browser = new Browser().signIn("admin");
-		assertThat(browser.post("/api/clients", CLIENT_JSON).body()).contains("\"clientCode\":\"CL-0001\"");
+		assertThat(browser.post("/api/clients", CLIENT_JSON).body()).contains("\"clientCode\":\"001\"");
 		long client = jdbc.sql("SELECT id FROM client").query(Long.class).single();
 		assertThat(browser.post("/api/equipment", "{\"clientId\": " + client
 				+ ", \"modality\": \"C_ARM\", \"serialNo\": \"CF-20391\", \"lastQaDate\": \"2026-11-22\"}").statusCode())

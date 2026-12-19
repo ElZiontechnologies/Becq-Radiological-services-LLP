@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.crm.client.ActivityForm;
+import com.becq.qamanager.crm.client.ClientCategories;
 import com.becq.qamanager.crm.client.ClientForm;
 import com.becq.qamanager.crm.client.ClientImportService;
 import com.becq.qamanager.crm.common.ApiException;
@@ -26,36 +27,47 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	void theOfficeCanAddItsOwnFolder() {
 		jdbc.sql("DELETE FROM client_folder WHERE name = 'Veterinary'").update();
-		String code = (String) clients.addFolder("  Veterinary ", "Animal care", admin).get("code");
+		String code = (String) clients.addFolder("  Veterinary ", admin).get("code");
 		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("code", code).containsEntry("name", "Veterinary"));
-		assertThatThrownBy(() -> clients.addFolder("veterinary", "", admin)).hasMessageContaining("already");
-		assertThatThrownBy(() -> clients.addFolder("Another", "", viewer)).isInstanceOf(RuntimeException.class);
+		assertThatThrownBy(() -> clients.addFolder("veterinary", admin)).hasMessageContaining("already");
+		assertThatThrownBy(() -> clients.addFolder("Another", viewer)).isInstanceOf(RuntimeException.class);
+		jdbc.sql("DELETE FROM client_folder WHERE code = :code").param("code", code).update();
+	}
 
-		jdbc.sql("""
-				INSERT INTO client (client_code, name, name_norm, type, city, state, state_code)
-				VALUES ('FLD-T1', 'Folder Test', 'folder test', :type, 'Chennai', 'Tamil Nadu', '33')""")
-			.param("type", code).update();
-		assertThat(clients.folders(admin)).anySatisfy(
-				(f) -> assertThat(f).containsEntry("code", code).containsEntry("clients", 1L).containsEntry("machines", 0L));
-		clients.renameFolder(code, "Veterinary", "Pet hospitals", admin);
-		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("subtitle", "Pet hospitals"));
-		// The folders that came with the app can be renamed too; put back as the other tests expect it.
-		clients.renameFolder("LAB", "Labs", "", admin);
-		assertThat(clients.folders(admin)).anySatisfy((f) -> assertThat(f).containsEntry("code", "LAB").containsEntry("name", "Labs"));
-		clients.renameFolder("LAB", "Lab", "", admin);
-		assertThatThrownBy(() -> clients.deleteFolder(code, null, admin)).hasMessageContaining("move");
-		assertThatThrownBy(() -> clients.deleteFolder(code, "LAB", viewer)).isInstanceOf(RuntimeException.class);
-		clients.deleteFolder(code, "LAB", admin);
-		assertThat(jdbc.sql("SELECT type FROM client WHERE client_code = 'FLD-T1'").query(String.class).single())
-			.isEqualTo("LAB");
-		jdbc.sql("DELETE FROM client WHERE client_code = 'FLD-T1'").update();
+	@Autowired
+	ClientCategories categories;
+
+	@Test
+	void theNameSuggestsACategoryAndOnlyAnAdminChangesTheWords() {
+		// Hospital is a type already, so it is filled; Dental is not, so it is suggested without a type.
+		assertThat(categories.suggest("KG Hospital")).extracting(ClientCategories.Suggestion::folderCode).isEqualTo("HOSPITAL");
+		assertThat(categories.suggest("Smile Dental Clinic"))
+			.extracting(ClientCategories.Suggestion::category, ClientCategories.Suggestion::folderCode)
+			.containsExactly("Dental", null);
+		assertThat(categories.suggest("Sri Murugan Care")).isNull();
+
+		Map<String, Object> row = categories.list().stream().filter(c -> "Dental".equals(c.get("name"))).findFirst().orElseThrow();
+		long dental = (long) row.get("id");
+		@SuppressWarnings("unchecked")
+		List<String> before = List.copyOf((List<String>) row.get("words"));
+		assertThatThrownBy(() -> categories.update(dental, "DENTAL_CLINIC", List.of("dental"), viewer))
+			.isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> categories.update(dental, "", List.of("hospital"), admin)).hasMessageContaining("Hospital");
+		categories.update(dental, "DENTAL_CLINIC", List.of("Dental", " smile  care "), admin);
+		assertThat(categories.suggest("Kumar Smile Care")).extracting(ClientCategories.Suggestion::folderCode)
+			.isEqualTo("DENTAL_CLINIC");
+		categories.update(dental, "", before, admin);
 	}
 
 	@Test
-	void codesCountUp() {
+	void clientIdsCountUpAndAreNeverGivenAgain() {
 		client("KG Hospital");
 		long second = client("Sri Murugan Scans");
-		assertThat(clients.get(second, admin)).containsEntry("clientCode", "CL-0002");
+		assertThat(clients.get(second, admin)).containsEntry("clientCode", "002");
+		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", second).update();
+		assertThat(clients.get(client("Third Clinic"), admin)).containsEntry("clientCode", "003");
+		assertThat((List<?>) clients.list(null, null, null, null, null, 1).get("items")).extracting("clientCode")
+			.containsExactly("001", "003");
 	}
 
 	@Test
@@ -64,7 +76,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		ApiException ex = refused(() -> clients.create(clientForm("  kg   HOSPITAL ", "Salem", "Tamil Nadu", GSTIN), admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(ex.field()).isEqualTo("name");
-		assertThat(ex).hasMessageContaining("CL-0001");
+		assertThat(ex).hasMessageContaining("001");
 	}
 
 	@Test
@@ -201,7 +213,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		ApiException ex = refused(() -> clients.create(clientForm("Sri Murugan Scans", "Coimbatore", "Tamil Nadu",
 				"33AABCK1234F1Z6"), admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessageContaining("already registered as CL-0001");
+		assertThat(ex).hasMessageContaining("already registered as 001");
 		long salem = (long) clients.create(clientForm("Sri Murugan Scans", "Salem", "Tamil Nadu", "33AABCK1234F1Z6"), admin)
 			.get("id");
 		assertThat(refused(() -> clients.create(clientForm("Sri Murugan Scans", "Erode", "Tamil Nadu", "33AABCK1234F1Z6"),
@@ -303,11 +315,11 @@ class ClientModuleTest extends CrmIntegrationTest {
 		client("Empty Hospital");
 
 		Map<String, Object> page = clients.list(null, null, null, true, null, 1);
-		assertThat(items(page)).extracting(row -> row.get("health")).containsExactly("AMBER", "NONE", "GREEN", "RED");
+		assertThat(items(page)).extracting(row -> row.get("health")).containsExactly("RED", "AMBER", "GREEN", "NONE");
 		assertThat(page).containsEntry("total", 4L);
 		assertThat(items(clients.list(null, null, null, null, "RED", 1))).extracting(row -> row.get("name"))
 			.containsExactly("Red Hospital");
-		assertThat(items(clients.list(null, null, null, null, null, 1)).getLast())
+		assertThat(items(clients.list(null, null, null, null, null, 1)).getFirst())
 			.containsEntry("machines", 2L)
 			.containsEntry("earliestDue", "2026-11-21")
 			.containsEntry("earliestStatus", "OVERDUE");
@@ -326,7 +338,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long id = client("KG Hospital");
 		jdbc.sql("UPDATE client SET name = '=HYPERLINK(\"x\")' WHERE id = :id").param("id", id).update();
 		String csv = clients.exportCsv(null, null, null, null, null, admin);
-		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
+		assertThat(csv).startsWith("﻿\"Client ID\",\"SRF no.\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 
 	@Autowired
@@ -466,7 +478,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 			assertThat((String) results.get(2).get("error")).contains("SRF BRS/" + year + "/RN/0001");
 		}
 		assertThat(items(clients.list(null, null, null, null, null, 1))).extracting(c -> c.get("name") + " " + c.get("srfNo"))
-			.containsExactly("None Clinic null", "One Clinic BRS/" + year + "/RN/0001", "Two Clinic BRS/" + year + "/RN/0002");
+			.containsExactly("One Clinic BRS/" + year + "/RN/0001", "Two Clinic BRS/" + year + "/RN/0002", "None Clinic null");
 
 		// Added again on purpose: the second entry has no SRF until its first request.
 		Map<String, String> again = new java.util.HashMap<>(one);
@@ -641,7 +653,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 
 		Map<String, Object> dry = imports.importRows(List.of(row), true, accounts);
 		Map<String, Object> result = ((List<Map<String, Object>>) dry.get("rows")).getFirst();
-		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "CL-0001 · KG Hospital")
+		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "001 · KG Hospital")
 			.doesNotContainKey("updateError");
 		assertThat(dry).containsEntry("duplicates", 1);
 		assertThat(clients.get(kg, admin).get("email")).isNull();
@@ -666,7 +678,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 	@Test
 	@SuppressWarnings("unchecked")
 	void importPutsClientsInTheChosenFolder() {
-		String college = (String) clients.addFolder("Medical college", "", admin).get("code");
+		String college = (String) clients.addFolder("Medical college", admin).get("code");
 		long kg = (long) clients.create(new ClientForm("KG Hospital", "LAB", null, null, null, "Coimbatore",
 				null, "Tamil Nadu", null, null, null, null, null, null, null, null, null, List.of()), admin).get("id");
 		List<Map<String, String>> rows = List.of(

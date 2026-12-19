@@ -27,6 +27,7 @@ import { renderCompliance } from './compliance/index.js';
 import { passwordsPage } from './vault/index.js';
 import { settingsPage } from './settings/index.js';
 import { staffPage } from './staff/index.js';
+import { approvalsPage } from './views/approvals.js';
 import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
 (function () {
@@ -47,6 +48,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     'qa': '<path d="M9 3h6M10 3v6.5L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M7.5 15h9"/>',
     'reports': '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 17v-3M12 17v-5M16 17v-2"/>',
     'accounts': '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
+    'approvals': '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
     'staff-management': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     'settings': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
   };
@@ -56,12 +58,12 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
     ['grp', 'Operations'], ['client-dashboard', 'Client Dashboard'], ['equipment-register', 'Equipment Register'], ['srf', 'Service Request'], ['client-feedback', 'Client Feedback'],
     ['grp', 'QA & Reports'], ['qa', 'QA Testing'], ['reports', 'Reports'], ['service', 'ULR'], ['scheduler', 'Scheduler'],
     ['grp', 'Security & Compliance'], ['credential-manager', 'Credential Manager'], ['compliance', 'Compliance'],
-    ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['settings', 'Settings']
+    ['grp', 'Administration'], ['accounts', 'Accounts'], ['staff-management', 'Staff Management'], ['approvals', 'Approvals'], ['settings', 'Settings']
   ];
 
   /** Pages that exist. Every other route shows its title only until its module is built. */
   const PAGES = new Map([['dashboard', (box) => dashboardPage(box, ME)], ['client-dashboard', clientsPage], ['equipment-register', equipmentPage], ['service', servicePage], ['scheduler', schedulerPage], ['srf', srfPage], ['client-feedback', feedbackPage], ['accounts', accountsPage],
-    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)], ['staff-management', (box, to) => staffPage(box, ME, to)],
+    ['credential-manager', (box) => passwordsPage(box, ME)], ['settings', (box, to) => settingsPage(box, ME, to)], ['approvals', (box, to) => approvalsPage(box, ME, to)], ['staff-management', (box, to) => staffPage(box, ME, to)],
     ['compliance', (box, to) => renderCompliance(box, { api, esc, me: ME }, complianceSub(to))],
     ['qa', (box, to) => qaTestingPage(box, to, ME)], ['reports', (box, to) => reportsPage(box, to, ME)],
     ['report', (box, to) => reportPage(box, to, ME)], ['qa-reports', (box, to) => reportsPage(box, to, ME)]]);
@@ -94,10 +96,21 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
       if (r.open !== newWork) { newWork = r.open; if (ME) renderNav(); }
     }).catch(() => {});
   };
+  /** Approvals waiting for an administrator: a number beside Approvals, asked at most once a minute (always on that page). */
+  let waiting = 0;
+  let waitingAt = 0;
+  const refreshWaiting = () => {
+    if (!ME || ME.role !== 'ADMIN') return;
+    if (route().key !== 'approvals' && Date.now() - waitingAt < 60_000) return;
+    waitingAt = Date.now();
+    get('/api/approvals/count').then((r) => {
+      if (r.pending !== waiting) { waiting = r.pending; renderNav(); }
+    }).catch(() => {});
+  };
   const ALWAYS_OPEN = new Set(['dashboard', 'staff-management']);
   // Pages reached from a module rather than the sidebar.
   const PAGE_MODULES = { report: ['qa', 'reports'], 'qa-reports': ['reports'] };
-  const allowed = (k) => ALWAYS_OPEN.has(k) || (k === 'settings' ? ME.role === 'ADMIN' : (PAGE_MODULES[k] || [k]).some((m) => myModules.has(m)));
+  const allowed = (k) => ALWAYS_OPEN.has(k) || (k === 'settings' || k === 'approvals' ? ME.role === 'ADMIN' : (PAGE_MODULES[k] || [k]).some((m) => myModules.has(m)));
 
   /* ---------- Navigation ---------- */
   /** "#key/params?query" */
@@ -127,7 +140,8 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
         if (k === 'credential-manager' && !vaultAllowed) return '';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
         // New work waiting for the signed-in user shows as a number beside Staff Management.
-        const count = k === 'staff-management' && newWork ? `<span class="nav-count" title="${newWork} new piece${newWork === 1 ? '' : 's'} of work for you">${newWork}</span>` : '';
+        const count = k === 'approvals' && waiting ? `<span class="nav-count" title="${waiting} waiting for you to decide">${waiting}</span>`
+          : k === 'staff-management' && newWork ? `<span class="nav-count" title="${newWork} new piece${newWork === 1 ? '' : 's'} of work for you">${newWork}</span>` : '';
         if (k !== 'compliance') return `<a href="#${k}" class="${k === cur ? 'on' : ''}">${svg}<span class="lbl">${esc(l)}</span>${count}</a>`;
         // No Compliance row of its own: AERB and NABL sit directly under Security & Compliance.
         const sub = complianceSub(route());
@@ -142,6 +156,7 @@ import { qaTestingPage, reportPage, reportsPage } from './reports/index.js';
 
   function render() {
     refreshNewWork();
+    refreshWaiting();
     const to = route();
     const l = to.key === 'compliance' ? COMPLIANCE_SUBS.find((x) => x[0] === complianceSub(to))[1] : labelOf(to.key);
     // A QR page shows the reports and nothing else: no sidebar, no top bar (css/machine-reports.css).

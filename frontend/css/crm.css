@@ -785,12 +785,13 @@ progress::-moz-progress-bar { background: var(--brand-green); border-radius: 999
 @media (prefers-reduced-motion: reduce) { .sky, .sky * { transition: none !important; } }
 @media print { .sky-toggle, .sky-foot { display: none; } }
 
-/* Client Dashboard: the types as folder cards (the shared .hcard); a folder's clients are listed after opening it. */
-.cd-open { display: flex; gap: 12px; align-items: baseline; margin: 12px 0 0; }
-.cd-open a { color: var(--t-mute); text-decoration: none; }
-
 /* Client Feedback: the form's answers can be long, so they wrap inside a readable width. */
 .fb-when { margin-left: auto; }
 #view .wide-list.fb-list .tbl :is(th, td) { text-align: center; vertical-align: middle; }
 .wide-list.fb-list .tbl th { white-space: normal; min-width: 120px; }
 .wide-list.fb-list .tbl td { white-space: normal; min-width: 120px; max-width: 360px; overflow-wrap: break-word; }
+
+/* New client form: the registered clients it may be (askSame in js/views/clients.js). */
+.same-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.same-list li { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.same-list small { color: var(--mut); }

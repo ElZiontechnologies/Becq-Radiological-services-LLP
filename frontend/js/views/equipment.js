@@ -590,9 +590,9 @@ const tubeText = (t) => `${esc(t.oldTubeSerial || 'none')} → <b>${esc(t.newTub
 /* ---------- Import ---------- */
 
 const SAMPLE = `Client\tModality\tSerial No\tMake\tModel\tAERB status\tLicence No\tLocation\tLast QA date
-CL-0001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
-CL-0001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
-CL-0001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
+001\tC-Arm\tSAMPLE-001\tSiemens\tCios\tNot yet applied\t\tOT 1\t22/11/2025
+001\tDental X-ray\tSAMPLE-002\tSatelec\tX-Mind\tRegistration\tTN/REG/0001\tChair 2\t22 Nov 2025
+001\tUltrasound\tSAMPLE-003\tGE\tLogiq\t\t\tRoom 3\t`;
 
 
 /**

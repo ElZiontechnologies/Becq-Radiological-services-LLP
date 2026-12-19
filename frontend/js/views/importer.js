@@ -538,18 +538,21 @@ export function importWizard(box, config) {
       if (p === 'update') send.push({ ...records[i], _mode: 'update' });
       if (p === 'move') send.push({ ...records[i], _mode: 'update', _move: '1' });
     });
-    const saved = await ask({ rows: send, dryRun: false });
+    const saved = await ask({ rows: send, dryRun: false, source: state.file });
     config.onSaved?.();
     const skipped = plan.filter((p) => p === 'skip').length;
     const failed = saved.rows.filter((r) => !r.ok);
-    const parts = [saved.imported && `${plural(saved.imported, config.noun)} added`,
-      saved.filled && `${plural(saved.filled, config.noun)} had empty details filled`, saved.updated && `${saved.updated} updated`,
-      skipped && `${skipped} skipped`].filter(Boolean);
+    // Clients: the rows wait in the administrator's Approvals and are saved only when approved there.
+    const queued = saved.queued !== undefined;
+    const parts = queued ? [saved.queued && `${plural(saved.queued, 'row')} sent for approval`, skipped && `${skipped} skipped`].filter(Boolean)
+      : [saved.imported && `${plural(saved.imported, config.noun)} added`,
+        saved.filled && `${plural(saved.filled, config.noun)} had empty details filled`, saved.updated && `${saved.updated} updated`,
+        skipped && `${skipped} skipped`].filter(Boolean);
     mapBox.innerHTML = '';
     result.innerHTML = `<div class="imp-done ${failed.length ? 'amber' : ''}">
         <span class="imp-done-ic">${icon(failed.length ? 'alert' : 'check')}</span>
         <div><b>${esc(parts.join(' · ') || 'Nothing was imported')}</b>
-        ${failed.length ? `<p>${failed.map((r) => esc(`${r.name || r.serialNo || `Row ${r.row}`}: ${r.error}`)).join('<br>')}</p>` : '<p>Everything in the file is in the system now.</p>'}
+        ${failed.length ? `<p>${failed.map((r) => esc(`${r.name || r.serialNo || `Row ${r.row}`}: ${r.error}`)).join('<br>')}</p>` : (queued ? '<p>Nothing is saved yet: an administrator approves each row under Approvals.</p>' : '<p>Everything in the file is in the system now.</p>')}
         <div class="actions">${config.inline ? `<button type="button" class="btn pri" data-imp-finish>${esc(config.done.label)}</button>` : `<a class="btn pri" href="${config.done.href}">${esc(config.done.label)}</a>`}<button class="btn" data-again>Import another file</button></div></div>
       </div>`;
     $('[data-again]', result).addEventListener('click', () => importWizard(box, config));    const finish = $('[data-imp-finish]', result);
