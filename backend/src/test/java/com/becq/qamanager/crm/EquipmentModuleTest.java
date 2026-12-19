@@ -335,7 +335,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		machine(first, "A2", "2024-06-10");
 		List<Map<String, Object>> cards = items(equipment.cards(null, null, null, 1));
 		assertThat(cards).extracting(card -> card.get("name")).containsExactly("Zeta Hospital", "Alpha Hospital");
-		assertThat(cards.getFirst()).containsEntry("clientCode", "CL-0001");
+		assertThat(cards.getFirst()).containsEntry("clientCode", "001");
 		assertThat(machinesOf(cards.getFirst())).containsExactly("A2", "A1");
 		assertThat(equipment.cards(null, null, null, 1)).containsEntry("total", 2L);
 		// A search for one serial keeps its hospital and only that machine.
@@ -425,8 +425,8 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		client("KG Hospital");
 		List<Map<String, String>> rows = List.of(
 				Map.of("Hospital", "Nobody", "Equipment Type", "OPG", "Serial No", "O-1"),
-				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "O-1"),
-				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "o 1"));
+				Map.of("Hospital", "001", "Equipment Type", "OPG", "Serial No", "O-1"),
+				Map.of("Hospital", "001", "Equipment Type", "OPG", "Serial No", "o 1"));
 		for (boolean dryRun : List.of(true, false)) {
 			Map<String, Object> result = imports.importRows(rows, dryRun, engineer);
 			List<Map<String, Object>> results = (List<Map<String, Object>>) result.get("rows");
@@ -442,7 +442,7 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 	@SuppressWarnings("unchecked")
 	void importAddsAMachineWithoutItsWrongValuesWhenAsked() {
 		client("KG Hospital");
-		Map<String, String> row = Map.of("client", "CL-0001", "modality", "OPG", "serial", "O-9", "kvp", "high", "lastQa", "soon", "room", "OT 1");
+		Map<String, String> row = Map.of("client", "001", "modality", "OPG", "serial", "O-9", "kvp", "high", "lastQa", "soon", "room", "OT 1");
 		Map<String, Object> dry = imports.importRows(List.of(row, Map.of("client", "Nobody", "modality", "OPG", "serial", "O-1", "kvp", "high")),
 				true, engineer);
 		List<Map<String, Object>> results = (List<Map<String, Object>>) dry.get("rows");
@@ -475,10 +475,10 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		client("KG Hospital");
 		List<Map<String, String>> rows = List.of(
 				Map.of("Hospital", "kg hospital", "Equipment Type", "C arm", "Serial No", "CF-1", "QA Date", "22/11/2026"),
-				Map.of("Hospital", "CL-0001", "Equipment Type", "Ultrasound", "Serial No", "US-1"),
+				Map.of("Hospital", "1", "Equipment Type", "Ultrasound", "Serial No", "US-1"),
 				Map.of("Hospital", "CL-0001", "Equipment Type", "C-Arm", "Serial No", "cf 1"),
 				Map.of("Hospital", "Nobody", "Equipment Type", "OPG", "Serial No", "O-1"),
-				Map.of("Hospital", "CL-0001", "Equipment Type", "OPG", "Serial No", "O-2", "AERB status", "Registered"));
+				Map.of("Hospital", "001", "Equipment Type", "OPG", "Serial No", "O-2", "AERB status", "Registered"));
 
 		Map<String, Object> check = imports.importRows(rows, true, engineer);
 		assertThat(check).containsEntry("valid", 1).containsEntry("invalid", 4).containsEntry("imported", 0);
@@ -506,8 +506,8 @@ class EquipmentModuleTest extends CrmIntegrationTest {
 		client("Sri Murugan Scans");
 		long id = equipment.create(machineForm(kg, "C_ARM", "CF-20391", null, "TB-771", "IN_SERVICE"), admin);
 		List<Map<String, String>> rows = List.of(
-				Map.of("client", "CL-0001", "modality", "C-Arm", "serial", "cf 20391", "room", "OT 3", "tube", "TB-771A"),
-				Map.of("client", "CL-0002", "modality", "C-Arm", "serial", "CF/20391", "room", "OT 9"));
+				Map.of("client", "001", "modality", "C-Arm", "serial", "cf 20391", "room", "OT 3", "tube", "TB-771A"),
+				Map.of("client", "002", "modality", "C-Arm", "serial", "CF/20391", "room", "OT 9"));
 
 		Map<String, Object> dry = imports.importRows(rows, true, engineer);
 		List<Map<String, Object>> results = (List<Map<String, Object>>) dry.get("rows");

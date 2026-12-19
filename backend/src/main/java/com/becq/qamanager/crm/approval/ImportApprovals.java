@@ -93,7 +93,7 @@ public class ImportApprovals {
 					payload.put("suggestion", suggestion);
 				}
 				List<String> reasons = new ArrayList<>();
-				may.forEach(m -> reasons.add("May be " + m.get("name") + " (S.No " + m.get("serialNo") + ")"));
+				may.forEach(m -> reasons.add("May be " + m.get("name") + " (Client ID " + m.get("clientCode") + ")"));
 				// A row that may be a registered client is decided on its own; the others can be added all together.
 				store.ask("NEW_CLIENT", subject, may.isEmpty() ? "NEW_CLIENT:" + batch : null, payload, reasons, from + ", row " + at,
 						user);

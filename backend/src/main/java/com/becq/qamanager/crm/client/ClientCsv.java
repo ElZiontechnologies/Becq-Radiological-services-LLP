@@ -7,7 +7,7 @@ import java.util.Map;
 final class ClientCsv {
 
 	private static final String BOM = "\uFEFF";
-	private static final String[][] COLUMNS = { { "serialNo", "S.No" }, { "clientCode", "Client code" }, { "srfNo", "SRF no." }, { "name", "Name" }, { "type", "Type" },
+	private static final String[][] COLUMNS = { { "clientCode", "Client ID" }, { "srfNo", "SRF no." }, { "name", "Name" }, { "type", "Type" },
 			{ "city", "City" }, { "district", "District" }, { "state", "State" }, { "pin", "PIN" }, { "phone", "Phone" },
 			{ "email", "Email" }, { "gstin", "GSTIN" }, { "eloraInstituteId", "eLORA ID" }, { "rsoName", "Licensee" },
 			{ "contactName", "Contact person" }, { "contactPhone", "Contact mobile" }, { "contactEmail", "Contact email" },

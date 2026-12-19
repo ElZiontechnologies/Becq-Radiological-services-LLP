@@ -12,6 +12,7 @@ import java.util.Set;
 import com.becq.qamanager.auth.ClientInfo;
 import com.becq.qamanager.auth.SessionUser;
 import com.becq.qamanager.crm.common.Checks;
+import com.becq.qamanager.crm.common.NumberSeriesService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -150,7 +151,7 @@ public class CredentialImportService {
 		if (name == null && elora == null) {
 			throw refuse("Client is missing");
 		}
-		List<Found> byName = name == null ? List.of() : clients("upper(client_code) = upper(:text) OR name_norm = :norm", name);
+		List<Found> byName = name == null ? List.of() : clients("upper(client_code) = upper(:code) OR name_norm = :norm", name);
 		List<Found> byId = elora == null ? List.of() : clients("lower(elora_institute_id) = lower(:text)", elora);
 		List<Found> found = byId.isEmpty() ? byName : name == null ? byId : byId.stream().filter(byName::contains).toList();
 		if (found.isEmpty() && !byId.isEmpty()) {
@@ -160,7 +161,7 @@ public class CredentialImportService {
 			throw refuse("No client is registered as \"" + (name == null ? elora : name) + "\". Add the client first");
 		}
 		if (found.size() > 1) {
-			throw refuse("More than one client is called \"" + (name == null ? elora : name) + "\". Put the client code (CL-0001) in the Client column");
+			throw refuse("More than one client is called \"" + (name == null ? elora : name) + "\". Put the Client ID (001) in the Client column");
 		}
 		return found.getFirst();
 	}
@@ -168,6 +169,7 @@ public class CredentialImportService {
 	private List<Found> clients(String where, String text) {
 		return jdbc.sql("SELECT id, name FROM client WHERE " + where + " ORDER BY id")
 			.param("text", text)
+			.param("code", NumberSeriesService.clientId(text))
 			.param("norm", Checks.normName(text))
 			.query((rs, n) -> new Found(rs.getLong("id"), rs.getString("name")))
 			.list();

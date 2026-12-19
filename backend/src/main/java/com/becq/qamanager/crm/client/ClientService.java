@@ -40,7 +40,7 @@ public class ClientService {
 	/** One row per client with its machine counts; health: RED any overdue or failed, AMBER any due soon or untested. */
 	private static final String LIST_SQL = """
 			WITH listed AS (
-			    SELECT c.id, c.serial_no AS "serialNo", c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.address, c.city, c.district, c.state, c.pin,
+			    SELECT c.id, c.client_code AS "clientCode", c.name, c.name_norm, c.type, c.address, c.city, c.district, c.state, c.pin,
 			           c.phone, c.email, c.gstin, c.srf_no AS "srfNo", c.elora_institute_id AS "eloraInstituteId", c.rso_name AS "rsoName",
 			           c.nabh_status AS "nabhStatus", c.active, k.name AS "contactName", k.phone AS "contactPhone",
 			           k.email AS "contactEmail", COALESCE(m.machines, 0) AS "machines", m.earliest_due AS "earliestDue",
@@ -71,7 +71,7 @@ public class ClientService {
 			SELECT *, count(*) OVER () AS total
 			FROM listed
 			WHERE (CAST(:health AS text) IS NULL OR "health" = :health)
-			ORDER BY "serialNo"
+			ORDER BY id
 			LIMIT :limit OFFSET :offset""";
 
 	private final JdbcClient jdbc;
@@ -193,7 +193,7 @@ public class ClientService {
 
 	public Map<String, Object> get(long id, SessionUser user) {
 		Map<String, Object> client = jdbc.sql("""
-				SELECT id, serial_no AS "serialNo", client_code AS "clientCode", srf_no AS "srfNo", name, type, phone, email, address, city, district, state,
+				SELECT id, client_code AS "clientCode", srf_no AS "srfNo", name, type, phone, email, address, city, district, state,
 				       state_code AS "stateCode", pin, gstin, elora_institute_id AS "eloraInstituteId",
 				       rso_name AS "rsoName", rso_approval_no AS "rsoApprovalNo", nabh_status AS "nabhStatus",
 				       nabh_no AS "nabhNo", nabh_valid_until AS "nabhValidUntil",

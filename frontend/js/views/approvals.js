@@ -159,7 +159,7 @@ function sameCard(a, typeOptions) {
       <div class="ap-side"><small>In the file</small><b>${esc(a.payload.check.name)}</b><span>${esc(place(a) || 'no place')}</span>
         <dl>${facts.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
         <div class="ap-side-act">${typeSelect(a, typeOptions)}<button type="button" class="btn" data-add>New client: add it</button></div></div>
-      ${a.payload.matches.map((m) => `<div class="ap-side ap-them"><small>Registered · S.No ${m.serialNo}</small>
+      ${a.payload.matches.map((m) => `<div class="ap-side ap-them"><small>Registered · Client ID ${esc(m.clientCode)}</small>
         <a href="#client-dashboard/${m.id}" target="_blank" rel="noopener"><b>${esc(m.name)}</b></a>
         <span>${esc([m.city, m.district, m.pin].filter(Boolean).join(', ') || 'no place')}${m.active ? '' : ' · inactive'}</span>
         <span class="ap-why">${m.reasons.map((r) => `<span class="ap-chip${m.sure ? ' sure' : ''}">${esc(r)}</span>`).join('')}</span>

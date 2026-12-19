@@ -60,23 +60,14 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
-	void everyClientGetsTheNextSerialNoAndKeepsIt() {
-		long first = client("KG Hospital");
-		long second = client("Sri Murugan Scans");
-		int no = (int) clients.get(first, admin).get("serialNo");
-		assertThat(clients.get(second, admin)).containsEntry("serialNo", no + 1);
-		// A deleted client's number is not given again.
-		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", second).update();
-		assertThat(clients.get(client("Third Clinic"), admin)).containsEntry("serialNo", no + 2);
-		assertThat((List<?>) clients.list(null, null, null, null, null, 1).get("items")).extracting("serialNo")
-			.isSorted();
-	}
-
-	@Test
-	void codesCountUp() {
+	void clientIdsCountUpAndAreNeverGivenAgain() {
 		client("KG Hospital");
 		long second = client("Sri Murugan Scans");
-		assertThat(clients.get(second, admin)).containsEntry("clientCode", "CL-0002");
+		assertThat(clients.get(second, admin)).containsEntry("clientCode", "002");
+		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", second).update();
+		assertThat(clients.get(client("Third Clinic"), admin)).containsEntry("clientCode", "003");
+		assertThat((List<?>) clients.list(null, null, null, null, null, 1).get("items")).extracting("clientCode")
+			.containsExactly("001", "003");
 	}
 
 	@Test
@@ -85,7 +76,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		ApiException ex = refused(() -> clients.create(clientForm("  kg   HOSPITAL ", "Salem", "Tamil Nadu", GSTIN), admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(ex.field()).isEqualTo("name");
-		assertThat(ex).hasMessageContaining("CL-0001");
+		assertThat(ex).hasMessageContaining("001");
 	}
 
 	@Test
@@ -222,7 +213,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		ApiException ex = refused(() -> clients.create(clientForm("Sri Murugan Scans", "Coimbatore", "Tamil Nadu",
 				"33AABCK1234F1Z6"), admin));
 		assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(ex).hasMessageContaining("already registered as CL-0001");
+		assertThat(ex).hasMessageContaining("already registered as 001");
 		long salem = (long) clients.create(clientForm("Sri Murugan Scans", "Salem", "Tamil Nadu", "33AABCK1234F1Z6"), admin)
 			.get("id");
 		assertThat(refused(() -> clients.create(clientForm("Sri Murugan Scans", "Erode", "Tamil Nadu", "33AABCK1234F1Z6"),
@@ -347,7 +338,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long id = client("KG Hospital");
 		jdbc.sql("UPDATE client SET name = '=HYPERLINK(\"x\")' WHERE id = :id").param("id", id).update();
 		String csv = clients.exportCsv(null, null, null, null, null, admin);
-		assertThat(csv).startsWith("﻿\"S.No\",\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
+		assertThat(csv).startsWith("﻿\"Client ID\",\"SRF no.\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 
 	@Autowired
@@ -662,7 +653,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 
 		Map<String, Object> dry = imports.importRows(List.of(row), true, accounts);
 		Map<String, Object> result = ((List<Map<String, Object>>) dry.get("rows")).getFirst();
-		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "CL-0001 · KG Hospital")
+		assertThat(result).containsEntry("ok", false).containsEntry("duplicate", true).containsEntry("existing", "001 · KG Hospital")
 			.doesNotContainKey("updateError");
 		assertThat(dry).containsEntry("duplicates", 1);
 		assertThat(clients.get(kg, admin).get("email")).isNull();

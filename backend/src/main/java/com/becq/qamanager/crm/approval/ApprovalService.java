@@ -128,7 +128,7 @@ public class ApprovalService {
 		int moves = 0;
 		Map<Long, List<Map<String, Object>>> unmade = new LinkedHashMap<>();
 		Map<Long, String> unmadeName = new HashMap<>();
-		List<Map<String, Object>> all = jdbc.sql("SELECT id, name, city, type FROM client ORDER BY serial_no")
+		List<Map<String, Object>> all = jdbc.sql("SELECT id, name, city, type FROM client ORDER BY id")
 			.query(JsonRow.MAPPER).list();
 		for (Map<String, Object> c : all) {
 			ClientCategories.Suggestion s = ClientCategories.suggest((String) c.get("name"), rules);
@@ -335,7 +335,7 @@ public class ApprovalService {
 		if ("APPROVED".equals(card.status())) {
 			switch (card.kind()) {
 				case "CATEGORY" -> undoMove(card, user);
-				case "NEW_CATEGORY" -> undoType(card, user);
+				case "NEW_CATEGORY" -> undoType(card);
 				case "NEW_CLIENT", "DUPLICATE" -> imports.undo(card.kind(), card.result(), user);
 				default -> throw ApiException.invalid("kind", "This kind of card is undone in its own place");
 			}
@@ -359,7 +359,7 @@ public class ApprovalService {
 		audit.record(user, "UPDATE", CrmAudit.CLIENT, clientId, Map.of("type", back, "approvalUndone", card.id()));
 	}
 
-	private void undoType(Card card, SessionUser user) {
+	private void undoType(Card card) {
 		String code = (String) card.result().get("folderCode");
 		@SuppressWarnings("unchecked")
 		List<Number> asked = (List<Number>) card.result().getOrDefault("clients", List.of());

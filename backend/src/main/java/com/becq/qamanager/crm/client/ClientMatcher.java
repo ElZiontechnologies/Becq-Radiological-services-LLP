@@ -133,7 +133,7 @@ public class ClientMatcher {
 		}
 		List<Map<String, Object>> found = new ArrayList<>();
 		jdbc.sql("""
-				SELECT id, serial_no, client_code, name, city, district, pin, gstin, elora_institute_id, phone, active
+				SELECT id, client_code, name, city, district, pin, gstin, elora_institute_id, phone, active
 				FROM client
 				WHERE id <> :except
 				  AND ((:elora <> '' AND lower(elora_institute_id) = :elora)
@@ -141,7 +141,7 @@ public class ClientMatcher {
 				    OR (:pin <> '' AND pin = :pin)
 				    OR (:district <> '' AND lower(district) = :district)
 				    OR (:city <> '' AND lower(city) = :city))
-				ORDER BY serial_no
+				ORDER BY id
 				LIMIT 2000""")
 			.param("except", exceptId)
 			.param("elora", elora).param("gstin", gstin).param("pin", pin).param("district", district).param("city", city)
@@ -178,7 +178,6 @@ public class ClientMatcher {
 				}
 				Map<String, Object> c = new LinkedHashMap<>();
 				c.put("id", rs.getLong("id"));
-				c.put("serialNo", rs.getInt("serial_no"));
 				c.put("clientCode", rs.getString("client_code"));
 				c.put("name", rs.getString("name"));
 				c.put("city", rs.getString("city"));
