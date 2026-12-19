@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.becq.qamanager.crm.client.ActivityForm;
+import com.becq.qamanager.crm.client.ClientCategories;
 import com.becq.qamanager.crm.client.ClientForm;
 import com.becq.qamanager.crm.client.ClientImportService;
 import com.becq.qamanager.crm.common.ApiException;
@@ -31,6 +32,31 @@ class ClientModuleTest extends CrmIntegrationTest {
 		assertThatThrownBy(() -> clients.addFolder("veterinary", admin)).hasMessageContaining("already");
 		assertThatThrownBy(() -> clients.addFolder("Another", viewer)).isInstanceOf(RuntimeException.class);
 		jdbc.sql("DELETE FROM client_folder WHERE code = :code").param("code", code).update();
+	}
+
+	@Autowired
+	ClientCategories categories;
+
+	@Test
+	void theNameSuggestsACategoryAndOnlyAnAdminChangesTheWords() {
+		// Hospital is a type already, so it is filled; Dental is not, so it is suggested without a type.
+		assertThat(categories.suggest("KG Hospital")).extracting(ClientCategories.Suggestion::folderCode).isEqualTo("HOSPITAL");
+		assertThat(categories.suggest("Smile Dental Clinic"))
+			.extracting(ClientCategories.Suggestion::category, ClientCategories.Suggestion::folderCode)
+			.containsExactly("Dental", null);
+		assertThat(categories.suggest("Sri Murugan Care")).isNull();
+
+		Map<String, Object> row = categories.list().stream().filter(c -> "Dental".equals(c.get("name"))).findFirst().orElseThrow();
+		long dental = (long) row.get("id");
+		@SuppressWarnings("unchecked")
+		List<String> before = List.copyOf((List<String>) row.get("words"));
+		assertThatThrownBy(() -> categories.update(dental, "DENTAL_CLINIC", List.of("dental"), viewer))
+			.isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> categories.update(dental, "", List.of("hospital"), admin)).hasMessageContaining("Hospital");
+		categories.update(dental, "DENTAL_CLINIC", List.of("Dental", " smile  care "), admin);
+		assertThat(categories.suggest("Kumar Smile Care")).extracting(ClientCategories.Suggestion::folderCode)
+			.isEqualTo("DENTAL_CLINIC");
+		categories.update(dental, "", before, admin);
 	}
 
 	@Test

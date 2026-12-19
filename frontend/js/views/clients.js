@@ -247,6 +247,7 @@ function formPage(box, client, folder, columns) {
       ${field('name', 'Name', input('name', c.name, 'maxlength="150" autocomplete="off" data-chars="name"'), { two: true, required: true })}
       ${field('type', 'Type', select('type', options(CLIENT_TYPES, c.type)), { required: true })}
       <div class="similar wide" data-similar></div>
+      <div class="similar wide" data-category></div>
       ${field('phone', 'Registered mobile no.', input('phone', c.phone, 'maxlength="20" inputmode="tel"'))}
       ${field('email', 'Registered email ID', input('email', c.email, 'type="email" maxlength="150"'))}
       ${field('gstin', 'GSTIN', input('gstin', c.gstin, 'maxlength="15" class="upper" autocomplete="off" spellcheck="false"'), { hint: 'The first two digits choose the state' })}
@@ -346,6 +347,29 @@ function formPage(box, client, folder, columns) {
     if (known) form.elements.state.value = known;
     changed();
   });
+
+  // A new client's Type follows its name ("Smile Dental Clinic" → Dental) until the user picks one; an edit is left alone.
+  const categoryNote = $('[data-category]', form);
+  let typeChosen = !!client || !!folder;
+  form.elements.type.addEventListener('change', () => { typeChosen = true; categoryNote.textContent = ''; });
+  form.elements.name.addEventListener('input', debounce(async () => {
+    if (typeChosen) return;
+    const name = form.elements.name.value.trim();
+    let s = {};
+    if (name.length >= 3) {
+      try { s = await get('/api/clients/categories/suggest' + query({ name })); } catch (_) { return; /* only a help */ }
+    }
+    if (typeChosen || form.elements.name.value.trim() !== name) return;
+    if (s.folderCode && CLIENT_TYPES[s.folderCode]) {
+      form.elements.type.value = s.folderCode;
+      categoryNote.innerHTML = `Type <b>${esc(s.folderName)}</b> chosen from the word “${esc(s.word)}” in the name. Change it if it is wrong.`;
+      changed();
+    } else {
+      categoryNote.innerHTML = s.category
+        ? `The name looks like <b>${esc(s.category)}</b>, but there is no such type yet. Choose the Type; an administrator can add ${esc(s.category)} in Settings → Client categories.`
+        : '';
+    }
+  }, 300));
 
   const similar = $('[data-similar]', form);
   form.elements.name.addEventListener('input', debounce(async () => {

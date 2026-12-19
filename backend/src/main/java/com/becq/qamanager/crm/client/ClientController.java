@@ -27,11 +27,42 @@ public class ClientController {
 	private final ClientService clients;
 	private final ClientTimelineService timelines;
 	private final ClientImportService imports;
+	private final ClientCategories categories;
 
-	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports) {
+	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports,
+			ClientCategories categories) {
 		this.clients = clients;
 		this.timelines = timelines;
 		this.imports = imports;
+		this.categories = categories;
+	}
+
+	/** The category a name suggests; empty when no word fits. */
+	@GetMapping("/categories/suggest")
+	public Map<String, Object> suggestCategory(@RequestParam(required = false) String name) {
+		ClientCategories.Suggestion s = categories.suggest(name);
+		if (s == null) {
+			return Map.of();
+		}
+		Map<String, Object> out = new java.util.LinkedHashMap<>();
+		out.put("category", s.category());
+		out.put("folderCode", s.folderCode());
+		out.put("folderName", s.folderName());
+		out.put("word", s.word());
+		return out;
+	}
+
+	@GetMapping("/categories")
+	public List<Map<String, Object>> categories() {
+		return categories.list();
+	}
+
+	record CategoryBody(String folderCode, List<String> words) {
+	}
+
+	@PutMapping("/categories/{id}")
+	public void updateCategory(@PathVariable long id, @RequestBody CategoryBody body, @AuthenticationPrincipal SessionUser user) {
+		categories.update(id, body.folderCode(), body.words(), user);
 	}
 
 	@GetMapping
