@@ -34,6 +34,19 @@ class ClientModuleTest extends CrmIntegrationTest {
 	}
 
 	@Test
+	void everyClientGetsTheNextSerialNoAndKeepsIt() {
+		long first = client("KG Hospital");
+		long second = client("Sri Murugan Scans");
+		int no = (int) clients.get(first, admin).get("serialNo");
+		assertThat(clients.get(second, admin)).containsEntry("serialNo", no + 1);
+		// A deleted client's number is not given again.
+		jdbc.sql("DELETE FROM client WHERE id = :id").param("id", second).update();
+		assertThat(clients.get(client("Third Clinic"), admin)).containsEntry("serialNo", no + 2);
+		assertThat((List<?>) clients.list(null, null, null, null, null, 1).get("items")).extracting("serialNo")
+			.isSorted();
+	}
+
+	@Test
 	void codesCountUp() {
 		client("KG Hospital");
 		long second = client("Sri Murugan Scans");
@@ -285,11 +298,11 @@ class ClientModuleTest extends CrmIntegrationTest {
 		client("Empty Hospital");
 
 		Map<String, Object> page = clients.list(null, null, null, true, null, 1);
-		assertThat(items(page)).extracting(row -> row.get("health")).containsExactly("AMBER", "NONE", "GREEN", "RED");
+		assertThat(items(page)).extracting(row -> row.get("health")).containsExactly("RED", "AMBER", "GREEN", "NONE");
 		assertThat(page).containsEntry("total", 4L);
 		assertThat(items(clients.list(null, null, null, null, "RED", 1))).extracting(row -> row.get("name"))
 			.containsExactly("Red Hospital");
-		assertThat(items(clients.list(null, null, null, null, null, 1)).getLast())
+		assertThat(items(clients.list(null, null, null, null, null, 1)).getFirst())
 			.containsEntry("machines", 2L)
 			.containsEntry("earliestDue", "2026-11-21")
 			.containsEntry("earliestStatus", "OVERDUE");
@@ -308,7 +321,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 		long id = client("KG Hospital");
 		jdbc.sql("UPDATE client SET name = '=HYPERLINK(\"x\")' WHERE id = :id").param("id", id).update();
 		String csv = clients.exportCsv(null, null, null, null, null, admin);
-		assertThat(csv).startsWith("﻿\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
+		assertThat(csv).startsWith("﻿\"S.No\",\"Client code\"").contains("\"'=HYPERLINK(\"\"x\"\")\"");
 	}
 
 	@Autowired
@@ -448,7 +461,7 @@ class ClientModuleTest extends CrmIntegrationTest {
 			assertThat((String) results.get(2).get("error")).contains("SRF BRS/" + year + "/RN/0001");
 		}
 		assertThat(items(clients.list(null, null, null, null, null, 1))).extracting(c -> c.get("name") + " " + c.get("srfNo"))
-			.containsExactly("None Clinic null", "One Clinic BRS/" + year + "/RN/0001", "Two Clinic BRS/" + year + "/RN/0002");
+			.containsExactly("One Clinic BRS/" + year + "/RN/0001", "Two Clinic BRS/" + year + "/RN/0002", "None Clinic null");
 
 		// Added again on purpose: the second entry has no SRF until its first request.
 		Map<String, String> again = new java.util.HashMap<>(one);

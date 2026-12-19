@@ -31,7 +31,7 @@ export function clientsPage(box, { params, query: q }) {
 /* ---------- List ---------- */
 
 /** The columns of the server's client CSV (ClientCsv), for an export of ticked rows. */
-const CLIENT_CSV = [['Client code', 'clientCode'], ['SRF no.', 'srfNo'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
+const CLIENT_CSV = [['S.No', 'serialNo'], ['Client code', 'clientCode'], ['SRF no.', 'srfNo'], ['Name', 'name'], ['Type', 'type'], ['City', 'city'], ['District', 'district'],
   ['State', 'state'], ['PIN', 'pin'], ['Phone', 'phone'], ['Email', 'email'], ['GSTIN', 'gstin'], ['eLORA ID', 'eloraInstituteId'],
   ['Licensee', 'rsoName'], ['Contact person', 'contactName'], ['Contact mobile', 'contactPhone'], ['Contact email', 'contactEmail'],
   ['NABH status', 'nabhStatus'], ['Machines', 'machines'], ['Earliest QA due', 'earliestDue'], ['QA health', 'health'], ['Active', 'active']]
@@ -60,9 +60,10 @@ function listPage(box, q) {
         !filtered && add ? '<a class="btn pri" href="#client-dashboard/new">Add the first client</a>' : '');
       return;
     }
-    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'Client name', 'Address', 'Licensee', 'Registered mobile no.', 'Registered email ID', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
+    list.innerHTML = `<div class="wide-list cd-list">${table([PICK_ALL, 'S.No', 'Client name', 'Address', 'Licensee', 'Registered mobile no.', 'Registered email ID', 'Ins. eLORA ID', ...(srf ? ['SRF no.'] : []), ...own.map(esc),
       'Units', 'Valid upto', 'Overdue', ...(edit ? ['Actions'] : [])], r.items.map((c, i) => `<tr data-client-id="${c.id}"${c.active ? '' : ' class="cd-off"'}>
       ${pickCell(i, c.name)}
+      <td class="num nw">${c.serialNo}</td>
       <td><a class="cd-client" href="#client-dashboard/${c.id}">
         <span><b>${esc(c.name)}</b><small>${esc(CLIENT_TYPES[c.type])}${c.active ? '' : ' · inactive'}</small></span></a></td>
       <td>${placeCell(c)}</td>
@@ -407,7 +408,7 @@ async function clientPage(box, id) {
   const edited = c.lastEdited ? ` · Last edited by ${esc(c.lastEdited.by || 'a former user')} · ${esc(ago(c.lastEdited.at))}` : '';
 
   box.innerHTML = pageHead(`${esc(c.name)} ${badge(HEALTH[health], HEALTH_TONE[health])}${c.active ? '' : ' ' + badge('Inactive')}`, actions,
-    `${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
+    `S.No ${c.serialNo} · ${c.srfNo ? `SRF ${esc(c.srfNo)} · ` : ''}${esc(joined([CLIENT_TYPES[c.type], joined([c.city, c.state], ', ')], ' · '))}${edited}`) +
     (c.active ? '' : `<div class="note">Inactive: ${esc(c.inactiveReason)}</div>`) + nabhNote(c) +
     (bundles.length ? `<div class="note blue"><b>${icon('spark')}One visit can cover ${plural(bundles[0].machines.length, 'machine')}</b>${bundleCards(bundles)}</div>` : '') +
     `<div class="strip cards">
