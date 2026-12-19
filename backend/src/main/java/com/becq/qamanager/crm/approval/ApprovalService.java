@@ -41,9 +41,13 @@ public class ApprovalService {
 	private final ClientCategories categories;
 	private final ClientService clients;
 	private final CrmAudit audit;
+	private final ApprovalStore store;
+	private final ImportApprovals imports;
 
 	public ApprovalService(JdbcClient jdbc, ObjectMapper json, ClientCategories categories, ClientService clients,
-			CrmAudit audit) {
+			CrmAudit audit, ApprovalStore store, ImportApprovals imports) {
+		this.store = store;
+		this.imports = imports;
 		this.jdbc = jdbc;
 		this.json = json;
 		this.categories = categories;
@@ -108,42 +112,6 @@ public class ApprovalService {
 	/* ---------- Asking ---------- */
 
 	/**
-	 * Opens a card, unless one is already open for the same kind and subject (then its payload is brought up to date) or
-	 * the same question was turned down before.
-	 *
-	 * @return the card's id, or null when none was opened
-	 */
-	@Transactional
-	public Long ask(String kind, String subject, String groupKey, Map<String, ?> payload, List<String> reasons, String source,
-			SessionUser user) {
-		Long open = jdbc.sql("SELECT id FROM approval WHERE kind = :kind AND subject = :subject AND status = 'PENDING'")
-			.param("kind", kind).param("subject", subject).query(Long.class).optional().orElse(null);
-		if (open != null) {
-			jdbc.sql("UPDATE approval SET payload = CAST(:payload AS jsonb), reasons = CAST(:reasons AS jsonb), group_key = :group WHERE id = :id")
-				.param("payload", json.writeValueAsString(payload)).param("reasons", json.writeValueAsString(reasons))
-				.param("group", groupKey).param("id", open).update();
-			return open;
-		}
-		return jdbc.sql("""
-				INSERT INTO approval (kind, subject, group_key, payload, reasons, source, created_by)
-				VALUES (:kind, :subject, :group, CAST(:payload AS jsonb), CAST(:reasons AS jsonb), :source, :user)
-				RETURNING id""")
-			.param("kind", kind).param("subject", subject).param("group", groupKey)
-			.param("payload", json.writeValueAsString(payload)).param("reasons", json.writeValueAsString(reasons))
-			.param("source", source).param("user", user.id())
-			.query(Long.class).single();
-	}
-
-	/** Whether the same question about the same subject was turned down before (then it is not asked again). */
-	private boolean turnedDown(String kind, String subject, String detailKey, String detail) {
-		return jdbc.sql("""
-				SELECT count(*) FROM approval
-				WHERE kind = :kind AND subject = :subject AND status = 'REJECTED' AND payload ->> :key IS NOT DISTINCT FROM :detail""")
-			.param("kind", kind).param("subject", subject).param("key", detailKey).param("detail", detail)
-			.query(Integer.class).single() > 0;
-	}
-
-	/**
 	 * Looks at every client's name and asks about each one whose name suggests another Type, and about every suggested
 	 * category that has no Type yet. Changes nothing by itself.
 	 *
@@ -178,14 +146,14 @@ public class ApprovalService {
 		int newTypes = 0;
 		for (Map.Entry<Long, List<Map<String, Object>>> e : unmade.entrySet()) {
 			String subject = "category:" + e.getKey();
-			if (turnedDown("NEW_CATEGORY", subject, "category", unmadeName.get(e.getKey()))) {
+			if (store.turnedDown("NEW_CATEGORY", subject, "category", unmadeName.get(e.getKey()))) {
 				continue;
 			}
 			Map<String, Object> payload = new LinkedHashMap<>();
 			payload.put("categoryId", e.getKey());
 			payload.put("category", unmadeName.get(e.getKey()));
 			payload.put("clients", e.getValue());
-			ask("NEW_CATEGORY", subject, null, payload, List.of(), "Check categories", user);
+			store.ask("NEW_CATEGORY", subject, null, payload, List.of(), "Check categories", user);
 			newTypes++;
 		}
 		return Map.of("moves", moves, "newTypes", newTypes);
@@ -204,7 +172,7 @@ public class ApprovalService {
 	private boolean askMove(Map<String, Object> c, ClientCategories.Suggestion s, Map<String, String> typeNames, String source,
 			SessionUser user) {
 		String subject = "client:" + c.get("id");
-		if (turnedDown("CATEGORY", subject, "toCode", s.folderCode())) {
+		if (store.turnedDown("CATEGORY", subject, "toCode", s.folderCode())) {
 			return false;
 		}
 		Map<String, Object> payload = new LinkedHashMap<>();
@@ -217,7 +185,7 @@ public class ApprovalService {
 		payload.put("toName", typeNames.getOrDefault(s.folderCode(), s.folderName()));
 		payload.put("category", s.category());
 		payload.put("word", s.word());
-		ask("CATEGORY", subject, "CATEGORY:" + s.folderCode(), payload, List.of("Name has \u201c" + s.word() + "\u201d"), source,
+		store.ask("CATEGORY", subject, "CATEGORY:" + s.folderCode(), payload, List.of("Name has \u201c" + s.word() + "\u201d"), source,
 				user);
 		return true;
 	}
@@ -267,6 +235,7 @@ public class ApprovalService {
 			result = switch (card.kind()) {
 				case "CATEGORY" -> moveClient(card, "APPROVE".equals(d) ? choice : null, user, d);
 				case "NEW_CATEGORY" -> makeType(card, d, choice, user);
+				case "NEW_CLIENT", "DUPLICATE" -> imports.apply(card.kind(), card.payload(), d, choice, user);
 				default -> throw ApiException.invalid("kind", "This kind of card is decided in its own place");
 			};
 		}
@@ -367,6 +336,7 @@ public class ApprovalService {
 			switch (card.kind()) {
 				case "CATEGORY" -> undoMove(card, user);
 				case "NEW_CATEGORY" -> undoType(card, user);
+				case "NEW_CLIENT", "DUPLICATE" -> imports.undo(card.kind(), card.result(), user);
 				default -> throw ApiException.invalid("kind", "This kind of card is undone in its own place");
 			}
 		}

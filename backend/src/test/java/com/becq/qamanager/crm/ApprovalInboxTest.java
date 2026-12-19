@@ -65,6 +65,46 @@ class ApprovalInboxTest extends CrmIntegrationTest {
 				null, null), kg)).isEmpty();
 	}
 
+	@Autowired
+	com.becq.qamanager.crm.approval.ImportApprovals importApprovals;
+
+	private long clientCount() {
+		return jdbc.sql("SELECT count(*) FROM client").query(Long.class).single();
+	}
+
+	@Test
+	void importedRowsWaitForTheAdmin() {
+		long kg = client("K.G. Hospitals", "HOSPITAL");
+		List<Map<String, String>> rows = List.of(
+				Map.of("name", "KG Hospital", "type", "Hospital", "city", "Coimbatore", "state", "Tamil Nadu"),
+				Map.of("name", "Arun Scans", "type", "Lab", "city", "Erode", "state", "Tamil Nadu"),
+				Map.of("name", "Bala Clinic", "type", "Hospital", "city", "Salem", "state", "Tamil Nadu"));
+		Map<String, Object> summary = importApprovals.queue(rows, null, true, "clients.xlsx", accounts);
+		assertThat(summary).containsEntry("queued", 3).containsEntry("imported", 0);
+		assertThat(clientCount()).isEqualTo(1);
+
+		List<Map<String, Object>> cards = open("NEW_CLIENT");
+		assertThat(cards).hasSize(3);
+		Map<String, Object> maybeKg = cards.getFirst();
+		assertThat(maybeKg).containsEntry("groupKey", null).containsEntry("source", "Import clients.xlsx, row 1");
+		assertThat((List<?>) ((Map<?, ?>) maybeKg.get("payload")).get("matches")).hasSize(1);
+
+		// "It is K.G. Hospitals": nothing added, its empty details filled.
+		approvals.decide((long) maybeKg.get("id"), "SAME", String.valueOf(kg), admin);
+		assertThat(clientCount()).isEqualTo(1);
+
+		// Added in another type than the sheet's, then taken back.
+		long arun = (long) cards.get(1).get("id");
+		approvals.decide(arun, "ADD", "DIAGNOSTIC_CENTRE", admin);
+		assertThat(jdbc.sql("SELECT type FROM client WHERE name = 'Arun Scans'").query(String.class).single()).isEqualTo("DIAGNOSTIC_CENTRE");
+		approvals.undo(arun, admin);
+		assertThat(clientCount()).isEqualTo(1);
+
+		approvals.decide((long) cards.get(2).get("id"), "REJECT", null, admin);
+		assertThat(clientCount()).isEqualTo(1);
+		assertThatThrownBy(() -> approvals.decide(arun, "ADD", null, accounts)).isInstanceOf(ApiException.class);
+	}
+
 	@Test
 	void nothingChangesUntilTheAdminApprovesAndItCanBeUndone() {
 		long kg = client("KG Hospital", "LAB");

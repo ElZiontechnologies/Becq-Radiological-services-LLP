@@ -64,8 +64,11 @@ async function drawWaiting(box, state, draw) {
     groups.get(key).push(a);
   });
   host.innerHTML = [...groups.values()].map((cards) => (cards[0].kind === 'CATEGORY' ? moveGroup(cards, typeOptions)
-    : cards[0].kind === 'NEW_CATEGORY' ? newTypeCard(cards[0], typeOptions) : otherCard(cards[0]))).join('');
+    : cards[0].kind === 'NEW_CATEGORY' ? newTypeCard(cards[0], typeOptions)
+      : cards[0].kind === 'NEW_CLIENT' ? (cards[0].payload.matches?.length ? sameCard(cards[0], typeOptions) : addGroup(cards, typeOptions))
+        : updateGroup(cards))).join('');
   wireWaiting(host, draw);
+  wireImports(host, draw);
 }
 
 /** "Move these clients to Hospital?": each row ticked, untick any that should stay. */
@@ -103,8 +106,138 @@ function newTypeCard(a, typeOptions) {
   </section>`;
 }
 
-function otherCard(a) {
-  return `<section class="ap-card" data-id="${a.id}"><header><span class="ap-q">${esc(KINDS[a.kind] || a.kind)}</span></header></section>`;
+/* ---------- Rows from a client import ---------- */
+
+/** The file's details for a row, as label and value pairs, only those it has. */
+const ROW_FIELDS = [['address', 'Address'], ['district', 'District'], ['pin', 'PIN'], ['phone', 'Mobile'], ['email', 'Email'],
+  ['gstin', 'GSTIN'], ['elora', 'eLORA ID'], ['rso', 'Licensee'], ['contact', 'Contact'], ['srf', 'SRF']];
+const rowFacts = (a) => {
+  const r = a.payload.row || {};
+  const pick = (k) => r[k] ?? Object.entries(r).find(([h]) => h.toLowerCase().replace(/[^a-z]/g, '') === k)?.[1];
+  return ROW_FIELDS.map(([k, l]) => [l, pick(k)]).filter(([, v]) => v);
+};
+const place = (a) => [a.payload.check.city, a.payload.check.state].filter(Boolean).join(', ');
+
+/** The Type a new row goes into: the name's suggestion when that Type exists, else the import's. */
+function typeFor(a, typeOptions) {
+  const s = a.payload.suggestion;
+  if (s?.folderCode && typeOptions[s.folderCode]) return s.folderCode;
+  return Object.keys(typeOptions).find((code) => typeOptions[code] === a.payload.check.folder) || '';
+}
+const suggestionChip = (a) => {
+  const s = a.payload.suggestion;
+  if (!s) return '<span class="ap-chip">No type word in the name: choose one</span>';
+  return `<span class="ap-chip">Name has “${esc(s.word)}”${s.folderCode ? '' : ` · no ${esc(s.category)} type yet`}</span>`;
+};
+const typeSelect = (a, typeOptions) => `<select data-type aria-label="Type for ${esc(a.payload.check.name)}">${options(typeOptions, typeFor(a, typeOptions), 'Choose a type')}</select>`;
+
+/** New clients from a file that look like nobody registered: add them, each in its Type. */
+function addGroup(cards, typeOptions) {
+  return `<section class="ap-card" data-add-group>
+    <header><span class="ap-q">Add ${cards.length === 1 ? 'this new client' : `these ${cards.length} new clients`}?</span>
+      <small>From ${esc(cards[0].source || 'an import')}. None of them looks like a client already registered. Check the Type of each, untick any to leave out.</small></header>
+    <ul class="ap-rows">${cards.map((a) => `<li class="ap-row ap-add" data-id="${a.id}" tabindex="0" title="Keys: 1 add, 2 leave out">
+      <label class="check"><input type="checkbox" data-tick checked aria-label="Add ${esc(a.payload.check.name)}"></label>
+      <span class="ap-name">${esc(a.payload.check.name)}<small>${esc(place(a) || 'no place')}</small></span>
+      <span class="ap-why">${suggestionChip(a)}</span>
+      ${typeSelect(a, typeOptions)}
+      <button type="button" class="btn sm pri" data-add>Add</button>
+      <button type="button" class="btn sm" data-leave>Leave out</button>
+    </li>`).join('')}</ul>
+    ${cards.length > 1 ? `<footer><button type="button" class="btn pri" data-add-all>Add ticked</button>
+      <button type="button" class="btn" data-leave-all>Leave out ticked</button></footer>` : ''}
+  </section>`;
+}
+
+/** A new row that may be a registered client: file and app side by side. */
+function sameCard(a, typeOptions) {
+  const facts = rowFacts(a);
+  return `<section class="ap-card ap-same" data-id="${a.id}">
+    <header><span class="ap-q">Is <b>${esc(a.payload.check.name)}</b> a new client, or one already registered?</span>
+      <small>From ${esc(a.source || 'an import')}.</small></header>
+    <div class="ap-sides">
+      <div class="ap-side"><small>In the file</small><b>${esc(a.payload.check.name)}</b><span>${esc(place(a) || 'no place')}</span>
+        <dl>${facts.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        <div class="ap-side-act">${typeSelect(a, typeOptions)}<button type="button" class="btn" data-add>New client: add it</button></div></div>
+      ${a.payload.matches.map((m) => `<div class="ap-side ap-them"><small>Registered · S.No ${m.serialNo}</small>
+        <a href="#client-dashboard/${m.id}" target="_blank" rel="noopener"><b>${esc(m.name)}</b></a>
+        <span>${esc([m.city, m.district, m.pin].filter(Boolean).join(', ') || 'no place')}${m.active ? '' : ' · inactive'}</span>
+        <span class="ap-why">${m.reasons.map((r) => `<span class="ap-chip${m.sure ? ' sure' : ''}">${esc(r)}</span>`).join('')}</span>
+        <div class="ap-side-act"><button type="button" class="btn pri" data-same="${m.id}">Same client: fill its empty details</button></div></div>`).join('')}
+    </div>
+    <footer><button type="button" class="btn ghost" data-leave>Leave this row out</button></footer>
+  </section>`;
+}
+
+/** Rows the importer chose to fill or update a registered client with. */
+function updateGroup(cards) {
+  const fill = cards[0].payload.check.action === 'fill';
+  return `<section class="ap-card" data-update-group>
+    <header><span class="ap-q">${fill ? 'Fill the empty details of' : 'Update'} ${cards.length === 1 ? 'this registered client' : `these ${cards.length} registered clients`} from the file?</span>
+      <small>From ${esc(cards[0].source || 'an import')}. ${fill ? 'Only what the client has empty is filled; nothing it has changes.' : 'The file’s details replace the client’s; what the file leaves blank stays.'}</small></header>
+    <ul class="ap-rows">${cards.map((a) => `<li class="ap-row ap-upd" data-id="${a.id}" tabindex="0" title="Keys: 1 approve, 2 leave out">
+      <label class="check"><input type="checkbox" data-tick checked aria-label="Approve ${esc(a.payload.check.name)}"></label>
+      <span class="ap-name">${esc(a.payload.check.existing || a.payload.check.name)}<small>${esc(place(a))}</small></span>
+      <span class="ap-why">${(a.payload.check.fills || []).map((f) => `<span class="ap-chip">${esc(f)}</span>`).join('') || (fill ? '<span class="ap-chip">Nothing to fill</span>' : '')}</span>
+      <button type="button" class="btn sm pri" data-upd>Approve</button>
+      <button type="button" class="btn sm" data-leave>Leave out</button>
+    </li>`).join('')}</ul>
+    ${cards.length > 1 ? `<footer><button type="button" class="btn pri" data-upd-all>Approve ticked</button>
+      <button type="button" class="btn" data-leave-all>Leave out ticked</button></footer>` : ''}
+  </section>`;
+}
+
+/** Decides rows one after another (each with its own Type), then says how it went. */
+async function each(rows, decisionOf, draw, what) {
+  let done = 0;
+  const failed = [];
+  for (const row of rows) {
+    const [decision, choice] = decisionOf(row);
+    const r = await decide([Number(row.dataset.id)], decision, choice);
+    done += r.done;
+    failed.push(...r.failed);
+  }
+  await after({ done, failed }, draw, what);
+}
+
+function wireImports(host, draw) {
+  const ticked = (card) => $$('.ap-row', card).filter((row) => $('[data-tick]', row).checked);
+  const add = (row) => {
+    const type = $('[data-type]', row).value;
+    if (!type) { toast('Choose the Type first', 'bad'); $('[data-type]', row).focus(); return null; }
+    return ['ADD', type];
+  };
+  const run = (button, rows, decisionOf, what) => {
+    if (!rows.length) { toast('Tick at least one row', 'bad'); return; }
+    const plans = rows.map(decisionOf);
+    if (plans.some((p) => !p)) return;
+    busy(button, () => each(rows, (row) => plans[rows.indexOf(row)], draw, what));
+  };
+  $$('[data-add-group], [data-update-group]', host).forEach((card) => {
+    const yes = card.matches('[data-add-group]') ? add : () => ['APPROVE', ''];
+    const word = card.matches('[data-add-group]') ? 'added' : 'approved';
+    $$('.ap-row', card).forEach((row) => {
+      $('[data-add], [data-upd]', row).addEventListener('click', (e) => run(e.currentTarget, [row], yes, word));
+      $('[data-leave]', row).addEventListener('click', (e) => run(e.currentTarget, [row], () => ['REJECT', ''], 'left out'));
+      row.addEventListener('keydown', (e) => {
+        if (e.target !== row) return;
+        if (e.key === '1') run($('[data-add], [data-upd]', row), [row], yes, word);
+        if (e.key === '2') run($('[data-leave]', row), [row], () => ['REJECT', ''], 'left out');
+      });
+    });
+    $('[data-add-all], [data-upd-all]', card)?.addEventListener('click', (e) => run(e.currentTarget, ticked(card), yes, word));
+    $('[data-leave-all]', card)?.addEventListener('click', (e) => run(e.currentTarget, ticked(card), () => ['REJECT', ''], 'left out'));
+  });
+  $$('.ap-same', host).forEach((card) => {
+    const one = (button, decision, choice) => busy(button, async () => after(await decide([Number(card.dataset.id)], decision, choice), draw,
+      decision === 'SAME' ? 'filled into the registered client' : decision === 'ADD' ? 'added' : 'left out'));
+    $('[data-add]', card).addEventListener('click', (e) => {
+      const plan = add(card);
+      if (plan) one(e.currentTarget, ...plan);
+    });
+    $$('[data-same]', card).forEach((b) => b.addEventListener('click', () => one(b, 'SAME', b.dataset.same)));
+    $('[data-leave]', card).addEventListener('click', (e) => one(e.currentTarget, 'REJECT', ''));
+  });
 }
 
 function wireWaiting(host, draw) {
@@ -153,7 +286,12 @@ function sentence(a) {
     return a.status === 'REJECTED' ? `No <b>${esc(p.category)}</b> type made`
       : a.result?.made ? `Type <b>${esc(p.category)}</b> made` : `<b>${esc(p.category)}</b> names go into an existing type`;
   }
-  return esc(KINDS[a.kind] || a.kind);
+  const name = esc(p.check?.name || '');
+  if (a.status === 'REJECTED') return `<b>${name}</b> left out of the import`;
+  if (a.kind === 'NEW_CLIENT') {
+    return a.result?.same ? `<b>${name}</b> was a registered client: its empty details filled` : `<b>${name}</b> added as a new client (${esc(a.result?.clientCode || '')})`;
+  }
+  return `<b>${esc(p.check?.existing || name)}</b> ${p.check?.action === 'fill' ? 'had empty details filled' : 'updated'} from the file`;
 }
 
 async function drawDecided(box, state, draw) {

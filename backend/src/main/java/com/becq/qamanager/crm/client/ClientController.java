@@ -29,10 +29,12 @@ public class ClientController {
 	private final ClientImportService imports;
 	private final ClientCategories categories;
 	private final ClientMatcher matcher;
+	private final com.becq.qamanager.crm.approval.ImportApprovals importApprovals;
 
 	public ClientController(ClientService clients, ClientTimelineService timelines, ClientImportService imports,
-			ClientCategories categories, ClientMatcher matcher) {
+			ClientCategories categories, ClientMatcher matcher, com.becq.qamanager.crm.approval.ImportApprovals importApprovals) {
 		this.matcher = matcher;
+		this.importApprovals = importApprovals;
 		this.clients = clients;
 		this.timelines = timelines;
 		this.imports = imports;
@@ -134,12 +136,17 @@ public class ClientController {
 	/** Checks only, unless the caller says dryRun: false. */
 	@PostMapping("/import")
 	public Map<String, Object> importRows(@RequestBody Import body, @AuthenticationPrincipal SessionUser user) {
-		return imports.importRows(body.rows(), !Boolean.FALSE.equals(body.dryRun()), body.folder(),
-				Boolean.TRUE.equals(body.sheetType()), user);
+		boolean sheetType = Boolean.TRUE.equals(body.sheetType());
+		if (!Boolean.FALSE.equals(body.dryRun())) {
+			return imports.importRows(body.rows(), true, body.folder(), sheetType, user);
+		}
+		// Import: every ready row waits in the approval inbox; an administrator's approval saves it.
+		return importApprovals.queue(body.rows(), body.folder(), sheetType, body.source(), user);
 	}
 
 	/** folder: the folder the import was opened in, if any; sheetType: each row's Type column chooses its folder instead. */
-	record Import(List<Map<String, String>> rows, Boolean dryRun, String folder, Boolean sheetType) {
+	/** source: the file's name, shown on the approval cards. */
+	record Import(List<Map<String, String>> rows, Boolean dryRun, String folder, Boolean sheetType, String source) {
 	}
 
 	@PostMapping("/{id}/reactivate")
